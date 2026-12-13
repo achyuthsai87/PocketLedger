@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* Design tokens. Series colours (income / spending / transfer) are the
+   validated, colour-blind-checked palette; status colours are reserved. */
+:root {
+  color-scheme: light;
+  --bg: #f5f5f4; --card: #ffffff; --ink: #191919; --ink2: #5f5f5f; --line: #e7e7e5; --chip: #efefed;
+  --income: #257de0; --expense: #f47230; --transfer: #00b894;
+  --income-t: #e4effd; --expense-t: #fdeadf; --transfer-t: #d9f5ee;
+  --bad: #c62f30; --bad-t: #fdecec; --good: #0d7a24; --good-t: #e4f5e8; --warn: #9a5b00; --warn-t: #fff3d6;
+  --btn: #191919; --btn-ink: #ffffff; --focus: #257de0; --scrim: rgba(0,0,0,.32);
+}
+[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #0b0b0b; --card: #181818; --ink: #efefef; --ink2: #a3a3a3; --line: #2d2d2d; --chip: #262626;
+  --income: #338ced; --expense: #e76624; --transfer: #00a888;
+  --income-t: #13294a; --expense-t: #3d2113; --transfer-t: #0c332b;
+  --bad: #f06a6a; --bad-t: #3a1717; --good: #53c556; --good-t: #13311a; --warn: #f2b84b; --warn-t: #3a2c0d;
+  --btn: #efefef; --btn-ink: #111111; --focus: #6aaaf2; --scrim: rgba(0,0,0,.6);
+}
+
+@theme inline {
+  --color-bg: var(--bg); --color-card: var(--card); --color-ink: var(--ink); --color-ink2: var(--ink2);
+  --color-line: var(--line); --color-chip: var(--chip);
+  --color-income: var(--income); --color-expense: var(--expense); --color-transfer: var(--transfer);
+  --color-income-t: var(--income-t); --color-expense-t: var(--expense-t); --color-transfer-t: var(--transfer-t);
+  --color-bad: var(--bad); --color-bad-t: var(--bad-t); --color-good: var(--good); --color-good-t: var(--good-t);
+  --color-warn: var(--warn); --color-warn-t: var(--warn-t); --color-btn: var(--btn); --color-btn-ink: var(--btn-ink);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --radius-card: 20px;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  * { min-width: 0; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
+  input, select, textarea { font-size: 16px; }
+  .tnum { font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 16px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 600; font-size: 15px; background: var(--chip); color: var(--ink); transition: transform .12s, opacity .15s; }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+  .btn-primary { background: var(--btn); color: var(--btn-ink); }
+  .btn-danger { background: var(--bad-t); color: var(--bad); }
+  .btn-ghost { background: transparent; }
+  .input { width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .input:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
+  .input[aria-invalid=true] { border-color: var(--bad); }
+  select.input { appearance: none; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.8'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+  .label { display: block; font-size: 13px; color: var(--ink2); margin: 0 0 6px 2px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--chip); font-size: 15px; transition: background .15s, color .15s; }
+  .chip[aria-pressed=true] { background: var(--btn); color: var(--btn-ink); }
+  .h2 { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+  .muted { color: var(--ink2); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+:root[data-motion=reduce] *, :root[data-motion=reduce] *::before, :root[data-motion=reduce] *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

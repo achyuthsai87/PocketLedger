@@ -1,0 +1,42 @@
+import { useMemo } from 'react';
+import { useFmt, useLedger } from '@/app/ledger';
+import { Card, Page, Stat } from '@/components/ui';
+import { CashFlowChart } from '@/components/LazyChart';
+import { CategoryBars } from '@/components/CategoryBars';
+import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
+import { lastMonths } from '@/domain/dates';
+import { cashFlowSeries, categoryTotals, periodSummary } from '@/domain/reports';
+
+export function Analytics() {
+  const L = useLedger();
+  const fmt = useFmt();
+  const { period, setPeriod } = usePeriod('month');
+  const base = L.base;
+  const s = useMemo(() => periodSummary(L.state, period, base), [L.state, period, base]);
+  const spend = useMemo(() => categoryTotals(L.state, period, base, 'expense').map((c) => ({ id: c.categoryId, name: L.categoriesById.get(c.categoryId)?.name ?? 'Uncategorized', amountMinor: c.amountMinor })), [L.state, L.categoriesById, period, base]);
+  const income = useMemo(() => categoryTotals(L.state, period, base, 'income').map((c) => ({ id: c.categoryId, name: L.categoriesById.get(c.categoryId)?.name ?? 'Uncategorized', amountMinor: c.amountMinor })), [L.state, L.categoriesById, period, base]);
+  const flow = useMemo(() => cashFlowSeries(L.state, lastMonths(12, L.today, L.prefs), base).map((p) => ({
+    label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), income: p.income, spending: p.spending,
+  })), [L.state, L.today, L.prefs, base, fmt]);
+  return (
+    <Page title="Analytics">
+      <Card>
+        <PeriodPicker period={period} onChange={setPeriod} />
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="Income" value={fmt.money(s.income, base)} />
+          <Stat label="Spending" value={fmt.money(s.spending, base)} />
+          <Stat label="Net cash flow" value={fmt.money(s.netCashFlow, base, { signDisplay: 'exceptZero' })} tone={s.netCashFlow < 0 ? 'bad' : undefined} />
+          <Stat label="Savings rate" value={fmt.pct(s.savingsRate, 1)} sub="(income − spending) ÷ income" />
+          <Stat label="Interest paid" value={fmt.money(s.interest, base)} />
+          <Stat label="Fees paid" value={fmt.money(s.fees, base)} />
+          <Stat label="Debt principal repaid" value={fmt.money(s.debtRepayments, base)} />
+          <Stat label="Moved to savings" value={fmt.money(s.movedToSavings, base)} />
+        </div>
+      </Card>
+      <Card title="Spending by category"><CategoryBars rows={spend} currency={base} emptyText="No spending in this period." /></Card>
+      <Card title="Income by category"><CategoryBars rows={income} currency={base} emptyText="No income in this period." /></Card>
+      <Card title="Last 12 months"><CashFlowChart data={flow} currency={base} /></Card>
+      <p className="muted px-1 text-[13px]">Refunds reduce the category they were recorded in. Transfers, card and loan payments and balance adjustments are excluded. Amounts in other currencies aren’t converted and aren’t included here.</p>
+    </Page>
+  );
+}

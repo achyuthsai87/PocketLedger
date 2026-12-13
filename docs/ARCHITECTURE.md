@@ -1,0 +1,108 @@
+# PocketLedger architecture and decisions
+
+Source documents: *PocketLedger Product Specification v1.0*, *Credit Cards & Debt Management Module*, and *Additional Requirements v1.2 (Debt, Google Sheets Backup & Personal Deployment)*. Where they differ, the later document wins unless it would weaken data integrity.
+
+## Layers
+
+| Layer | Folder | Rule |
+|---|---|---|
+| Domain | `src/domain` | Pure functions and types. No React, no Dexie (enforced by ESLint `no-restricted-imports`). Every money rule lives here and is unit-tested. |
+| Persistence / use cases | `src/data` | Dexie schema, versioned migrations, repository functions. Each multi-record write is one IndexedDB transaction. |
+| App | `src/app` | Live ledger provider (one read of all tables, derived with domain functions), UI state (sheets, toasts, confirms), shell. |
+| Presentation | `src/components`, `src/features` | Screens never compute balances, totals or rates themselves; they call domain functions. UI may not import `dexie` directly. |
+
+## Accounting model: double-entry underneath, ordinary screens on top
+
+PocketLedger keeps true double-entry books for one person's money, and hides them. The screens still say *expense*, *income*, *transfer* and *payment*; underneath, every transaction is a **journal entry** whose **lines** (postings) are debits and credits that must be equal.
+
+- **Money** is an integer count of minor units plus an ISO 4217 code. Precision comes from an explicit exponent table (USD 2, JPY 0, BHD 3, ...). Input is parsed with string arithmetic; extra decimals are rejected, never rounded. Decimal strings for display are exact.
+- **Chart of accounts (personal finance only).**
+  - *Your accounts* are the asset and liability accounts: bank, cash and investments; credit cards and loans.
+  - *Categories* are the income and expense accounts. Archiving hides a category; nothing ever deletes one, so no line is orphaned.
+  - *Equity* is three hidden system accounts used only as the balancing side: **Opening balances**, **Balance adjustments**, **Currency exchange**. People never choose them.
+  - Deliberately left out: invoices, receivables/payables, depreciation, accruals, tax ledgers, business entities, manual journal screens.
+- **Sign convention.** A line is a signed integer: debit `+`, credit `−`. Assets and expenses grow with debits; liabilities, income and equity grow with credits. So an account's balance is simply the **sum of its lines**: positive for money you have, negative for money you owe, and net worth is the sum of account balances.
+- **The rule.** An entry has at least two lines, no zero lines, and its lines sum to exactly zero **in every currency**. `assertBalanced` runs inside every builder, so an unbalanced entry can't reach the database; the backup importer and the in-app *Books check* re-verify stored data.
+- **Balances are never stored.** They are sums of lines. The opening balance is an *opening* entry (account vs. Opening balances) dated on the account's start date, kept in step with the account form.
+- **Entries** have a kind (`income`, `expense`, `transfer`, `refund`, `adjustment`, `opening`), a status (`posted`, `pending`, `void`), a calendar date and a soft-delete timestamp. Deleting, restoring or editing an entry always applies to all of its lines at once, so a transfer can never lose a side.
+
+| Event | Debit | Credit | Result |
+|---|---|---|---|
+| Opening balance $1,000 in checking | Checking 1,000 | Opening balances 1,000 | balance starts at $1,000 |
+| Salary $2,000 | Checking 2,000 | Salary 2,000 | income +2,000 |
+| Card purchase $80 | Groceries 80 | Visa 80 | spending +80, card debt +80, bank unchanged |
+| Card payment $200 | Visa 200 | Checking 200 | bank −200, debt −200, debt repaid +200, **no expense line, so no second expense** |
+| Interest $25 / fee on a card | Interest charges / Fees & charges 25 | Visa 25 | expense +25, debt +25 |
+| Refund $40 to the card | Visa 40 | Shopping 40 | spending −40 in that category, debt −40, **never income** |
+| Loan payment $150 = $120 principal + $30 interest | Car loan 120, Interest charges 30 | Checking 150 | only the interest is spending |
+| Transfer $300 with a $2 fee | Savings 300, Fees & charges 2 | Checking 302 | only the fee is spending |
+| $100 → €92 between your accounts | Currency exchange $100; Euro savings €92 | Checking $100; Currency exchange €92 | each currency balances on its own; currencies are never added |
+| Split purchase $60 | Groceries 40, Household 20 | Checking 60 | one debit per category |
+| Reconciliation −$12.34 | Balance adjustments 12.34 | Checking 12.34 | never income or spending |
+
+- **Splits** are simply several category lines; parts must sum exactly to the total (validated before building).
+- **Refunds** credit the purchase's category and can never add up to more than the original purchase.
+
+## Reporting policy (also shown in the app)
+
+- Reports use the transaction date (a calendar date with no time). Only posted entries count.
+- Every figure is read from category lines, so it can be traced line by line. **Income**: credits to income categories. **Spending**: debits to spending categories minus refunds (credits to them), with each refund counted in its own date and category. Transfers, payments, opening balances and adjustments never touch an income or spending category, so they can't leak into income or spending. **Net cash flow** = income − spending. **Savings rate** = net cash flow ÷ income, shown as *N/A* with no income and allowed to go negative.
+- Transfers, debt payments' principal and adjustments are never income or spending. *Moved to savings* (net transfers into savings accounts) and *Debt repaid* (principal paid from asset accounts into cards/loans) are shown as separate, labelled metrics.
+- Amounts in different currencies are never added together. FX conversion with dated rate snapshots is Release 1.2.
+
+## Debt rules
+
+- **Credit utilization** = owed ÷ credit limit, per card. *Unavailable* (not 0%, not a crash) when the limit is missing or zero. **Overall utilization** = total owed on cards with a limit ÷ total of those limits; cards without a limit are excluded and counted. Credit-limit changes are kept as dated history.
+- **Statements** are separate records (closing date, balance, minimum, due date, interest and fees for reference). New statements never overwrite old ones.
+- **Statement status** comes only from posted payments explicitly linked to the statement (a transfer entry whose destination line is on that card): *Paid* (linked payments ≥ balance), *Overdue* (past due and payments made by the due date < minimum), *Partially paid*, *Payment due* (within the reminder window), *Upcoming*. A zero card balance alone never marks a statement paid.
+- **Reminders** (in-app): unpaid statements; otherwise an *estimated* date from the card's due day; loans step from the next payment date by frequency, with each recorded payment covering one installment, so late payments still count.
+
+## Data model (schema v2)
+
+`accounts` (no stored balance; optional `debt` profile: last 4 digits only, credit-limit history, APR in basis points, minimum payment, due/closing days, loan terms, interest method), `entries` (journal entry headers), `postings` (lines: entry id, ledger kind `account`/`category`/`equity`, ledger id, signed amount, currency, role `principal`/`fee`/`interest`/`fx`, memo), `categories` (fixed `sys-*` ids for built-ins; `systemKey` for interest/fees), `statements`, `settings`, `meta`, `backupLog`. All ids are UUIDs except built-in categories and the three equity ids (`eq-opening`, `eq-adjustments`, `eq-fx`). Timestamps are ISO; `updatedAt` on every change.
+
+**Migrations**: Dexie versions are append-only (`this.version(n).stores(...).upgrade(...)`). Backups carry `formatVersion` and `schemaVersion`; older backups are migrated on import, newer ones are refused.
+
+**v1 → v2 (single-entry → double-entry).** `migrateV1` (pure, in `src/domain/legacy`) converts in one pass, used both by the Dexie upgrade (inside the upgrade transaction, so a failure rolls back and leaves v1 data untouched) and by the backup importer:
+- the opening-balance field becomes an *opening* entry;
+- each single record keeps its id and becomes one entry (split rows become category lines);
+- each linked transfer group becomes one entry with the group's id; legs deleted together stay deleted, and a fee removed by an earlier edit stays removed;
+- a record that can't be read as a proper transfer or purchase (never produced by the app) becomes an adjustment for the same amount with a note, so no money is dropped.
+Tests prove on a fixture covering every v1 case, in fake IndexedDB and in real Chromium, that every balance and report figure is unchanged.
+
+## Backups
+
+- JSON backup with every table, counts and a SHA-256 checksum of the canonical data.
+- Optional password protection: AES-256-GCM with a PBKDF2-SHA-256 key (600,000 iterations), browser Web Crypto only. The password is never stored. Wrong passwords and tampering are detected.
+- Import validates format, version, checksum and full ledger integrity before changing anything: every entry must balance per currency and have the shape its kind requires (for example, a purchase must credit one account and debit spending categories), every line must point at an existing account, category or equity account in the right currency, and links (refunds, statements, one opening balance per account) must hold. Restore replaces all data in one transaction, after a typed confirmation. Merge is deliberately not offered yet.
+- CSV export is the journal: one row per line with Debit and Credit columns, the transaction id on every row, line type (Asset, Liability, Income, Expense, Equity), currency codes, and a formula-injection guard. A pivot by account or category reproduces every balance and total.
+
+## Decisions and assumptions
+
+1. **New codebase.** The earlier *Money hub* single-file app stores floats in Claude's cloud storage and has no accounts or liabilities, so it couldn't become this spec's architecture without being replaced anyway. It is left untouched and working. An importer for its backups is planned with goals (1.1).
+2. **Navigation**: Home · Transactions · Analytics · Budget · More (v1.2 suggestion). Goals will live in Budget; debt screens live under More with a Home card, so no extra tabs.
+3. **Calendar dates** for transactions; the chosen time zone only decides what "today" is. This removes time-zone and daylight-saving drift by design.
+4. **Pending** entries are excluded from cleared balances and reports; account pages also show the balance including pending.
+5. **Archived accounts** keep counting in totals and history; they are hidden from new entries.
+6. **Entries before an account's opening date are rejected**, because they would double count the opening balance.
+7. **Deleting a purchase that has refunds is blocked** until the refunds are removed.
+8. **Statement interest/fee fields are informational.** The charge itself is recorded once, as an expense, so it is never counted twice.
+9. **Restore is replace-only** for now; merge needs duplicate detection and conflict rules first.
+10. **Google Sheets backup** (later stage) will use the `drive.file` scope (only files the app creates or you pick), an in-memory access token from Google Identity Services, and a one-tap backup when Google's hour-long token has expired. Browser apps get no silent refresh, so fully automatic daily backup is not promised.
+11. **Double-entry, kept simple.** One journal entry per real-world event (not one per account), equity used only as a hidden balancing side, and no new screens beyond a collapsed *How it's recorded* panel on each transaction and a *Books check* page under More. Fees and interest in a transfer post to the built-in Fees & Interest categories so debt reports can find them.
+
+## Testing
+
+- Unit tests for every accounting rule in the three documents (money parsing/precision, dates incl. leap years and month ends, balances, transfers, cards, refunds, loans, splits, reports, utilization, statements, reminders), the exact debit/credit lines of each kind of entry, refusal of unbalanced entries, and a randomised test (20 seeds × 500 operations across six accounts and three currencies) checking that every entry balances, the accounting equation holds, and balances match an independent replay.
+- Integration tests on IndexedDB (fake-indexeddb): atomic writes and rollbacks, opening balances kept in step with the account, transfer edits/deletes as one entry, the in-place v1 → v2 database upgrade, backup round trips (plain, encrypted, and v1 files), rejection of malformed, tampered, newer or unbalanced files without touching existing data.
+- Component tests (React Testing Library) for the entry sheet: inline validation that keeps input, no double submission, the exact debit/credit lines saved for a purchase and a transfer, split totals.
+- End-to-end tests (Playwright) on iPhone and desktop viewports: dashboard totals reconcile after reload with no external or non-GET requests, refunds, transfer edit/delete, the debit/credit panel and Books check, a real v1 database upgraded in the browser, encrypted backup into a clean install, offline use, no sideways scrolling.
+
+## Roadmap
+
+| Stage | Scope |
+|---|---|
+| Next: debt stages | Payoff planner (avalanche / snowball / custom, month-by-month, estimates labelled), debt analytics from recorded history, interest-charge shortcut from statements, local notifications where permitted. |
+| Release 1.1 | Budgets (refund and rollover rules), savings goals with contributions as transfers, recurring rules with pending confirmations, upcoming bills, Money hub importer. |
+| Google Sheets | OAuth (GIS token model, `drive.file`), spreadsheet per backup with one tab per record type, staged writes then a "latest successful" marker, restore with validation and confirmation, backup history. |
+| Release 1.2 | Investments, net-worth history, multi-currency conversion with dated rates, advanced reports. |

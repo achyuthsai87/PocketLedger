@@ -1,0 +1,49 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import { useFmt, useLedger } from '@/app/ledger';
+import { customPeriod, periodContaining, shiftPeriod, type Period, type PeriodKind } from '@/domain/dates';
+
+const KINDS: { value: PeriodKind; label: string }[] = [
+  { value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'year', label: 'Year' }, { value: 'custom', label: 'Custom' },
+];
+
+export function usePeriod(kind: PeriodKind = 'month') {
+  const { today, prefs } = useLedger();
+  const [period, setPeriod] = useState<Period>(() => (kind === 'custom' ? customPeriod(today, today) : periodContaining(kind, today, prefs)));
+  return { period, setPeriod };
+}
+
+export function PeriodPicker({ period, onChange }: { period: Period; onChange: (p: Period) => void }) {
+  const { today, prefs } = useLedger();
+  const fmt = useFmt();
+  const label =
+    period.kind === 'day' ? fmt.date(period.start, 'weekday')
+      : period.kind === 'month' && prefs.monthStartDay === 1 ? fmt.date(period.start, 'month')
+        : period.kind === 'year' ? period.start.slice(0, 4)
+          : `${fmt.date(period.start, 'short')} – ${fmt.date(period.end, 'short')}`;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-5 gap-1 rounded-[14px] bg-chip p-1" role="radiogroup" aria-label="Period length">
+        {KINDS.map((k) => (
+          <button key={k.value} type="button" role="radio" aria-checked={period.kind === k.value}
+            className={`min-h-9 rounded-[10px] px-1 text-[13px] font-semibold transition-colors ${period.kind === k.value ? 'bg-card text-ink shadow-sm' : 'text-ink2'}`}
+            onClick={() => onChange(k.value === 'custom' ? customPeriod(period.start, period.end) : periodContaining(k.value, today, prefs))}>
+            {k.label}
+          </button>
+        ))}
+      </div>
+      {period.kind === 'custom' ? (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex flex-col"><span className="label">From</span><input type="date" className="input" value={period.start} onChange={(e) => e.target.value && onChange(customPeriod(e.target.value, period.end))} /></label>
+          <label className="flex flex-col"><span className="label">To</span><input type="date" className="input" value={period.end} onChange={(e) => e.target.value && onChange(customPeriod(period.start, e.target.value))} /></label>
+        </div>
+      ) : (
+        <div className="flex items-center gap-1">
+          <button type="button" className="btn btn-ghost px-2" aria-label="Previous period" onClick={() => onChange(shiftPeriod(period, -1, prefs))}><ChevronLeft className="size-5" aria-hidden /></button>
+          <button type="button" className="min-h-11 flex-1 rounded-xl text-center font-semibold" onClick={() => onChange(periodContaining(period.kind as Exclude<PeriodKind, 'custom'>, today, prefs))} aria-label={`${label}. Tap to return to the current period`}>{label}</button>
+          <button type="button" className="btn btn-ghost px-2" aria-label="Next period" onClick={() => onChange(shiftPeriod(period, 1, prefs))}><ChevronRight className="size-5" aria-hidden /></button>
+        </div>
+      )}
+    </div>
+  );
+}
