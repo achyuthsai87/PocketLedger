@@ -3,7 +3,7 @@ import { defaultCategories } from '@/domain/categories';
 import { deviceTimeZone, nowISO } from '@/domain/dates';
 import { migrateV1 } from '@/domain/legacy/migrate';
 import type { V1Data } from '@/domain/legacy/v1';
-import type { Account, CardStatement, Category, JournalEntry, Posting, Settings } from '@/domain/types';
+import type { Account, Budget, CardStatement, Category, Goal, GoalContribution, JournalEntry, Posting, SavedFilter, Settings } from '@/domain/types';
 
 export interface SettingsRow extends Settings {
   key: 'app';
@@ -14,14 +14,40 @@ export interface MetaRow {
   value: unknown;
 }
 
-/** Log of backup attempts (JSON file now, Google Sheets later). */
+/** Log of backup attempts. */
 export interface BackupLogRow {
   id: string;
-  destination: 'json' | 'json-encrypted' | 'google-sheets';
+  destination: 'json' | 'json-encrypted' | 'google-sheets' | 'google-drive';
   status: 'success' | 'failed';
   createdAt: string;
   recordCounts?: Record<string, number>;
   errorMessage?: string | null;
+}
+
+/**
+ * What this device last confirmed in the Google Sheet for one record:
+ * the sheet's revision and fingerprints of the content it was based on.
+ * Device-only bookkeeping: never part of a backup.
+ */
+export interface SyncRecordRow {
+  /** "<tab>|<record id>" */
+  key: string;
+  tab: string;
+  id: string;
+  rev: string;
+  jsonHash: string;
+  cellsHash: string;
+}
+
+/** A record changed both here and in the sheet: both versions are kept until you choose. */
+export interface SyncConflictRow {
+  key: string;
+  tab: string;
+  id: string;
+  detectedAt: string;
+  /** This device's version (canonical JSON), or null if it was deleted here. */
+  localJson: string | null;
+  remote: { rev: string; del: boolean; device: string; updated: string; json: string | null; damaged?: boolean };
 }
 
 export function defaultSettings(): SettingsRow {
@@ -43,6 +69,7 @@ export function defaultSettings(): SettingsRow {
     reminderLeadDays: 5,
     notificationsEnabled: false,
     onboarded: false,
+    ownerName: '',
   };
 }
 
@@ -58,12 +85,26 @@ export const SCHEMA_V1 = {
   backupLog: 'id, createdAt, destination',
 } as const;
 
-/** v2: the double-entry journal replaces transactions and splits. */
-const SCHEMA_V2 = {
+/** v2: the double-entry journal replaces transactions and splits. Never edit. */
+export const SCHEMA_V2 = {
   transactions: null,
   splits: null,
   entries: 'id, kind, date, refundOfId, statementId',
   postings: 'id, entryId, ledgerId',
+} as const;
+
+/** v3: plans and preferences. Purely additive: no existing table or record changes. */
+export const SCHEMA_V3 = {
+  budgets: 'id, categoryId',
+  goals: 'id',
+  goalContributions: 'id, goalId',
+  savedFilters: 'id',
+} as const;
+
+/** v4: device-only sync bookkeeping. Purely additive. */
+const SCHEMA_V4 = {
+  syncRecords: 'key, tab',
+  syncConflicts: 'key',
 } as const;
 
 /**
@@ -97,14 +138,22 @@ export class PocketLedgerDB extends Dexie {
   postings!: Table<Posting, string>;
   categories!: Table<Category, string>;
   statements!: Table<CardStatement, string>;
+  budgets!: Table<Budget, string>;
+  goals!: Table<Goal, string>;
+  goalContributions!: Table<GoalContribution, string>;
+  savedFilters!: Table<SavedFilter, string>;
   settings!: Table<SettingsRow, string>;
   meta!: Table<MetaRow, string>;
   backupLog!: Table<BackupLogRow, string>;
+  syncRecords!: Table<SyncRecordRow, string>;
+  syncConflicts!: Table<SyncConflictRow, string>;
 
   constructor(name = 'pocketledger') {
     super(name);
     this.version(1).stores(SCHEMA_V1);
     this.version(2).stores(SCHEMA_V2).upgrade(upgradeToV2);
+    this.version(3).stores(SCHEMA_V3);
+    this.version(4).stores(SCHEMA_V4);
     this.on('populate', (tx) => {
       const now = nowISO();
       void tx.table('categories').bulkAdd(defaultCategories(now));
@@ -112,8 +161,6 @@ export class PocketLedgerDB extends Dexie {
     });
   }
 }
-
-export const DATA_TABLES = ['accounts', 'entries', 'postings', 'categories', 'statements', 'settings'] as const;
 
 let instance: PocketLedgerDB | null = null;
 

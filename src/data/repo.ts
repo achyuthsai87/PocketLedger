@@ -103,7 +103,7 @@ export async function setAccountArchived(db: PocketLedgerDB, id: string, isArchi
 
 /** Only accounts that were never used can be removed; others are archived. */
 export async function deleteAccount(db: PocketLedgerDB, id: string): Promise<void> {
-  await db.transaction('rw', db.accounts, db.entries, db.postings, db.statements, async () => {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals], async () => {
     const all = await entriesOnAccount(db, id);
     if (all.some((e) => e.kind !== 'opening')) fail({ id: 'This account has entries, so it can only be archived.' });
     for (const e of all) {
@@ -111,6 +111,9 @@ export async function deleteAccount(db: PocketLedgerDB, id: string): Promise<voi
       await db.entries.delete(e.id);
     }
     await db.statements.where('accountId').equals(id).delete();
+    // Goals kept in this account stay; they just no longer name an account.
+    const now = nowISO();
+    for (const g of await db.goals.filter((x) => x.accountId === id).toArray()) await db.goals.update(g.id, { accountId: null, updatedAt: now });
     await db.accounts.delete(id);
   });
 }
@@ -221,7 +224,7 @@ export async function restoreEntries(db: PocketLedgerDB, ids: string[]): Promise
 
 /** Permanently remove soft-deleted entries and their lines (explicit user action only). */
 export async function purgeDeleted(db: PocketLedgerDB): Promise<number> {
-  return db.transaction('rw', db.entries, db.postings, async () => {
+  return db.transaction('rw', db.entries, db.postings, db.goalContributions, async () => {
     const all = await db.entries.toArray();
     const gone = new Set(all.filter((e) => !!e.deletedAt).map((e) => e.id));
     // Keep a purchase that a remaining refund still points to.
@@ -229,6 +232,8 @@ export async function purgeDeleted(db: PocketLedgerDB): Promise<number> {
     const ids = [...gone];
     await db.postings.where('entryId').anyOf(ids).delete();
     await db.entries.bulkDelete(ids);
+    // Goal contributions keep their amount; only the link to the removed transfer goes.
+    for (const c of await db.goalContributions.filter((x) => !!x.entryId && gone.has(x.entryId)).toArray()) await db.goalContributions.update(c.id, { entryId: null });
     return ids.length;
   });
 }
@@ -315,8 +320,11 @@ export async function setMeta(db: PocketLedgerDB, key: string, value: unknown): 
 
 /** Permanently erase every local record and start fresh (explicit, confirmed action). */
 export async function clearAllData(db: PocketLedgerDB): Promise<void> {
-  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.categories, db.statements, db.settings, db.meta, db.backupLog], async () => {
-    await Promise.all([db.accounts.clear(), db.entries.clear(), db.postings.clear(), db.categories.clear(), db.statements.clear(), db.settings.clear(), db.meta.clear(), db.backupLog.clear()]);
+  // Also forgets the Google connection and sync bookkeeping (kept in meta and the sync tables),
+  // so erasing this device can never push deletions to your sheet.
+  const tables = [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.settings, db.meta, db.backupLog, db.syncRecords, db.syncConflicts];
+  await db.transaction('rw', tables, async () => {
+    await Promise.all(tables.map((t) => t.clear()));
     await db.categories.bulkAdd(defaultCategories(nowISO()));
     await db.settings.add(defaultSettings());
   });
@@ -328,8 +336,10 @@ export async function clearAllData(db: PocketLedgerDB): Promise<void> {
  * and their statements.
  */
 export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
-  await db.transaction('rw', db.accounts, db.entries, db.postings, db.statements, async () => {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals], async () => {
     const ids = (await db.accounts.filter((a) => !!a.isSample).toArray()).map((a) => a.id);
+    const now = nowISO();
+    for (const g of await db.goals.filter((x) => !!x.accountId && ids.includes(x.accountId)).toArray()) await db.goals.update(g.id, { accountId: null, updatedAt: now });
     const entryIds = [...new Set((await db.postings.where('ledgerId').anyOf(ids).toArray()).filter((p) => p.ledgerKind === 'account').map((p) => p.entryId))];
     await db.postings.where('entryId').anyOf(entryIds).delete();
     await db.entries.bulkDelete(entryIds);

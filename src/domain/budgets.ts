@@ -1,0 +1,159 @@
+import { customPeriod, diffDays, isISODate, periodContaining, shiftPeriod, type ISODate, type Period, type PeriodPrefs } from './dates';
+import { entriesById, isCounted } from './journal';
+import { isMinor, isSupportedCurrency } from './money';
+import { periodSummary } from './reports';
+import type { Budget, BudgetPeriod, Category, LedgerState } from './types';
+
+/**
+ * Budgets are read against the journal, never written into it.
+ * "Spent" is exactly what the reports call spending:
+ * - debits to spending categories (card purchases, interest and fees included),
+ * - minus refunds, which credit the category they reduce, in the refund's period,
+ * - split purchases count in each part's own category,
+ * - transfers, card and loan payments, opening balances and adjustments never
+ *   touch a spending category, so they can't count,
+ * - only posted entries count; pending, voided and deleted ones don't.
+ * No carryover: each period starts fresh.
+ */
+
+export type BudgetStatus = 'ok' | 'near' | 'over';
+
+/** "Near the limit" from 80% of the budget. */
+export const NEAR_LIMIT = 0.8;
+
+type ReportState = Pick<LedgerState, 'accounts' | 'categories' | 'entries' | 'postings'>;
+
+/** The period a budget covers on a date (its month, or its fixed custom dates). */
+export function budgetPeriod(b: Budget, date: ISODate, prefs: PeriodPrefs): Period {
+  if (b.period === 'custom' && b.startDate && b.endDate) return customPeriod(b.startDate, b.endDate);
+  return periodContaining('month', date, prefs);
+}
+
+/** The amount in force for a period, or null when the budget didn't exist yet. */
+export function budgetAmountFor(b: Budget, period: Period): number | null {
+  let best: { effectiveFrom: ISODate; amountMinor: number } | null = null;
+  for (const a of b.amounts) {
+    if (a.effectiveFrom <= period.start && (!best || a.effectiveFrom >= best.effectiveFrom)) best = a;
+  }
+  return best ? best.amountMinor : null;
+}
+
+/** Net spending per category in a period (refunds already subtracted). */
+export function spendingByCategory(state: Pick<LedgerState, 'categories' | 'entries' | 'postings'>, period: Period, currency: string): Map<string, number> {
+  const expense = new Set(state.categories.filter((c) => c.type === 'expense').map((c) => c.id));
+  const entries = entriesById(state.entries);
+  const out = new Map<string, number>();
+  for (const l of state.postings) {
+    if (l.ledgerKind !== 'category' || l.currencyCode !== currency || !expense.has(l.ledgerId)) continue;
+    const e = entries.get(l.entryId);
+    if (!e || !isCounted(e) || e.date < period.start || e.date > period.end) continue;
+    out.set(l.ledgerId, (out.get(l.ledgerId) ?? 0) + l.amountMinor);
+  }
+  return out;
+}
+
+export interface BudgetProgress {
+  budget: Budget;
+  period: Period;
+  amountMinor: number;
+  /** Net spending in the period; can be negative when refunds exceed purchases. */
+  spentMinor: number;
+  /** amount - spent; negative when over. */
+  remainingMinor: number;
+  /** Share used, 0 when nothing (net) was spent. */
+  ratio: number;
+  status: BudgetStatus;
+}
+
+export function statusFor(spentMinor: number, amountMinor: number): BudgetStatus {
+  if (spentMinor > amountMinor) return 'over';
+  if (spentMinor >= amountMinor * NEAR_LIMIT) return 'near';
+  return 'ok';
+}
+
+/** Spending a budget counts in a period. Pass `byCategory` to reuse one scan for many budgets. */
+export function budgetSpent(b: Budget, state: ReportState, period: Period, byCategory?: Map<string, number>): number {
+  if (b.categoryId === null) return periodSummary(state, period, b.currencyCode).spending;
+  const map = byCategory ?? spendingByCategory(state, period, b.currencyCode);
+  return map.get(b.categoryId) ?? 0;
+}
+
+export function budgetProgress(b: Budget, state: ReportState, period: Period, byCategory?: Map<string, number>): BudgetProgress | null {
+  const amountMinor = budgetAmountFor(b, period);
+  if (amountMinor === null) return null;
+  const spentMinor = budgetSpent(b, state, period, byCategory);
+  return {
+    budget: b, period, amountMinor, spentMinor,
+    remainingMinor: amountMinor - spentMinor,
+    ratio: amountMinor > 0 ? Math.max(spentMinor, 0) / amountMinor : 0,
+    status: statusFor(spentMinor, amountMinor),
+  };
+}
+
+/** Up to `count` periods ending with the one containing `date`, newest first; periods before the budget existed are skipped. */
+export function budgetHistory(b: Budget, state: ReportState, date: ISODate, prefs: PeriodPrefs, count = 6): BudgetProgress[] {
+  if (b.period === 'custom') {
+    const p = budgetProgress(b, state, budgetPeriod(b, date, prefs));
+    return p ? [p] : [];
+  }
+  const out: BudgetProgress[] = [];
+  let period = budgetPeriod(b, date, prefs);
+  for (let i = 0; i < count; i++) {
+    const p = budgetProgress(b, state, period);
+    if (!p) break;
+    out.push(p);
+    period = shiftPeriod(period, -1, prefs);
+  }
+  return out;
+}
+
+/** Days left in a period counting today, 0 once it has ended. */
+export function daysLeft(period: Period, today: ISODate): number {
+  if (today > period.end) return 0;
+  if (today < period.start) return diffDays(period.start, period.end) + 1;
+  return diffDays(today, period.end) + 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Validation                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface BudgetInput {
+  categoryId: string | null;
+  currencyCode: string;
+  period: BudgetPeriod;
+  amountMinor: number;
+  startDate?: ISODate | null;
+  endDate?: ISODate | null;
+  notes?: string | null;
+}
+
+export function validateBudget(input: BudgetInput, ctx: { categories: readonly Category[]; budgets: readonly Budget[] }, editingId?: string): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!isMinor(input.amountMinor) || input.amountMinor <= 0) e.amountMinor = 'Enter a budget above zero.';
+  if (!isSupportedCurrency(input.currencyCode)) e.currencyCode = 'Choose a supported currency.';
+  if (input.categoryId !== null) {
+    const c = ctx.categories.find((x) => x.id === input.categoryId);
+    if (!c || c.type !== 'expense') e.categoryId = 'Choose a spending category.';
+  }
+  if (input.period !== 'monthly' && input.period !== 'custom') e.period = 'Choose monthly or custom dates.';
+  if (input.period === 'custom') {
+    if (!input.startDate || !isISODate(input.startDate)) e.startDate = 'Choose the first day.';
+    if (!input.endDate || !isISODate(input.endDate)) e.endDate = 'Choose the last day.';
+    else if (input.startDate && isISODate(input.startDate) && input.endDate < input.startDate) e.endDate = 'The last day comes after the first.';
+  }
+  if (input.notes && input.notes.trim().length > 200) e.notes = 'Keep notes under 200 characters.';
+  if (input.period === 'monthly') {
+    const clash = ctx.budgets.find((b) => b.id !== editingId && b.period === 'monthly' && b.categoryId === input.categoryId && b.currencyCode === input.currencyCode);
+    if (clash) e.categoryId = input.categoryId === null ? 'You already have a monthly budget for all spending.' : 'This category already has a monthly budget. Edit that one instead.';
+  }
+  return e;
+}
+
+/**
+ * New amount history when a monthly budget's amount changes "from this
+ * period on": earlier periods keep what applied to them.
+ */
+export function withAmountFrom(amounts: readonly { effectiveFrom: ISODate; amountMinor: number }[], from: ISODate, amountMinor: number) {
+  return [...amounts.filter((a) => a.effectiveFrom < from), { effectiveFrom: from, amountMinor }].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1));
+}

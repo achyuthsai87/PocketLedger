@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Archive, ArchiveRestore, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Download, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Card, EmptyState, Field, Page } from '@/components/ui';
+import { useUpdates } from '@/app/updates';
+import { Card, EmptyState, Field, Page, StatusBadge } from '@/components/ui';
+import { FileBackupCard } from '@/features/backup/FileBackupCard';
+import { SyncStatusPanel } from '@/features/backup/status';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { deviceTimeZone } from '@/domain/dates';
@@ -43,6 +46,10 @@ export function Settings() {
   );
   return (
     <Page title="Settings" back="/more">
+      <NameCard />
+      <Card title="Backup & Sync"><SyncStatusPanel showLink /></Card>
+      <FileBackupCard />
+      <UpdatesCard />
       <Card title="Money and dates">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {sel('base', 'Main currency', s.baseCurrency, SUPPORTED_CURRENCIES.map((c) => [c, c]), (v) => void save({ baseCurrency: v }), 'Totals and reports use this currency. Accounts in other currencies are shown separately.')}
@@ -62,6 +69,58 @@ export function Settings() {
         </div>
       </Card>
     </Page>
+  );
+}
+
+function NameCard() {
+  const L = useLedger();
+  const { toast } = useUI();
+  const [name, setName] = useState(L.settings.ownerName ?? '');
+  // Tapping Save also blurs the field; remember what was saved so it saves once.
+  const saved = useRef(L.settings.ownerName ?? '');
+  const save = async () => {
+    const n = name.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (n === saved.current) return;
+    saved.current = n;
+    await repo.updateSettings(getDb(), { ownerName: n });
+    toast(n ? `Saved. Hi, ${n}!` : 'Name removed');
+  };
+  return (
+    <Card title="You">
+      <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <Field label="Your name" htmlFor="owner-name" hint="Used to greet you in the app. Kept on this device and in your backups.">
+          <div className="flex gap-2">
+            <input id="owner-name" className="input flex-1" maxLength={40} autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => void save()} />
+            <button type="submit" className="btn">Save</button>
+          </div>
+        </Field>
+      </form>
+    </Card>
+  );
+}
+
+function UpdatesCard() {
+  const u = useUpdates();
+  const fmt = useFmt();
+  const { toast } = useUI();
+  const check = async () => {
+    const r = await u.check();
+    if (r === 'current') toast('You have the latest version');
+    else if (r === 'available') toast('A new version is ready. Tap Update now.');
+    else if (r === 'offline') toast('You’re offline. Try again when connected.', { tone: 'error' });
+    else if (r === 'unsupported') toast('Updates install automatically the next time the app is reloaded here.', { tone: 'error' });
+    else toast('Couldn’t check for updates right now.', { tone: 'error' });
+  };
+  return (
+    <Card title="App updates" action={u.ready ? <StatusBadge tone="warn">Update ready</StatusBadge> : undefined}>
+      <p className="text-sm">PocketLedger version {__APP_VERSION__}</p>
+      <p className="muted mt-1 text-[13px]">{u.lastChecked ? `Last checked ${fmt.time(new Date(u.lastChecked).toISOString())}. ` : ''}Updating keeps all your data and settings; nothing is re-entered.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {u.ready && <button type="button" className="btn btn-primary" onClick={() => void u.apply()}><Download className="size-4" aria-hidden />Update now</button>}
+        <button type="button" className="btn" disabled={u.checking} onClick={() => void check()}><RefreshCw className={`size-4 ${u.checking ? 'animate-spin' : ''}`} aria-hidden />{u.checking ? 'Checking…' : 'Check for updates'}</button>
+      </div>
+      {!u.supported && <p className="muted mt-2 text-[13px]">Update checks need the installed app (or the website in a normal browser tab).</p>}
+    </Card>
   );
 }
 
@@ -160,7 +219,7 @@ export function About() {
       <Card title="Privacy">
         <ul className="muted flex list-disc flex-col gap-1.5 pl-5 text-sm">
           <li>No account, login, analytics, ads or trackers.</li>
-          <li>Your financial records stay in this browser’s database on this device. The app makes no network requests containing them.</li>
+          <li>Your financial records are stored in this browser’s database on this device. They leave it only if you connect your own Google Sheet in Backup & Sync, and then they go only to your own Apps Script, Sheet and Drive. The Sheet copy is readable in your Google account; Drive backups are encrypted on this device first.</li>
           <li>Card numbers, CVVs, PINs and bank passwords are never requested or stored; cards keep at most the last four digits.</li>
           <li>Browser storage is not an audited encrypted vault, and it can be cleared by the browser, by you, or when a device is lost. Keep backups; a password-protected backup is available.</li>
         </ul>
@@ -173,7 +232,7 @@ export function About() {
         </dl>
       </Card>
       <Card title="Erase all data">
-        <p className="muted text-sm">Permanently deletes every account, entry, statement, category change and setting on this device. Backup files you saved elsewhere are not affected.</p>
+        <p className="muted text-sm">Permanently deletes every account, entry, statement, category change and setting on this device, and disconnects Google here. Your Google Sheet, Drive backups and any backup files you saved are not affected.</p>
         <button type="button" className="btn btn-danger mt-3" onClick={async () => {
           if (await confirm({ title: 'Erase everything?', message: 'This can’t be undone. Export a backup first if you might need this data.', confirmLabel: 'Erase all data', danger: true, requireText: 'DELETE' })) {
             await repo.clearAllData(getDb());
