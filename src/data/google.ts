@@ -38,13 +38,14 @@ export function newDeviceId(): string {
 }
 
 export function newConnection(url: string, secret: string, deviceLabel: string): Connection {
-  return { url: url.trim(), secret, deviceId: newDeviceId(), deviceLabel: deviceLabel.trim().slice(0, 40) || defaultDeviceLabel(), connectedAt: nowISO(), autoSync: true };
+  // Spaces at either end are never part of a secret (they sneak in when pasting).
+  return { url: url.trim(), secret: secret.trim(), deviceId: newDeviceId(), deviceLabel: deviceLabel.trim().slice(0, 40) || defaultDeviceLabel(), connectedAt: nowISO(), autoSync: true };
 }
 
 export function validateConnection(url: string, secret: string): Record<string, string> {
   const e: Record<string, string> = {};
   if (!SCRIPT_URL_RE.test(url.trim())) e.url = 'Paste the web app URL from Apps Script. It starts with https://script.google.com/ and ends in /exec.';
-  if (secret.length < 16) e.secret = 'Use the same secret as in the script: at least 16 characters.';
+  if (secret.trim().length < 16) e.secret = 'Use the same secret as in the script: at least 16 characters.';
   return e;
 }
 
@@ -107,13 +108,37 @@ export async function scriptCall<T extends Record<string, unknown>>(c: Pick<Conn
   }
   if (!j || j.ok !== true) {
     const err = String(j?.error ?? 'Script error');
-    if (err === 'Wrong secret') throw new ScriptError('wrong_secret', 'The secret doesn’t match the one in the script.');
+    if (err === 'Wrong secret') throw new ScriptError('wrong_secret', 'The secret doesn’t match the one in the deployed script.');
     if (err === 'busy') throw new ScriptError('busy', 'Your sheet is busy with another device. Trying again shortly.');
     if (err === 'Unknown action') throw new ScriptError('outdated', 'The script in your sheet is out of date. Paste the latest Code.gs and deploy a new version.');
     if (err === 'drive_missing') throw new ScriptError('no_drive', 'Drive backups need the Drive service: paste appsscript.json from the setup guide and deploy a new version.');
     throw new ScriptError('script', err);
   }
   return j as T;
+}
+
+export type ScriptIdentity = 'pocketledger' | 'other' | 'unknown';
+
+/**
+ * Ask the URL which script it is, with a plain GET (no secret sent).
+ * PocketLedger's script answers {"ok":true,"app":"PocketLedger"}; another
+ * script of yours (Work Clock answers {"ok":true}) is "other".
+ */
+export async function identifyScript(url: string, fetchImpl: typeof fetch = fetch): Promise<ScriptIdentity> {
+  const u = url.trim();
+  if (!SCRIPT_URL_RE.test(u) || isOffline()) return 'unknown';
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 20_000);
+  try {
+    const res = await fetchImpl(u, { method: 'GET', redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: ac.signal });
+    const j = (await res.json()) as Record<string, unknown> | null;
+    if (j?.app === 'PocketLedger') return 'pocketledger';
+    return j?.ok === true ? 'other' : 'unknown';
+  } catch {
+    return 'unknown';
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function pingScript(c: Pick<Connection, 'url' | 'secret'>, fetchImpl?: typeof fetch) {

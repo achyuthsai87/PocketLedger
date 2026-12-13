@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { AlertTriangle, Copy, ExternalLink, HardDriveDownload, Lock, Unplug } from 'lucide-react';
+import { AlertTriangle, Copy, Eye, EyeOff, ExternalLink, HardDriveDownload, Lock, Unplug } from 'lucide-react';
 import codeGs from '../../../apps-script/Code.gs?raw';
 import manifestJson from '../../../apps-script/appsscript.json?raw';
 import { useFmt } from '@/app/ledger';
@@ -7,7 +7,7 @@ import { useSync } from '@/app/sync';
 import { useUI } from '@/app/ui';
 import { Card, Field, StatusBadge, Switch } from '@/components/ui';
 import { getDb } from '@/data/db';
-import { defaultDeviceLabel, newConnection, pingScript, setConnection, validateConnection, type Connection } from '@/data/google';
+import { defaultDeviceLabel, identifyScript, newConnection, pingScript, ScriptError, setConnection, validateConnection, type Connection } from '@/data/google';
 import {
   downloadDriveBackup, listDriveBackups, openDriveBackup, patchDriveState, setBackupPassword, turnOffDriveBackups, validateBackupPassword, type DriveFileInfo,
 } from '@/data/driveBackup';
@@ -31,6 +31,56 @@ async function copy(text: string): Promise<boolean> {
 
 /* ---------------- connect / connection details ---------------- */
 
+interface Problem {
+  title: string;
+  steps: string[];
+}
+
+const REDEPLOY = 'After any change to the script, click Save, then Deploy › Manage deployments › ✏️ Edit › Version: New version › Deploy. Saving alone doesn’t change what the URL runs; the URL stays the same.';
+
+/** Turn a failed connection into the likely cause and what to do. */
+function problemFor(e: unknown): Problem | null {
+  if (!(e instanceof ScriptError)) return null;
+  switch (e.code) {
+    case 'wrong_secret':
+      return {
+        title: 'The URL is your PocketLedger script, but its secret is different',
+        steps: [
+          REDEPLOY,
+          'Compare the secret letter by letter (tap the eye to show it). Capitals matter, and an iPhone capitalises the first letter when you type it there.',
+          'Use only letters and numbers. Spaces, dashes and quotes can be changed by the iPhone.',
+          'Don’t pick a saved password iOS suggests above the keyboard: it may be your Work Clock secret.',
+        ],
+      };
+    case 'outdated':
+      return { title: 'That’s an older PocketLedger script', steps: ['Paste the latest Code.gs (keep your SECRET line).', REDEPLOY] };
+    case 'bad_response':
+    case 'network':
+      return {
+        title: 'The URL didn’t answer like your web app',
+        steps: [
+          'In Apps Script: Deploy › Manage deployments. It must be a Web app with Execute as “Me” and Who has access “Anyone”.',
+          'Copy the Web app URL that ends in /exec (not the editor’s address).',
+          'Check you’re online, then try again.',
+        ],
+      };
+    default:
+      return /SECRET/.test(e.message) ? { title: 'The script still has the example secret', steps: ['Change the SECRET line to your own secret (16+ letters and numbers).', REDEPLOY] } : null;
+  }
+}
+
+function ProblemBox({ p }: { p: Problem }) {
+  return (
+    <div role="alert" className="flex gap-2 rounded-2xl border border-bad/40 p-3 text-sm">
+      <AlertTriangle className="mt-0.5 size-4 flex-none text-bad" aria-hidden />
+      <div>
+        <p className="font-semibold">{p.title}</p>
+        <ol className="mt-1 flex list-decimal flex-col gap-1 pl-5">{p.steps.map((x) => <li key={x}>{x}</li>)}</ol>
+      </div>
+    </div>
+  );
+}
+
 export function ConnectionCard() {
   const s = useSync();
   const { toast, confirm } = useUI();
@@ -40,6 +90,8 @@ export function ConnectionCard() {
   const [auto, setAuto] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [showSecret, setShowSecret] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const db = getDb();
 
   const copyFile = async (text: string, name: string) => {
@@ -52,15 +104,30 @@ export function ConnectionCard() {
     setErrors(e);
     if (Object.keys(e).length || busy) return;
     setBusy(true);
+    setProblem(null);
     try {
       const conn: Connection = { ...newConnection(url, secret, label), autoSync: auto };
+      // Which script is this? (A plain GET: the secret isn't sent.)
+      if ((await identifyScript(conn.url)) === 'other') {
+        setProblem({
+          title: 'This URL is a different Apps Script (maybe Work Clock’s)',
+          steps: [
+            'Open your PocketLedger Google Sheet, then Extensions › Apps Script.',
+            'Deploy › Manage deployments, and copy that Web app URL (it ends in /exec).',
+            'Opened in Safari, the right URL shows {"ok":true,"app":"PocketLedger"}.',
+          ],
+        });
+        return;
+      }
       await pingScript(conn);
       await setConnection(db, conn);
       const outcome = await startSync(db, conn);
       toast(outcome === 'uploaded' ? 'Connected. Your records are now in the sheet.' : outcome === 'downloaded' ? 'Connected. Your data was loaded from the sheet.' : 'Connected. Choose which data to keep below.');
       setSecret('');
     } catch (err) {
-      toast(errText(err, 'Couldn’t connect.'), { tone: 'error' });
+      const p = problemFor(err);
+      if (p) setProblem(p);
+      else toast(errText(err, 'Couldn’t connect.'), { tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -112,10 +179,18 @@ export function ConnectionCard() {
       </div>
       <form className="mt-4 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         <Field label="Web app URL" htmlFor="g-url" error={errors.url}><input id="g-url" className="input" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="https://script.google.com/macros/s/…/exec" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
-        <Field label="Secret" htmlFor="g-secret" error={errors.secret} hint="The same secret you put in the script."><input id="g-secret" type="password" className="input" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} /></Field>
+        <Field label="Secret" htmlFor="g-secret" error={errors.secret} hint="The same secret you put in the script.">
+          <div className="flex gap-2">
+            <input id="g-secret" type={showSecret ? 'text' : 'password'} className="input flex-1" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={secret} onChange={(e) => setSecret(e.target.value)} />
+            <button type="button" className="btn" aria-label={showSecret ? 'Hide secret' : 'Show secret'} aria-pressed={showSecret} onClick={() => setShowSecret((v) => !v)}>
+              {showSecret ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+            </button>
+          </div>
+        </Field>
         <Field label="Name for this device" htmlFor="g-label"><input id="g-label" className="input" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
         <Switch checked={auto} onChange={setAuto} label="Sync automatically" hint="You can still sync by hand at any time." />
         <p className="muted text-[13px]">Connecting uploads your records to your sheet (or loads them from it if this device is new). The sheet is readable in your Google account; it is not encrypted.</p>
+        {problem && <ProblemBox p={problem} />}
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Connecting…' : 'Connect'}</button>
       </form>
     </Card>

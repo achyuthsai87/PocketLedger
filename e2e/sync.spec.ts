@@ -15,9 +15,9 @@ const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx_E2E_deployment_12
 async function google(target: Page | BrowserContext, script: FakeScript) {
   await target.route('https://script.google.com/**', async (route) => {
     const req = route.request();
-    if (req.method() !== 'POST') return route.fulfill({ status: 405, body: '' });
+    if (req.method() !== 'POST' && req.method() !== 'GET') return route.fulfill({ status: 405, body: '' });
     try {
-      const res = await script.fetch(SCRIPT_URL, { method: 'POST', body: req.postData() ?? '' });
+      const res = await script.fetch(SCRIPT_URL, req.method() === 'GET' ? { method: 'GET' } : { method: 'POST', body: req.postData() ?? '' });
       await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(await res.json()) });
     } catch {
       await route.abort('failed');
@@ -124,4 +124,32 @@ test('a second device loads the sheet; a record changed on both asks which to ke
   await expectHome(b, same);
   await ctxA.close();
   await ctxB.close();
+});
+
+test('says exactly what is wrong: a different secret, or another script’s URL', async ({ page }) => {
+  const script = loadAppsScriptFrom(CODE, SECRET);
+  await google(page, script);
+  // Work Clock's script answers {"ok":true} and "Wrong secret", like any other script of yours.
+  const WORK_CLOCK = 'https://script.google.com/macros/s/AKfycbx_WORKCLOCK_123/exec';
+  await page.route(WORK_CLOCK, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: route.request().method() === 'GET' ? '{"ok":true}' : '{"ok":false,"error":"Wrong secret"}' }));
+  await page.goto('/#/backup');
+
+  await page.getByLabel('Web app URL').fill(SCRIPT_URL);
+  await page.getByLabel('Secret', { exact: true }).fill(`E${SECRET.slice(1)}`); // capital first letter
+  await page.getByRole('button', { name: 'Show secret' }).click();
+  await expect(page.getByLabel('Secret', { exact: true })).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'its secret is different' })).toBeVisible();
+  await expect(page.getByRole('alert').getByText(/Version: New version/)).toBeVisible();
+
+  await page.getByLabel('Web app URL').fill(WORK_CLOCK);
+  await page.getByLabel('Secret', { exact: true }).fill(SECRET);
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'different Apps Script' })).toBeVisible();
+
+  // Spaces pasted around the right secret don't matter.
+  await page.getByLabel('Web app URL').fill(SCRIPT_URL);
+  await page.getByLabel('Secret', { exact: true }).fill(`  ${SECRET} `);
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByText(/^Connected\./)).toBeVisible();
 });
