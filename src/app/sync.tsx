@@ -16,7 +16,7 @@ const DEBOUNCE_MS = 12_000;
 const BACKOFF_MS = [15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 1_800_000];
 const backoff = (attempt: number) => BACKOFF_MS[Math.min(Math.max(attempt, 1), BACKOFF_MS.length) - 1] as number;
 
-export type SyncStatus = 'off' | 'synced' | 'pending' | 'syncing' | 'waiting' | 'failed' | 'attention';
+export type SyncStatus = 'off' | 'setup' | 'synced' | 'pending' | 'syncing' | 'waiting' | 'failed' | 'attention';
 export type BackupStatus = 'off' | 'completed' | 'due' | 'running' | 'failed';
 
 export interface SyncCtx {
@@ -197,7 +197,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => clearTimer(), []);
 
   const conflicts = useMemo(() => info?.conflicts ?? [], [info?.conflicts]);
-  const syncStatus: SyncStatus = !conn || (!st?.sheetId && !st?.hold) ? 'off'
+  const syncStatus: SyncStatus = !conn ? 'off'
+    : !st?.sheetId && !st?.hold ? 'setup'
     : syncing ? 'syncing'
     : st?.hold || conflicts.length ? 'attention'
     : !online ? (pending && conn ? 'waiting' : 'synced')

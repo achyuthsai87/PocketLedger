@@ -4,10 +4,13 @@ import { useFmt } from '@/app/ledger';
 import { useSync, type BackupStatus, type SyncStatus } from '@/app/sync';
 import { useUI } from '@/app/ui';
 import { StatusBadge } from '@/components/ui';
+import { getDb } from '@/data/db';
 import { nextBackupAt } from '@/data/driveBackup';
+import { startSync } from '@/data/sync';
 
 export const SYNC_LABEL: Record<SyncStatus, { text: string; tone: 'good' | 'warn' | 'bad' | 'neutral' }> = {
   off: { text: 'Not connected', tone: 'neutral' },
+  setup: { text: 'Setup not finished', tone: 'warn' },
   synced: { text: 'Synced', tone: 'good' },
   pending: { text: 'Changes waiting', tone: 'neutral' },
   syncing: { text: 'Syncing…', tone: 'neutral' },
@@ -39,6 +42,15 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
       else toast(r.conflicts ? `Synced. ${r.conflicts} record${r.conflicts === 1 ? '' : 's'} need your choice.` : 'Synced');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Sync failed. Your data here is safe.', { tone: 'error' });
+    }
+  };
+  const finish = async () => {
+    if (!s.connection) return;
+    try {
+      const outcome = await startSync(getDb(), s.connection);
+      toast(outcome === 'uploaded' ? 'Connected. Your records are now in the sheet.' : outcome === 'downloaded' ? 'Connected. Your data was loaded from the sheet.' : 'Connected. Choose which data to keep below.');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Couldn’t finish connecting. Your data here is safe.', { tone: 'error' });
     }
   };
   const backup = async () => {
@@ -76,9 +88,16 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
         {s.syncStatus === 'failed' && s.sync?.lastError && <p role="alert" className="mt-1 text-[13px] text-bad">{s.sync.lastError} The sheet is out of date until this works; your data here is safe.</p>}
         {s.syncStatus === 'waiting' && <p className="muted mt-1 text-[13px]">You’re offline. Changes are saved here and will sync when you’re back online.</p>}
         {!s.connection.autoSync && <p className="muted mt-1 text-[13px]">Automatic sync is off.</p>}
-        <button type="button" className="btn mt-2" disabled={s.syncing || s.syncStatus === 'off'} onClick={() => void sync()}>
-          <RefreshCw className={`size-4 ${s.syncing ? 'animate-spin' : ''}`} aria-hidden />{s.syncStatus === 'failed' ? 'Retry sync' : 'Sync now'}
-        </button>
+        {s.syncStatus === 'setup' ? (
+          <>
+            <p className="muted mt-1 text-[13px]">The first sync with your sheet didn’t finish (nothing here was changed).</p>
+            <button type="button" className="btn btn-primary mt-2" onClick={() => void finish()}>Finish connecting</button>
+          </>
+        ) : (
+          <button type="button" className="btn mt-2" disabled={s.syncing || s.syncStatus === 'off'} onClick={() => void sync()}>
+            <RefreshCw className={`size-4 ${s.syncing ? 'animate-spin' : ''}`} aria-hidden />{s.syncStatus === 'failed' ? 'Retry sync' : 'Sync now'}
+          </button>
+        )}
       </div>
       <div className="border-t border-line pt-3">
         <div className="row">
