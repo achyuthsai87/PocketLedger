@@ -1,5 +1,7 @@
 # PocketLedger
 
+**Open the app:** https://achyuthsai87.github.io/PocketLedger/ (on iPhone, open it in Safari, then Share → Add to Home Screen).
+
 A private, offline-first personal finance app: accounts, income, spending, transfers, credit cards and loans, with balances derived exactly from what you record. Installable on iPhone, Android and desktop as a web app. No account, no server, no tracking.
 
 Underneath, it keeps **double-entry books**: every transaction is saved as debits and credits that must be equal, so money can't appear or vanish by mistake. On top, the screens stay ordinary: add an expense, income or transfer. Open any transaction's *How it's recorded* panel to see its two sides, or *More → Books check* for proof that everything balances.
