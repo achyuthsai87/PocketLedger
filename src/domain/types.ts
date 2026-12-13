@@ -4,8 +4,10 @@ import type { ISODate } from './dates';
  * Version of the stored data shape (backups carry it; older ones are
  * migrated on import). v1: single-entry records with linked transfer legs.
  * v2: double-entry journal (entries + balanced postings).
+ * v3: adds budgets, savings goals (with contributions) and saved filters.
+ *     These are plans and preferences: they never create journal lines.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /* ------------------------------------------------------------------ */
 /* Chart of accounts (personal finance only)                           */
@@ -200,6 +202,8 @@ export interface Settings {
   reminderLeadDays: number;
   notificationsEnabled: boolean;
   onboarded: boolean;
+  /** How the app greets you; stored only on this device (and in your backups). */
+  ownerName?: string;
 }
 
 export interface LedgerState {
@@ -208,4 +212,102 @@ export interface LedgerState {
   postings: Posting[];
   categories: Category[];
   statements: CardStatement[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Plans (schema v3). None of these move money: budgets and goals are   */
+/* read against the journal, so they can never change a balance, income */
+/* or spending.                                                          */
+/* ------------------------------------------------------------------ */
+
+export type BudgetPeriod = 'monthly' | 'custom';
+
+/** A budget amount and the first day it applies from (a period start). */
+export interface BudgetAmount {
+  effectiveFrom: ISODate;
+  amountMinor: number;
+}
+
+export interface Budget {
+  id: string;
+  /** An expense category, or null for all spending. */
+  categoryId: string | null;
+  currencyCode: string;
+  period: BudgetPeriod;
+  /** Custom budgets only: the dates covered, inclusive. */
+  startDate?: ISODate | null;
+  endDate?: ISODate | null;
+  /**
+   * Amount history. A monthly budget edited "from this month on" gains an
+   * entry, so earlier months keep the amount that applied to them.
+   */
+  amounts: BudgetAmount[];
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Goal {
+  id: string;
+  name: string;
+  targetMinor: number;
+  currencyCode: string;
+  targetDate?: ISODate | null;
+  description?: string | null;
+  /** The account where the money for this goal is kept (optional). */
+  accountId?: string | null;
+  isArchived: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Money set aside for a goal (positive) or taken back (negative). An
+ * allocation, not a journal entry: it labels money already in your
+ * accounts. When real money was moved at the same time, entryId points at
+ * that transfer.
+ */
+export interface GoalContribution {
+  id: string;
+  goalId: string;
+  date: ISODate;
+  amountMinor: number;
+  note?: string | null;
+  entryId?: string | null;
+  createdAt: string;
+}
+
+export type FilterType = 'all' | 'income' | 'spending' | 'transfers' | 'refunds' | 'pending';
+export type FilterRange = 'this_month' | 'last_month' | 'this_year' | 'last_30_days';
+
+/** A transaction-list filter. Amounts are typed decimals, read in each row's currency. */
+export interface FilterSpec {
+  type?: FilterType;
+  text?: string | null;
+  accountId?: string | null;
+  /** Only rows paid with a credit card. */
+  cardsOnly?: boolean;
+  categoryId?: string | null;
+  /** Rows in the built-in "Other" categories. */
+  otherCategory?: boolean;
+  range?: FilterRange | null;
+  from?: ISODate | null;
+  to?: ISODate | null;
+  minAmount?: string | null;
+  maxAmount?: string | null;
+}
+
+export interface SavedFilter {
+  id: string;
+  name: string;
+  spec: FilterSpec;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlanState {
+  budgets: Budget[];
+  goals: Goal[];
+  contributions: GoalContribution[];
 }

@@ -1,0 +1,65 @@
+import { expect, type Page } from '@playwright/test';
+
+export const ORIGIN = 'http://localhost:4173';
+
+export async function openAdd(page: Page) {
+  await page.getByRole('button', { name: 'Add a transaction' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+}
+export async function closed(page: Page) {
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+export const stat = (page: Page, label: string) => page.locator(`p:text-is("${label}") + p`).first();
+
+export async function addAccount(page: Page, a: { type: string; name: string; amount: string; limit?: string }) {
+  await page.getByLabel('Type').selectOption(a.type);
+  await page.getByLabel(/^(Account|Card|Loan) name$/).fill(a.name);
+  await page.getByLabel(/^(Opening balance|Current outstanding balance)$/).fill(a.amount);
+  if (a.limit) await page.getByLabel('Credit limit').fill(a.limit);
+  await page.getByRole('button', { name: 'Add account' }).click();
+  await closed(page);
+}
+
+export async function entry(page: Page, e: { mode: 'Expense' | 'Income' | 'Transfer'; amount: string; account: string; to?: string; category?: string; submit: string }) {
+  await openAdd(page);
+  await page.getByRole('radio', { name: e.mode, exact: true }).click();
+  await page.getByLabel('Amount', { exact: true }).fill(e.amount);
+  if (e.mode === 'Transfer') {
+    await page.getByLabel('From', { exact: true }).selectOption({ label: `${e.account} · USD` });
+    await page.getByLabel(/^(To|Pay toward)$/).selectOption({ label: `${e.to} · USD` });
+  } else {
+    await page.getByLabel(e.mode === 'Income' ? 'Received in' : 'Paid from').selectOption({ label: `${e.account} · USD` });
+    await page.getByRole('button', { name: e.category, exact: true }).click();
+  }
+  await page.getByRole('button', { name: e.submit }).click();
+  await closed(page);
+}
+
+export async function setUpLedger(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add my first account' }).click();
+  await addAccount(page, { type: 'checking', name: 'Checking', amount: '1000' });
+  await page.goto('/#/accounts');
+  for (const a of [{ type: 'savings', name: 'Savings', amount: '500' }, { type: 'credit_card', name: 'Visa', amount: '200', limit: '5000' }]) {
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await addAccount(page, a);
+  }
+  await page.goto('/#/');
+  await entry(page, { mode: 'Income', amount: '2000', account: 'Checking', category: 'Salary', submit: 'Add income' });
+  await entry(page, { mode: 'Expense', amount: '85.40', account: 'Checking', category: 'Groceries', submit: 'Add expense' });
+  await entry(page, { mode: 'Transfer', amount: '300', account: 'Checking', to: 'Savings', submit: 'Add transfer' });
+  await entry(page, { mode: 'Expense', amount: '50', account: 'Visa', category: 'Groceries', submit: 'Add expense' });
+  await entry(page, { mode: 'Transfer', amount: '200', account: 'Checking', to: 'Visa', submit: 'Record payment' });
+}
+
+export async function expectHome(page: Page, v: { cash: string; owed: string; worth: string; income: string; spending: string; flow: string; rate: string }) {
+  await page.goto('/#/');
+  await expect(page.getByText('Cash and bank').locator('+ p')).toHaveText(v.cash);
+  await expect(stat(page, 'Card balances owed')).toHaveText(v.owed);
+  await expect(stat(page, 'Net worth')).toHaveText(v.worth);
+  await expect(stat(page, 'Income')).toHaveText(v.income);
+  await expect(stat(page, 'Spending')).toHaveText(v.spending);
+  await expect(stat(page, 'Net cash flow')).toHaveText(v.flow);
+  await expect(stat(page, 'Savings rate')).toHaveText(v.rate);
+}
+

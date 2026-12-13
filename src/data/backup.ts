@@ -1,9 +1,10 @@
 import { nowISO } from '@/domain/dates';
 import { migrateV1 } from '@/domain/legacy/migrate';
 import type { V1Data } from '@/domain/legacy/v1';
-import { SCHEMA_VERSION, type Account, type CardStatement, type Category, type JournalEntry, type LedgerState, type Posting, type Settings } from '@/domain/types';
+import { checkPlanIntegrity } from '@/domain/plans';
+import { SCHEMA_VERSION, type Account, type Budget, type CardStatement, type Category, type Goal, type GoalContribution, type JournalEntry, type LedgerState, type Posting, type SavedFilter, type Settings } from '@/domain/types';
 import { checkLedgerIntegrity } from '@/domain/validation';
-import { defaultSettings, type BackupLogRow, type PocketLedgerDB } from './db';
+import { defaultSettings, type BackupLogRow, type PocketLedgerDB, type SyncRecordRow } from './db';
 
 /**
  * Backup file format. A plain backup is JSON with a SHA-256 checksum of its
@@ -12,6 +13,8 @@ import { defaultSettings, type BackupLogRow, type PocketLedgerDB } from './db';
  * format and schema version; older versions are migrated on import and
  * newer ones are refused rather than guessed at. Schema v2 stores the
  * double-entry journal: entries plus their balanced lines (postings).
+ * Schema v3 adds budgets, savings goals with their contributions, and
+ * saved filters.
  */
 export const BACKUP_FORMAT = 'pocketledger-backup';
 export const ENCRYPTED_FORMAT = 'pocketledger-backup-encrypted';
@@ -25,8 +28,15 @@ export interface BackupData {
   postings: Posting[];
   categories: Category[];
   statements: CardStatement[];
+  budgets: Budget[];
+  goals: Goal[];
+  goalContributions: GoalContribution[];
+  savedFilters: SavedFilter[];
   settings: Settings | null;
 }
+
+const PLAN_LISTS = ['budgets', 'goals', 'goalContributions', 'savedFilters'] as const;
+type BackupDataV2 = Omit<BackupData, (typeof PLAN_LISTS)[number]>;
 
 /** Data section of a schema v1 file (single-entry records). */
 type BackupDataV1 = V1Data & { settings: Settings | null };
@@ -35,6 +45,7 @@ type BackupDataV1 = V1Data & { settings: Settings | null };
 const REQUIRED_LISTS: Record<number, string[]> = {
   1: ['accounts', 'transactions', 'splits', 'categories', 'statements'],
   2: ['accounts', 'entries', 'postings', 'categories', 'statements'],
+  3: ['accounts', 'entries', 'postings', 'categories', 'statements', ...PLAN_LISTS],
 };
 
 export interface BackupFile {
@@ -54,6 +65,8 @@ export interface EncryptedBackupFile {
   kdf: { name: 'PBKDF2'; hash: 'SHA-256'; iterations: number; salt: string };
   cipher: { name: 'AES-GCM'; iv: string };
   ciphertext: string;
+  /** Which saved backup password made this file (for automatic Drive backups). */
+  keyId?: string;
 }
 
 export type BackupCheck =
@@ -91,6 +104,8 @@ function countsOf(d: BackupData): Record<string, number> {
     lines: d.postings.length,
     categories: d.categories.length,
     statements: d.statements.length,
+    budgets: d.budgets.length,
+    goals: d.goals.length,
   };
 }
 
@@ -102,15 +117,28 @@ function stripKey<T extends { key?: string }>(row: T | undefined | null): Omit<T
 
 /* ---------------- export ---------------- */
 
-export async function createBackup(db: PocketLedgerDB, appVersion: string): Promise<BackupFile> {
-  const data = await db.transaction('r', [db.accounts, db.entries, db.postings, db.categories, db.statements, db.settings], async () => ({
+/** Every record, read in one transaction so the copy is consistent. */
+export async function readData(db: PocketLedgerDB): Promise<BackupData> {
+  return db.transaction('r', [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.settings], async () => ({
     accounts: await db.accounts.toArray(),
     entries: await db.entries.toArray(),
     postings: await db.postings.toArray(),
     categories: await db.categories.toArray(),
     statements: await db.statements.toArray(),
+    budgets: await db.budgets.toArray(),
+    goals: await db.goals.toArray(),
+    goalContributions: await db.goalContributions.toArray(),
+    savedFilters: await db.savedFilters.toArray(),
     settings: stripKey(await db.settings.get('app')) as Settings | null,
   }));
+}
+
+export async function createBackup(db: PocketLedgerDB, appVersion: string): Promise<BackupFile> {
+  return backupFileFor(await readData(db), appVersion);
+}
+
+/** Wrap a data set as a backup file (with its record counts and checksum). */
+export async function backupFileFor(data: BackupData, appVersion: string): Promise<BackupFile> {
   return {
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION,
@@ -122,7 +150,7 @@ export async function createBackup(db: PocketLedgerDB, appVersion: string): Prom
   };
 }
 
-async function deriveKey(password: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
+export async function deriveKey(password: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
@@ -130,19 +158,29 @@ async function deriveKey(password: string, salt: Uint8Array, iterations: number)
 export async function encryptBackup(backup: BackupFile, password: string, iterations = PBKDF2_ITERATIONS): Promise<EncryptedBackupFile> {
   if (password.length < 8) throw new Error('Use a password of at least 8 characters.');
   const salt = crypto.getRandomValues(new Uint8Array(16));
+  return encryptWithKey(backup, await deriveKey(password, salt, iterations), { salt: toB64(salt), iterations });
+}
+
+/**
+ * Encrypt with an already derived key. The file records the salt and
+ * iteration count, so the same password opens it on any device.
+ */
+export async function encryptWithKey(backup: BackupFile, key: CryptoKey, kdf: { salt: string; iterations: number; keyId?: string }): Promise<EncryptedBackupFile> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveKey(password, salt, iterations);
   const plain = new TextEncoder().encode(JSON.stringify(backup));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, plain as BufferSource));
   return {
     format: ENCRYPTED_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION,
     exportedAt: backup.exportedAt,
-    kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations, salt: toB64(salt) },
+    kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: kdf.iterations, salt: kdf.salt },
     cipher: { name: 'AES-GCM', iv: toB64(iv) },
     ciphertext: toB64(ct),
+    ...(kdf.keyId ? { keyId: kdf.keyId } : {}),
   };
 }
+
+export { PBKDF2_ITERATIONS, sha256Hex, toB64, fromB64 };
 
 /* ---------------- import: validate everything before touching the database ---------------- */
 
@@ -151,15 +189,23 @@ const MIGRATIONS: Record<number, (d: unknown) => unknown> = {
   1: (d) => {
     const v1 = d as BackupDataV1;
     const v2 = migrateV1(v1, { newId: () => crypto.randomUUID() });
-    return { ...v2, settings: v1.settings ?? null } satisfies BackupData;
+    return { ...v2, settings: v1.settings ?? null } satisfies BackupDataV2;
   },
+  // v2 -> v3: no budgets, goals or saved filters existed yet.
+  2: (d) => ({ ...(d as BackupDataV2), budgets: [], goals: [], goalContributions: [], savedFilters: [] }) satisfies BackupData,
 };
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
-export async function readBackup(text: string, password?: string): Promise<BackupCheck> {
+/**
+ * Validate a backup file completely before anything is changed: JSON,
+ * format, schema version, checksum, every record list, links between
+ * records and the double-entry books. Encrypted files need the password,
+ * or the saved key that made them (`key`, matched by its keyId).
+ */
+export async function readBackup(text: string, password?: string, saved?: { key: CryptoKey; keyId: string }): Promise<BackupCheck> {
   const bad = (...errors: string[]): BackupCheck => ({ ok: false, reason: 'invalid', errors });
   if (text.length > MAX_BYTES) return bad('This file is too large to be a PocketLedger backup.');
   let parsed: unknown;
@@ -174,12 +220,13 @@ export async function readBackup(text: string, password?: string): Promise<Backu
   if (parsed.format === ENCRYPTED_FORMAT) {
     encrypted = true;
     if (Number(parsed.formatVersion) > BACKUP_FORMAT_VERSION) return bad('This backup was made by a newer version of PocketLedger. Update the app first.');
-    if (!password) return { ok: false, reason: 'needs_password', errors: ['This backup is password-protected.'] };
+    const useSaved = !!saved && parsed.keyId === saved.keyId;
+    if (!password && !useSaved) return { ok: false, reason: 'needs_password', errors: ['This backup is password-protected.'] };
     const kdf = parsed.kdf as EncryptedBackupFile['kdf'] | undefined;
     const cipher = parsed.cipher as EncryptedBackupFile['cipher'] | undefined;
     if (!kdf || !cipher || typeof parsed.ciphertext !== 'string' || kdf.name !== 'PBKDF2' || cipher.name !== 'AES-GCM') return bad('The encrypted backup is incomplete.');
     try {
-      const key = await deriveKey(password, fromB64(kdf.salt), Number(kdf.iterations));
+      const key = useSaved && saved ? saved.key : await deriveKey(password ?? '', fromB64(kdf.salt), Number(kdf.iterations));
       const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(cipher.iv) as BufferSource }, key, fromB64(parsed.ciphertext) as BufferSource);
       parsed = JSON.parse(new TextDecoder().decode(plain));
     } catch {
@@ -216,7 +263,7 @@ export async function readBackup(text: string, password?: string): Promise<Backu
   }
   const data = migrated as BackupData;
   const state: LedgerState = { accounts: data.accounts, entries: data.entries, postings: data.postings, categories: data.categories, statements: data.statements };
-  const problems = checkLedgerIntegrity(state);
+  const problems = [...checkLedgerIntegrity(state), ...checkPlanIntegrity(data, state)];
   if (problems.length) return bad(...problems.slice(0, 10));
 
   const backup: BackupFile = { ...(parsed as unknown as BackupFile), schemaVersion: SCHEMA_VERSION, data };
@@ -225,17 +272,29 @@ export async function readBackup(text: string, password?: string): Promise<Backu
 
 /**
  * Replace everything on this device with a validated backup, in one
- * transaction: if any write fails, nothing changes.
+ * transaction: if any write fails, nothing changes. `sync` replaces the
+ * device's sync bookkeeping in the same transaction (used when starting
+ * from the Google Sheet), so data and bookkeeping can never disagree.
  */
-export async function restoreBackup(db: PocketLedgerDB, backup: BackupFile): Promise<void> {
+export async function restoreBackup(db: PocketLedgerDB, backup: BackupFile, sync?: { records: SyncRecordRow[] }): Promise<void> {
   const d = backup.data;
-  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.categories, db.statements, db.settings, db.meta], async () => {
-    await Promise.all([db.accounts.clear(), db.entries.clear(), db.postings.clear(), db.categories.clear(), db.statements.clear(), db.settings.clear()]);
+  const tables = [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.settings];
+  await db.transaction('rw', [...tables, db.meta, db.syncRecords, db.syncConflicts], async () => {
+    if (sync) {
+      await db.syncRecords.clear();
+      await db.syncConflicts.clear();
+      await db.syncRecords.bulkAdd(sync.records);
+    }
+    await Promise.all(tables.map((t) => t.clear()));
     await db.accounts.bulkAdd(d.accounts);
     await db.categories.bulkAdd(d.categories);
     await db.entries.bulkAdd(d.entries);
     await db.postings.bulkAdd(d.postings);
     await db.statements.bulkAdd(d.statements);
+    await db.budgets.bulkAdd(d.budgets);
+    await db.goals.bulkAdd(d.goals);
+    await db.goalContributions.bulkAdd(d.goalContributions);
+    await db.savedFilters.bulkAdd(d.savedFilters);
     await db.settings.put({ ...defaultSettings(), ...(d.settings ?? {}), onboarded: true, key: 'app' });
     await db.meta.put({ key: 'lastRestore', value: { at: nowISO(), from: backup.exportedAt, counts: countsOf(d) } });
   });

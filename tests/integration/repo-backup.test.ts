@@ -174,8 +174,8 @@ describe('upgrading an existing v1 database', () => {
     old.close();
 
     const db = await freshDb(name);
-    expect(db.verno).toBe(2);
-    expect(db.tables.map((t) => t.name).sort()).toEqual(['accounts', 'backupLog', 'categories', 'entries', 'meta', 'postings', 'settings', 'statements']);
+    expect(db.verno).toBe(4);
+    expect(db.tables.map((t) => t.name).sort()).toEqual(['accounts', 'backupLog', 'budgets', 'categories', 'entries', 'goalContributions', 'goals', 'meta', 'postings', 'savedFilters', 'settings', 'statements', 'syncConflicts', 'syncRecords']);
     const state = await repo.loadState(db);
     expect(checkLedgerIntegrity(state)).toEqual([]);
     expect(checkBooks(state).ok).toBe(true);
@@ -208,8 +208,8 @@ describe('backup and restore', () => {
   it('round-trips everything into a clean installation with identical balances', async () => {
     const { db } = await populated();
     const file = await createBackup(db, '0.2.0');
-    expect(file.schemaVersion).toBe(2);
-    expect(file.integrity.counts).toMatchObject({ accounts: 3, transactions: 3, entries: 6, statements: 1 });
+    expect(file.schemaVersion).toBe(3);
+    expect(file.integrity.counts).toMatchObject({ accounts: 3, transactions: 3, entries: 6, statements: 1, budgets: 0, goals: 0 });
     const fresh = await freshDb();
     const check = await readBackup(JSON.stringify(file));
     expect(check.ok).toBe(true);
@@ -261,7 +261,7 @@ describe('backup and restore', () => {
     const check = await readBackup(text);
     expect(check.ok).toBe(true);
     if (!check.ok) return;
-    expect(check.backup.schemaVersion).toBe(2);
+    expect(check.backup.schemaVersion).toBe(3);
     const fresh = await freshDb();
     await restoreBackup(fresh, check.backup);
     const after = balancesByAccount(await repo.loadState(fresh));

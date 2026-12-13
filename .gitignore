@@ -13,3 +13,6 @@ pocketledger-backup-*.json
 *.encrypted.json
 pocketledger-transactions-*.csv
 *.backup.json
+
+# Drive backup files downloaded from Google
+PocketLedger_*.json

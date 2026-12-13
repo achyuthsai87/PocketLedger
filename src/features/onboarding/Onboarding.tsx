@@ -22,7 +22,7 @@ export function Onboarding() {
       </div>
       <div className="flex gap-3 rounded-2xl border border-line bg-card p-4 text-sm">
         <ShieldCheck className="mt-0.5 size-5 flex-none text-good" aria-hidden />
-        <p>No sign-up. Your data stays in this browser on this device and is never uploaded. Keep backups from Backup &amp; Sync.</p>
+        <p>No sign-up. Your data is saved in this browser on this device. It goes nowhere unless you connect your own Google Sheet for sync and backups.</p>
       </div>
       <Field label="Main currency" htmlFor="ob-cur" hint="You can add accounts in other currencies later.">
         <select id="ob-cur" className="input" value={L.settings.baseCurrency} onChange={(e) => void repo.updateSettings(getDb(), { baseCurrency: e.target.value })}>
@@ -42,7 +42,7 @@ export function Onboarding() {
             setBusy(false);
           }
         }}><FlaskConical className="size-4" aria-hidden />{busy ? 'Loading…' : 'Explore with sample data'}</button>
-        <Link to="/backup" className="btn btn-ghost min-h-12"><Upload className="size-4" aria-hidden />Restore a backup</Link>
+        <Link to="/backup" className="btn btn-ghost min-h-12"><Upload className="size-4" aria-hidden />Restore a backup or connect your Google Sheet</Link>
       </div>
     </main>
   );

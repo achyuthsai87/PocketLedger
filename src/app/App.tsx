@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router';
 import { MotionConfig } from 'motion/react';
@@ -16,14 +16,22 @@ import { Accounts, CreditCards } from '@/features/accounts/Accounts';
 import { AccountDetail } from '@/features/accounts/AccountDetail';
 import { AccountSheet } from '@/features/accounts/AccountSheet';
 import { AdjustSheet, StatementSheet } from '@/features/accounts/StatementSheet';
-import { DebtOverview } from '@/features/debt/DebtOverview';
-import { BackupSync } from '@/features/backup/BackupSync';
-import { About, Categories, Deleted, Settings } from '@/features/settings/Settings';
-import { Books } from '@/features/books/Books';
 import { Onboarding } from '@/features/onboarding/Onboarding';
 import { EntrySheet } from '@/features/transactions/EntrySheet';
 import { TxDetail } from '@/features/transactions/TxDetail';
 import { UpdatePrompt } from './UpdatePrompt';
+import { UpdateProvider } from './updates';
+import { SyncProvider } from './sync';
+
+// Screens loaded on demand (all are precached, so they still open offline).
+const BackupSync = lazy(() => import('@/features/backup/BackupSync'));
+const Settings = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.Settings })));
+const Categories = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.Categories })));
+const Deleted = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.Deleted })));
+const About = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.About })));
+const Books = lazy(() => import('@/features/books/Books').then((m) => ({ default: m.Books })));
+const DebtOverview = lazy(() => import('@/features/debt/DebtOverview').then((m) => ({ default: m.DebtOverview })));
+const Loading = () => <p className="muted p-4" role="status">Loading…</p>;
 
 const TABS = [
   { to: '/', label: 'Home', icon: House, end: true },
@@ -109,6 +117,7 @@ function Shell() {
         )}
         <main id="main" className="h-full flex-1 overflow-y-auto pt-[env(safe-area-inset-top)]">
           {needsOnboarding ? <Onboarding /> : (
+            <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/transactions" element={<Activity />} />
@@ -128,6 +137,7 @@ function Shell() {
               <Route path="/about" element={<About />} />
               <Route path="*" element={<Home />} />
             </Routes>
+            </Suspense>
           )}
         </main>
       </div>
@@ -178,11 +188,15 @@ export default function App() {
   return (
     <ErrorBoundary>
       <UIProvider>
-        <LedgerProvider fallback={<Splash />}>
-          <HashRouter>
-            <Shell />
-          </HashRouter>
-        </LedgerProvider>
+        <UpdateProvider>
+          <LedgerProvider fallback={<Splash />}>
+            <SyncProvider>
+              <HashRouter>
+                <Shell />
+              </HashRouter>
+            </SyncProvider>
+          </LedgerProvider>
+        </UpdateProvider>
       </UIProvider>
     </ErrorBoundary>
   );
