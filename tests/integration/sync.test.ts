@@ -348,3 +348,25 @@ describe('two devices', () => {
     expect(localRecords(await readData(a.db)).get(`Transactions|${id}`)?.json).toBe(localRecords(await readData(b.db)).get(`Transactions|${id}`)?.json);
   });
 });
+
+describe('connecting: telling the likely problem apart', () => {
+  it('recognises the PocketLedger script, another script, and a page that isn’t one', async () => {
+    const { identifyScript } = await import('@/data/google');
+    const script = loadAppsScript(SECRET);
+    expect(await identifyScript(URL, script.fetch)).toBe('pocketledger');
+    const workClock = (async () => ({ json: async () => ({ ok: true }) }) as Response) as typeof fetch;
+    expect(await identifyScript(URL, workClock)).toBe('other');
+    const html = (async () => ({ json: async () => { throw new SyntaxError('Unexpected token <'); } }) as unknown as Response) as typeof fetch;
+    expect(await identifyScript(URL, html)).toBe('unknown');
+    expect(script.calls.every((c) => !('secret' in c))).toBe(true); // the check never sends the secret
+  });
+
+  it('ignores spaces pasted around the secret, and reports a real mismatch clearly', async () => {
+    const script = loadAppsScript(SECRET);
+    const ok = newConnection(URL, `  ${SECRET}\n`, 'iPhone');
+    expect(ok.secret).toBe(SECRET);
+    await expect(startSync((await freshDb()), ok, { fetchImpl: script.fetch })).resolves.toBe('uploaded');
+    const wrong = newConnection(URL, `${SECRET.charAt(0).toUpperCase()}${SECRET.slice(1)}`, 'iPhone');
+    await expect(startSync((await freshDb()), wrong, { fetchImpl: script.fetch })).rejects.toMatchObject({ code: 'wrong_secret' });
+  });
+});

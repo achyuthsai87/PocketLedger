@@ -174,12 +174,16 @@ export function loadAppsScriptFrom(codeGs: string, secret: string, opts: { ss?: 
   };
   if (drive) env.Drive = drive;
   const names = Object.keys(env);
-  const make = new Function(...names, `${source}\nreturn { doPost: doPost, doGet: doGet };`) as (...a: unknown[]) => { doPost: (e: unknown) => { text: string } };
-  const { doPost } = make(...names.map((n) => env[n]));
+  const make = new Function(...names, `${source}\nreturn { doPost: doPost, doGet: doGet };`) as (...a: unknown[]) => { doPost: (e: unknown) => { text: string }; doGet: () => { text: string } };
+  const { doPost, doGet } = make(...names.map((n) => env[n]));
   const calls: Record<string, unknown>[] = [];
   let fail: ((b: Record<string, unknown>) => boolean) | null = null;
   let lose: ((b: Record<string, unknown>) => boolean) | null = null;
   const fakeFetch = (async (_url: string, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') === 'GET') {
+      const out = doGet();
+      return { json: async () => JSON.parse(out.text) } as Response;
+    }
     const raw = String(init?.body);
     const body = JSON.parse(raw) as Record<string, unknown>;
     calls.push(body);
