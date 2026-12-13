@@ -1,1 +1,55 @@
 # PocketLedger
+
+A private, offline-first personal finance app: accounts, income, spending, transfers, credit cards and loans, with balances derived exactly from what you record. Installable on iPhone, Android and desktop as a web app. No account, no server, no tracking.
+
+Underneath, it keeps **double-entry books**: every transaction is saved as debits and credits that must be equal, so money can't appear or vanish by mistake. On top, the screens stay ordinary: add an expense, income or transfer. Open any transaction's *How it's recorded* panel to see its two sides, or *More → Books check* for proof that everything balances.
+
+**Status:** MVP plus double-entry core (v0.2.0, data schema v2; data from v0.1.0 is upgraded automatically on first open). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the accounting rules, decisions and roadmap.
+
+## Where your data lives
+
+| What | Where |
+|---|---|
+| Your financial records | IndexedDB in the browser on each device. Never uploaded. |
+| App code | This repository, published to GitHub Pages. Contains no personal data. |
+| Backups | Files you export (optionally password-protected), saved wherever you choose. |
+
+Browsers can clear site storage. Export backups regularly (More → Backup & Sync). Never commit backup or export files: `.gitignore` blocks the default file names and CI fails if a tracked file looks like one (`npm run check:data`).
+
+## Develop
+
+Requires Node 22+.
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npm run verify       # data guard + type-check + lint + unit/integration/component tests + build
+npm run test:e2e     # Playwright end-to-end tests against the production build (iPhone + desktop viewports)
+```
+
+## Deploy to GitHub Pages
+
+1. Create a repository (for example `pocketledger`) and push this project to its `main` branch.
+   GitHub Pages from a **private** repository needs a paid plan (GitHub Pro); on GitHub Free the repository must be public. The published site is reachable by anyone with its URL either way, which is fine because the app holds no data.
+2. In the repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+3. Every push to `main` runs `.github/workflows/deploy.yml`: data guard, type-check, lint, tests, build, deploy.
+4. The app will be at `https://<your-username>.github.io/<repository>/`. Asset paths are relative and routing uses the URL hash, so any repository name works.
+
+## Install on iPhone
+
+Open the site in **Safari** → Share → **Add to Home Screen**. After the first load it works offline. When a new version is deployed, the app shows “A new version is ready” and updates only when you tap Reload; your data is unaffected by updates.
+
+Data in the installed home-screen app is separate from data in a Safari tab. Use backup/restore to move data between them or between devices.
+
+## Project layout
+
+```
+src/
+  domain/      pure TypeScript finance rules: money, dates, ledger, reports, debt, validation (no UI, no database)
+  data/        Dexie database, repositories (atomic use cases), backup/restore, CSV, sample data, file saving
+  app/         providers (live ledger, UI state), app shell, routing, update prompt
+  components/  shared UI primitives, money input, charts
+  features/    screens: home, activity, analytics, budget, accounts, debt, backup, settings, onboarding, transactions
+tests/         unit (domain), integration (database + backup), component (React Testing Library)
+e2e/           Playwright end-to-end tests
+```

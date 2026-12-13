@@ -1,0 +1,292 @@
+import { addDays, addMonths, daysInMonth, diffDays, inPeriod, makeDate, parts, type ISODate, type Period } from './dates';
+import { accountLine, isCounted, isLive, linesByEntry, transferParts, type Books } from './journal';
+import { ACCOUNT_TYPES, type Account, type CardStatement, type JournalEntry, type LedgerState, type Posting } from './types';
+
+/** Credit limit in force on a date, from the limit history. Null when never set. */
+export function creditLimitOn(account: Account, date: ISODate): number | null {
+  let best: { effectiveDate: ISODate; limitMinor: number } | null = null;
+  for (const l of account.debt?.creditLimits ?? []) {
+    if (l.effectiveDate <= date && (!best || l.effectiveDate >= best.effectiveDate)) best = l;
+  }
+  return best ? best.limitMinor : null;
+}
+
+export interface CardSnapshot {
+  /** What is owed now; negative means the card is in credit. */
+  owedMinor: number;
+  limitMinor: number | null;
+  /** Limit minus owed; negative when over the limit. Null without a limit. */
+  availableMinor: number | null;
+  /** owed / limit as a fraction; null when the limit is missing or zero. */
+  utilization: number | null;
+}
+
+/** Balance is the signed ledger balance (negative = owed). */
+export function cardSnapshot(account: Account, balanceMinor: number, asOf: ISODate): CardSnapshot {
+  const owedMinor = -balanceMinor;
+  const limitMinor = creditLimitOn(account, asOf);
+  return {
+    owedMinor,
+    limitMinor,
+    availableMinor: limitMinor === null ? null : limitMinor - owedMinor,
+    utilization: limitMinor && limitMinor > 0 ? Math.max(owedMinor, 0) / limitMinor : null,
+  };
+}
+
+export interface OverallUtilization {
+  utilization: number | null;
+  owedMinor: number;
+  limitMinor: number;
+  /** Cards left out because they have no usable limit. */
+  excludedCards: number;
+}
+
+/**
+ * Total owed on cards with a limit / total of those limits. Cards without a
+ * limit are excluded from both sides (and counted) so the figure is never
+ * inflated. Only cards in the same currency should be passed in.
+ */
+export function overallUtilization(cards: readonly CardSnapshot[]): OverallUtilization {
+  let owed = 0;
+  let limit = 0;
+  let excluded = 0;
+  for (const c of cards) {
+    if (!c.limitMinor || c.limitMinor <= 0) { excluded += 1; continue; }
+    owed += Math.max(c.owedMinor, 0);
+    limit += c.limitMinor;
+  }
+  return { utilization: limit > 0 ? owed / limit : null, owedMinor: owed, limitMinor: limit, excludedCards: excluded };
+}
+
+/* ------------------------------------------------------------------ */
+/* Payments                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface DebtPayment {
+  entry: JournalEntry;
+  /** Principal that reached the debt, in the debt's currency. */
+  amountMinor: number;
+  currencyCode: string;
+  /** Interest and fee paid in the same operation (expenses, not principal). */
+  interestMinor: number;
+  feeMinor: number;
+  fromAccountId: string;
+}
+
+function paymentTo(accountId: string, entry: JournalEntry, lines: readonly Posting[]): DebtPayment | null {
+  if (entry.kind !== 'transfer') return null;
+  const t = transferParts(lines);
+  if (!t || t.destination.ledgerId !== accountId) return null;
+  return { entry, amountMinor: t.toAmountMinor, currencyCode: t.destination.currencyCode, interestMinor: t.interestMinor, feeMinor: t.feeMinor, fromAccountId: t.source.ledgerId };
+}
+
+const newestFirst = (a: DebtPayment, b: DebtPayment) =>
+  a.entry.date < b.entry.date ? 1 : a.entry.date > b.entry.date ? -1 : b.entry.createdAt.localeCompare(a.entry.createdAt);
+
+/** Payments into a debt (posted or pending), newest first. */
+export function paymentsToDebt(accountId: string, state: Books): DebtPayment[] {
+  const lines = linesByEntry(state.postings);
+  const out: DebtPayment[] = [];
+  for (const e of state.entries) {
+    if (!isLive(e)) continue;
+    const p = paymentTo(accountId, e, lines.get(e.id) ?? []);
+    if (p) out.push(p);
+  }
+  return out.sort(newestFirst);
+}
+
+/* ------------------------------------------------------------------ */
+/* Statements                                                          */
+/* ------------------------------------------------------------------ */
+
+export type StatementStatus = 'upcoming' | 'due' | 'partially_paid' | 'paid' | 'overdue';
+
+export const STATEMENT_STATUS_LABEL: Record<StatementStatus, string> = {
+  upcoming: 'Upcoming',
+  due: 'Payment due',
+  partially_paid: 'Partially paid',
+  paid: 'Paid',
+  overdue: 'Overdue',
+};
+
+export interface StatementProgress {
+  statement: CardStatement;
+  payments: DebtPayment[];
+  paidMinor: number;
+  /** Paid on or before the due date (decides overdue). */
+  paidByDueMinor: number;
+  remainingMinor: number;
+  remainingMinimumMinor: number;
+  status: StatementStatus;
+  /** Negative when the due date has passed. */
+  daysUntilDue: number;
+}
+
+/**
+ * Status comes only from posted payments explicitly linked to the statement.
+ * A zero card balance alone never marks a statement paid. Pass `lines`
+ * (from linesByEntry) when checking many statements, to index them once.
+ */
+export function statementProgress(st: CardStatement, state: Books, today: ISODate, leadDays: number, lines: Map<string, Posting[]> = linesByEntry(state.postings)): StatementProgress {
+  const payments: DebtPayment[] = [];
+  for (const e of state.entries) {
+    if (e.statementId !== st.id || !isCounted(e)) continue;
+    const p = paymentTo(st.accountId, e, lines.get(e.id) ?? []);
+    if (p) payments.push(p);
+  }
+  payments.sort(newestFirst);
+  const paid = payments.reduce((a, p) => a + p.amountMinor, 0);
+  const paidByDue = payments.filter((p) => p.entry.date <= st.dueDate).reduce((a, p) => a + p.amountMinor, 0);
+  const remaining = Math.max(st.statementBalanceMinor - paid, 0);
+  const remainingMinimum = Math.max(st.minimumPaymentMinor - paid, 0);
+  const daysUntilDue = diffDays(today, st.dueDate);
+  let status: StatementStatus;
+  if (st.statementBalanceMinor <= 0 || paid >= st.statementBalanceMinor) status = 'paid';
+  else if (daysUntilDue < 0 && paidByDue < st.minimumPaymentMinor) status = 'overdue';
+  else if (paid > 0) status = 'partially_paid';
+  else if (daysUntilDue <= leadDays) status = 'due';
+  else status = 'upcoming';
+  return { statement: st, payments, paidMinor: paid, paidByDueMinor: paidByDue, remainingMinor: remaining, remainingMinimumMinor: remainingMinimum, status, daysUntilDue };
+}
+
+/** Latest statement first. */
+export function statementsFor(accountId: string, statements: readonly CardStatement[]): CardStatement[] {
+  return statements.filter((s) => s.accountId === accountId).sort((a, b) => (a.statementDate < b.statementDate ? 1 : a.statementDate > b.statementDate ? -1 : 0));
+}
+
+/* ------------------------------------------------------------------ */
+/* Charges                                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Interest (and separately fees) charged on one debt: expenses charged to
+ * the card or loan itself, plus the interest and fee parts of payments made
+ * to it.
+ */
+export function chargesForDebt(account: Account, state: Pick<LedgerState, 'entries' | 'postings' | 'categories'>, period?: Period): { interestMinor: number; feesMinor: number } {
+  const keys = new Map(state.categories.map((c) => [c.id, c.systemKey ?? null]));
+  const lines = linesByEntry(state.postings);
+  let interest = 0;
+  let fees = 0;
+  for (const e of state.entries) {
+    if (!isCounted(e)) continue;
+    if (period && !inPeriod(e.date, period)) continue;
+    const ls = lines.get(e.id) ?? [];
+    if (e.kind === 'expense') {
+      if (accountLine(ls)?.ledgerId !== account.id) continue;
+      for (const l of ls) {
+        if (l.ledgerKind !== 'category') continue;
+        const key = keys.get(l.ledgerId);
+        if (key === 'interest') interest += l.amountMinor;
+        else if (key === 'fees') fees += l.amountMinor;
+      }
+    } else if (e.kind === 'transfer') {
+      const p = paymentTo(account.id, e, ls);
+      if (!p) continue;
+      interest += p.interestMinor;
+      fees += p.feeMinor;
+    }
+  }
+  return { interestMinor: interest, feesMinor: fees };
+}
+
+export function isDebtAccount(a: Account): boolean {
+  return ACCOUNT_TYPES[a.accountType].liability;
+}
+
+/** Spending charged to a card in a period (purchases, interest, fees, less refunds). */
+export function cardSpending(accountId: string, state: Books, period: Period): number {
+  const lines = linesByEntry(state.postings);
+  let total = 0;
+  for (const e of state.entries) {
+    if (!isCounted(e) || !inPeriod(e.date, period)) continue;
+    const ls = lines.get(e.id) ?? [];
+    const fundedHere = e.kind === 'transfer' ? transferParts(ls)?.source.ledgerId === accountId : (e.kind === 'expense' || e.kind === 'refund') && accountLine(ls)?.ledgerId === accountId;
+    if (!fundedHere) continue;
+    for (const l of ls) if (l.ledgerKind === 'category') total += l.amountMinor;
+  }
+  return total;
+}
+
+/* ------------------------------------------------------------------ */
+/* Payment reminders                                                   */
+/* ------------------------------------------------------------------ */
+
+export type ReminderStatus = 'overdue' | 'due_today' | 'due_soon' | 'upcoming';
+
+export interface UpcomingPayment {
+  accountId: string;
+  currency: string;
+  dueDate: ISODate;
+  /** Remaining minimum (or statement remainder once the minimum is met). Null when unknown. */
+  amountMinor: number | null;
+  /** statement: from a recorded statement; loan: from the loan schedule; estimate: from the card's usual due day. */
+  source: 'statement' | 'loan' | 'estimate';
+  label: 'minimum' | 'statement_balance' | 'installment';
+  status: ReminderStatus;
+  statementId?: string;
+}
+
+function stepFrequency(d: ISODate, f: string, n: number, anchorDay: number): ISODate {
+  switch (f) {
+    case 'weekly': return addDays(d, 7 * n);
+    case 'biweekly': return addDays(d, 14 * n);
+    case 'quarterly': return addMonths(d, 3 * n, anchorDay);
+    case 'yearly': return addMonths(d, 12 * n, anchorDay);
+    default: return addMonths(d, n, anchorDay);
+  }
+}
+
+function reminderStatus(today: ISODate, due: ISODate, leadDays: number): ReminderStatus {
+  const days = diffDays(today, due);
+  if (days < 0) return 'overdue';
+  if (days === 0) return 'due_today';
+  if (days <= leadDays) return 'due_soon';
+  return 'upcoming';
+}
+
+/**
+ * Next payments across cards and loans, earliest first.
+ * - Cards: every statement that is not paid; once its minimum is met the
+ *   reminder shows the statement remainder until the due date passes.
+ * - Cards with no unpaid statement but a known due day: an estimate.
+ * - Loans: the schedule starting at the loan's next payment date; each
+ *   payment recorded on or after one period before that date covers one
+ *   installment, so late payments still count.
+ */
+export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'statements'>, today: ISODate, leadDays: number, horizonDays = 45): UpcomingPayment[] {
+  const out: UpcomingPayment[] = [];
+  const horizon = addDays(today, horizonDays);
+  const lines = linesByEntry(state.postings);
+  for (const a of state.accounts) {
+    if (a.isArchived || !ACCOUNT_TYPES[a.accountType].liability) continue;
+    const d = a.debt ?? {};
+    if (a.accountType === 'credit_card') {
+      const progress = statementsFor(a.id, state.statements).map((s) => statementProgress(s, state, today, leadDays, lines));
+      const open = progress.filter((p) => p.status !== 'paid' && !(p.daysUntilDue < 0 && p.remainingMinimumMinor === 0));
+      for (const p of open) {
+        if (p.statement.dueDate > horizon) continue;
+        const minLeft = p.remainingMinimumMinor > 0;
+        out.push({ accountId: a.id, currency: a.currencyCode, dueDate: p.statement.dueDate, amountMinor: minLeft ? p.remainingMinimumMinor : p.remainingMinor, source: 'statement', label: minLeft ? 'minimum' : 'statement_balance', status: reminderStatus(today, p.statement.dueDate, leadDays), statementId: p.statement.id });
+      }
+      const coversToday = progress.some((p) => p.statement.dueDate >= today);
+      if (!open.length && !coversToday && d.paymentDueDay) {
+        const { y, m } = parts(today);
+        let due = makeDate(y, m, Math.min(d.paymentDueDay, daysInMonth(y, m)));
+        if (due < today) due = addMonths(due, 1, d.paymentDueDay);
+        if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: d.minimumPaymentMinor ?? null, source: 'estimate', label: 'minimum', status: reminderStatus(today, due, leadDays) });
+      }
+    } else if (d.nextPaymentDate) {
+      const freq = d.paymentFrequency ?? 'monthly';
+      const anchorDay = parts(d.nextPaymentDate).d;
+      const windowStart = stepFrequency(d.nextPaymentDate, freq, -1, anchorDay);
+      let paid = 0;
+      for (const e of state.entries) {
+        if (isCounted(e) && e.date > windowStart && paymentTo(a.id, e, lines.get(e.id) ?? [])) paid += 1;
+      }
+      const due = stepFrequency(d.nextPaymentDate, freq, paid, anchorDay);
+      if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: d.minimumPaymentMinor ?? null, source: 'loan', label: 'installment', status: reminderStatus(today, due, leadDays) });
+    }
+  }
+  return out.sort((x, y) => (x.dueDate < y.dueDate ? -1 : x.dueDate > y.dueDate ? 1 : 0));
+}

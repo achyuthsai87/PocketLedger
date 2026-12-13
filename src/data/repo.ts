@@ -1,0 +1,339 @@
+import { defaultCategories } from '@/domain/categories';
+import { nowISO, type ISODate } from '@/domain/dates';
+import { accountBalance } from '@/domain/ledger';
+import { isSupportedCurrency } from '@/domain/money';
+import type { Account, CardStatement, Category, CategoryType, JournalEntry, LedgerState, Posting, Settings } from '@/domain/types';
+import {
+  buildEntry, buildOpeningEntry, buildTransfer, makeCtx, validateAccountInput, validateEntry, validateStatement, validateTransfer, ValidationError,
+  type AccountInput, type EntryDraft, type StatementInput, type TransferDraft,
+} from '@/domain/validation';
+import { defaultSettings, type PocketLedgerDB, type SettingsRow } from './db';
+
+/**
+ * Application use cases. Each one validates against the stored ledger and
+ * writes inside a single IndexedDB transaction, so a journal entry and all
+ * of its lines are saved together or not at all. Every entry is checked to
+ * balance (debits = credits) before anything is written.
+ */
+
+const newId = () => crypto.randomUUID();
+
+function fail(fields: Record<string, string>): never {
+  throw new ValidationError(fields);
+}
+
+export async function loadState(db: PocketLedgerDB): Promise<LedgerState> {
+  const [accounts, entries, postings, categories, statements] = await Promise.all([
+    db.accounts.toArray(), db.entries.toArray(), db.postings.toArray(), db.categories.toArray(), db.statements.toArray(),
+  ]);
+  return { accounts, entries, postings, categories, statements };
+}
+
+const JOURNAL_TABLES = (db: PocketLedgerDB) => [db.accounts, db.entries, db.postings, db.categories, db.statements];
+
+/** Replace an entry's lines in the same transaction as the entry itself. */
+async function writeEntry(db: PocketLedgerDB, entry: JournalEntry, postings: Posting[]): Promise<void> {
+  await db.entries.put(entry);
+  await db.postings.where('entryId').equals(entry.id).delete();
+  await db.postings.bulkAdd(postings);
+}
+
+/** Ids of entries (not opening balances) that have a line on this account. */
+async function entriesOnAccount(db: PocketLedgerDB, accountId: string): Promise<JournalEntry[]> {
+  const ids = [...new Set((await db.postings.where('ledgerId').equals(accountId).toArray()).filter((p) => p.ledgerKind === 'account').map((p) => p.entryId))];
+  return (await db.entries.bulkGet(ids)).filter((e): e is JournalEntry => !!e);
+}
+
+/* ---------------- accounts ---------------- */
+
+export async function createAccount(db: PocketLedgerDB, input: AccountInput, extra: Partial<Account> = {}): Promise<string> {
+  const errors = validateAccountInput(input);
+  if (Object.keys(errors).length) fail(errors);
+  const now = nowISO();
+  const id = newId();
+  await db.transaction('rw', db.accounts, db.entries, db.postings, async () => {
+    const count = await db.accounts.count();
+    const account: Account = {
+      id, name: input.name.trim(), accountType: input.accountType, currencyCode: input.currencyCode, openingDate: input.openingDate,
+      institutionLabel: input.institutionLabel?.trim() || null, isArchived: false, sortOrder: count,
+      debt: input.debt ?? null, createdAt: now, updatedAt: now, ...extra,
+    };
+    await db.accounts.add(account);
+    if (input.openingBalanceMinor !== 0) {
+      const { entry, postings } = buildOpeningEntry(account, input.openingBalanceMinor, { now, newId });
+      await writeEntry(db, entry, postings);
+    }
+  });
+  return id;
+}
+
+export async function updateAccount(db: PocketLedgerDB, id: string, input: AccountInput): Promise<void> {
+  await db.transaction('rw', db.accounts, db.entries, db.postings, async () => {
+    const current = await db.accounts.get(id);
+    if (!current) fail({ id: 'Account not found.' });
+    const all = await entriesOnAccount(db, id);
+    const live = all.filter((e) => !e.deletedAt && e.kind !== 'opening');
+    const errors = validateAccountInput(input, { hasEntries: live.length > 0, current });
+    const earliest = live.reduce<string | null>((m, e) => (!m || e.date < m ? e.date : m), null);
+    if (earliest && input.openingDate > earliest) errors.openingDate = `There are entries from ${earliest}. Choose that date or earlier.`;
+    if (Object.keys(errors).length) fail(errors);
+    const now = nowISO();
+    const next: Account = {
+      ...current, name: input.name.trim(), accountType: input.accountType, currencyCode: input.currencyCode, openingDate: input.openingDate,
+      institutionLabel: input.institutionLabel?.trim() || null, debt: input.debt ?? null, updatedAt: now,
+    };
+    await db.accounts.put(next);
+    // The opening balance is a journal entry; keep it in step with the form.
+    const opening = all.find((e) => e.kind === 'opening' && !e.deletedAt) ?? null;
+    if (input.openingBalanceMinor === 0) {
+      if (opening) {
+        await db.postings.where('entryId').equals(opening.id).delete();
+        await db.entries.delete(opening.id);
+      }
+    } else {
+      const { entry, postings } = buildOpeningEntry(next, input.openingBalanceMinor, { now, newId, existing: opening });
+      await writeEntry(db, entry, postings);
+    }
+  });
+}
+
+export async function setAccountArchived(db: PocketLedgerDB, id: string, isArchived: boolean): Promise<void> {
+  await db.accounts.update(id, { isArchived, updatedAt: nowISO() });
+}
+
+/** Only accounts that were never used can be removed; others are archived. */
+export async function deleteAccount(db: PocketLedgerDB, id: string): Promise<void> {
+  await db.transaction('rw', db.accounts, db.entries, db.postings, db.statements, async () => {
+    const all = await entriesOnAccount(db, id);
+    if (all.some((e) => e.kind !== 'opening')) fail({ id: 'This account has entries, so it can only be archived.' });
+    for (const e of all) {
+      await db.postings.where('entryId').equals(e.id).delete();
+      await db.entries.delete(e.id);
+    }
+    await db.statements.where('accountId').equals(id).delete();
+    await db.accounts.delete(id);
+  });
+}
+
+/** Record the difference between the ledger and a real statement balance. */
+export async function adjustBalance(db: PocketLedgerDB, accountId: string, actualBalanceMinor: number, date: ISODate, note?: string): Promise<string | null> {
+  return db.transaction('rw', JOURNAL_TABLES(db), async () => {
+    const acc = await db.accounts.get(accountId);
+    if (!acc) fail({ accountId: 'Account not found.' });
+    const state = await loadState(db);
+    const current = accountBalance(acc, state, { asOf: date }) ?? 0;
+    const diff = actualBalanceMinor - current;
+    if (diff === 0) return null;
+    return addEntryInTx(db, { type: 'adjustment', accountId, amountMinor: Math.abs(diff), direction: diff > 0 ? 'in' : 'out', date, description: 'Balance adjustment', notes: note ?? null });
+  });
+}
+
+/* ---------------- entries ---------------- */
+
+async function ctxFor(db: PocketLedgerDB) {
+  return makeCtx(await loadState(db));
+}
+
+async function addEntryInTx(db: PocketLedgerDB, draft: EntryDraft): Promise<string> {
+  const ctx = await ctxFor(db);
+  const errors = validateEntry(draft, ctx);
+  if (Object.keys(errors).length) fail(errors);
+  const { entry, postings } = buildEntry(draft, ctx, { now: nowISO(), newId });
+  await db.entries.add(entry);
+  await db.postings.bulkAdd(postings);
+  return entry.id;
+}
+
+export async function addEntry(db: PocketLedgerDB, draft: EntryDraft): Promise<string> {
+  // The callback must itself be async so Dexie keeps every await inside the transaction.
+  return db.transaction('rw', JOURNAL_TABLES(db), async () => await addEntryInTx(db, draft));
+}
+
+export async function updateEntry(db: PocketLedgerDB, id: string, draft: EntryDraft): Promise<void> {
+  await db.transaction('rw', JOURNAL_TABLES(db), async () => {
+    const existing = await db.entries.get(id);
+    if (!existing || existing.deletedAt) fail({ id: 'This entry no longer exists.' });
+    if (existing.kind === 'transfer') fail({ id: 'Edit transfers and payments as a whole.' });
+    if (existing.kind === 'opening') fail({ id: 'Change an opening balance from the account’s settings.' });
+    const ctx = await ctxFor(db);
+    const errors = validateEntry(draft, ctx, { editingId: id });
+    if (existing.kind === 'expense' && draft.type !== 'expense' && (await db.entries.where('refundOfId').equals(id).filter((e) => !e.deletedAt).count())) {
+      errors.type = 'This purchase has refunds, so it must stay an expense.';
+    }
+    if (Object.keys(errors).length) fail(errors);
+    const { entry, postings } = buildEntry(draft, ctx, { now: nowISO(), newId, existing });
+    await writeEntry(db, entry, postings);
+  });
+}
+
+/* ---------------- transfers and payments ---------------- */
+
+export async function addTransfer(db: PocketLedgerDB, draft: TransferDraft): Promise<string> {
+  return db.transaction('rw', JOURNAL_TABLES(db), async () => {
+    const ctx = await ctxFor(db);
+    const errors = validateTransfer(draft, ctx);
+    if (Object.keys(errors).length) fail(errors);
+    const { entry, postings } = buildTransfer(draft, ctx, { now: nowISO(), newId });
+    await db.entries.add(entry);
+    await db.postings.bulkAdd(postings);
+    return entry.id;
+  });
+}
+
+export async function updateTransfer(db: PocketLedgerDB, id: string, draft: TransferDraft): Promise<void> {
+  await db.transaction('rw', JOURNAL_TABLES(db), async () => {
+    const existing = await db.entries.get(id);
+    if (!existing || existing.deletedAt || existing.kind !== 'transfer') fail({ id: 'This transfer no longer exists.' });
+    const ctx = await ctxFor(db);
+    const errors = validateTransfer(draft, ctx, { editingId: id });
+    if (Object.keys(errors).length) fail(errors);
+    const { entry, postings } = buildTransfer(draft, ctx, { now: nowISO(), newId, existing });
+    await writeEntry(db, entry, postings);
+  });
+}
+
+/* ---------------- delete / restore ---------------- */
+
+/**
+ * Soft delete. The entry and all of its lines leave every balance and report
+ * at once (a transfer can never lose one side). Returns the ids for undo.
+ */
+export async function deleteEntry(db: PocketLedgerDB, id: string): Promise<string[]> {
+  return db.transaction('rw', db.entries, async () => {
+    const e = await db.entries.get(id);
+    if (!e || e.deletedAt) return [];
+    if (e.kind === 'opening') fail({ id: 'Change an opening balance from the account’s settings.' });
+    if (e.kind === 'expense' && (await db.entries.where('refundOfId').equals(id).filter((r) => !r.deletedAt).count())) {
+      fail({ id: 'Delete the refunds linked to this purchase first.' });
+    }
+    const now = nowISO();
+    await db.entries.update(id, { deletedAt: now, updatedAt: now });
+    return [id];
+  });
+}
+
+export async function restoreEntries(db: PocketLedgerDB, ids: string[]): Promise<void> {
+  await db.transaction('rw', db.entries, async () => {
+    const now = nowISO();
+    await Promise.all(ids.map((x) => db.entries.update(x, { deletedAt: null, updatedAt: now })));
+  });
+}
+
+/** Permanently remove soft-deleted entries and their lines (explicit user action only). */
+export async function purgeDeleted(db: PocketLedgerDB): Promise<number> {
+  return db.transaction('rw', db.entries, db.postings, async () => {
+    const all = await db.entries.toArray();
+    const gone = new Set(all.filter((e) => !!e.deletedAt).map((e) => e.id));
+    // Keep a purchase that a remaining refund still points to.
+    for (const e of all) if (!gone.has(e.id) && e.refundOfId) gone.delete(e.refundOfId);
+    const ids = [...gone];
+    await db.postings.where('entryId').anyOf(ids).delete();
+    await db.entries.bulkDelete(ids);
+    return ids.length;
+  });
+}
+
+/* ---------------- categories ---------------- */
+
+export async function addCategory(db: PocketLedgerDB, name: string, type: CategoryType): Promise<string> {
+  const n = name.trim();
+  if (!n) fail({ name: 'Give the category a name.' });
+  if (n.length > 40) fail({ name: 'Keep the name under 40 characters.' });
+  return db.transaction('rw', db.categories, async () => {
+    const all = await db.categories.toArray();
+    if (all.some((c) => c.type === type && !c.isArchived && c.name.toLowerCase() === n.toLowerCase())) fail({ name: 'You already have that category.' });
+    const now = nowISO();
+    const c: Category = { id: newId(), name: n, type, iconKey: 'tag', colorToken: `c${(all.length % 8) + 1}`, parentCategoryId: null, isSystem: false, systemKey: null, isArchived: false, sortOrder: all.length, createdAt: now, updatedAt: now };
+    await db.categories.add(c);
+    return c.id;
+  });
+}
+
+export async function renameCategory(db: PocketLedgerDB, id: string, name: string): Promise<void> {
+  const n = name.trim();
+  if (!n) fail({ name: 'Give the category a name.' });
+  await db.categories.update(id, { name: n.slice(0, 40), updatedAt: nowISO() });
+}
+
+export async function setCategoryArchived(db: PocketLedgerDB, id: string, isArchived: boolean): Promise<void> {
+  await db.categories.update(id, { isArchived, updatedAt: nowISO() });
+}
+
+/* ---------------- statements ---------------- */
+
+export async function saveStatement(db: PocketLedgerDB, input: StatementInput, id?: string): Promise<string> {
+  return db.transaction('rw', JOURNAL_TABLES(db), async () => {
+    const ctx = await ctxFor(db);
+    const errors = validateStatement(input, ctx);
+    if (Object.keys(errors).length) fail(errors);
+    const now = nowISO();
+    const existing = id ? await db.statements.get(id) : undefined;
+    const st: CardStatement = {
+      id: existing?.id ?? newId(), accountId: input.accountId, statementDate: input.statementDate,
+      statementBalanceMinor: input.statementBalanceMinor, minimumPaymentMinor: input.minimumPaymentMinor, dueDate: input.dueDate,
+      interestChargedMinor: input.interestChargedMinor ?? 0, feesChargedMinor: input.feesChargedMinor ?? 0, notes: input.notes?.trim() || null,
+      createdAt: existing?.createdAt ?? now, updatedAt: now,
+    };
+    await db.statements.put(st);
+    return st.id;
+  });
+}
+
+/** Deleting a statement unlinks (never deletes) the payments recorded against it. */
+export async function deleteStatement(db: PocketLedgerDB, id: string): Promise<void> {
+  await db.transaction('rw', db.statements, db.entries, async () => {
+    const now = nowISO();
+    const linked = await db.entries.where('statementId').equals(id).toArray();
+    await Promise.all(linked.map((e) => db.entries.update(e.id, { statementId: null, updatedAt: now })));
+    await db.statements.delete(id);
+  });
+}
+
+/* ---------------- settings & housekeeping ---------------- */
+
+export async function getSettings(db: PocketLedgerDB): Promise<Settings> {
+  return (await db.settings.get('app')) ?? defaultSettings();
+}
+
+export async function updateSettings(db: PocketLedgerDB, patch: Partial<Settings>): Promise<void> {
+  if (patch.baseCurrency && !isSupportedCurrency(patch.baseCurrency)) fail({ baseCurrency: 'Choose a supported currency.' });
+  if (patch.monthStartDay != null && (patch.monthStartDay < 1 || patch.monthStartDay > 28)) fail({ monthStartDay: 'Choose a day from 1 to 28.' });
+  await db.transaction('rw', db.settings, async () => {
+    const cur = (await db.settings.get('app')) ?? defaultSettings();
+    const next: SettingsRow = { ...cur, ...patch, key: 'app' };
+    await db.settings.put(next);
+  });
+}
+
+export async function getMeta<T>(db: PocketLedgerDB, key: string): Promise<T | undefined> {
+  return (await db.meta.get(key))?.value as T | undefined;
+}
+
+export async function setMeta(db: PocketLedgerDB, key: string, value: unknown): Promise<void> {
+  await db.meta.put({ key, value });
+}
+
+/** Permanently erase every local record and start fresh (explicit, confirmed action). */
+export async function clearAllData(db: PocketLedgerDB): Promise<void> {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.categories, db.statements, db.settings, db.meta, db.backupLog], async () => {
+    await Promise.all([db.accounts.clear(), db.entries.clear(), db.postings.clear(), db.categories.clear(), db.statements.clear(), db.settings.clear(), db.meta.clear(), db.backupLog.clear()]);
+    await db.categories.bulkAdd(defaultCategories(nowISO()));
+    await db.settings.add(defaultSettings());
+  });
+}
+
+/**
+ * Remove only the clearly-labelled sample records: sample accounts, every
+ * entry that touches one (whole entries, so nothing is left half-recorded)
+ * and their statements.
+ */
+export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
+  await db.transaction('rw', db.accounts, db.entries, db.postings, db.statements, async () => {
+    const ids = (await db.accounts.filter((a) => !!a.isSample).toArray()).map((a) => a.id);
+    const entryIds = [...new Set((await db.postings.where('ledgerId').anyOf(ids).toArray()).filter((p) => p.ledgerKind === 'account').map((p) => p.entryId))];
+    await db.postings.where('entryId').anyOf(entryIds).delete();
+    await db.entries.bulkDelete(entryIds);
+    await db.statements.where('accountId').anyOf(ids).delete();
+    await db.accounts.bulkDelete(ids);
+  });
+}

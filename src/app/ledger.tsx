@@ -1,0 +1,121 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { defaultSettings, getDb } from '@/data/db';
+import { formatMoney, type FormatOptions } from '@/domain/money';
+import { todayIn, type ISODate, type PeriodPrefs } from '@/domain/dates';
+import { balancesByAccount, totalsByCurrency, type Totals } from '@/domain/ledger';
+import type { Account, Category, LedgerState, Settings } from '@/domain/types';
+
+export interface Ledger {
+  state: LedgerState;
+  settings: Settings;
+  today: ISODate;
+  prefs: PeriodPrefs;
+  base: string;
+  accountsById: Map<string, Account>;
+  categoriesById: Map<string, Category>;
+  /** Cleared balances (posted only). */
+  balances: Map<string, number | null>;
+  /** Including pending entries. */
+  available: Map<string, number | null>;
+  totals: Map<string, Totals>;
+  sampleActive: boolean;
+}
+
+const LedgerCtx = createContext<Ledger | null>(null);
+
+export function useLedger(): Ledger {
+  const v = useContext(LedgerCtx);
+  if (!v) throw new Error('useLedger outside LedgerProvider');
+  return v;
+}
+
+/** Re-evaluate "today" when the app comes back to the foreground or a minute passes. */
+function useClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const id = window.setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
+  return now;
+}
+
+export function LedgerProvider({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
+  const data = useLiveQuery(async () => {
+    const db = getDb();
+    const [accounts, entries, postings, categories, statements, settings] = await Promise.all([
+      db.accounts.toArray(), db.entries.toArray(), db.postings.toArray(), db.categories.toArray(), db.statements.toArray(), db.settings.get('app'),
+    ]);
+    const { key: _key, ...s } = settings ?? defaultSettings();
+    return { state: { accounts, entries, postings, categories, statements } as LedgerState, settings: s as Settings };
+  }, []);
+  const now = useClock();
+
+  const value = useMemo<Ledger | null>(() => {
+    if (!data) return null;
+    const { state, settings } = data;
+    const today = todayIn(settings.timeZone, new Date(now));
+    return {
+      state,
+      settings,
+      today,
+      prefs: { weekStartsOn: settings.weekStartsOn, monthStartDay: settings.monthStartDay },
+      base: settings.baseCurrency,
+      accountsById: new Map(state.accounts.map((a) => [a.id, a])),
+      categoriesById: new Map(state.categories.map((c) => [c.id, c])),
+      balances: balancesByAccount(state),
+      available: balancesByAccount(state, { includePending: true }),
+      totals: totalsByCurrency(state),
+      sampleActive: state.accounts.some((a) => a.isSample),
+    };
+  }, [data, now]);
+
+  if (!value) return <>{fallback}</>;
+  return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
+}
+
+export interface Fmt {
+  money: (minor: number, currency?: string, opts?: FormatOptions) => string;
+  date: (iso: ISODate, style?: 'short' | 'medium' | 'long' | 'month' | 'monthShort' | 'weekday') => string;
+  pct: (x: number | null, digits?: number) => string;
+  time: (isoTimestamp: string) => string;
+}
+
+/** Locale-aware formatting bound to the user's settings. */
+export function useFmt(): Fmt {
+  const { settings } = useLedger();
+  return useMemo(() => {
+    const loc = settings.locale;
+    const dateOf = (iso: ISODate) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      return new Date(Date.UTC(y as number, (m as number) - 1, d as number, 12));
+    };
+    const styles: Record<string, Intl.DateTimeFormatOptions> = {
+      short: { month: 'short', day: 'numeric' },
+      medium: { month: 'short', day: 'numeric', year: 'numeric' },
+      long: { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' },
+      month: { month: 'long', year: 'numeric' },
+      monthShort: { month: 'short' },
+      weekday: { weekday: 'short', month: 'short', day: 'numeric' },
+    };
+    return {
+      money: (minor, currency = settings.baseCurrency, opts) => formatMoney(minor, currency, loc, opts),
+      date: (iso, style = 'medium') => new Intl.DateTimeFormat(loc, { ...styles[style], timeZone: 'UTC' }).format(dateOf(iso)),
+      pct: (x, digits = 0) => (x === null || !Number.isFinite(x) ? 'N/A' : new Intl.NumberFormat(loc, { style: 'percent', maximumFractionDigits: digits }).format(x)),
+      time: (ts) => {
+        const d = new Date(ts);
+        if (Number.isNaN(d.getTime())) return '';
+        try {
+          return new Intl.DateTimeFormat(loc, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone }).format(d);
+        } catch {
+          return d.toLocaleString(loc);
+        }
+      },
+    };
+  }, [settings]);
+}

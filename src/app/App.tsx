@@ -1,0 +1,189 @@
+import { Component, useEffect, useState, type ReactNode } from 'react';
+import { SheetOpen } from './sheetOpen';
+import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router';
+import { MotionConfig } from 'motion/react';
+import { ChartColumn, House, List, Menu, PiggyBank, Plus } from 'lucide-react';
+import { LedgerProvider, useLedger } from './ledger';
+import { UIProvider, useUI, type SheetSpec } from './ui';
+import { ConfirmHost, Toaster } from '@/components/ui';
+import { requestPersistentStorage } from '@/data/db';
+import { Home } from '@/features/home/Home';
+import { Activity } from '@/features/activity/Activity';
+import { Analytics } from '@/features/analytics/Analytics';
+import { Budget } from '@/features/budget/Budget';
+import { More, Planner } from '@/features/more/More';
+import { Accounts, CreditCards } from '@/features/accounts/Accounts';
+import { AccountDetail } from '@/features/accounts/AccountDetail';
+import { AccountSheet } from '@/features/accounts/AccountSheet';
+import { AdjustSheet, StatementSheet } from '@/features/accounts/StatementSheet';
+import { DebtOverview } from '@/features/debt/DebtOverview';
+import { BackupSync } from '@/features/backup/BackupSync';
+import { About, Categories, Deleted, Settings } from '@/features/settings/Settings';
+import { Books } from '@/features/books/Books';
+import { Onboarding } from '@/features/onboarding/Onboarding';
+import { EntrySheet } from '@/features/transactions/EntrySheet';
+import { TxDetail } from '@/features/transactions/TxDetail';
+import { UpdatePrompt } from './UpdatePrompt';
+
+const TABS = [
+  { to: '/', label: 'Home', icon: House, end: true },
+  { to: '/transactions', label: 'Transactions', icon: List },
+  { to: '/analytics', label: 'Analytics', icon: ChartColumn },
+  { to: '/budget', label: 'Budget', icon: PiggyBank },
+  { to: '/more', label: 'More', icon: Menu },
+] as const;
+
+function SheetHost() {
+  const { sheet, closeSheet } = useUI();
+  const [shown, setShown] = useState<SheetSpec | null>(sheet);
+  // Adopt a newly opened sheet during render; clear it only after the exit animation.
+  if (sheet && sheet !== shown) setShown(sheet);
+  useEffect(() => {
+    if (sheet) return;
+    const t = window.setTimeout(() => setShown(null), 320);
+    return () => window.clearTimeout(t);
+  }, [sheet]);
+  if (!shown) return null;
+  const key = JSON.stringify(shown);
+  const body = (() => {
+    switch (shown.kind) {
+      case 'entry': return <EntrySheet key={key} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
+      case 'tx': return <TxDetail key={key} id={shown.id} onClose={closeSheet} />;
+      case 'account': return <AccountSheet key={key} id={shown.id} presetType={shown.presetType} onClose={closeSheet} />;
+      case 'statement': return <StatementSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
+      case 'adjust': return <AdjustSheet key={key} accountId={shown.accountId} onClose={closeSheet} />;
+    }
+  })();
+  return <SheetOpen.Provider value={!!sheet}>{body}</SheetOpen.Provider>;
+}
+
+function ThemeSync() {
+  const { settings } = useLedger();
+  useEffect(() => {
+    const root = document.documentElement;
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const dark = settings.theme === 'dark' || (settings.theme === 'system' && !!mq?.matches);
+      root.dataset.theme = dark ? 'dark' : 'light';
+      root.dataset.motion = settings.reducedMotion === 'reduce' ? 'reduce' : 'system';
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0b0b0b' : '#f5f5f4'));
+    };
+    apply();
+    mq?.addEventListener?.('change', apply);
+    return () => mq?.removeEventListener?.('change', apply);
+  }, [settings.theme, settings.reducedMotion]);
+  return null;
+}
+
+function AddButton({ className = '' }: { className?: string }) {
+  const { openSheet } = useUI();
+  const { state } = useLedger();
+  return (
+    <button type="button" className={`grid place-items-center rounded-full bg-btn text-btn-ink shadow-lg transition-transform active:scale-95 ${className}`}
+      onClick={() => openSheet(state.accounts.some((a) => !a.isArchived) ? { kind: 'entry' } : { kind: 'account' })} aria-label="Add a transaction">
+      <Plus className="size-7" aria-hidden />
+    </button>
+  );
+}
+
+function Shell() {
+  const L = useLedger();
+  const loc = useLocation();
+  useEffect(() => { void requestPersistentStorage(); }, []);
+  useEffect(() => { document.getElementById('main')?.scrollTo?.(0, 0); }, [loc.pathname]);
+  const needsOnboarding = !L.settings.onboarded && L.state.accounts.length === 0 && loc.pathname !== '/backup';
+  return (
+    <MotionConfig reducedMotion={L.settings.reducedMotion === 'reduce' ? 'always' : 'user'}>
+      <ThemeSync />
+      <div className="flex h-full">
+        {!needsOnboarding && (
+          <nav aria-label="Main" className="hidden w-60 flex-none flex-col gap-1 border-r border-line bg-card p-4 lg:flex">
+            <p className="px-3 pb-4 pt-2 text-lg font-bold tracking-tight">PocketLedger</p>
+            <AddButton className="mb-4 h-12 w-full rounded-2xl" />
+            {TABS.map((t) => (
+              <NavLink key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-chip text-ink' : 'text-ink2 hover:bg-chip'}`}>
+                <t.icon className="size-5" aria-hidden />{t.label}
+              </NavLink>
+            ))}
+          </nav>
+        )}
+        <main id="main" className="h-full flex-1 overflow-y-auto pt-[env(safe-area-inset-top)]">
+          {needsOnboarding ? <Onboarding /> : (
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/transactions" element={<Activity />} />
+              <Route path="/analytics" element={<Analytics />} />
+              <Route path="/budget" element={<Budget />} />
+              <Route path="/more" element={<More />} />
+              <Route path="/accounts" element={<Accounts />} />
+              <Route path="/accounts/:id" element={<AccountDetail />} />
+              <Route path="/cards" element={<CreditCards />} />
+              <Route path="/debt" element={<DebtOverview />} />
+              <Route path="/planner" element={<Planner />} />
+              <Route path="/backup" element={<BackupSync />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/categories" element={<Categories />} />
+              <Route path="/deleted" element={<Deleted />} />
+              <Route path="/books" element={<Books />} />
+              <Route path="/about" element={<About />} />
+              <Route path="*" element={<Home />} />
+            </Routes>
+          )}
+        </main>
+      </div>
+      {!needsOnboarding && (
+        <>
+          <AddButton className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] right-4 z-30 size-14 lg:hidden" />
+          <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+            {TABS.map((t) => (
+              <NavLink key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-ink' : 'text-ink2'}`}>
+                {({ isActive }) => (<><t.icon className="size-6" strokeWidth={isActive ? 2.4 : 1.9} aria-hidden /><span>{t.label}</span></>)}
+              </NavLink>
+            ))}
+          </nav>
+        </>
+      )}
+      <UpdatePrompt />
+      <SheetHost />
+      <ConfirmHost />
+      <Toaster />
+    </MotionConfig>
+  );
+}
+
+function Splash() {
+  return <div className="grid h-full place-items-center text-ink2" role="status">Opening your ledger…</div>;
+}
+
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    const storage = /indexeddb|database|quota|storage|dexie/i.test(`${this.state.error.name} ${this.state.error.message}`);
+    return (
+      <div className="mx-auto flex h-full max-w-md flex-col justify-center gap-3 p-6">
+        <h1 className="text-2xl font-bold">{storage ? 'PocketLedger can’t open its storage' : 'Something went wrong'}</h1>
+        <p className="muted">{storage ? 'This browser blocked or ran out of local storage (private browsing and some embedded views do this). Your existing data has not been changed. Try opening the app in a normal browser window.' : 'The app hit an unexpected error. Your saved data has not been changed. Reloading usually fixes it.'}</p>
+        <pre className="overflow-x-auto rounded-xl bg-chip p-3 text-xs">{this.state.error.message}</pre>
+        <button type="button" className="btn btn-primary" onClick={() => location.reload()}>Reload</button>
+      </div>
+    );
+  }
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <UIProvider>
+        <LedgerProvider fallback={<Splash />}>
+          <HashRouter>
+            <Shell />
+          </HashRouter>
+        </LedgerProvider>
+      </UIProvider>
+    </ErrorBoundary>
+  );
+}

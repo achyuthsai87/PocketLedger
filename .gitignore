@@ -1,0 +1,15 @@
+node_modules
+dist
+dev-dist
+*.local
+.env*
+coverage
+test-results
+playwright-report
+node_modules/.tmp
+
+# Never commit financial data. Backups and exports belong on your own devices.
+pocketledger-backup-*.json
+*.encrypted.json
+pocketledger-transactions-*.csv
+*.backup.json

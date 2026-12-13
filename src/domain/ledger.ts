@@ -1,0 +1,163 @@
+import type { ISODate } from './dates';
+import { entriesById, linesByEntry, transferParts, type Books } from './journal';
+import { ACCOUNT_TYPES, isLiabilityType, type Account, type JournalEntry, type LedgerState } from './types';
+
+/**
+ * Balances come straight from the journal: an account's balance is the sum
+ * of its lines. Assets come out positive and money owed on a card or loan
+ * negative, so net worth is simply the sum of all account balances.
+ */
+
+export { isCounted, isLive } from './journal';
+
+export interface BalanceOptions {
+  /** Include entries up to and including this date (default: all). */
+  asOf?: ISODate;
+  /** Available balance: include pending entries. Default false (cleared). */
+  includePending?: boolean;
+}
+
+function included(e: JournalEntry | undefined, opts: BalanceOptions): e is JournalEntry {
+  if (!e || e.deletedAt || e.status === 'void') return false;
+  if (e.status === 'pending' && !opts.includePending) return false;
+  if (opts.asOf && e.date > opts.asOf) return false;
+  return true;
+}
+
+/**
+ * Sum of the account's lines. Returns null when asked for a date before the
+ * account existed, so history never invents data.
+ */
+export function accountBalance(account: Account, state: Books, opts: BalanceOptions = {}): number | null {
+  if (opts.asOf && opts.asOf < account.openingDate) return null;
+  const entries = entriesById(state.entries);
+  let sum = 0;
+  for (const p of state.postings) {
+    if (p.ledgerKind === 'account' && p.ledgerId === account.id && included(entries.get(p.entryId), opts)) sum += p.amountMinor;
+  }
+  return sum;
+}
+
+export function balancesByAccount(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings'>, opts: BalanceOptions = {}): Map<string, number | null> {
+  const entries = entriesById(state.entries);
+  const sums = new Map<string, number>();
+  for (const p of state.postings) {
+    if (p.ledgerKind !== 'account' || !included(entries.get(p.entryId), opts)) continue;
+    sums.set(p.ledgerId, (sums.get(p.ledgerId) ?? 0) + p.amountMinor);
+  }
+  const out = new Map<string, number | null>();
+  for (const a of state.accounts) out.set(a.id, opts.asOf && opts.asOf < a.openingDate ? null : sums.get(a.id) ?? 0);
+  return out;
+}
+
+export interface BalanceBreakdown {
+  opening: number;
+  income: number;
+  spending: number;
+  refunds: number;
+  transfersIn: number;
+  transfersOut: number;
+  adjustments: number;
+  pending: number;
+  balance: number;
+}
+
+/** How a balance is built, line by line, so every total can be traced. */
+export function balanceBreakdown(account: Account, state: Books, opts: BalanceOptions = {}): BalanceBreakdown {
+  const b: BalanceBreakdown = { opening: 0, income: 0, spending: 0, refunds: 0, transfersIn: 0, transfersOut: 0, adjustments: 0, pending: 0, balance: 0 };
+  const lines = linesByEntry(state.postings);
+  for (const e of state.entries) {
+    const ls = lines.get(e.id);
+    if (!ls) continue;
+    let effect = 0;
+    let touches = false;
+    for (const l of ls) {
+      if (l.ledgerKind === 'account' && l.ledgerId === account.id) {
+        effect += l.amountMinor;
+        touches = true;
+      }
+    }
+    if (!touches) continue;
+    if (e.status === 'pending' && included(e, { ...opts, includePending: true })) b.pending += effect;
+    if (!included(e, opts)) continue;
+    b.balance += effect;
+    switch (e.kind) {
+      case 'opening': b.opening += effect; break;
+      case 'income': b.income += effect; break;
+      case 'expense': b.spending += effect; break;
+      case 'refund': b.refunds += effect; break;
+      case 'adjustment': b.adjustments += effect; break;
+      case 'transfer': {
+        if (effect >= 0) {
+          b.transfersIn += effect;
+        } else {
+          // A fee or interest paid with the transfer is spending, not a transfer.
+          const t = transferParts(ls);
+          const charges = t && t.source.ledgerId === account.id ? t.feeMinor + t.interestMinor : 0;
+          b.transfersOut += effect + charges;
+          b.spending -= charges;
+        }
+        break;
+      }
+    }
+  }
+  return b;
+}
+
+/** What is owed on a liability, as a positive number (negative = in credit). */
+export function owedFromBalance(balance: number): number {
+  return -balance;
+}
+
+export interface Totals {
+  currency: string;
+  cash: number;
+  investments: number;
+  otherAssets: number;
+  assets: number;
+  creditCardDebt: number;
+  loanDebt: number;
+  otherDebt: number;
+  liabilities: number;
+  netWorth: number;
+  accountCount: number;
+}
+
+function emptyTotals(currency: string): Totals {
+  return { currency, cash: 0, investments: 0, otherAssets: 0, assets: 0, creditCardDebt: 0, loanDebt: 0, otherDebt: 0, liabilities: 0, netWorth: 0, accountCount: 0 };
+}
+
+/**
+ * Assets, liabilities and net worth per currency. Amounts in different
+ * currencies are never added together; conversion arrives with dated
+ * exchange rates in a later release.
+ */
+export function totalsByCurrency(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings'>, opts: BalanceOptions = {}): Map<string, Totals> {
+  const balances = balancesByAccount(state, opts);
+  const out = new Map<string, Totals>();
+  for (const a of state.accounts) {
+    const bal = balances.get(a.id);
+    if (bal === null || bal === undefined) continue;
+    const t = out.get(a.currencyCode) ?? emptyTotals(a.currencyCode);
+    out.set(a.currencyCode, t);
+    t.accountCount += 1;
+    switch (ACCOUNT_TYPES[a.accountType].cls) {
+      case 'cash': t.cash += bal; break;
+      case 'investment': t.investments += bal; break;
+      case 'other_asset': t.otherAssets += bal; break;
+      case 'credit_card': t.creditCardDebt += owedFromBalance(bal); break;
+      case 'loan': t.loanDebt += owedFromBalance(bal); break;
+      case 'other_debt': t.otherDebt += owedFromBalance(bal); break;
+    }
+  }
+  for (const t of out.values()) {
+    t.assets = t.cash + t.investments + t.otherAssets;
+    t.liabilities = t.creditCardDebt + t.loanDebt + t.otherDebt;
+    t.netWorth = t.assets - t.liabilities;
+  }
+  return out;
+}
+
+export function isLiability(account: Account): boolean {
+  return isLiabilityType(account.accountType);
+}

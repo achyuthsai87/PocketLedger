@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { allocate, formatMoney, parseMoneyInput, parsePercentToBasisPoints, sumMinor, toDecimalString } from '@/domain/money';
+import { addDays, addMonths, dayOfWeek, daysInMonth, fromDayNumber, isISODate, lastMonths, periodContaining, shiftPeriod, toDayNumber, todayIn } from '@/domain/dates';
+
+const ok = (s: string, cur = 'USD', loc = 'en-US') => {
+  const r = parseMoneyInput(s, cur, loc);
+  return r.ok ? r.minor : r.error;
+};
+
+describe('money parsing uses integer minor units and currency precision', () => {
+  it('parses common inputs exactly', () => {
+    expect(ok('12.5')).toBe(1250);
+    expect(ok('0.1')).toBe(10);
+    expect(ok('0.29')).toBe(29); // 0.29 * 100 is 28.999999999999996 in floating point
+    expect(ok('1,234.56')).toBe(123456);
+    expect(ok('$1,234')).toBe(123400);
+    expect(ok('12,50')).toBe(1250); // comma typed as decimal
+    expect(ok('.5')).toBe(50);
+    expect(ok('1.234,56', 'EUR', 'de-DE')).toBe(123456);
+    expect(ok('1 234,5', 'EUR', 'fr-FR')).toBe(123450);
+  });
+
+  it('respects each currency’s decimal places instead of rounding', () => {
+    expect(ok('1.234')).toBe('too_many_decimals');
+    expect(ok('500', 'JPY')).toBe(500);
+    expect(ok('500.5', 'JPY')).toBe('too_many_decimals');
+    expect(ok('1.234', 'BHD')).toBe(1234);
+    expect(ok('1,234.567', 'KWD')).toBe(1234567);
+  });
+
+  it('rejects negatives, junk and impossible sizes', () => {
+    expect(ok('-5')).toBe('negative');
+    expect(ok('')).toBe('empty');
+    expect(ok('abc')).toBe('invalid');
+    expect(ok('1,2,3')).toBe('invalid');
+    expect(ok('99999999999999999')).toBe('too_large');
+  });
+
+  it('formats from exact decimal strings', () => {
+    expect(toDecimalString(-1999, 'USD')).toBe('-19.99');
+    expect(toDecimalString(5, 'USD')).toBe('0.05');
+    expect(toDecimalString(1234, 'BHD')).toBe('1.234');
+    expect(toDecimalString(500, 'JPY')).toBe('500');
+    expect(formatMoney(123456, 'USD', 'en-US')).toBe('$1,234.56');
+    expect(formatMoney(500, 'JPY', 'en-US')).toBe('¥500');
+    expect(formatMoney(12345678, 'INR', 'en-IN')).toBe('₹1,23,456.78');
+  });
+
+  it('allocates without losing or inventing a single minor unit', () => {
+    const parts = allocate(10_000, [1, 1, 1]);
+    expect(parts).toEqual([3334, 3333, 3333]);
+    expect(sumMinor(parts)).toBe(10_000);
+    expect(sumMinor(allocate(-101, [1, 1]))).toBe(-101);
+  });
+
+  it('stores APR as whole basis points', () => {
+    expect(parsePercentToBasisPoints('24.99')).toBe(2499);
+    expect(parsePercentToBasisPoints('12')).toBe(1200);
+    expect(parsePercentToBasisPoints('12.345')).toBeNull();
+  });
+});
+
+describe('calendar dates', () => {
+  it('validates real dates including leap days', () => {
+    expect(isISODate('2028-02-29')).toBe(true);
+    expect(isISODate('2026-02-29')).toBe(false);
+    expect(isISODate('2100-02-29')).toBe(false);
+    expect(isISODate('2000-02-29')).toBe(true);
+    expect(daysInMonth(2024, 2)).toBe(29);
+  });
+
+  it('round-trips day numbers and knows weekdays', () => {
+    for (const d of ['1970-01-01', '2000-02-29', '2026-12-12', '2099-12-31']) expect(fromDayNumber(toDayNumber(d))).toBe(d);
+    expect(dayOfWeek('2026-12-12')).toBe(6); // Saturday
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2024-03-01', -1)).toBe('2024-02-29');
+  });
+
+  it('clamps month-end dates and can return to an anchor day', () => {
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-28');
+    expect(addMonths('2028-01-31', 1)).toBe('2028-02-29');
+    expect(addMonths('2026-02-28', 1, 31)).toBe('2026-03-31');
+    expect(addMonths('2026-12-15', 1)).toBe('2027-01-15');
+    expect(addMonths('2026-01-15', -1)).toBe('2025-12-15');
+  });
+
+  it('builds week, month and pay-cycle periods', () => {
+    expect(periodContaining('week', '2026-12-12', { weekStartsOn: 0, monthStartDay: 1 })).toMatchObject({ start: '2026-12-06', end: '2026-12-12' });
+    expect(periodContaining('week', '2026-12-12', { weekStartsOn: 1, monthStartDay: 1 })).toMatchObject({ start: '2026-12-07', end: '2026-12-13' });
+    expect(periodContaining('month', '2026-02-10')).toMatchObject({ start: '2026-02-01', end: '2026-02-28' });
+    expect(periodContaining('month', '2026-12-10', { weekStartsOn: 0, monthStartDay: 15 })).toMatchObject({ start: '2026-11-15', end: '2026-12-14' });
+    expect(shiftPeriod(periodContaining('month', '2026-01-20'), -1)).toMatchObject({ start: '2025-12-01', end: '2025-12-31' });
+    expect(lastMonths(3, '2026-12-12').map((p) => p.start)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01']);
+  });
+
+  it('computes “today” in the chosen time zone, not the machine’s', () => {
+    const instant = new Date('2026-12-12T03:30:00Z');
+    expect(todayIn('America/Denver', instant)).toBe('2026-12-11');
+    expect(todayIn('Asia/Kolkata', instant)).toBe('2026-12-12');
+    // Across a daylight-saving change the calendar date still advances by one day.
+    expect(todayIn('America/Denver', new Date('2026-03-08T12:00:00Z'))).toBe('2026-03-08');
+  });
+});

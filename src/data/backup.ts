@@ -1,0 +1,250 @@
+import { nowISO } from '@/domain/dates';
+import { migrateV1 } from '@/domain/legacy/migrate';
+import type { V1Data } from '@/domain/legacy/v1';
+import { SCHEMA_VERSION, type Account, type CardStatement, type Category, type JournalEntry, type LedgerState, type Posting, type Settings } from '@/domain/types';
+import { checkLedgerIntegrity } from '@/domain/validation';
+import { defaultSettings, type BackupLogRow, type PocketLedgerDB } from './db';
+
+/**
+ * Backup file format. A plain backup is JSON with a SHA-256 checksum of its
+ * data; an encrypted backup wraps that same JSON with AES-256-GCM using a
+ * key derived from a password (PBKDF2-SHA-256). Every file states its
+ * format and schema version; older versions are migrated on import and
+ * newer ones are refused rather than guessed at. Schema v2 stores the
+ * double-entry journal: entries plus their balanced lines (postings).
+ */
+export const BACKUP_FORMAT = 'pocketledger-backup';
+export const ENCRYPTED_FORMAT = 'pocketledger-backup-encrypted';
+export const BACKUP_FORMAT_VERSION = 1;
+const PBKDF2_ITERATIONS = 600_000;
+const MAX_BYTES = 100 * 1024 * 1024;
+
+export interface BackupData {
+  accounts: Account[];
+  entries: JournalEntry[];
+  postings: Posting[];
+  categories: Category[];
+  statements: CardStatement[];
+  settings: Settings | null;
+}
+
+/** Data section of a schema v1 file (single-entry records). */
+type BackupDataV1 = V1Data & { settings: Settings | null };
+
+/** Lists each schema version's data section must contain. */
+const REQUIRED_LISTS: Record<number, string[]> = {
+  1: ['accounts', 'transactions', 'splits', 'categories', 'statements'],
+  2: ['accounts', 'entries', 'postings', 'categories', 'statements'],
+};
+
+export interface BackupFile {
+  format: typeof BACKUP_FORMAT;
+  formatVersion: number;
+  schemaVersion: number;
+  appVersion: string;
+  exportedAt: string;
+  data: BackupData;
+  integrity: { counts: Record<string, number>; sha256: string };
+}
+
+export interface EncryptedBackupFile {
+  format: typeof ENCRYPTED_FORMAT;
+  formatVersion: number;
+  exportedAt: string;
+  kdf: { name: 'PBKDF2'; hash: 'SHA-256'; iterations: number; salt: string };
+  cipher: { name: 'AES-GCM'; iv: string };
+  ciphertext: string;
+}
+
+export type BackupCheck =
+  | { ok: true; backup: BackupFile; counts: Record<string, number>; encrypted: boolean }
+  | { ok: false; reason: 'needs_password' | 'wrong_password' | 'invalid'; errors: string[] };
+
+/* ---------------- helpers ---------------- */
+
+/** JSON with object keys sorted, so the checksum does not depend on key order. */
+export function canonicalJSON(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(canonicalJSON).join(',')}]`;
+  const obj = value as Record<string, unknown>;
+  return `{${Object.keys(obj).filter((k) => obj[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonicalJSON(obj[k])}`).join(',')}}`;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const toB64 = (bytes: Uint8Array) => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+/** Record counts; "transactions" are journal entries other than opening balances. */
+function countsOf(d: BackupData): Record<string, number> {
+  return {
+    accounts: d.accounts.length,
+    transactions: d.entries.filter((e) => e.kind !== 'opening').length,
+    entries: d.entries.length,
+    lines: d.postings.length,
+    categories: d.categories.length,
+    statements: d.statements.length,
+  };
+}
+
+function stripKey<T extends { key?: string }>(row: T | undefined | null): Omit<T, 'key'> | null {
+  if (!row) return null;
+  const { key: _key, ...rest } = row;
+  return rest;
+}
+
+/* ---------------- export ---------------- */
+
+export async function createBackup(db: PocketLedgerDB, appVersion: string): Promise<BackupFile> {
+  const data = await db.transaction('r', [db.accounts, db.entries, db.postings, db.categories, db.statements, db.settings], async () => ({
+    accounts: await db.accounts.toArray(),
+    entries: await db.entries.toArray(),
+    postings: await db.postings.toArray(),
+    categories: await db.categories.toArray(),
+    statements: await db.statements.toArray(),
+    settings: stripKey(await db.settings.get('app')) as Settings | null,
+  }));
+  return {
+    format: BACKUP_FORMAT,
+    formatVersion: BACKUP_FORMAT_VERSION,
+    schemaVersion: SCHEMA_VERSION,
+    appVersion,
+    exportedAt: nowISO(),
+    data,
+    integrity: { counts: countsOf(data), sha256: await sha256Hex(canonicalJSON(data)) },
+  };
+}
+
+async function deriveKey(password: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+export async function encryptBackup(backup: BackupFile, password: string, iterations = PBKDF2_ITERATIONS): Promise<EncryptedBackupFile> {
+  if (password.length < 8) throw new Error('Use a password of at least 8 characters.');
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(password, salt, iterations);
+  const plain = new TextEncoder().encode(JSON.stringify(backup));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, plain as BufferSource));
+  return {
+    format: ENCRYPTED_FORMAT,
+    formatVersion: BACKUP_FORMAT_VERSION,
+    exportedAt: backup.exportedAt,
+    kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations, salt: toB64(salt) },
+    cipher: { name: 'AES-GCM', iv: toB64(iv) },
+    ciphertext: toB64(ct),
+  };
+}
+
+/* ---------------- import: validate everything before touching the database ---------------- */
+
+/** schemaVersion -> function upgrading backup data to schemaVersion + 1. */
+const MIGRATIONS: Record<number, (d: unknown) => unknown> = {
+  1: (d) => {
+    const v1 = d as BackupDataV1;
+    const v2 = migrateV1(v1, { newId: () => crypto.randomUUID() });
+    return { ...v2, settings: v1.settings ?? null } satisfies BackupData;
+  },
+};
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+export async function readBackup(text: string, password?: string): Promise<BackupCheck> {
+  const bad = (...errors: string[]): BackupCheck => ({ ok: false, reason: 'invalid', errors });
+  if (text.length > MAX_BYTES) return bad('This file is too large to be a PocketLedger backup.');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return bad('This file isn’t valid JSON.');
+  }
+  if (!isObj(parsed)) return bad('This file isn’t a PocketLedger backup.');
+
+  let encrypted = false;
+  if (parsed.format === ENCRYPTED_FORMAT) {
+    encrypted = true;
+    if (Number(parsed.formatVersion) > BACKUP_FORMAT_VERSION) return bad('This backup was made by a newer version of PocketLedger. Update the app first.');
+    if (!password) return { ok: false, reason: 'needs_password', errors: ['This backup is password-protected.'] };
+    const kdf = parsed.kdf as EncryptedBackupFile['kdf'] | undefined;
+    const cipher = parsed.cipher as EncryptedBackupFile['cipher'] | undefined;
+    if (!kdf || !cipher || typeof parsed.ciphertext !== 'string' || kdf.name !== 'PBKDF2' || cipher.name !== 'AES-GCM') return bad('The encrypted backup is incomplete.');
+    try {
+      const key = await deriveKey(password, fromB64(kdf.salt), Number(kdf.iterations));
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(cipher.iv) as BufferSource }, key, fromB64(parsed.ciphertext) as BufferSource);
+      parsed = JSON.parse(new TextDecoder().decode(plain));
+    } catch {
+      return { ok: false, reason: 'wrong_password', errors: ['Wrong password, or the file has been changed or damaged.'] };
+    }
+    if (!isObj(parsed)) return bad('The decrypted backup isn’t valid.');
+  }
+
+  if (parsed.format !== BACKUP_FORMAT) return bad('This file isn’t a PocketLedger backup.');
+  if (Number(parsed.formatVersion) > BACKUP_FORMAT_VERSION || Number(parsed.schemaVersion) > SCHEMA_VERSION) {
+    return bad('This backup was made by a newer version of PocketLedger. Update the app first.');
+  }
+  const schemaVersion = Number(parsed.schemaVersion);
+  if (!Number.isInteger(schemaVersion) || schemaVersion < 1) return bad('The backup’s schema version is missing.');
+  const raw = parsed.data;
+  if (!isObj(raw)) return bad('The backup has no data section.');
+  for (const k of REQUIRED_LISTS[schemaVersion] ?? []) {
+    if (!Array.isArray(raw[k])) return bad(`The backup’s “${k}” list is missing.`);
+    if ((raw[k] as unknown[]).some((r) => !isObj(r))) return bad(`The backup’s “${k}” list contains damaged records.`);
+  }
+  const integrity = parsed.integrity as BackupFile['integrity'] | undefined;
+  if (!integrity || typeof integrity.sha256 !== 'string') return bad('The backup has no integrity checksum.');
+  if ((await sha256Hex(canonicalJSON(raw))) !== integrity.sha256) return bad('The backup’s checksum doesn’t match. The file was changed or damaged.');
+
+  let migrated: unknown = raw;
+  for (let v = schemaVersion; v < SCHEMA_VERSION; v++) {
+    const step = MIGRATIONS[v];
+    if (!step) return bad(`No migration from schema version ${v}.`);
+    try {
+      migrated = step(migrated);
+    } catch {
+      return bad(`The backup couldn’t be converted from schema version ${v}.`);
+    }
+  }
+  const data = migrated as BackupData;
+  const state: LedgerState = { accounts: data.accounts, entries: data.entries, postings: data.postings, categories: data.categories, statements: data.statements };
+  const problems = checkLedgerIntegrity(state);
+  if (problems.length) return bad(...problems.slice(0, 10));
+
+  const backup: BackupFile = { ...(parsed as unknown as BackupFile), schemaVersion: SCHEMA_VERSION, data };
+  return { ok: true, backup, counts: countsOf(data), encrypted };
+}
+
+/**
+ * Replace everything on this device with a validated backup, in one
+ * transaction: if any write fails, nothing changes.
+ */
+export async function restoreBackup(db: PocketLedgerDB, backup: BackupFile): Promise<void> {
+  const d = backup.data;
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.categories, db.statements, db.settings, db.meta], async () => {
+    await Promise.all([db.accounts.clear(), db.entries.clear(), db.postings.clear(), db.categories.clear(), db.statements.clear(), db.settings.clear()]);
+    await db.accounts.bulkAdd(d.accounts);
+    await db.categories.bulkAdd(d.categories);
+    await db.entries.bulkAdd(d.entries);
+    await db.postings.bulkAdd(d.postings);
+    await db.statements.bulkAdd(d.statements);
+    await db.settings.put({ ...defaultSettings(), ...(d.settings ?? {}), onboarded: true, key: 'app' });
+    await db.meta.put({ key: 'lastRestore', value: { at: nowISO(), from: backup.exportedAt, counts: countsOf(d) } });
+  });
+}
+
+export async function recordBackup(db: PocketLedgerDB, row: Omit<BackupLogRow, 'id' | 'createdAt'>): Promise<void> {
+  const entry: BackupLogRow = { ...row, id: crypto.randomUUID(), createdAt: nowISO() };
+  await db.transaction('rw', db.backupLog, db.meta, async () => {
+    await db.backupLog.add(entry);
+    if (row.status === 'success') await db.meta.put({ key: `lastBackup:${row.destination}`, value: entry.createdAt });
+  });
+}
