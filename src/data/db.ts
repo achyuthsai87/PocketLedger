@@ -3,7 +3,7 @@ import { defaultCategories } from '@/domain/categories';
 import { deviceTimeZone, nowISO } from '@/domain/dates';
 import { migrateV1 } from '@/domain/legacy/migrate';
 import type { V1Data } from '@/domain/legacy/v1';
-import type { Account, Budget, CardStatement, Category, Goal, GoalContribution, JournalEntry, Posting, RecurringRule, SavedFilter, Settings } from '@/domain/types';
+import type { Account, Budget, CardStatement, Category, Goal, GoalContribution, Holding, JournalEntry, Posting, RecurringRule, SavedFilter, Settings } from '@/domain/types';
 
 export interface SettingsRow extends Settings {
   key: 'app';
@@ -124,6 +124,11 @@ export const SCHEMA_V6 = {
   recurring: 'id, accountId',
 } as const;
 
+/** v7: holdings inside investment accounts. Purely additive. */
+export const SCHEMA_V7 = {
+  holdings: 'id, accountId',
+} as const;
+
 /** v4: device-only sync bookkeeping. Purely additive. */
 export const SCHEMA_V4 = {
   syncRecords: 'key, tab',
@@ -184,6 +189,7 @@ export class PocketLedgerDB extends Dexie {
   goalContributions!: Table<GoalContribution, string>;
   savedFilters!: Table<SavedFilter, string>;
   recurring!: Table<RecurringRule, string>;
+  holdings!: Table<Holding, string>;
   settings!: Table<SettingsRow, string>;
   meta!: Table<MetaRow, string>;
   backupLog!: Table<BackupLogRow, string>;
@@ -199,6 +205,7 @@ export class PocketLedgerDB extends Dexie {
     this.version(4).stores(SCHEMA_V4);
     this.version(5).stores(SCHEMA_V5).upgrade(upgradeToV5);
     this.version(6).stores(SCHEMA_V6);
+    this.version(7).stores(SCHEMA_V7);
     this.on('populate', (tx) => {
       const now = nowISO();
       void tx.table('categories').bulkAdd(defaultCategories(now));

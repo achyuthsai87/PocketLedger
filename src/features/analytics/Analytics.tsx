@@ -1,25 +1,35 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
-import { Card, Page, Stat } from '@/components/ui';
-import { CashFlowChart } from '@/components/LazyChart';
+import { Card, Page, Segmented, Stat } from '@/components/ui';
+import { CashFlowChart, TrendChart } from '@/components/LazyChart';
 import { CategoryBars } from '@/components/CategoryBars';
 import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
 import { lastMonths } from '@/domain/dates';
-import { cashFlowSeries, categoryTotals, periodSummary } from '@/domain/reports';
+import { wealthHistory } from '@/domain/history';
+import { currenciesInUse, cashFlowSeries, categoryTotals, periodSummary } from '@/domain/reports';
 
 export function Analytics() {
   const L = useLedger();
   const fmt = useFmt();
   const { period, setPeriod } = usePeriod('month');
-  const base = L.base;
+  const [picked, setPicked] = useState<string | null>(null);
+  const currencies = useMemo(() => currenciesInUse(L.state.accounts.filter((a) => !a.isArchived), L.base), [L.state.accounts, L.base]);
+  const base = picked && currencies.includes(picked) ? picked : L.base;
   const s = useMemo(() => periodSummary(L.state, period, base), [L.state, period, base]);
   const spend = useMemo(() => categoryTotals(L.state, period, base, 'expense').map((c) => ({ id: c.categoryId, name: L.categoriesById.get(c.categoryId)?.name ?? 'Uncategorized', amountMinor: c.amountMinor })), [L.state, L.categoriesById, period, base]);
   const income = useMemo(() => categoryTotals(L.state, period, base, 'income').map((c) => ({ id: c.categoryId, name: L.categoriesById.get(c.categoryId)?.name ?? 'Uncategorized', amountMinor: c.amountMinor })), [L.state, L.categoriesById, period, base]);
   const flow = useMemo(() => cashFlowSeries(L.state, lastMonths(12, L.today, L.prefs), base).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), income: p.income, spending: p.spending,
   })), [L.state, L.today, L.prefs, base, fmt]);
+  const wealth = useMemo(() => wealthHistory(L.state, lastMonths(12, L.today, L.prefs), base, L.today).map((p) => ({
+    label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), value: p.netWorth,
+  })), [L.state, L.today, L.prefs, base, fmt]);
+  const hasWorth = L.state.accounts.some((a) => a.currencyCode === base && !a.isArchived);
   return (
     <Page title="Analytics">
+      {currencies.length > 1 && (
+        <Segmented label="Currency" value={base} onChange={setPicked} options={currencies.map((c) => ({ value: c, label: c }))} />
+      )}
       <Card>
         <PeriodPicker period={period} onChange={setPeriod} />
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -36,7 +46,8 @@ export function Analytics() {
       <Card title="Spending by category"><CategoryBars rows={spend} currency={base} emptyText="No spending in this period." /></Card>
       <Card title="Income by category"><CategoryBars rows={income} currency={base} emptyText="No income in this period." /></Card>
       <Card title="Last 12 months"><CashFlowChart data={flow} currency={base} /></Card>
-      <p className="muted px-1 text-[13px]">Refunds reduce the category they were recorded in. Transfers, card and loan payments and balance adjustments are excluded. Amounts in other currencies aren’t converted and aren’t included here.</p>
+      {hasWorth && <Card title="Net worth, month by month"><TrendChart data={wealth} currency={base} name="Net worth" /><p className="muted mt-2 text-[12px]">Calculated from your recorded entries at the end of each month; pending entries and accounts that didn’t exist yet aren’t included.</p></Card>}
+      <p className="muted px-1 text-[13px]">Refunds reduce the category they were recorded in. Transfers, card and loan payments and balance adjustments are excluded. Each currency is reported on its own; amounts are never converted or added across currencies.</p>
     </Page>
   );
 }

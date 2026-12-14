@@ -104,7 +104,7 @@ export async function setAccountArchived(db: PocketLedgerDB, id: string, isArchi
 
 /** Only accounts that were never used can be removed; others are archived. */
 export async function deleteAccount(db: PocketLedgerDB, id: string): Promise<void> {
-  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals], async () => {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.holdings], async () => {
     const all = await entriesOnAccount(db, id);
     if (all.some((e) => e.kind !== 'opening')) fail({ id: 'This account has entries, so it can only be archived.' });
     for (const e of all) {
@@ -112,6 +112,7 @@ export async function deleteAccount(db: PocketLedgerDB, id: string): Promise<voi
       await db.entries.delete(e.id);
     }
     await db.statements.where('accountId').equals(id).delete();
+    await db.holdings.where('accountId').equals(id).delete();
     // Goals kept in this account stay; they just no longer name an account.
     const now = nowISO();
     for (const g of await db.goals.filter((x) => x.accountId === id).toArray()) await db.goals.update(g.id, { accountId: null, updatedAt: now });
@@ -369,7 +370,7 @@ export async function setMeta(db: PocketLedgerDB, key: string, value: unknown): 
 export async function clearAllData(db: PocketLedgerDB): Promise<void> {
   // Also forgets the Google connection and sync bookkeeping (kept in meta and the sync tables),
   // so erasing this device can never push deletions to your sheet.
-  const tables = [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.recurring, db.settings, db.meta, db.backupLog, db.syncRecords, db.syncConflicts, db.syncHistory];
+  const tables = [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.recurring, db.holdings, db.settings, db.meta, db.backupLog, db.syncRecords, db.syncConflicts, db.syncHistory];
   await db.transaction('rw', tables, async () => {
     await Promise.all(tables.map((t) => t.clear()));
     await db.categories.bulkAdd(defaultCategories(nowISO()));
@@ -383,7 +384,7 @@ export async function clearAllData(db: PocketLedgerDB): Promise<void> {
  * and their statements.
  */
 export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
-  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.recurring], async () => {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.recurring, db.holdings], async () => {
     const ids = (await db.accounts.filter((a) => !!a.isSample).toArray()).map((a) => a.id);
     const now = nowISO();
     for (const g of await db.goals.filter((x) => !!x.accountId && ids.includes(x.accountId)).toArray()) await db.goals.update(g.id, { accountId: null, updatedAt: now });
@@ -391,6 +392,7 @@ export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
     await db.postings.where('entryId').anyOf(entryIds).delete();
     await db.entries.bulkDelete(entryIds);
     await db.statements.where('accountId').anyOf(ids).delete();
+    await db.holdings.where('accountId').anyOf(ids).delete();
     await db.recurring.filter((x) => ids.includes(x.accountId) || (!!x.toAccountId && ids.includes(x.toAccountId))).delete();
     await db.accounts.bulkDelete(ids);
   });

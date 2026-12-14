@@ -7,8 +7,10 @@ import type { ISODate } from './dates';
  * v3: adds budgets, savings goals (with contributions) and saved filters.
  * v4: adds recurring rules (bills, subscriptions, regular income and transfers).
  *     These are plans and preferences: they never create journal lines.
+ * v5: adds holdings (what is inside an investment account: units, cost and current value).
+ *     Holdings are records you keep up to date; they never create journal lines.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /* ------------------------------------------------------------------ */
 /* Chart of accounts (personal finance only)                           */
@@ -349,4 +351,28 @@ export interface PlanState {
   budgets: Budget[];
   goals: Goal[];
   contributions: GoalContribution[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Holdings (schema v5). What an investment account contains. A holding */
+/* is a note about value, not money movement: nothing here reaches the   */
+/* journal. The account's recorded balance stays what the books say.     */
+/* ------------------------------------------------------------------ */
+
+export interface Holding {
+  id: string;
+  accountId: string;
+  name: string;
+  /** Ticker or fund code, optional. */
+  symbol?: string | null;
+  /** Units held, in millionths (so 12.5 units is 12_500_000). Whole number. */
+  unitsMicro: number;
+  /** Total paid for these units, in the account's minor units. */
+  costMinor: number;
+  /** Total worth on `valueDate`, in the account's minor units. */
+  valueMinor: number;
+  valueDate: ISODate;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
