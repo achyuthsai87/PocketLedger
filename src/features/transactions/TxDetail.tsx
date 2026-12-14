@@ -1,4 +1,4 @@
-import { CheckCircle2, Pencil, Trash2, Undo2 } from 'lucide-react';
+import { Check, CheckCircle2, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Sheet, TxIcon, kindLabel } from '@/components/ui';
@@ -109,12 +109,22 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
     }
   };
 
+  const markCleared = async () => {
+    try {
+      await repo.markCleared(getDb(), [entry.id]);
+      toast('Marked as cleared');
+    } catch {
+      toast('Couldn’t update that entry.', { tone: 'error' });
+    }
+  };
+
   const canRefund = entry.kind === 'expense' && !!acct && refundableRemaining(entry, L.state) > 0;
   return (
     <Sheet open onClose={onClose} title={item ? kindLabel(item.kind) : 'Entry'}
       footer={
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-primary flex-1" onClick={() => openSheet({ kind: 'entry', editId: entry.id })}><Pencil className="size-4" aria-hidden />Edit</button>
+          {entry.status === 'pending' && !entry.deletedAt && <button type="button" className="btn flex-1" onClick={() => void markCleared()}><Check className="size-4" aria-hidden />Mark as cleared</button>}
           {canRefund && acct && <button type="button" className="btn flex-1" onClick={() => openSheet({ kind: 'entry', init: { mode: 'refund', accountId: acct.ledgerId, categoryId: cats[0]?.ledgerId, refundOfId: entry.id } })}><Undo2 className="size-4" aria-hidden />Record refund</button>}
           <button type="button" className="btn btn-danger" onClick={() => void remove()} aria-label="Delete entry"><Trash2 className="size-4" aria-hidden /></button>
         </div>

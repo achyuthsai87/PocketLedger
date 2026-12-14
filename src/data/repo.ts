@@ -2,6 +2,7 @@ import { defaultCategories } from '@/domain/categories';
 import { nowISO, type ISODate } from '@/domain/dates';
 import { accountBalance } from '@/domain/ledger';
 import { isSupportedCurrency } from '@/domain/money';
+import { statementCheck } from '@/domain/reconcile';
 import type { Account, CardStatement, Category, CategoryType, JournalEntry, LedgerState, Posting, Settings } from '@/domain/types';
 import {
   buildEntry, buildOpeningEntry, buildTransfer, makeCtx, validateAccountInput, validateEntry, validateStatement, validateTransfer, ValidationError,
@@ -128,6 +129,52 @@ export async function adjustBalance(db: PocketLedgerDB, accountId: string, actua
     const diff = actualBalanceMinor - current;
     if (diff === 0) return null;
     return addEntryInTx(db, { type: 'adjustment', accountId, amountMinor: Math.abs(diff), direction: diff > 0 ? 'in' : 'out', date, description: 'Balance adjustment', notes: note ?? null });
+  });
+}
+
+/**
+ * Mark pending entries as cleared (your bank has posted them). Their lines don't change,
+ * so the books stay balanced; they simply start counting in balances and reports.
+ */
+export async function markCleared(db: PocketLedgerDB, ids: string[]): Promise<number> {
+  return db.transaction('rw', db.entries, async () => {
+    let n = 0;
+    const now = nowISO();
+    for (const id of ids) {
+      const e = await db.entries.get(id);
+      if (!e || e.deletedAt || e.status !== 'pending') continue;
+      await db.entries.update(id, { status: 'posted', postedAt: now, updatedAt: now });
+      n += 1;
+    }
+    return n;
+  });
+}
+
+/**
+ * Reconcile in one step: mark the pending entries you say already cleared, then record
+ * whatever difference remains as a balance adjustment. Both happen together or not at all.
+ */
+export async function reconcileAccount(db: PocketLedgerDB, accountId: string, bankBalanceMinor: number, date: ISODate, clearIds: string[], note?: string): Promise<{ adjustmentId: string | null; cleared: number }> {
+  return db.transaction('rw', JOURNAL_TABLES(db), async () => {
+    const cleared = await markCleared(db, clearIds);
+    const adjustmentId = await adjustBalance(db, accountId, bankBalanceMinor, date, note);
+    return { adjustmentId, cleared };
+  });
+}
+
+/** Record the interest or fees a statement says were charged, as an expense on that card linked to the statement. */
+export async function postStatementCharge(db: PocketLedgerDB, statementId: string, which: 'interest' | 'fees'): Promise<string> {
+  return db.transaction('rw', JOURNAL_TABLES(db), async () => {
+    const st = await db.statements.get(statementId);
+    const acc = st ? await db.accounts.get(st.accountId) : undefined;
+    if (!st || !acc) fail({ id: 'This statement no longer exists.' });
+    const state = await loadState(db);
+    const check = statementCheck(acc, st, state);
+    const missing = which === 'interest' ? check.interest.missingMinor : check.fees.missingMinor;
+    if (missing <= 0) fail({ id: `The ${which === 'interest' ? 'interest' : 'fees'} on this statement ${(which === 'interest' ? check.interest.chargedMinor : check.fees.chargedMinor) > 0 ? 'are already recorded' : 'weren’t entered'}.` });
+    const cat = state.categories.find((c) => c.systemKey === which);
+    if (!cat) fail({ id: 'The category for this charge is missing.' });
+    return addEntryInTx(db, { type: 'expense', accountId: st.accountId, amountMinor: missing, date: st.statementDate, categoryId: cat.id, statementId: st.id, merchant: null, description: `${which === 'interest' ? 'Interest' : 'Fees'} on statement of ${st.statementDate}` });
   });
 }
 

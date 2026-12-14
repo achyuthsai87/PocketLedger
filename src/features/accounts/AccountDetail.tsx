@@ -10,6 +10,7 @@ import { cardSnapshot, chargesForDebt, paymentsToDebt, statementProgress, statem
 import { periodContaining } from '@/domain/dates';
 import { accountHasEntries, linesByEntry } from '@/domain/journal';
 import { balanceBreakdown } from '@/domain/ledger';
+import { statementCheck } from '@/domain/reconcile';
 import { formatBasisPoints } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { TxList } from '@/features/transactions/TxList';
@@ -125,6 +126,15 @@ export function AccountDetail() {
                       <span className="font-semibold">Closed {fmt.date(p.statement.statementDate)}</span>
                       <StatusBadge tone={STATUS_TONE[p.status]}>{STATEMENT_STATUS_LABEL[p.status]}</StatusBadge>
                     </span>
+                    {(() => {
+                      const c = statementCheck(acc, p.statement, L.state);
+                      const open = c.interest.missingMinor > 0 || c.fees.missingMinor > 0;
+                      return (
+                        <span className="muted text-[13px]">
+                          {c.status === 'matches' ? 'Matches your records' : `Differs from your records by ${fmt.money(Math.abs(c.differenceMinor), cur)}`}{open ? ' · interest or fees not recorded' : ''}
+                        </span>
+                      );
+                    })()}
                     <span className="grid w-full grid-cols-3 gap-2 text-sm">
                       <span><span className="muted block text-[12px]">Statement</span><span className="tnum">{fmt.money(p.statement.statementBalanceMinor, cur)}</span></span>
                       <span><span className="muted block text-[12px]">Minimum</span><span className="tnum">{fmt.money(p.statement.minimumPaymentMinor, cur)}</span></span>
