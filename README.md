@@ -6,7 +6,7 @@ A private, offline-first personal finance app: accounts, income, spending, trans
 
 Underneath, it keeps **double-entry books**: every transaction is saved as debits and credits that must be equal, so money can't appear or vanish by mistake. On top, the screens stay ordinary: add an expense, income or transfer. Open any transaction's *How it's recorded* panel to see its two sides, or *More → Books check* for proof that everything balances.
 
-**Status:** v0.5.0: double-entry core, plus optional Google Sheets sync and encrypted daily Drive backups through your own Apps Script, with every request signed (data schema v3; older data is upgraded automatically on first open). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the accounting rules, decisions and roadmap.
+**Status:** v0.5.1: double-entry core, plus optional Google Sheets sync and encrypted daily Drive backups through your own Apps Script, with every request signed (data schema v3; older data is upgraded automatically on first open). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the accounting rules, decisions and roadmap.
 
 ## Where your data lives
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import indexHtml from '../../index.html?raw';
 import iconSvg from '../../src/brand/pocketledger-icon.svg?raw';
+import faviconSvg from '../../public/favicon.svg?raw';
 import { hideSplash, rememberLookForLaunch } from '@/app/splash';
 
 const html = new DOMParser().parseFromString(indexHtml, 'text/html');
@@ -88,6 +89,14 @@ describe('the splash logo is the app icon', () => {
     for (const a of ['r', 'fill']) expect(sDot?.getAttribute(a)).toBe(iDot?.getAttribute(a));
     expect(iRect?.getAttribute('fill')).toBe('#191919');
     expect(iDot?.getAttribute('fill')).toBe('#00b894');
+  });
+
+  it('the browser-tab icon is the same drawing', () => {
+    const fav = new DOMParser().parseFromString(faviconSvg, 'image/svg+xml');
+    expect(fav.documentElement.getAttribute('viewBox')).toBe(icon.documentElement.getAttribute('viewBox'));
+    for (const [sel, attrs] of [['rect', ['width', 'height', 'rx', 'fill']], ['path', ['d', 'fill', 'fill-rule']], ['circle', ['cx', 'cy', 'r', 'fill']]] as const) {
+      for (const a of attrs) expect(fav.querySelector(sel)?.getAttribute(a), `${sel} ${a}`).toBe(icon.querySelector(sel)?.getAttribute(a));
+    }
   });
 
   it('the P is uncovered by strokes in the tile’s own colour that hide every part of it, with room to spare', () => {
