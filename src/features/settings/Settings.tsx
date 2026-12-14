@@ -99,26 +99,37 @@ function NameCard() {
   );
 }
 
+/** One button: Check for updates → (update found) Update now → Updating…, then the app reloads. */
 function UpdatesCard() {
   const u = useUpdates();
   const fmt = useFmt();
   const { toast } = useUI();
-  const check = async () => {
+  const [upToDate, setUpToDate] = useState(false);
+  const press = async () => {
+    if (u.ready) return void u.apply();
     const r = await u.check();
+    setUpToDate(r === 'current');
     if (r === 'current') toast('You have the latest version');
-    else if (r === 'available') toast('A new version is ready. Tap Update now.');
+    else if (r === 'available') toast('Update found. Tap Update now.');
     else if (r === 'offline') toast('You’re offline. Try again when connected.', { tone: 'error' });
     else if (r === 'unsupported') toast('Updates install automatically the next time the app is reloaded here.', { tone: 'error' });
     else toast('Couldn’t check for updates right now.', { tone: 'error' });
   };
+  const checked = u.lastChecked ? fmt.time(new Date(u.lastChecked).toISOString()) : null;
+  const status = u.applying ? 'Installing the new version. The app will restart in a moment.'
+    : u.ready ? 'A new version is downloaded and ready.'
+    : upToDate && checked ? `You’re up to date (checked ${checked}).`
+    : checked ? `Last checked ${checked}.`
+    : 'Updating keeps all your data and settings; nothing is re-entered.';
   return (
     <Card title="App updates" action={u.ready ? <StatusBadge tone="warn">Update ready</StatusBadge> : undefined}>
       <p className="text-sm">PocketLedger version {__APP_VERSION__}</p>
-      <p className="muted mt-1 text-[13px]">{u.lastChecked ? `Last checked ${fmt.time(new Date(u.lastChecked).toISOString())}. ` : ''}Updating keeps all your data and settings; nothing is re-entered.</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {u.ready && <button type="button" className="btn btn-primary" disabled={u.applying} onClick={() => void u.apply()}><Download className="size-4" aria-hidden />{u.applying ? 'Updating…' : 'Update now'}</button>}
-        <button type="button" className="btn" disabled={u.checking} onClick={() => void check()}><RefreshCw className={`size-4 ${u.checking ? 'animate-spin' : ''}`} aria-hidden />{u.checking ? 'Checking…' : 'Check for updates'}</button>
-      </div>
+      <p className="muted mt-1 text-[13px]" aria-live="polite">{status}</p>
+      <button type="button" className={`btn mt-3 ${u.ready ? 'btn-primary' : ''}`} disabled={u.checking || u.applying} onClick={() => void press()}>
+        {u.ready
+          ? <><Download className="size-4" aria-hidden />{u.applying ? 'Updating…' : 'Update now'}</>
+          : <><RefreshCw className={`size-4 ${u.checking ? 'animate-spin' : ''}`} aria-hidden />{u.checking ? 'Checking…' : 'Check for updates'}</>}
+      </button>
       {!u.supported && <p className="muted mt-2 text-[13px]">Update checks need the installed app (or the website in a normal browser tab).</p>}
     </Card>
   );

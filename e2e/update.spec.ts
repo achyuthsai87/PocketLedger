@@ -10,12 +10,14 @@ import { expect, test } from '@playwright/test';
 const PORT = 4181;
 const DIR = '.update-test';
 const ROOT = new URL('..', import.meta.url).pathname;
+// Run Vite directly (not through npx), so stopping the server really stops it.
+const VITE = new URL('../node_modules/vite/bin/vite.js', import.meta.url).pathname;
 
 function build(version: string) {
-  execFileSync('npx', ['vite', 'build', '--outDir', DIR, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, PL_TEST_VERSION: version }, stdio: 'pipe' });
+  execFileSync(process.execPath, [VITE, 'build', '--outDir', DIR, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, PL_TEST_VERSION: version }, stdio: 'pipe' });
 }
 async function serve(): Promise<ChildProcess> {
-  const p = spawn('npx', ['vite', 'preview', '--outDir', DIR, '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: ROOT, stdio: 'pipe' });
+  const p = spawn(process.execPath, [VITE, 'preview', '--outDir', DIR, '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: ROOT, stdio: 'pipe' });
   let log = '';
   p.stdout?.on('data', (d) => { log += String(d); });
   p.stderr?.on('data', (d) => { log += String(d); });
@@ -28,8 +30,11 @@ async function serve(): Promise<ChildProcess> {
   p.kill('SIGTERM');
   throw new Error(`preview server did not start:\n${log}`);
 }
-function stop(p: ChildProcess | null) {
-  p?.kill('SIGTERM');
+async function stop(p: ChildProcess | null) {
+  if (!p || p.exitCode !== null) return;
+  const exited = new Promise((r) => p.once('exit', r));
+  p.kill('SIGTERM');
+  await Promise.race([exited, new Promise((r) => setTimeout(r, 5_000))]);
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -49,21 +54,27 @@ test('Update now switches to the new version', async ({ page }) => {
     await expect(page.getByText('PocketLedger version 1.0.0-old')).toBeVisible();
 
     // Publish a newer version.
-    stop(server);
+    await stop(server);
     build('2.0.0-new');
     server = await serve();
 
+    // One button: Check for updates turns into Update now when a new version is found.
     await page.getByRole('button', { name: 'Check for updates' }).click();
-    await expect(page.getByText('A new version is ready. Tap Update now.')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: 'Update now' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
+    await expect(page.getByText('A new version is downloaded and ready.')).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'A new version of PocketLedger is ready.' })).toBeVisible();
     await page.getByRole('button', { name: 'Update now' }).click();
     await expect(page.getByText('PocketLedger version 2.0.0-new')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('A new version of PocketLedger is ready.')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Check for updates' }).click();
+    await expect(page.getByText(/You’re up to date/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: 'Check for updates' })).toBeVisible();
     // The data survived the update.
     await page.goto(`http://localhost:${PORT}/#/`);
     await expect(page.getByText('Sample data', { exact: false }).first()).toBeVisible();
   } finally {
-    stop(server);
+    await stop(server);
     rmSync(new URL(`../${DIR}`, import.meta.url), { recursive: true, force: true });
   }
 });
