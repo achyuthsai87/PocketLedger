@@ -5,7 +5,7 @@ import { isSupportedCurrency } from '@/domain/money';
 import { statementCheck } from '@/domain/reconcile';
 import type { Account, CardStatement, Category, CategoryType, JournalEntry, LedgerState, Posting, Settings } from '@/domain/types';
 import {
-  buildEntry, buildOpeningEntry, buildTransfer, makeCtx, validateAccountInput, validateEntry, validateStatement, validateTransfer, ValidationError,
+  buildEntry, buildOpeningEntry, buildTransfer, makeCtx, validateAccountInput, validateEntry, validateRestore, validateStatement, validateTransfer, ValidationError,
   type AccountInput, type EntryDraft, type StatementInput, type TransferDraft,
 } from '@/domain/validation';
 import { defaultSettings, type PocketLedgerDB, type SettingsRow } from './db';
@@ -264,7 +264,10 @@ export async function deleteEntry(db: PocketLedgerDB, id: string): Promise<strin
 }
 
 export async function restoreEntries(db: PocketLedgerDB, ids: string[]): Promise<void> {
-  await db.transaction('rw', db.entries, async () => {
+  await db.transaction('rw', db.entries, db.postings, db.accounts, db.categories, db.statements, async () => {
+    // Restoring goes through the same checks as adding: a refund can't return before its purchase, and so on.
+    const problem = validateRestore(ids, await loadState(db));
+    if (problem) fail({ id: problem });
     const now = nowISO();
     await Promise.all(ids.map((x) => db.entries.update(x, { deletedAt: null, updatedAt: now })));
   });

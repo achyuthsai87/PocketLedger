@@ -652,3 +652,45 @@ export function checkLedgerIntegrity(state: LedgerState): string[] {
   }
   return problems;
 }
+
+/**
+ * Whether soft-deleted entries can safely come back. A deleted entry may have
+ * been valid when it was removed but not any more (its account was deleted, or
+ * the purchase a refund points to is still in the trash). Returns a plain
+ * sentence for the first problem, or null when every entry can return.
+ */
+export function validateRestore(ids: readonly string[], state: LedgerState): string | null {
+  const ctx = makeCtx(state);
+  const back = new Set(ids);
+  for (const id of ids) {
+    const e = ctx.entries.get(id);
+    if (!e) return 'That entry no longer exists.';
+    if (!e.deletedAt) continue;
+    if (e.kind === 'opening') return 'Opening balances can’t be restored this way.';
+    const lines = ctx.lines.get(e.id) ?? [];
+    for (const l of lines) {
+      if (l.ledgerKind !== 'account') continue;
+      const a = ctx.accounts.get(l.ledgerId);
+      if (!a) return 'Its account no longer exists, so it can’t be restored.';
+      if (e.date < a.openingDate) return `It is dated before ${a.name} existed, so it can’t be restored.`;
+    }
+    if (e.kind === 'refund') {
+      const o = e.refundOfId ? ctx.entries.get(e.refundOfId) : undefined;
+      if (!o) return 'The purchase it refunds no longer exists.';
+      if (o.deletedAt && !back.has(o.id)) return 'Restore the purchase this refund belongs to first.';
+    }
+    if (e.statementId && !ctx.statements.has(e.statementId)) return 'The card statement it was linked to no longer exists.';
+  }
+  // Everything together must still add up: no refund beyond its purchase, no broken shapes.
+  const after: LedgerState = { ...state, entries: state.entries.map((e) => (back.has(e.id) ? { ...e, deletedAt: null } : e)) };
+  const afterCtx = makeCtx(after);
+  for (const id of ids) {
+    const e = afterCtx.entries.get(id);
+    if (e?.kind === 'refund' && e.refundOfId) {
+      const o = afterCtx.entries.get(e.refundOfId);
+      if (o && remainingIn(afterCtx, o) < 0) return 'Together with the other refunds, it would refund more than the purchase.';
+    }
+  }
+  const mine = checkLedgerIntegrity(after).filter((m) => ids.some((id) => m.includes(id)));
+  return mine[0] ?? null;
+}

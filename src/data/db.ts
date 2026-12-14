@@ -136,7 +136,7 @@ export const SCHEMA_V4 = {
 } as const;
 
 /** v5: device-only sync history. Purely additive. */
-const SCHEMA_V5 = {
+export const SCHEMA_V5 = {
   syncHistory: 'id, at',
 } as const;
 

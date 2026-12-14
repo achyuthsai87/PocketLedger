@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { FileJson, FileSpreadsheet, Lock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { FileJson, FileSpreadsheet, History, Lock } from 'lucide-react';
 import { useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Card, Field } from '@/components/ui';
-import { downloadBackup, downloadCsv, downloadEncryptedBackup, PLAIN_BACKUP_WARNING } from './actions';
+import { readUpgradeSnapshot } from '@/data/upgradeSnapshot';
+import { downloadBackup, downloadCsv, downloadEncryptedBackup, downloadUpgradeSnapshot, PLAIN_BACKUP_WARNING } from './actions';
 
 export function useRun() {
   const { toast } = useUI();
@@ -29,6 +30,12 @@ export function FileBackupCard() {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [encOpen, setEncOpen] = useState(false);
+  const [safety, setSafety] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void readUpgradeSnapshot().then((s) => { if (live) setSafety(s ? s.savedAt.slice(0, 10) : null); });
+    return () => { live = false; };
+  }, []);
 
   const exportPlain = () => run('json', async () => {
     if (!(await confirm(PLAIN_BACKUP_WARNING))) return;
@@ -58,6 +65,12 @@ export function FileBackupCard() {
         <button type="button" className="btn justify-start" disabled={!!busy} onClick={() => void exportPlain()}><FileJson className="size-4" aria-hidden />Backup file (not encrypted)</button>
         <button type="button" className="btn justify-start" disabled={!!busy} onClick={() => void run('csv', async () => { await downloadCsv(L.today); })}><FileSpreadsheet className="size-4" aria-hidden />Transactions as CSV</button>
       </div>
+      {safety && (
+        <div className="mt-3 border-t border-line pt-3">
+          <button type="button" className="btn justify-start" disabled={!!busy} onClick={() => void run('safety', async () => { await downloadUpgradeSnapshot(); })}><History className="size-4" aria-hidden />Copy saved before the last update ({safety})</button>
+          <p className="muted mt-1 text-[13px]">The app keeps one automatic copy of your data from just before it last upgraded its storage. It is a normal backup file you can restore from.</p>
+        </div>
+      )}
       <p className="muted mt-3 text-[13px]">A backup holds every account, transaction (with its debit and credit lines), category, card statement, budget, goal and setting, with a checksum so damage is detected before restoring.</p>
     </Card>
   );

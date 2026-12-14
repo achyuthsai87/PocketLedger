@@ -163,6 +163,30 @@ describe('payment reminders', () => {
     expect(upcomingPayments(b.state, '2026-12-12', 5)[0]).toMatchObject({ dueDate: '2026-12-30', status: 'upcoming' });
   });
 
+  it('a small extra payment does not count as the installment; partial payments add up', async () => {
+    const { upcomingPayments } = await import('@/domain/debt');
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 500_000);
+    const loan = b.account('Car loan', 'auto_loan', -300_000, { debt: { nextPaymentDate: '2026-11-30', paymentFrequency: 'monthly', minimumPaymentMinor: 15_000 } });
+    b.transfer({ fromAccountId: chk.id, toAccountId: loan.id, amountMinor: 2_000, date: '2026-12-03' });
+    // $20 of a $150 installment: still the November installment, $130 left.
+    expect(upcomingPayments(b.state, '2026-12-12', 5)[0]).toMatchObject({ dueDate: '2026-11-30', status: 'overdue', amountMinor: 13_000 });
+    b.transfer({ fromAccountId: chk.id, toAccountId: loan.id, amountMinor: 13_000, date: '2026-12-05' });
+    expect(upcomingPayments(b.state, '2026-12-12', 5)[0]).toMatchObject({ dueDate: '2026-12-30', amountMinor: 15_000 });
+    // Double payment covers two installments.
+    b.transfer({ fromAccountId: chk.id, toAccountId: loan.id, amountMinor: 30_000, date: '2026-12-06' });
+    expect(upcomingPayments(b.state, '2027-01-02', 5, 90)[0]).toMatchObject({ dueDate: '2027-02-28' });
+  });
+
+  it('without a known installment amount, each payment still counts as one', async () => {
+    const { upcomingPayments } = await import('@/domain/debt');
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 500_000);
+    const loan = b.account('Loan', 'personal_loan', -100_000, { debt: { nextPaymentDate: '2026-11-30', paymentFrequency: 'monthly' } });
+    b.transfer({ fromAccountId: chk.id, toAccountId: loan.id, amountMinor: 500, date: '2026-12-03' });
+    expect(upcomingPayments(b.state, '2026-12-12', 5)[0]).toMatchObject({ dueDate: '2026-12-30', amountMinor: null });
+  });
+
   it('ignores archived accounts and debts without dates', async () => {
     const { upcomingPayments } = await import('@/domain/debt');
     const b = new Book();

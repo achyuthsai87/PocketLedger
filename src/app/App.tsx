@@ -2,6 +2,8 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode 
 import { SheetOpen } from './sheetOpen';
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router';
 import { MotionConfig } from 'motion/react';
+import { downloadBackup } from '@/features/backup/actions';
+import { todayIn } from '@/domain/dates';
 import { ChartColumn, House, List, Menu, PiggyBank, Plus } from 'lucide-react';
 import { LedgerProvider, useLedger } from './ledger';
 import { UIProvider, useUI, type SheetSpec } from './ui';
@@ -198,7 +200,27 @@ function SplashDone() {
   return null;
 }
 
-class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+function ErrorBackup() {
+  const [state, setState] = useState<'idle' | 'busy' | 'saved' | 'failed'>('idle');
+  const save = async () => {
+    setState('busy');
+    try {
+      const r = await downloadBackup(todayIn());
+      setState(r === 'saved' ? 'saved' : 'idle');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <>
+      <button type="button" className="btn" disabled={state === 'busy'} onClick={() => void save()}>{state === 'busy' ? 'Saving…' : 'Save a copy of my data first'}</button>
+      {state === 'saved' && <p role="status" className="text-sm text-good">Backup file saved.</p>}
+      {state === 'failed' && <p role="alert" className="text-sm text-bad">Couldn’t read your data from here. It hasn’t been changed.</p>}
+    </>
+  );
+}
+
+export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) {
     return { error };
@@ -214,6 +236,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
         <h1 className="text-2xl font-bold">{storage ? 'PocketLedger can’t open its storage' : 'Something went wrong'}</h1>
         <p className="muted">{storage ? 'This browser blocked or ran out of local storage (private browsing and some embedded views do this). Your existing data has not been changed. Try opening the app in a normal browser window.' : 'The app hit an unexpected error. Your saved data has not been changed. Reloading usually fixes it.'}</p>
         <pre className="overflow-x-auto rounded-xl bg-chip p-3 text-xs">{this.state.error.message}</pre>
+        {!storage && <ErrorBackup />}
         <button type="button" className="btn btn-primary" onClick={() => location.reload()}>Reload</button>
       </div>
     );
