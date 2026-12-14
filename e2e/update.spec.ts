@@ -48,6 +48,7 @@ test('Update now switches to the new version', async ({ page }) => {
     server = await serve();
     await page.goto(`http://localhost:${PORT}/`);
     await page.getByRole('button', { name: 'Explore with sample data' }).click();
+    await page.getByRole('navigation', { name: 'Main' }).last().waitFor(); // the sample data is saved
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
     await page.reload(); // like reopening the app: the page is now run by the installed version
     await page.goto(`http://localhost:${PORT}/#/settings`);

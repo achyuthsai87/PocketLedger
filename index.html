@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#f5f5f4" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="PocketLedger — private, offline-first personal finance: accounts, spending, income, transfers, credit cards and debt." />
@@ -13,6 +13,20 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <title>PocketLedger</title>
     <meta name="claude:search" content="PocketLedger is a private, offline-first personal finance app. Record income, spending, transfers, refunds, credit cards and loans, and see balances, net worth, cash flow, card utilization and payment deadlines. Clean light and dark screens with a bottom tab bar on phones. Also called a budget app, expense tracker or debt tracker." />
+    <script>
+      // Zoom stays at 100%, like a native app. iOS ignores the viewport's "no zoom" setting, so
+      // pinches are stopped here from the first moment, as well as by touch-action in the app's CSS.
+      // Only two-finger moves are stopped; one-finger scrolling and taps are untouched.
+      (function () {
+        var stop = function (e) { e.preventDefault(); }, opts = { passive: false };
+        document.addEventListener('gesturestart', stop, opts);
+        document.addEventListener('gesturechange', stop, opts);
+        document.addEventListener('gestureend', stop, opts);
+        document.addEventListener('touchmove', function (e) {
+          if (e.touches && e.touches.length > 1) e.preventDefault();
+        }, opts);
+      })();
+    </script>
     <script>
       // Theme and motion settings before the first paint, so the launch splash and the app
       // open in the theme you chose. The app keeps these two values in step with Settings.
