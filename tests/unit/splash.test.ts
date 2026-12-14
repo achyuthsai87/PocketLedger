@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import indexHtml from '../../index.html?raw';
 import iconSvg from '../../src/brand/pocketledger-icon.svg?raw';
 import faviconSvg from '../../public/favicon.svg?raw';
-import { hideSplash, rememberLookForLaunch } from '@/app/splash';
+import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from '@/app/splash';
 
 const html = new DOMParser().parseFromString(indexHtml, 'text/html');
 const icon = new DOMParser().parseFromString(iconSvg, 'image/svg+xml');
@@ -174,24 +174,115 @@ describe('theme before the first paint', () => {
   });
 });
 
+describe('opening the app or coming back to it', () => {
+  const launch = (o: { standalone?: boolean; url?: string } = {}) => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('standalone') && !!o.standalone }));
+    Object.defineProperty(window.navigator, 'standalone', { value: o.standalone, configurable: true });
+    if (o.url) history.replaceState(null, '', o.url);
+    new Function(headScript)();
+    return { launch: document.documentElement.dataset.launch, hash: location.hash };
+  };
+  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); history.replaceState(null, '', '/'); });
+  afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
+
+  it('the first page load of a session is an opening; reloads after that are coming back', () => {
+    expect(launch().launch).toBe('fresh');
+    expect(launch().launch).toBe('resume');
+    expect(launch().launch).toBe('resume');
+    sessionStorage.clear(); // the app was closed: a new session
+    expect(launch().launch).toBe('fresh');
+  });
+
+  it('home-screen app: opening always starts at Home; coming back keeps (or restores) the screen you left', () => {
+    expect(launch({ standalone: true, url: '/#/transactions' })).toEqual({ launch: 'fresh', hash: '' });
+    expect(launch({ standalone: true, url: '/#/budget' })).toEqual({ launch: 'resume', hash: '#/budget' });
+    // iOS reloaded the app at its start address: back to the saved screen
+    sessionStorage.setItem('pl-place', JSON.stringify({ hash: '#/transactions', y: 640 }));
+    expect(launch({ standalone: true, url: '/' })).toEqual({ launch: 'resume', hash: '#/transactions' });
+  });
+
+  it('in a browser tab the address is always respected', () => {
+    expect(launch({ url: '/#/transactions' })).toEqual({ launch: 'fresh', hash: '#/transactions' });
+    sessionStorage.setItem('pl-place', JSON.stringify({ hash: '#/budget', y: 0 }));
+    expect(launch({ url: '/' })).toEqual({ launch: 'resume', hash: '' });
+  });
+
+  it('remembers how far down the screen was, and gives it back only when coming back to the same screen', () => {
+    history.replaceState(null, '', '/#/transactions');
+    rememberPlace(812.4);
+    document.documentElement.dataset.launch = 'resume';
+    expect(scrollToRestore()).toBe(812);
+    history.replaceState(null, '', '/#/budget');
+    expect(scrollToRestore()).toBe(0);
+    history.replaceState(null, '', '/#/transactions');
+    document.documentElement.dataset.launch = 'fresh';
+    expect(scrollToRestore()).toBe(0);
+  });
+});
+
 describe('handing over to the app', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    document.body.innerHTML = '<div id="splash"><div class="splash-stage"></div></div><div id="root"></div>';
+    document.body.innerHTML = '<div id="splash"><div class="splash-stage"><svg class="splash-logo"><path class="splash-ink"/></svg><p class="splash-wordmark"></p><div class="splash-progress"></div></div></div><div id="root"></div>';
     document.documentElement.removeAttribute('data-motion');
+    document.documentElement.dataset.launch = 'fresh';
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-  it('stops catching taps at once, fades, then is gone', () => {
+  /** Stand-ins for the splash's running CSS animations. */
+  const fakeAnimations = (endsIn: number) => {
+    let finish = () => {};
+    const finished = new Promise<void>((r) => { finish = r; });
+    const anim = (selector: string, end: number) => ({
+      effect: { target: document.querySelector(selector), getComputedTiming: () => ({ endTime: end }) },
+      currentTime: 300,
+      finished,
+    });
+    // the logo and the name are waited for; the loading line is not
+    vi.stubGlobal('document', Object.assign(document, { getAnimations: () => [anim('.splash-ink', 300 + endsIn), anim('.splash-wordmark', 300 + endsIn), anim('.splash-progress', 99_999)] }));
+    return finish;
+  };
+
+  it('opening: when the app is ready first, the whole animation still plays, then the splash fades and is gone', async () => {
+    const finish = fakeAnimations(1500);
     hideSplash();
     const el = document.getElementById('splash');
+    expect(el?.dataset.state).toBe('finishing'); // still on screen, still catching taps
+    finish();
+    for (let i = 0; i < 10; i++) await Promise.resolve(); // let the promise chain settle
     expect(el?.dataset.state).toBe('leaving');
     expect(el?.getAttribute('aria-hidden')).toBe('true');
-    vi.advanceTimersByTime(399);
+    vi.advanceTimersByTime(419);
     expect(document.getElementById('splash')).not.toBeNull();
     vi.advanceTimersByTime(2);
     expect(document.getElementById('splash')).toBeNull();
     expect(() => hideSplash()).not.toThrow(); // later calls do nothing
+    delete (document as { getAnimations?: unknown }).getAnimations;
+  });
+
+  it('opening: if the browser never reports the end, it still leaves just after the animation', () => {
+    fakeAnimations(1500);
+    hideSplash();
+    vi.advanceTimersByTime(1899);
+    expect(document.getElementById('splash')?.dataset.state).toBe('finishing');
+    vi.advanceTimersByTime(2);
+    expect(document.getElementById('splash')?.dataset.state).toBe('leaving');
+    delete (document as { getAnimations?: unknown }).getAnimations;
+  });
+
+  it('opening when the animation has already finished: it fades out straight away', () => {
+    hideSplash();
+    expect(document.getElementById('splash')?.dataset.state).toBe('leaving');
+  });
+
+  it('coming back to the app, or an error screen: gone at once', () => {
+    document.documentElement.dataset.launch = 'resume';
+    hideSplash();
+    expect(document.getElementById('splash')).toBeNull();
+    document.body.innerHTML = '<div id="splash"></div>';
+    document.documentElement.dataset.launch = 'fresh';
+    hideSplash({ now: true });
+    expect(document.getElementById('splash')).toBeNull();
   });
 
   it('with reduced motion it goes immediately', () => {

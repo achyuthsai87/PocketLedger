@@ -27,11 +27,30 @@
           for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#0b0b0b' : '#f5f5f4');
         } catch (e) {}
       })();
+      // Opening the app or coming back to it? The session (this run of the home-screen app, or this
+      // tab) survives reloads, such as iOS reloading an app it paused or Update now, but not closing
+      // the app. Opening: the whole splash animation, then Home. Coming back: no splash, the screen you left.
+      (function () {
+        var launch = 'fresh';
+        try {
+          var session = window.sessionStorage;
+          if (session.getItem('pl-session')) launch = 'resume';
+          session.setItem('pl-session', '1');
+          var standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+          if (standalone) {
+            var here = location.pathname + location.search, place = JSON.parse(session.getItem('pl-place') || 'null');
+            if (launch === 'fresh' && location.hash && location.hash !== '#/') history.replaceState(null, '', here);
+            else if (launch === 'resume' && !location.hash && place && /^#\//.test(place.hash)) history.replaceState(null, '', here + place.hash);
+          }
+        } catch (e) {}
+        document.documentElement.setAttribute('data-launch', launch);
+      })();
     </script>
     <style>
       /*
-        Launch splash: on screen from the first paint until the app's first screen is ready
-        (src/app/splash.ts takes it away; nothing waits for the animation).
+        Launch splash: when you open the app, the whole animation plays, then Home (src/app/splash.ts
+        takes it away once both the animation and the app's first screen are done). Coming back to
+        the app without having closed it shows no splash.
         The logo is the app icon's exact shapes (src/brand/pocketledger-icon.svg). The white P
         is drawn complete from the start and two strokes in the tile's colour cover it; they
         pull back along the letter, so the P appears written: the stem, then the bowl.
@@ -43,30 +62,31 @@
         background: var(--s-bg); color: var(--s-ink);
         font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; cursor: default;
-        transition: opacity 320ms cubic-bezier(.5, 0, .75, 0);
+        transition: opacity 340ms cubic-bezier(.5, 0, .75, 0);
       }
       [data-theme=dark] #splash { --s-bg: #0b0b0b; --s-ink: #efefef; --s-ink2: #a3a3a3; --s-line: #2d2d2d; }
       #splash[data-state=leaving] { opacity: 0; pointer-events: none; }
-      .splash-stage { display: flex; flex-direction: column; align-items: center; transition: transform 320ms cubic-bezier(.4, 0, .2, 1); }
+      :root[data-launch=resume] #splash:not([data-show]) { display: none; }
+      .splash-stage { display: flex; flex-direction: column; align-items: center; transition: transform 340ms cubic-bezier(.4, 0, .2, 1); }
       #splash[data-state=leaving] .splash-stage { transform: scale(1.04); }
 
       /* 1. the tile fades in   2. the stem is written   3. the bowl   4. the dot   5. the name.
          Fill mode "backwards": once a step ends, its element is drawn plainly again (crisp, not a
          scaled copy), and the resting styles are the finished frame. */
-      .splash-logo { display: block; width: 96px; height: 96px; animation: splash-tile 320ms cubic-bezier(.2, .8, .2, 1) backwards; }
+      .splash-logo { display: block; width: 96px; height: 96px; animation: splash-tile 420ms cubic-bezier(.2, .8, .2, 1) backwards; }
       .splash-ink { fill: none; stroke: #191919; }
-      .splash-ink-stem { stroke-width: 64; stroke-dasharray: 312 312; stroke-dashoffset: 312; animation: splash-ink 340ms 120ms cubic-bezier(.6, 0, .35, 1) backwards; }
-      .splash-ink-bowl { stroke-width: 88; stroke-dasharray: 380 380; stroke-dashoffset: 380; animation: splash-ink 560ms 430ms cubic-bezier(.45, 0, .2, 1) backwards; }
-      .splash-dot { transform-box: fill-box; transform-origin: center; animation: splash-dot 420ms 940ms cubic-bezier(.3, 1.4, .55, 1) backwards; }
-      .splash-wordmark { margin: 18px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 28px; animation: splash-rise 460ms 1040ms cubic-bezier(.2, .8, .2, 1) backwards; }
+      .splash-ink-stem { stroke-width: 64; stroke-dasharray: 312 312; stroke-dashoffset: 312; animation: splash-ink 440ms 200ms cubic-bezier(.6, 0, .35, 1) backwards; }
+      .splash-ink-bowl { stroke-width: 88; stroke-dasharray: 380 380; stroke-dashoffset: 380; animation: splash-ink 680ms 600ms cubic-bezier(.45, 0, .2, 1) backwards; }
+      .splash-dot { transform-box: fill-box; transform-origin: center; animation: splash-dot 460ms 1220ms cubic-bezier(.3, 1.4, .55, 1) backwards; }
+      .splash-wordmark { margin: 18px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 28px; animation: splash-rise 520ms 1320ms cubic-bezier(.2, .8, .2, 1) backwards; }
       @keyframes splash-tile { from { opacity: 0; transform: scale(.95); } }
       @keyframes splash-ink { from { stroke-dashoffset: 0; } }
       @keyframes splash-dot { from { opacity: 0; transform: scale(.4); } }
       @keyframes splash-rise { from { opacity: 0; transform: translateY(8px); } }
 
       /* Still loading after the logo is complete: a quiet line, never a spinner. */
-      .splash-progress { position: relative; margin-top: 22px; width: 44px; height: 3px; border-radius: 2px; overflow: hidden; background: var(--s-line); animation: splash-fade 400ms 1900ms backwards; }
-      .splash-progress i { position: absolute; top: 0; bottom: 0; left: 0; width: 16px; border-radius: 2px; background: var(--s-ink2); animation: splash-slide 1100ms 1900ms cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+      .splash-progress { position: relative; margin-top: 22px; width: 44px; height: 3px; border-radius: 2px; overflow: hidden; background: var(--s-line); animation: splash-fade 400ms 2300ms backwards; }
+      .splash-progress i { position: absolute; top: 0; bottom: 0; left: 0; width: 16px; border-radius: 2px; background: var(--s-ink2); animation: splash-slide 1100ms 2300ms cubic-bezier(.45, 0, .55, 1) infinite alternate; }
       @keyframes splash-slide { to { transform: translateX(28px); } }
       @keyframes splash-fade { from { opacity: 0; } }
       .splash-hint { display: none; position: absolute; left: 24px; right: 24px; bottom: calc(env(safe-area-inset-bottom) + 40px); margin: 0; text-align: center; font-size: 14px; line-height: 20px; color: var(--s-ink2); }
@@ -100,7 +120,11 @@
     </div>
     <div id="root"></div>
     <noscript>PocketLedger needs JavaScript to run.</noscript>
-    <script>setTimeout(function () { var s = document.getElementById('splash'); if (s) s.setAttribute('data-slow', ''); }, 12000);</script>
+    <script>
+      // Coming back but the app is slow to appear: show the splash after all. Very slow: offer Reload.
+      setTimeout(function () { var s = document.getElementById('splash'); if (s) s.setAttribute('data-show', ''); }, 3000);
+      setTimeout(function () { var s = document.getElementById('splash'); if (s) s.setAttribute('data-slow', ''); }, 12000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

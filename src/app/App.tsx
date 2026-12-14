@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router';
 import { MotionConfig } from 'motion/react';
@@ -22,7 +22,7 @@ import { TxDetail } from '@/features/transactions/TxDetail';
 import { UpdatePrompt } from './UpdatePrompt';
 import { UpdateProvider } from './updates';
 import { SyncProvider } from './sync';
-import { hideSplash, rememberLookForLaunch } from './splash';
+import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from './splash';
 
 // Screens loaded on demand (all are precached, so they still open offline).
 const BackupSync = lazy(() => import('@/features/backup/BackupSync'));
@@ -100,7 +100,26 @@ function Shell() {
   const L = useLedger();
   const loc = useLocation();
   useEffect(() => { void requestPersistentStorage(); }, []);
-  useEffect(() => { document.getElementById('main')?.scrollTo?.(0, 0); }, [loc.pathname]);
+  // Coming back to the app after iOS reloaded it: the same screen, scrolled to where you were.
+  // Otherwise each screen starts at the top.
+  const firstScreen = useRef(true);
+  useEffect(() => {
+    const main = document.getElementById('main');
+    const y = firstScreen.current ? scrollToRestore() : 0;
+    firstScreen.current = false;
+    if (y) requestAnimationFrame(() => main?.scrollTo?.(0, y));
+    else main?.scrollTo?.(0, 0);
+  }, [loc.pathname]);
+  useEffect(() => {
+    const save = () => rememberPlace(document.getElementById('main')?.scrollTop ?? 0);
+    const onHide = () => { if (document.visibilityState === 'hidden') save(); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', save);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', save);
+    };
+  }, []);
   const needsOnboarding = !L.settings.onboarded && L.state.accounts.length === 0 && loc.pathname !== '/backup';
   return (
     <MotionConfig reducedMotion={L.settings.reducedMotion === 'reduce' ? 'always' : 'user'}>
@@ -180,7 +199,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
     return { error };
   }
   componentDidCatch() {
-    hideSplash(); // the error screen must not stay hidden behind the splash
+    hideSplash({ now: true }); // the error screen must not wait behind the splash
   }
   render() {
     if (!this.state.error) return this.props.children;
