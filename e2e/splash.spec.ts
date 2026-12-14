@@ -138,7 +138,10 @@ test('coming back without closing the app: no splash, the same screen, scrolled 
   await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Transactions' }).click();
   await expect(page).toHaveURL(/#\/transactions$/);
   const main = page.locator('#main');
-  // (each new screen starts at the top, so scroll once the screen has settled)
+  // The sample data is saved one entry at a time, and newer entries appear above older ones, so wait
+  // until the list has stopped growing; then scroll (each new screen starts at the top, so keep at it).
+  let height = -1;
+  await expect.poll(async () => { const before = height; height = await main.evaluate((m) => m.scrollHeight); return height > 1500 && height === before; }, { intervals: [400] }).toBe(true);
   await expect.poll(async () => { await main.evaluate((m) => m.scrollTo(0, 700)); return main.evaluate((m) => m.scrollTop); }).toBe(700);
   const y = await main.evaluate((m) => m.scrollTop);
 

@@ -35,8 +35,9 @@
 @layer base {
   html, body, #root { height: 100%; }
   body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-  /* touch-action: on iPhone two quick taps (say, on a button) never zoom the page; pinch-to-zoom still works. */
-  * { min-width: 0; touch-action: manipulation; }
+  /* touch-action: fingers scroll the page but never zoom it, by pinching or by two quick taps
+     (iPhone also gets a pinch guard in index.html). */
+  * { min-width: 0; touch-action: pan-x pan-y; }
   button { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
   input, select, textarea { font-size: 16px; }
