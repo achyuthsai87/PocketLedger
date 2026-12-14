@@ -1,0 +1,187 @@
+import { addMonths, type ISODate } from './dates';
+
+/**
+ * Debt payoff projections. Everything here is an ESTIMATE: it assumes the
+ * rate stays the same, interest is charged once a month on the balance
+ * (APR ÷ 12) and you pay the same total every month. Real statements will
+ * differ a little. Nothing here reads or writes the journal.
+ *
+ * You pay a fixed monthly total: every debt's minimum plus the extra amount.
+ * Each month the minimums go to every debt first and whatever is left over
+ * (the extra, plus the minimums of debts already paid off) goes to the
+ * priority debt, so a cleared debt's payment "rolls over" to the next one.
+ */
+
+export type PayoffStrategy = 'avalanche' | 'snowball' | 'custom';
+
+export const STRATEGY_LABEL: Record<PayoffStrategy, string> = {
+  avalanche: 'Avalanche (highest rate first)',
+  snowball: 'Snowball (smallest balance first)',
+  custom: 'My own order',
+};
+
+export interface PayoffDebt {
+  id: string;
+  name: string;
+  /** What is owed now, in minor units (positive). */
+  balanceMinor: number;
+  /** APR in basis points (24.99% = 2499). */
+  aprBp: number;
+  minimumMinor: number;
+}
+
+export interface PayoffInput {
+  debts: readonly PayoffDebt[];
+  /** Extra paid each month on top of all the minimums. */
+  extraMinor: number;
+  strategy: PayoffStrategy;
+  /** For 'custom': debt ids in the order to pay them off. Debts not listed go last. */
+  order?: readonly string[];
+  /** The month the first payment is made in. */
+  start: ISODate;
+}
+
+export interface PayoffMonth {
+  /** 1-based month number. */
+  month: number;
+  date: ISODate;
+  paidMinor: number;
+  interestMinor: number;
+  /** Total still owed after this month's payments. */
+  balanceMinor: number;
+  lines: { debtId: string; paymentMinor: number; interestMinor: number; balanceMinor: number }[];
+}
+
+export interface PayoffResult {
+  months: PayoffMonth[];
+  /** Months until every debt is paid; null if they are not paid within the limit. */
+  monthsToFree: number | null;
+  debtFreeDate: ISODate | null;
+  totalInterestMinor: number;
+  totalPaidMinor: number;
+  /** When each debt reaches zero. */
+  payoffs: { debtId: string; month: number; date: ISODate }[];
+  /** Debts the plan can never clear because the payment doesn't cover the monthly interest. */
+  stuck: string[];
+}
+
+/** Stop projecting after 50 years. */
+export const MAX_MONTHS = 600;
+
+/** One month's interest on a balance. */
+export function monthlyInterest(balanceMinor: number, aprBp: number): number {
+  return Math.round((balanceMinor * aprBp) / 120_000);
+}
+
+function priorityOrder(debts: readonly PayoffDebt[], strategy: PayoffStrategy, order: readonly string[] = []): string[] {
+  const ids = debts.map((d) => d.id);
+  if (strategy === 'custom') {
+    const listed = order.filter((id) => ids.includes(id));
+    return [...listed, ...ids.filter((id) => !listed.includes(id))];
+  }
+  const by = (d: PayoffDebt) => d;
+  const sorted = [...debts].map(by).sort((a, b) =>
+    strategy === 'avalanche'
+      ? b.aprBp - a.aprBp || a.balanceMinor - b.balanceMinor
+      : a.balanceMinor - b.balanceMinor || b.aprBp - a.aprBp);
+  return sorted.map((d) => d.id);
+}
+
+export function projectPayoff(input: PayoffInput): PayoffResult {
+  const debts = input.debts.filter((d) => d.balanceMinor > 0);
+  const priority = priorityOrder(debts, input.strategy, input.order);
+  const bal = new Map(debts.map((d) => [d.id, d.balanceMinor]));
+  const byId = new Map(debts.map((d) => [d.id, d]));
+  const monthlyTotal = debts.reduce((s, d) => s + d.minimumMinor, 0) + Math.max(input.extraMinor, 0);
+  const months: PayoffMonth[] = [];
+  const payoffs: PayoffResult['payoffs'] = [];
+  let totalInterest = 0;
+  let totalPaid = 0;
+
+  for (let m = 1; m <= MAX_MONTHS && [...bal.values()].some((b) => b > 0); m++) {
+    const date = addMonths(input.start, m - 1);
+    const interest = new Map<string, number>();
+    for (const d of debts) {
+      const b = bal.get(d.id) ?? 0;
+      interest.set(d.id, b > 0 ? monthlyInterest(b, d.aprBp) : 0);
+    }
+    // Interest first, then minimums, then everything left to the priority debt.
+    const owed = new Map(debts.map((d) => [d.id, (bal.get(d.id) ?? 0) + (interest.get(d.id) ?? 0)]));
+    const pay = new Map<string, number>(debts.map((d) => [d.id, 0]));
+    let pool = monthlyTotal;
+    for (const d of debts) {
+      const o = owed.get(d.id) ?? 0;
+      if (o <= 0) continue;
+      const p = Math.min(d.minimumMinor, o, pool);
+      pay.set(d.id, p);
+      pool -= p;
+    }
+    for (const id of priority) {
+      if (pool <= 0) break;
+      const room = (owed.get(id) ?? 0) - (pay.get(id) ?? 0);
+      if (room <= 0) continue;
+      const p = Math.min(room, pool);
+      pay.set(id, (pay.get(id) ?? 0) + p);
+      pool -= p;
+    }
+    const lines: PayoffMonth['lines'] = [];
+    let paid = 0;
+    let int = 0;
+    let total = 0;
+    for (const d of debts) {
+      const before = bal.get(d.id) ?? 0;
+      const i = interest.get(d.id) ?? 0;
+      const p = pay.get(d.id) ?? 0;
+      const after = before + i - p;
+      bal.set(d.id, after);
+      if (before > 0) lines.push({ debtId: d.id, paymentMinor: p, interestMinor: i, balanceMinor: after });
+      if (before > 0 && after <= 0) payoffs.push({ debtId: d.id, month: m, date });
+      paid += p; int += i; total += after;
+    }
+    totalInterest += int;
+    totalPaid += paid;
+    months.push({ month: m, date, paidMinor: paid, interestMinor: int, balanceMinor: total, lines });
+    // Nothing moving: the payment doesn't even cover interest on what's left.
+    if (paid === 0) break;
+  }
+
+  const left = [...bal.entries()].filter(([, b]) => b > 0).map(([id]) => id);
+  const done = left.length === 0;
+  return {
+    months,
+    monthsToFree: done ? months.length : null,
+    debtFreeDate: done && months.length ? (months[months.length - 1] as PayoffMonth).date : null,
+    totalInterestMinor: totalInterest,
+    totalPaidMinor: totalPaid,
+    payoffs,
+    stuck: done ? [] : left.filter((id) => {
+      const d = byId.get(id) as PayoffDebt;
+      return d.minimumMinor + Math.max(input.extraMinor, 0) <= monthlyInterest(d.balanceMinor, d.aprBp);
+    }),
+  };
+}
+
+export interface PayoffComparison {
+  plan: PayoffResult;
+  /** Paying only the minimums, no extra. */
+  minimumsOnly: PayoffResult;
+  interestSavedMinor: number | null;
+  monthsSaved: number | null;
+}
+
+export function comparePayoff(input: PayoffInput): PayoffComparison {
+  const plan = projectPayoff(input);
+  const minimumsOnly = projectPayoff({ ...input, extraMinor: 0 });
+  return {
+    plan,
+    minimumsOnly,
+    interestSavedMinor: plan.monthsToFree !== null && minimumsOnly.monthsToFree !== null ? minimumsOnly.totalInterestMinor - plan.totalInterestMinor : null,
+    monthsSaved: plan.monthsToFree !== null && minimumsOnly.monthsToFree !== null ? minimumsOnly.monthsToFree - plan.monthsToFree : null,
+  };
+}
+
+export function validatePayoffDebt(d: Pick<PayoffDebt, 'aprBp' | 'minimumMinor' | 'balanceMinor'>): string | null {
+  if (!Number.isInteger(d.aprBp) || d.aprBp < 0 || d.aprBp > 100_000) return 'Enter a rate from 0 to 1000%.';
+  if (!Number.isInteger(d.minimumMinor) || d.minimumMinor <= 0) return 'Enter the minimum payment.';
+  return null;
+}

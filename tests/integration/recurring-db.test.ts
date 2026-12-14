@@ -1,0 +1,165 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { PocketLedgerDB } from '@/data/db';
+import * as repo from '@/data/repo';
+import * as rec from '@/data/recurring';
+import { createBackup, readBackup, restoreBackup, type BackupFile } from '@/data/backup';
+import { SYNC_TABS, TABS, dataFromRemote, localRecords } from '@/data/syncModel';
+import { checkBooks } from '@/domain/journal';
+import { balancesByAccount } from '@/domain/ledger';
+import { ValidationError } from '@/domain/validation';
+
+let n = 0;
+const dbs: PocketLedgerDB[] = [];
+async function freshDb() {
+  const db = new PocketLedgerDB(`rec-${Date.now()}-${++n}`);
+  dbs.push(db);
+  await db.open();
+  return db;
+}
+afterEach(async () => { for (const db of dbs.splice(0)) await db.delete(); });
+
+async function seeded() {
+  const db = await freshDb();
+  const chk = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 500_000, openingDate: '2026-01-01' });
+  const sav = await repo.createAccount(db, { name: 'Savings', accountType: 'savings', currencyCode: 'USD', openingBalanceMinor: 0, openingDate: '2026-01-01' });
+  const card = await repo.createAccount(db, { name: 'Visa', accountType: 'credit_card', currencyCode: 'USD', openingBalanceMinor: -50_000, openingDate: '2026-01-01' });
+  return { db, chk, sav, card };
+}
+const TODAY = '2026-12-15';
+const rent = (chk: string) => ({ name: 'Rent', kind: 'expense' as const, accountId: chk, amountMinor: 120_000, categoryId: 'sys-housing', frequency: 'monthly' as const, startDate: '2026-11-01' });
+const state = async (db: PocketLedgerDB) => repo.loadState(db);
+
+describe('recurring rules', () => {
+  it('saving a rule writes nothing to the journal', async () => {
+    const { db, chk } = await seeded();
+    const before = (await db.entries.count()) + (await db.postings.count());
+    await rec.saveRule(db, rent(chk), { today: TODAY });
+    expect((await db.entries.count()) + (await db.postings.count())).toBe(before);
+  });
+
+  it('confirming records one balanced entry and marks the date; the same date can’t be confirmed twice', async () => {
+    const { db, chk } = await seeded();
+    const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+    const entryId = await rec.confirmOccurrence(db, id, '2026-11-01');
+    const e = (await db.entries.get(entryId))!;
+    expect(e).toMatchObject({ kind: 'expense', date: '2026-11-01', status: 'posted' });
+    expect(checkBooks(await state(db)).ok).toBe(true);
+    expect(balancesByAccount(await state(db)).get(chk)).toBe(500_000 - 120_000);
+    expect((await db.recurring.get(id))!.handled).toEqual([{ date: '2026-11-01', outcome: 'posted', entryId }]);
+    await expect(rec.confirmOccurrence(db, id, '2026-11-01')).rejects.toBeInstanceOf(ValidationError);
+    expect(await db.entries.filter((x) => x.kind === 'expense').count()).toBe(1);
+  });
+
+  it('can confirm a different amount without changing the rule', async () => {
+    const { db, chk } = await seeded();
+    const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+    await rec.confirmOccurrence(db, id, '2026-11-01', { amountMinor: 125_500 });
+    expect(balancesByAccount(await state(db)).get(chk)).toBe(500_000 - 125_500);
+    expect((await db.recurring.get(id))!.amountMinor).toBe(120_000);
+  });
+
+  it('a transfer rule can pay a card, and the books stay balanced', async () => {
+    const { db, chk, card } = await seeded();
+    const id = await rec.saveRule(db, { name: 'Visa payment', kind: 'transfer', accountId: chk, toAccountId: card, amountMinor: 20_000, frequency: 'monthly', startDate: '2026-12-10' }, { today: TODAY });
+    await rec.confirmOccurrence(db, id, '2026-12-10');
+    const s = await state(db);
+    expect(checkBooks(s).ok).toBe(true);
+    expect(balancesByAccount(s).get(card)).toBe(-30_000);
+  });
+
+  it('nothing is half-recorded when the entry is refused (account archived)', async () => {
+    const { db, chk } = await seeded();
+    const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+    await repo.setAccountArchived(db, chk, true);
+    await expect(rec.confirmOccurrence(db, id, '2026-11-01')).rejects.toBeInstanceOf(ValidationError);
+    expect((await db.recurring.get(id))!.handled).toEqual([]);
+    expect(await db.entries.filter((x) => x.kind === 'expense').count()).toBe(0);
+  });
+
+  it('skip records nothing and can be undone; only real due dates are accepted', async () => {
+    const { db, chk } = await seeded();
+    const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+    const entries = await db.entries.count();
+    await rec.skipOccurrence(db, id, '2026-11-01');
+    expect(await db.entries.count()).toBe(entries);
+    expect((await db.recurring.get(id))!.handled).toEqual([{ date: '2026-11-01', outcome: 'skipped' }]);
+    await rec.unskipOccurrence(db, id, '2026-11-01');
+    expect((await db.recurring.get(id))!.handled).toEqual([]);
+    await expect(rec.skipOccurrence(db, id, '2026-11-02')).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('editing keeps history, and the start date of a used rule is fixed; deleting leaves the entries', async () => {
+    const { db, chk } = await seeded();
+    const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+    const entryId = await rec.confirmOccurrence(db, id, '2026-11-01');
+    await rec.saveRule(db, { ...rent(chk), name: 'Flat rent', amountMinor: 130_000, startDate: '2026-12-01' }, { id, today: TODAY });
+    const r = (await db.recurring.get(id))!;
+    expect(r).toMatchObject({ name: 'Flat rent', amountMinor: 130_000, startDate: '2026-11-01' });
+    expect(r.handled).toHaveLength(1);
+    await rec.deleteRule(db, id);
+    expect(await db.recurring.count()).toBe(0);
+    expect(await db.entries.get(entryId)).toBeTruthy();
+  });
+
+  it('erasing the sample data removes rules that use sample accounts only', async () => {
+    const db = await freshDb();
+    const s = await repo.createAccount(db, { name: 'Sample', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 1000, openingDate: '2026-01-01' }, { isSample: true });
+    const r = await repo.createAccount(db, { name: 'Real', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 1000, openingDate: '2026-01-01' });
+    await rec.saveRule(db, { ...rent(s), name: 'Sample rent' }, { today: TODAY });
+    await rec.saveRule(db, { ...rent(r), name: 'Real rent' }, { today: TODAY });
+    await repo.removeSampleData(db);
+    expect((await db.recurring.toArray()).map((x) => x.name)).toEqual(['Real rent']);
+  });
+});
+
+describe('backups and sync carry recurring rules', () => {
+  it('round-trips through a backup', async () => {
+    const { db, chk } = await seeded();
+    const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+    await rec.confirmOccurrence(db, id, '2026-11-01');
+    const file = await createBackup(db, '0.7.0');
+    expect(file.schemaVersion).toBe(4);
+    expect(file.integrity.counts).toMatchObject({ recurring: 1 });
+    const check = await readBackup(JSON.stringify(file));
+    expect(check.ok).toBe(true);
+    if (!check.ok) return;
+    const fresh = await freshDb();
+    await restoreBackup(fresh, check.backup);
+    expect(await fresh.recurring.toArray()).toEqual(await db.recurring.toArray());
+  });
+
+  it('a v3 backup (before recurring rules) still restores, with none', async () => {
+    const { db } = await seeded();
+    const file = await createBackup(db, '0.6.1');
+    const { recurring: _r, ...v3data } = file.data;
+    const { canonicalJSON, sha256Hex } = await import('@/data/backup');
+    const v3: BackupFile = { ...file, schemaVersion: 3, data: v3data as BackupFile['data'], integrity: { ...file.integrity, sha256: await sha256Hex(canonicalJSON(v3data)) } };
+    const check = await readBackup(JSON.stringify(v3));
+    expect(check.ok).toBe(true);
+    if (check.ok) expect(check.backup.data.recurring).toEqual([]);
+  });
+
+  it('refuses a backup whose rule points at a missing account, and changes nothing', async () => {
+    const { db, chk } = await seeded();
+    await rec.saveRule(db, rent(chk), { today: TODAY });
+    const file = await createBackup(db, '0.7.0');
+    const bad = { ...file.data, recurring: file.data.recurring.map((r) => ({ ...r, accountId: 'gone' })) };
+    const { canonicalJSON, sha256Hex } = await import('@/data/backup');
+    const tampered: BackupFile = { ...file, data: bad, integrity: { ...file.integrity, sha256: await sha256Hex(canonicalJSON(bad)) } };
+    const check = await readBackup(JSON.stringify(tampered));
+    expect(check.ok).toBe(false);
+  });
+
+  it('rules get their own sheet tab and come back from it', async () => {
+    const { db, chk } = await seeded();
+    await rec.saveRule(db, rent(chk), { today: TODAY });
+    expect(SYNC_TABS).toContain('Recurring Rules');
+    const data = (await createBackup(db, '0.7.0')).data;
+    const records = [...localRecords(data).values()].filter((r) => r.tab === TABS.recurring);
+    expect(records).toHaveLength(1);
+    expect(records[0]!.cells[0]).toBe('Rent');
+    const back = dataFromRemote(records.map((r) => ({ tab: r.tab, id: r.id, del: false, json: r.json, rev: 'r1', base: null, device: 'd', updated: '', seq: 1 })), data.settings);
+    expect(back.damaged).toEqual([]);
+    expect(back.data.recurring).toEqual(data.recurring);
+  });
+});

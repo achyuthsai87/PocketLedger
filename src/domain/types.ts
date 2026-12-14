@@ -5,9 +5,10 @@ import type { ISODate } from './dates';
  * migrated on import). v1: single-entry records with linked transfer legs.
  * v2: double-entry journal (entries + balanced postings).
  * v3: adds budgets, savings goals (with contributions) and saved filters.
+ * v4: adds recurring rules (bills, subscriptions, regular income and transfers).
  *     These are plans and preferences: they never create journal lines.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /* ------------------------------------------------------------------ */
 /* Chart of accounts (personal finance only)                           */
@@ -302,6 +303,44 @@ export interface SavedFilter {
   name: string;
   spec: FilterSpec;
   sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Recurring rules (schema v4). A rule only *proposes* entries: nothing */
+/* reaches the journal until you confirm an occurrence, and then it is  */
+/* an ordinary entry like any other.                                     */
+/* ------------------------------------------------------------------ */
+
+export type RecurringKind = 'expense' | 'income' | 'transfer';
+
+/** What happened to one due date of a rule. */
+export interface HandledOccurrence {
+  date: ISODate;
+  outcome: 'posted' | 'skipped';
+  /** The entry created when it was confirmed. */
+  entryId?: string | null;
+}
+
+export interface RecurringRule {
+  id: string;
+  name: string;
+  kind: RecurringKind;
+  /** Expense: the account charged. Income: the account paid into. Transfer: the account the money leaves. */
+  accountId: string;
+  /** Transfers only: where the money goes (another account, or a card or loan being paid). */
+  toAccountId?: string | null;
+  amountMinor: number;
+  categoryId?: string | null;
+  merchant?: string | null;
+  frequency: PaymentFrequency;
+  /** The first due date. Monthly rules keep this day of the month (clamped in short months). */
+  startDate: ISODate;
+  endDate?: ISODate | null;
+  isPaused: boolean;
+  handled: HandledOccurrence[];
+  notes?: string | null;
   createdAt: string;
   updatedAt: string;
 }

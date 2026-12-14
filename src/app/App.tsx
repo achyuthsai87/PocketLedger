@@ -11,7 +11,7 @@ import { Home } from '@/features/home/Home';
 import { Activity } from '@/features/activity/Activity';
 import { Analytics } from '@/features/analytics/Analytics';
 import { Budget } from '@/features/budget/Budget';
-import { More, Planner } from '@/features/more/More';
+import { More } from '@/features/more/More';
 import { Accounts, CreditCards } from '@/features/accounts/Accounts';
 import { AccountDetail } from '@/features/accounts/AccountDetail';
 import { AccountSheet } from '@/features/accounts/AccountSheet';
@@ -31,6 +31,8 @@ const Categories = lazy(() => import('@/features/settings/Settings').then((m) =>
 const Deleted = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.Deleted })));
 const About = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.About })));
 const Books = lazy(() => import('@/features/books/Books').then((m) => ({ default: m.Books })));
+const Planner = lazy(() => import('@/features/debt/Planner').then((m) => ({ default: m.Planner })));
+const Recurring = lazy(() => import('@/features/recurring/Recurring').then((m) => ({ default: m.Recurring })));
 const DebtOverview = lazy(() => import('@/features/debt/DebtOverview').then((m) => ({ default: m.DebtOverview })));
 const Loading = () => <p className="muted p-4" role="status">Loading…</p>;
 
@@ -151,6 +153,7 @@ function Shell() {
               <Route path="/cards" element={<CreditCards />} />
               <Route path="/debt" element={<DebtOverview />} />
               <Route path="/planner" element={<Planner />} />
+              <Route path="/recurring" element={<Recurring />} />
               <Route path="/backup" element={<BackupSync />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/categories" element={<Categories />} />

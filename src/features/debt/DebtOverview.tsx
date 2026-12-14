@@ -101,7 +101,7 @@ export function DebtOverview() {
           </table>
         </div>
       </Card>
-      <p className="muted px-1 text-[13px]">The payoff planner and debt charts are the next stage. Figures here come only from what you’ve recorded.</p>
+      <p className="muted px-1 text-[13px]">Figures here come only from what you’ve recorded. Try different payments in the debt payoff planner under More.</p>
     </Page>
   );
 }

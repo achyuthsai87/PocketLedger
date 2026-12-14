@@ -19,6 +19,7 @@ export const TABS = {
   goals: 'Savings Goals',
   goalContributions: 'Goal Contributions',
   savedFilters: 'Saved Filters',
+  recurring: 'Recurring Rules',
   settings: 'Settings',
 } as const;
 export type SyncTab = (typeof TABS)[keyof typeof TABS];
@@ -33,6 +34,7 @@ export const HEADERS: Record<SyncTab, string[]> = {
   'Savings Goals': ['Name', 'Target', 'Currency', 'Target date', 'Kept in', 'Archived'],
   'Goal Contributions': ['Goal', 'Date', 'Amount', 'Note'],
   'Saved Filters': ['Name'],
+  'Recurring Rules': ['Name', 'Type', 'Amount', 'Currency', 'Repeats', 'First due', 'Ends', 'Account', 'To account', 'Paused'],
   Settings: ['Your name', 'Main currency', 'Week starts on', 'Month starts on day'],
 };
 
@@ -156,6 +158,10 @@ export function localRecords(data: BackupData): Map<string, LocalRecord> {
     add(TABS.goalContributions, c.id, c, [g?.name ?? '?', c.date, num(c.amountMinor, g?.currencyCode ?? 'USD'), c.note ?? '']);
   }
   for (const f of data.savedFilters) add(TABS.savedFilters, f.id, f, [f.name]);
+  for (const r of data.recurring) {
+    const cur = accounts.get(r.accountId)?.currencyCode ?? 'USD';
+    add(TABS.recurring, r.id, r, [r.name, r.kind === 'income' ? 'Income' : r.kind === 'transfer' ? 'Transfer' : 'Expense', num(r.amountMinor, cur), cur, r.frequency, r.startDate, r.endDate ?? '', accounts.get(r.accountId)?.name ?? '?', r.toAccountId ? accounts.get(r.toAccountId)?.name ?? '?' : '', r.isPaused ? 'Yes' : '']);
+  }
   const s = syncedSettingsOf(data.settings);
   add(TABS.settings, 'app', s, [s.ownerName ?? '', s.baseCurrency, WEEKDAY[s.weekStartsOn] ?? '', s.monthStartDay]);
   return out;
@@ -163,7 +169,7 @@ export function localRecords(data: BackupData): Map<string, LocalRecord> {
 
 /** True when the device holds data of its own (beyond the built-in categories and settings). */
 export function hasOwnData(data: BackupData): boolean {
-  return data.accounts.length > 0 || data.entries.length > 0 || data.budgets.length > 0 || data.goals.length > 0 || data.statements.length > 0;
+  return data.accounts.length > 0 || data.entries.length > 0 || data.budgets.length > 0 || data.goals.length > 0 || data.statements.length > 0 || data.recurring.length > 0;
 }
 
 /* ---------------- records from the sheet ---------------- */
@@ -214,7 +220,7 @@ export function remoteJsonHash(value: unknown): string {
 
 /** Rebuild the full data set from sheet records (for "start from the sheet"). */
 export function dataFromRemote(records: RemoteRecord[], localSettings: Settings | null): { data: BackupData; damaged: RemoteRecord[] } {
-  const data: BackupData = { accounts: [], entries: [], postings: [], categories: [], statements: [], budgets: [], goals: [], goalContributions: [], savedFilters: [], settings: localSettings };
+  const data: BackupData = { accounts: [], entries: [], postings: [], categories: [], statements: [], budgets: [], goals: [], goalContributions: [], savedFilters: [], recurring: [], settings: localSettings };
   const damaged: RemoteRecord[] = [];
   for (const r of records) {
     if (r.del) continue;
@@ -237,6 +243,7 @@ export function dataFromRemote(records: RemoteRecord[], localSettings: Settings 
       case TABS.goals: data.goals.push(v as BackupData['goals'][number]); break;
       case TABS.goalContributions: data.goalContributions.push(v as BackupData['goalContributions'][number]); break;
       case TABS.savedFilters: data.savedFilters.push(v as BackupData['savedFilters'][number]); break;
+      case TABS.recurring: data.recurring.push(v as BackupData['recurring'][number]); break;
       case TABS.settings: data.settings = { ...(localSettings ?? ({} as Settings)), ...pickSynced(v) }; break;
     }
   }
