@@ -73,11 +73,13 @@ describe('Budget screen', () => {
     renderScreen();
     await user.click(await screen.findByRole('radio', { name: 'Goals' }));
     await user.click(await screen.findByRole('button', { name: 'New goal' }));
-    await user.type(screen.getByLabelText('Name'), 'Trip');
+    const name = screen.getByLabelText('Name');
+    await waitFor(() => expect(name).toHaveFocus()); // the sheet focuses its first field a moment after opening
+    await user.type(name, 'Trip');
     await user.type(screen.getByLabelText('Target', { selector: 'input' }), '500');
     await user.selectOptions(screen.getByLabelText('Kept in (optional)'), savings);
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 4000 });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await user.click(await screen.findByRole('button', { name: 'Open goal: Trip' }));
     const aside = await screen.findByRole('region', { name: 'Set money aside' });
     const entriesBefore = await getDb().entries.count();
