@@ -22,6 +22,7 @@ import { TxDetail } from '@/features/transactions/TxDetail';
 import { UpdatePrompt } from './UpdatePrompt';
 import { UpdateProvider } from './updates';
 import { SyncProvider } from './sync';
+import { hideSplash, rememberLookForLaunch } from './splash';
 
 // Screens loaded on demand (all are precached, so they still open offline).
 const BackupSync = lazy(() => import('@/features/backup/BackupSync'));
@@ -76,6 +77,7 @@ function ThemeSync() {
       root.dataset.motion = settings.reducedMotion === 'reduce' ? 'reduce' : 'system';
       document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0b0b0b' : '#f5f5f4'));
     };
+    rememberLookForLaunch(settings.theme, settings.reducedMotion);
     apply();
     mq?.addEventListener?.('change', apply);
     return () => mq?.removeEventListener?.('change', apply);
@@ -116,8 +118,9 @@ function Shell() {
           </nav>
         )}
         <main id="main" className="h-full flex-1 overflow-y-auto pt-[env(safe-area-inset-top)]">
-          {needsOnboarding ? <Onboarding /> : (
+          {needsOnboarding ? <><Onboarding /><SplashDone /></> : (
             <Suspense fallback={<Loading />}>
+            <SplashDone />
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/transactions" element={<Activity />} />
@@ -161,14 +164,23 @@ function Shell() {
   );
 }
 
-function Splash() {
-  return <div className="grid h-full place-items-center text-ink2" role="status">Opening your ledger…</div>;
+/**
+ * Rendered next to the first screen, inside its Suspense boundary, so it runs
+ * only once that screen has actually rendered (a screen that loads on demand
+ * keeps the splash up until it arrives). Later navigation never shows the splash.
+ */
+function SplashDone() {
+  useEffect(() => hideSplash(), []);
+  return null;
 }
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+  componentDidCatch() {
+    hideSplash(); // the error screen must not stay hidden behind the splash
   }
   render() {
     if (!this.state.error) return this.props.children;
@@ -189,7 +201,7 @@ export default function App() {
     <ErrorBoundary>
       <UIProvider>
         <UpdateProvider>
-          <LedgerProvider fallback={<Splash />}>
+          <LedgerProvider fallback={null}>
             <SyncProvider>
               <HashRouter>
                 <Shell />

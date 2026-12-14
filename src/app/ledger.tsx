@@ -48,7 +48,24 @@ function useClock(): number {
   return now;
 }
 
+/** The device's storage couldn't be opened (blocked, missing or broken). Shown by the app's error screen. */
+export class StorageOpenError extends Error {
+  constructor(cause: unknown) {
+    const why = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+    super(`Couldn’t open this device’s storage (${why})`);
+    this.name = 'StorageOpenError';
+  }
+}
+
 export function LedgerProvider({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
+  // A live query never answers when the database can't open, so open it explicitly:
+  // a failure then reaches the error screen instead of leaving the app waiting.
+  const [openFailed, setOpenFailed] = useState<StorageOpenError | null>(null);
+  useEffect(() => {
+    let live = true;
+    getDb().open().catch((e: unknown) => { if (live) setOpenFailed(new StorageOpenError(e)); });
+    return () => { live = false; };
+  }, []);
   const data = useLiveQuery(async () => {
     const db = getDb();
     const [accounts, entries, postings, categories, statements, budgets, goals, contributions, savedFilters, settings] = await Promise.all([
@@ -86,6 +103,7 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
     };
   }, [data, now]);
 
+  if (openFailed) throw openFailed;
   if (!value) return <>{fallback}</>;
   return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
 }
