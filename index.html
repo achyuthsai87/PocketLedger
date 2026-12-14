@@ -13,10 +13,94 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <title>PocketLedger</title>
     <meta name="claude:search" content="PocketLedger is a private, offline-first personal finance app. Record income, spending, transfers, refunds, credit cards and loans, and see balances, net worth, cash flow, card utilization and payment deadlines. Clean light and dark screens with a bottom tab bar on phones. Also called a budget app, expense tracker or debt tracker." />
+    <script>
+      // Theme and motion settings before the first paint, so the launch splash and the app
+      // open in the theme you chose. The app keeps these two values in step with Settings.
+      (function () {
+        try {
+          var root = document.documentElement, store = window.localStorage;
+          var theme = store.getItem('pl-theme') || 'system';
+          var dark = theme === 'dark' || (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          root.setAttribute('data-theme', dark ? 'dark' : 'light');
+          if (store.getItem('pl-motion') === 'reduce') root.setAttribute('data-motion', 'reduce');
+          var metas = document.querySelectorAll('meta[name="theme-color"]');
+          for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#0b0b0b' : '#f5f5f4');
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      /*
+        Launch splash: on screen from the first paint until the app's first screen is ready
+        (src/app/splash.ts takes it away; nothing waits for the animation).
+        The logo is the app icon's exact shapes (src/brand/pocketledger-icon.svg). The white P
+        is drawn complete from the start and two strokes in the tile's colour cover it; they
+        pull back along the letter, so the P appears written: the stem, then the bowl.
+      */
+      #splash {
+        --s-bg: #f5f5f4; --s-ink: #191919; --s-ink2: #5f5f5f; --s-line: #e7e7e5;
+        position: fixed; inset: 0; z-index: 2147483000;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background: var(--s-bg); color: var(--s-ink);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; cursor: default;
+        transition: opacity 320ms cubic-bezier(.5, 0, .75, 0);
+      }
+      [data-theme=dark] #splash { --s-bg: #0b0b0b; --s-ink: #efefef; --s-ink2: #a3a3a3; --s-line: #2d2d2d; }
+      #splash[data-state=leaving] { opacity: 0; pointer-events: none; }
+      .splash-stage { display: flex; flex-direction: column; align-items: center; transition: transform 320ms cubic-bezier(.4, 0, .2, 1); }
+      #splash[data-state=leaving] .splash-stage { transform: scale(1.04); }
+
+      /* 1. the tile fades in   2. the stem is written   3. the bowl   4. the dot   5. the name.
+         Fill mode "backwards": once a step ends, its element is drawn plainly again (crisp, not a
+         scaled copy), and the resting styles are the finished frame. */
+      .splash-logo { display: block; width: 96px; height: 96px; animation: splash-tile 320ms cubic-bezier(.2, .8, .2, 1) backwards; }
+      .splash-ink { fill: none; stroke: #191919; }
+      .splash-ink-stem { stroke-width: 64; stroke-dasharray: 312 312; stroke-dashoffset: 312; animation: splash-ink 340ms 120ms cubic-bezier(.6, 0, .35, 1) backwards; }
+      .splash-ink-bowl { stroke-width: 88; stroke-dasharray: 380 380; stroke-dashoffset: 380; animation: splash-ink 560ms 430ms cubic-bezier(.45, 0, .2, 1) backwards; }
+      .splash-dot { transform-box: fill-box; transform-origin: center; animation: splash-dot 420ms 940ms cubic-bezier(.3, 1.4, .55, 1) backwards; }
+      .splash-wordmark { margin: 18px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 28px; animation: splash-rise 460ms 1040ms cubic-bezier(.2, .8, .2, 1) backwards; }
+      @keyframes splash-tile { from { opacity: 0; transform: scale(.95); } }
+      @keyframes splash-ink { from { stroke-dashoffset: 0; } }
+      @keyframes splash-dot { from { opacity: 0; transform: scale(.4); } }
+      @keyframes splash-rise { from { opacity: 0; transform: translateY(8px); } }
+
+      /* Still loading after the logo is complete: a quiet line, never a spinner. */
+      .splash-progress { position: relative; margin-top: 22px; width: 44px; height: 3px; border-radius: 2px; overflow: hidden; background: var(--s-line); animation: splash-fade 400ms 1900ms backwards; }
+      .splash-progress i { position: absolute; top: 0; bottom: 0; left: 0; width: 16px; border-radius: 2px; background: var(--s-ink2); animation: splash-slide 1100ms 1900ms cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+      @keyframes splash-slide { to { transform: translateX(28px); } }
+      @keyframes splash-fade { from { opacity: 0; } }
+      .splash-hint { display: none; position: absolute; left: 24px; right: 24px; bottom: calc(env(safe-area-inset-bottom) + 40px); margin: 0; text-align: center; font-size: 14px; line-height: 20px; color: var(--s-ink2); }
+      #splash[data-slow] .splash-hint { display: block; animation: splash-fade 400ms backwards; }
+      .splash-hint button { margin: 0 0 0 4px; padding: 0; border: 0; background: none; color: var(--s-ink); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+      /* Reduce motion: the finished logo and name, still. */
+      @media (prefers-reduced-motion: reduce) {
+        #splash .splash-logo, #splash .splash-logo *, #splash .splash-wordmark { animation: none; }
+        #splash .splash-progress i { animation: none; transform: translateX(14px); }
+      }
+      :root[data-motion=reduce] #splash .splash-logo, :root[data-motion=reduce] #splash .splash-logo *, :root[data-motion=reduce] #splash .splash-wordmark { animation: none; }
+      :root[data-motion=reduce] #splash .splash-progress i { animation: none; transform: translateX(14px); }
+    </style>
+    <noscript><style>#splash { display: none; }</style></noscript>
   </head>
   <body>
+    <div id="splash" role="status" aria-label="Opening PocketLedger">
+      <div class="splash-stage">
+        <svg class="splash-logo" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+          <rect width="512" height="512" rx="115.45" fill="#191919"/>
+          <path fill="#fff" fill-rule="evenodd" d="M141.5 125H165V101.5H243V125.014A117.874 90.238 0 1 1 243 305.49V329.5H189.5V395.5H141.5ZM189.5 149.5H242.5V172.937A69.94 42.315 0 0 1 242.5 257.567V281.5H189.5Z"/>
+          <path class="splash-ink splash-ink-stem" d="M165.5 403.5V93.5"/>
+          <path class="splash-ink splash-ink-bowl" d="M189.5 293.525H242.614A93.907 78.15 0 0 0 242.614 137.225H189.5"/>
+          <g transform="translate(350.25 380.25)"><circle class="splash-dot" r="35.23" fill="#00b894"/></g>
+        </svg>
+        <p class="splash-wordmark">PocketLedger</p>
+        <div class="splash-progress" aria-hidden="true"><i></i></div>
+      </div>
+      <p class="splash-hint">This is taking longer than usual.<button type="button" onclick="location.reload()">Reload</button></p>
+    </div>
     <div id="root"></div>
     <noscript>PocketLedger needs JavaScript to run.</noscript>
+    <script>setTimeout(function () { var s = document.getElementById('splash'); if (s) s.setAttribute('data-slow', ''); }, 12000);</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

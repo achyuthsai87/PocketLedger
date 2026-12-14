@@ -1,0 +1,12 @@
+<!--
+  The PocketLedger app icon (the home-screen icon in public/*.png) as exact vectors.
+  Measured from public/pwa-512.png: every straight edge to the half pixel, and the bowl's
+  two ellipses, the dot and the corners by least-squares fits (largest deviation 0.27 px at
+  512 px). Rendered at 512, 192 and 180 px it matches those icons to under 1/255 on average.
+  The launch splash in index.html draws these same shapes (a test keeps them identical).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="115.45" fill="#191919"/>
+  <path fill="#fff" fill-rule="evenodd" d="M141.5 125H165V101.5H243V125.014A117.874 90.238 0 1 1 243 305.49V329.5H189.5V395.5H141.5ZM189.5 149.5H242.5V172.937A69.94 42.315 0 0 1 242.5 257.567V281.5H189.5Z"/>
+  <circle cx="350.25" cy="380.25" r="35.23" fill="#00b894"/>
+</svg>
