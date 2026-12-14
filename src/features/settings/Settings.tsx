@@ -9,6 +9,7 @@ import { FileBackupCard } from '@/features/backup/FileBackupCard';
 import { SyncStatusPanel } from '@/features/backup/status';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
+import { clearUpgradeSnapshot } from '@/data/upgradeSnapshot';
 import { deviceTimeZone } from '@/domain/dates';
 import { SUPPORTED_CURRENCIES } from '@/domain/money';
 import { entryAmount, entryCurrency, linesByEntry } from '@/domain/journal';
@@ -191,8 +192,12 @@ export function Deleted() {
   const lines = linesByEntry(L.state.postings);
   const restore = async (e: JournalEntry) => {
     // A transfer is one entry, so both sides come back together.
-    await repo.restoreEntries(getDb(), [e.id]);
-    toast('Restored');
+    try {
+      await repo.restoreEntries(getDb(), [e.id]);
+      toast('Restored');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Couldn’t restore that entry.', { tone: 'error' });
+    }
   };
   const names = new Map(buildItems(L, { includeDeleted: true }).map((i) => [i.entry.id, i.title]));
   return (
@@ -247,6 +252,7 @@ export function About() {
         <button type="button" className="btn btn-danger mt-3" onClick={async () => {
           if (await confirm({ title: 'Erase everything?', message: 'This can’t be undone. Export a backup first if you might need this data.', confirmLabel: 'Erase all data', danger: true, requireText: 'DELETE' })) {
             await repo.clearAllData(getDb());
+            await clearUpgradeSnapshot();
             toast('All data erased');
             nav('/');
           }

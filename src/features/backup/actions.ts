@@ -3,6 +3,7 @@ import { createBackup, encryptBackup, recordBackup } from '@/data/backup';
 import { transactionsToCsv } from '@/data/csv';
 import { saveTextFile, type SaveResult } from '@/data/files';
 import { loadState } from '@/data/repo';
+import { readUpgradeSnapshot } from '@/data/upgradeSnapshot';
 
 /**
  * Backup and export actions shared by Settings and the Backup screen.
@@ -37,3 +38,11 @@ export const PLAIN_BACKUP_WARNING = {
   message: 'Anyone who gets this file can read your financial records. Use a password-protected backup if you’ll keep it in the cloud or on a shared computer.',
   confirmLabel: 'Save backup',
 };
+
+/** The copy kept just before the last database upgrade, as a normal backup file. */
+export async function downloadUpgradeSnapshot(): Promise<SaveResult | 'none'> {
+  const snap = await readUpgradeSnapshot();
+  if (!snap) return 'none';
+  const day = snap.savedAt.slice(0, 10);
+  return saveTextFile(`pocketledger-before-update-${day}.json`, JSON.stringify(snap.file), 'application/json');
+}

@@ -152,7 +152,8 @@ describe('repositories', () => {
     const refund = await repo.addEntry(db, { type: 'refund', accountId: card, amountMinor: 1_000, date: '2026-12-03', categoryId: 'sys-shopping', refundOfId: buy });
     await repo.deleteEntry(db, refund);
     await repo.deleteEntry(db, buy);
-    await repo.restoreEntries(db, [refund]);
+    // A refund can't come back before its purchase through the app; this simulates older data where it did.
+    await db.entries.update(refund, { deletedAt: null });
     expect(await repo.purgeDeleted(db)).toBe(0);
     expect(checkLedgerIntegrity(await repo.loadState(db))).toEqual([]);
   });

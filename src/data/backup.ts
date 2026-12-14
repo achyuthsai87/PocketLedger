@@ -49,7 +49,7 @@ type BackupDataV2 = Omit<BackupDataV3, (typeof PLAN_LISTS)[number]>;
 type BackupDataV1 = V1Data & { settings: Settings | null };
 
 /** Lists each schema version's data section must contain. */
-const REQUIRED_LISTS: Record<number, string[]> = {
+export const REQUIRED_LISTS: Record<number, string[]> = {
   1: ['accounts', 'transactions', 'splits', 'categories', 'statements'],
   2: ['accounts', 'entries', 'postings', 'categories', 'statements'],
   3: ['accounts', 'entries', 'postings', 'categories', 'statements', ...PLAN_LISTS],
@@ -115,10 +115,10 @@ function countsOf(d: BackupData): Record<string, number> {
     lines: d.postings.length,
     categories: d.categories.length,
     statements: d.statements.length,
-    budgets: d.budgets.length,
-    goals: d.goals.length,
-    recurring: d.recurring.length,
-    holdings: d.holdings.length,
+    budgets: d.budgets?.length ?? 0,
+    goals: d.goals?.length ?? 0,
+    recurring: d.recurring?.length ?? 0,
+    holdings: d.holdings?.length ?? 0,
   };
 }
 
@@ -154,11 +154,11 @@ export async function createBackup(db: PocketLedgerDB, appVersion: string): Prom
 }
 
 /** Wrap a data set as a backup file (with its record counts and checksum). */
-export async function backupFileFor(data: BackupData, appVersion: string): Promise<BackupFile> {
+export async function backupFileFor(data: BackupData, appVersion: string, schemaVersion: number = SCHEMA_VERSION): Promise<BackupFile> {
   return {
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION,
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion,
     appVersion,
     exportedAt: nowISO(),
     data,

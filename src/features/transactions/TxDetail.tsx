@@ -103,7 +103,9 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
     try {
       const ids = await repo.deleteEntry(getDb(), entry.id);
       onClose();
-      toast('Entry deleted', { action: { label: 'Undo', run: () => repo.restoreEntries(getDb(), ids) } });
+      toast('Entry deleted', { action: { label: 'Undo', run: async () => {
+        try { await repo.restoreEntries(getDb(), ids); } catch (err) { toast(err instanceof Error ? err.message : 'Couldn’t restore that entry.', { tone: 'error' }); }
+      } } });
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Couldn’t delete that entry.', { tone: 'error' });
     }

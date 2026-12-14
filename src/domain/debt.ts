@@ -252,7 +252,9 @@ function reminderStatus(today: ISODate, due: ISODate, leadDays: number): Reminde
  * - Cards with no unpaid statement but a known due day: an estimate.
  * - Loans: the schedule starting at the loan's next payment date; each
  *   payment recorded on or after one period before that date covers one
- *   installment, so late payments still count.
+ *   installment, so late payments still count. A payment only counts as an
+ *   installment when it covers the loan's minimum payment: smaller payments
+ *   add up, and the reminder shows what is still left of the installment.
  */
 export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'statements'>, today: ISODate, leadDays: number, horizonDays = 45): UpcomingPayment[] {
   const out: UpcomingPayment[] = [];
@@ -280,12 +282,21 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
       const freq = d.paymentFrequency ?? 'monthly';
       const anchorDay = parts(d.nextPaymentDate).d;
       const windowStart = stepFrequency(d.nextPaymentDate, freq, -1, anchorDay);
-      let paid = 0;
+      const installment = d.minimumPaymentMinor && d.minimumPaymentMinor > 0 ? d.minimumPaymentMinor : null;
+      let count = 0;
+      let totalMinor = 0;
       for (const e of state.entries) {
-        if (isCounted(e) && e.date > windowStart && paymentTo(a.id, e, lines.get(e.id) ?? [])) paid += 1;
+        if (!isCounted(e) || e.date <= windowStart) continue;
+        const pay = paymentTo(a.id, e, lines.get(e.id) ?? []);
+        if (!pay) continue;
+        count += 1;
+        totalMinor += pay.amountMinor + pay.interestMinor + pay.feeMinor;
       }
+      // With a known installment, only whole installments' worth of money moves the schedule on.
+      const paid = installment ? Math.floor(totalMinor / installment) : count;
+      const partial = installment ? totalMinor - paid * installment : 0;
       const due = stepFrequency(d.nextPaymentDate, freq, paid, anchorDay);
-      if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: d.minimumPaymentMinor ?? null, source: 'loan', label: 'installment', status: reminderStatus(today, due, leadDays) });
+      if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: installment ? installment - partial : null, source: 'loan', label: 'installment', status: reminderStatus(today, due, leadDays) });
     }
   }
   return out.sort((x, y) => (x.dueDate < y.dueDate ? -1 : x.dueDate > y.dueDate ? 1 : 0));
