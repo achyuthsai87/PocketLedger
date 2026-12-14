@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
 import { BookCheck, CalendarClock, CreditCard, DatabaseBackup, Landmark, ListChecks, Scale, Settings as Cog, ShieldCheck, Tags, Trash2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
+import { useSync } from '@/app/sync';
 import { Card, ListLink, Page } from '@/components/ui';
 import { getDb } from '@/data/db';
 import { getMeta } from '@/data/repo';
@@ -15,6 +16,14 @@ export function More() {
     const [a, b] = await Promise.all([getMeta<string>(db, 'lastBackup:json'), getMeta<string>(db, 'lastBackup:json-encrypted')]);
     return [a, b].filter(Boolean).sort().pop() ?? null;
   }, []);
+  const cloud = useSync();
+  // The latest of: a file you saved, a Drive backup, a sheet sync (whichever is newest).
+  const newest = [
+    last ? { at: last, what: 'Backup' } : null,
+    cloud.drive?.lastSuccessAt ? { at: cloud.drive.lastSuccessAt, what: 'Drive backup' } : null,
+    cloud.sync?.lastSuccessAt ? { at: cloud.sync.lastSuccessAt, what: 'Synced' } : null,
+  ].filter((x): x is { at: string; what: string } => !!x).sort((x, y) => x.at.localeCompare(y.at)).pop();
+  const backupDetail = newest ? `${newest.what} ${fmt.date(newest.at.slice(0, 10), 'short')}` : cloud.connection ? 'Not synced yet' : 'Never backed up';
   const cards = L.state.accounts.filter((a) => a.accountType === 'credit_card' && !a.isArchived).length;
   const deleted = L.state.entries.filter((e) => e.deletedAt && e.kind !== 'opening').length;
   const booksOk = useMemo(() => checkBooks(L.state).ok, [L.state]);
@@ -27,7 +36,7 @@ export function More() {
         <ListLink to="/planner" icon={<CalendarClock className="size-5" aria-hidden />} label="Debt payoff planner" detail="Next stage" />
       </Card>
       <Card>
-        <ListLink to="/backup" icon={<DatabaseBackup className="size-5" aria-hidden />} label="Backup & Sync" detail={last ? `Last ${fmt.date(last.slice(0, 10), 'short')}` : 'Never backed up'} />
+        <ListLink to="/backup" icon={<DatabaseBackup className="size-5" aria-hidden />} label="Backup & Sync" detail={backupDetail} />
         <ListLink to="/categories" icon={<Tags className="size-5" aria-hidden />} label="Categories" />
         <ListLink to="/books" icon={<BookCheck className="size-5" aria-hidden />} label="Books check" detail={booksOk ? 'Balanced' : 'Needs attention'} />
         <ListLink to="/settings" icon={<Cog className="size-5" aria-hidden />} label="Settings" />
