@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { Archive, ArchiveRestore, Pencil, Receipt, Scale, Trash2, Wallet } from 'lucide-react';
+import { Archive, ArchiveRestore, LineChart, Pencil, Plus, Receipt, Scale, Trash2, Wallet } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Card, EmptyState, Page, ProgressBar, Stat, StatusBadge } from '@/components/ui';
@@ -11,6 +11,7 @@ import { periodContaining } from '@/domain/dates';
 import { accountHasEntries, linesByEntry } from '@/domain/journal';
 import { balanceBreakdown } from '@/domain/ledger';
 import { statementCheck } from '@/domain/reconcile';
+import { holdingsSummary, unitsText } from '@/domain/holdings';
 import { formatBasisPoints } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { TxList } from '@/features/transactions/TxList';
@@ -50,6 +51,13 @@ export function AccountDetail() {
   const d = acc.debt ?? {};
   const used = accountHasEntries(acc.id, L.state, { includeDeleted: true });
   const owed = -bal;
+  const isInvestment = meta.cls === 'investment';
+  const hs = isInvestment ? holdingsSummary(L.holdings.filter((h) => h.accountId === acc.id), bal) : null;
+  const syncBalance = async () => {
+    if (!hs || !(await confirm({ title: 'Set the balance to the holdings value?', message: `This records a balance adjustment of ${fmt.money(Math.abs(hs.differenceMinor), cur)} (never income or spending) so the account shows ${fmt.money(hs.valueMinor, cur)}.`, confirmLabel: 'Adjust balance' }))) return;
+    await repo.reconcileAccount(getDb(), acc.id, hs.valueMinor, L.today, [], 'Updated to holdings value');
+    toast('Balance updated');
+  };
 
   const pay = () => openSheet({ kind: 'entry', init: { mode: 'transfer', toAccountId: acc.id, statementId: statements.find((s) => s.status !== 'paid')?.statement.id } });
   const archive = async () => {
@@ -149,6 +157,44 @@ export function AccountDetail() {
             </ul>
           ) : (
             <EmptyState icon={<Receipt className="size-6" aria-hidden />} title="No statements yet">Add your latest statement to track the statement balance, minimum payment and due date separately from what you owe now.</EmptyState>
+          )}
+        </Card>
+      )}
+
+      {isInvestment && hs && (
+        <Card title="Holdings" action={<button type="button" className="btn btn-ghost -my-1" onClick={() => openSheet({ kind: 'holding', accountId: acc.id })}><Plus className="size-4" aria-hidden />Add holding</button>}>
+          {hs.lines.length ? (
+            <>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
+                <Stat label="Worth now" value={fmt.money(hs.valueMinor, cur)} sub={hs.oldestValueDate ? `Oldest value ${fmt.date(hs.oldestValueDate)}` : undefined} />
+                <Stat label="Total paid" value={fmt.money(hs.costMinor, cur)} />
+                <Stat label="Gain or loss" value={fmt.money(hs.gainMinor, cur, { signDisplay: 'exceptZero' })} sub={hs.gainPct === null ? undefined : fmt.pct(hs.gainPct, 1)} tone={hs.gainMinor < 0 ? 'bad' : undefined} />
+              </div>
+              <ul className="mt-3 flex flex-col divide-y divide-line border-t border-line">
+                {hs.lines.map((l) => (
+                  <li key={l.holding.id}>
+                    <button type="button" className="row min-h-14 w-full py-2 text-left" onClick={() => openSheet({ kind: 'holding', accountId: acc.id, id: l.holding.id })} aria-label={`Edit ${l.holding.name}`}>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{l.holding.name}{l.holding.symbol ? ` · ${l.holding.symbol}` : ''}</span>
+                        <span className="muted block text-[13px]">{unitsText(l.holding.unitsMicro)} units{l.share !== null ? ` · ${fmt.pct(l.share, 0)} of holdings` : ''} · as of {fmt.date(l.holding.valueDate)}</span>
+                      </span>
+                      <span className="tnum flex flex-col items-end">
+                        <span className="font-semibold">{fmt.money(l.holding.valueMinor, cur)}</span>
+                        <span className={`text-[13px] ${l.gainMinor < 0 ? 'text-bad' : 'muted'}`}>{fmt.money(l.gainMinor, cur, { signDisplay: 'exceptZero' })}{l.gainPct === null ? '' : ` (${fmt.pct(l.gainPct, 1)})`}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {hs.differenceMinor !== 0 ? (
+                <div className="mt-3 rounded-xl bg-chip px-3 py-2 text-sm">
+                  <p>Your holdings add up to {fmt.money(hs.valueMinor, cur)}, but this account’s recorded balance is {fmt.money(bal, cur)} ({fmt.money(Math.abs(hs.differenceMinor), cur)} {hs.differenceMinor > 0 ? 'higher' : 'lower'}). Net worth uses the recorded balance.</p>
+                  <button type="button" className="btn mt-2" onClick={() => void syncBalance()}>Set balance to {fmt.money(hs.valueMinor, cur)}</button>
+                </div>
+              ) : <p className="muted mt-3 text-[13px]">Holdings match the account’s recorded balance.</p>}
+            </>
+          ) : (
+            <EmptyState icon={<LineChart className="size-6" aria-hidden />} title="No holdings yet">List what this account holds (units, what you paid, what it’s worth) to see gain or loss. Money you put in or take out is still recorded as transfers.</EmptyState>
           )}
         </Card>
       )}

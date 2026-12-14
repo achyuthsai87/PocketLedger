@@ -463,7 +463,7 @@ describe('upgrading from the app that sent the secret itself', () => {
 
   it('drops the stored secret, asks for one, and carries on with the same sheet', async () => {
     const { script, a } = await oldDevice();
-    expect(a.db.verno).toBe(6);
+    expect(a.db.verno).toBe(7);
     // The text secret is gone from storage the moment the new version opens the database.
     expect(JSON.stringify(await a.db.meta.toArray())).not.toContain('the-old-secret');
     const conn = await getConnection(a.db);

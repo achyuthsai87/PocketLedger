@@ -163,7 +163,7 @@ interface ApplyItem {
   rev: string;
 }
 
-const DATA_TABLES = (db: PocketLedgerDB) => [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.recurring, db.settings];
+const DATA_TABLES = (db: PocketLedgerDB) => [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.recurring, db.holdings, db.settings];
 
 async function writeItem(db: PocketLedgerDB, it: Omit<ApplyItem, 'rev'>): Promise<void> {
   const put = <T,>(table: { put: (v: T) => Promise<unknown>; delete: (k: string) => Promise<unknown> }) => (it.del ? table.delete(it.id) : table.put(it.value as T));
@@ -186,6 +186,7 @@ async function writeItem(db: PocketLedgerDB, it: Omit<ApplyItem, 'rev'>): Promis
     case TABS.goalContributions: await put(db.goalContributions); return;
     case TABS.savedFilters: await put(db.savedFilters); return;
     case TABS.recurring: await put(db.recurring); return;
+    case TABS.holdings: await put(db.holdings); return;
     case TABS.settings: {
       if (it.del) return;
       const cur = await db.settings.get('app');

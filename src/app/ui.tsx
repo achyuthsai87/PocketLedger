@@ -8,7 +8,8 @@ export type SheetSpec =
   | { kind: 'tx'; id: string }
   | { kind: 'account'; id?: string; presetType?: AccountType }
   | { kind: 'statement'; accountId: string; id?: string }
-  | { kind: 'adjust'; accountId: string };
+  | { kind: 'adjust'; accountId: string }
+  | { kind: 'holding'; accountId: string; id?: string };
 
 export interface ToastSpec {
   id: number;

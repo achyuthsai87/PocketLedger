@@ -15,6 +15,7 @@ import { More } from '@/features/more/More';
 import { Accounts, CreditCards } from '@/features/accounts/Accounts';
 import { AccountDetail } from '@/features/accounts/AccountDetail';
 import { AccountSheet } from '@/features/accounts/AccountSheet';
+import { HoldingSheet } from '@/features/accounts/HoldingSheet';
 import { AdjustSheet, StatementSheet } from '@/features/accounts/StatementSheet';
 import { Onboarding } from '@/features/onboarding/Onboarding';
 import { EntrySheet } from '@/features/transactions/EntrySheet';
@@ -62,6 +63,7 @@ function SheetHost() {
       case 'tx': return <TxDetail key={key} id={shown.id} onClose={closeSheet} />;
       case 'account': return <AccountSheet key={key} id={shown.id} presetType={shown.presetType} onClose={closeSheet} />;
       case 'statement': return <StatementSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
+      case 'holding': return <HoldingSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
       case 'adjust': return <AdjustSheet key={key} accountId={shown.accountId} onClose={closeSheet} />;
     }
   })();

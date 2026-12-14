@@ -2,8 +2,9 @@ import { nowISO } from '@/domain/dates';
 import { migrateV1 } from '@/domain/legacy/migrate';
 import type { V1Data } from '@/domain/legacy/v1';
 import { checkPlanIntegrity } from '@/domain/plans';
+import { checkHoldingsIntegrity } from '@/domain/holdings';
 import { checkRecurringIntegrity } from '@/domain/recurring';
-import { SCHEMA_VERSION, type Account, type Budget, type CardStatement, type Category, type Goal, type GoalContribution, type JournalEntry, type LedgerState, type Posting, type RecurringRule, type SavedFilter, type Settings } from '@/domain/types';
+import { SCHEMA_VERSION, type Account, type Budget, type CardStatement, type Category, type Goal, type GoalContribution, type Holding, type JournalEntry, type LedgerState, type Posting, type RecurringRule, type SavedFilter, type Settings } from '@/domain/types';
 import { checkLedgerIntegrity } from '@/domain/validation';
 import { DATASET_KEY, DATASET_RE, getDatasetId } from './dataset';
 import { defaultSettings, type BackupLogRow, type PocketLedgerDB, type SyncRecordRow } from './db';
@@ -16,7 +17,7 @@ import { defaultSettings, type BackupLogRow, type PocketLedgerDB, type SyncRecor
  * newer ones are refused rather than guessed at. Schema v2 stores the
  * double-entry journal: entries plus their balanced lines (postings).
  * Schema v3 adds budgets, savings goals with their contributions, and
- * saved filters. Schema v4 adds recurring rules.
+ * saved filters. Schema v4 adds recurring rules. Schema v5 adds holdings.
  */
 export const BACKUP_FORMAT = 'pocketledger-backup';
 export const ENCRYPTED_FORMAT = 'pocketledger-backup-encrypted';
@@ -35,11 +36,13 @@ export interface BackupData {
   goalContributions: GoalContribution[];
   savedFilters: SavedFilter[];
   recurring: RecurringRule[];
+  holdings: Holding[];
   settings: Settings | null;
 }
 
 const PLAN_LISTS = ['budgets', 'goals', 'goalContributions', 'savedFilters'] as const;
-type BackupDataV3 = Omit<BackupData, 'recurring'>;
+type BackupDataV4 = Omit<BackupData, 'holdings'>;
+type BackupDataV3 = Omit<BackupDataV4, 'recurring'>;
 type BackupDataV2 = Omit<BackupDataV3, (typeof PLAN_LISTS)[number]>;
 
 /** Data section of a schema v1 file (single-entry records). */
@@ -51,6 +54,7 @@ const REQUIRED_LISTS: Record<number, string[]> = {
   2: ['accounts', 'entries', 'postings', 'categories', 'statements'],
   3: ['accounts', 'entries', 'postings', 'categories', 'statements', ...PLAN_LISTS],
   4: ['accounts', 'entries', 'postings', 'categories', 'statements', ...PLAN_LISTS, 'recurring'],
+  5: ['accounts', 'entries', 'postings', 'categories', 'statements', ...PLAN_LISTS, 'recurring', 'holdings'],
 };
 
 export interface BackupFile {
@@ -114,6 +118,7 @@ function countsOf(d: BackupData): Record<string, number> {
     budgets: d.budgets.length,
     goals: d.goals.length,
     recurring: d.recurring.length,
+    holdings: d.holdings.length,
   };
 }
 
@@ -127,7 +132,7 @@ function stripKey<T extends { key?: string }>(row: T | undefined | null): Omit<T
 
 /** Every record, read in one transaction so the copy is consistent. */
 export async function readData(db: PocketLedgerDB): Promise<BackupData> {
-  return db.transaction('r', [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.recurring, db.settings], async () => ({
+  return db.transaction('r', [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.recurring, db.holdings, db.settings], async () => ({
     accounts: await db.accounts.toArray(),
     entries: await db.entries.toArray(),
     postings: await db.postings.toArray(),
@@ -138,6 +143,7 @@ export async function readData(db: PocketLedgerDB): Promise<BackupData> {
     goalContributions: await db.goalContributions.toArray(),
     savedFilters: await db.savedFilters.toArray(),
     recurring: await db.recurring.toArray(),
+    holdings: await db.holdings.toArray(),
     settings: stripKey(await db.settings.get('app')) as Settings | null,
   }));
 }
@@ -204,7 +210,9 @@ const MIGRATIONS: Record<number, (d: unknown) => unknown> = {
   // v2 -> v3: no budgets, goals or saved filters existed yet.
   2: (d) => ({ ...(d as BackupDataV2), budgets: [], goals: [], goalContributions: [], savedFilters: [] }) satisfies BackupDataV3,
   // v3 -> v4: no recurring rules existed yet.
-  3: (d) => ({ ...(d as BackupDataV3), recurring: [] }) satisfies BackupData,
+  3: (d) => ({ ...(d as BackupDataV3), recurring: [] }) satisfies BackupDataV4,
+  // v4 -> v5: no holdings existed yet.
+  4: (d) => ({ ...(d as BackupDataV4), holdings: [] }) satisfies BackupData,
 };
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -275,7 +283,7 @@ export async function readBackup(text: string, password?: string, saved?: { key:
   }
   const data = migrated as BackupData;
   const state: LedgerState = { accounts: data.accounts, entries: data.entries, postings: data.postings, categories: data.categories, statements: data.statements };
-  const problems = [...checkLedgerIntegrity(state), ...checkPlanIntegrity(data, state), ...checkRecurringIntegrity(data.recurring, state)];
+  const problems = [...checkLedgerIntegrity(state), ...checkPlanIntegrity(data, state), ...checkRecurringIntegrity(data.recurring, state), ...checkHoldingsIntegrity(data.holdings, state)];
   if (problems.length) return bad(...problems.slice(0, 10));
 
   const backup: BackupFile = { ...(parsed as unknown as BackupFile), schemaVersion: SCHEMA_VERSION, data };
@@ -290,7 +298,7 @@ export async function readBackup(text: string, password?: string, saved?: { key:
  */
 export async function restoreBackup(db: PocketLedgerDB, backup: BackupFile, sync?: { records: SyncRecordRow[] }): Promise<void> {
   const d = backup.data;
-  const tables = [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.recurring, db.settings];
+  const tables = [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.recurring, db.holdings, db.settings];
   await db.transaction('rw', [...tables, db.meta, db.syncRecords, db.syncConflicts], async () => {
     if (sync) {
       await db.syncRecords.clear();
@@ -308,6 +316,7 @@ export async function restoreBackup(db: PocketLedgerDB, backup: BackupFile, sync
     await db.goalContributions.bulkAdd(d.goalContributions);
     await db.savedFilters.bulkAdd(d.savedFilters);
     await db.recurring.bulkAdd(d.recurring);
+    await db.holdings.bulkAdd(d.holdings);
     await db.settings.put({ ...defaultSettings(), ...(d.settings ?? {}), onboarded: true, key: 'app' });
     await db.meta.put({ key: 'lastRestore', value: { at: nowISO(), from: backup.exportedAt, counts: countsOf(d) } });
     // The restored data brings its data-set identity with it.

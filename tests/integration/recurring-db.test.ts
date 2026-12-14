@@ -118,7 +118,7 @@ describe('backups and sync carry recurring rules', () => {
     const id = await rec.saveRule(db, rent(chk), { today: TODAY });
     await rec.confirmOccurrence(db, id, '2026-11-01');
     const file = await createBackup(db, '0.7.0');
-    expect(file.schemaVersion).toBe(4);
+    expect(file.schemaVersion).toBe(5);
     expect(file.integrity.counts).toMatchObject({ recurring: 1 });
     const check = await readBackup(JSON.stringify(file));
     expect(check.ok).toBe(true);

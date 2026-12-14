@@ -168,7 +168,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       }
     }).catch(() => undefined);
     return () => { live = false; };
-  }, [db, connected, autoOn, online, doSync, L.state, L.plans, L.savedFilters, L.recurring, L.settings]);
+  }, [db, connected, autoOn, online, doSync, L.state, L.plans, L.savedFilters, L.recurring, L.holdings, L.settings]);
 
   // On opening, coming back to the app, or getting a connection back: catch up, and back up if due.
   const lastKick = useRef(0);
