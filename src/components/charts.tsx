@@ -1,5 +1,5 @@
 import { useReducedMotion } from 'motion/react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useFmt, useLedger } from '@/app/ledger';
 import { toDecimalString } from '@/domain/money';
 
@@ -59,3 +59,51 @@ export function CashFlowChart({ data, currency }: { data: FlowPoint[]; currency:
   );
 }
 
+
+export interface TrendPoint {
+  label: string;
+  fullLabel: string;
+  value: number;
+}
+
+/** One series over time (net worth, debt owed). Single series: no legend; a table view is always available. */
+export function TrendChart({ data, currency, name, color = 'var(--income)' }: { data: TrendPoint[]; currency: string; name: string; color?: string }) {
+  const fmt = useFmt();
+  const { settings } = useLedger();
+  const reduce = useReducedMotion() || settings.reducedMotion === 'reduce';
+  const rows = data.map((d) => ({ ...d, major: Number(toDecimalString(d.value, currency)) }));
+  const first = data[0];
+  const last = data[data.length - 1];
+  const change = first && last ? last.value - first.value : 0;
+  return (
+    <div>
+      {first && last && data.length > 1 && (
+        <p className="muted mb-2 text-[13px]" role="status">
+          {name} {change === 0 ? 'unchanged' : `${change > 0 ? 'up' : 'down'} ${fmt.money(Math.abs(change), currency)}`} since {first.fullLabel}.
+        </p>
+      )}
+      <div className="h-48" role="img" aria-label={`${name} by month: ${data.map((d) => `${d.fullLabel} ${fmt.money(d.value, currency)}`).join('; ')}`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={rows} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} stroke="var(--line)" />
+            <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: 'var(--line)' }} tick={{ fill: 'var(--ink2)', fontSize: 13 }} interval="preserveStartEnd" minTickGap={16} />
+            <YAxis width={52} tickLine={false} axisLine={false} tick={{ fill: 'var(--ink2)', fontSize: 12 }} tickFormatter={(v: number) => fmt.money(Math.round(v * 100), currency, { compact: true })} />
+            <Tooltip cursor={{ stroke: 'var(--line)' }} contentStyle={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, color: 'var(--ink)' }}
+              formatter={(_v, _n, item) => [fmt.money(item.payload.value, currency), name]}
+              labelFormatter={(_l, p) => p?.[0]?.payload?.fullLabel ?? ''} />
+            <Area type="monotone" dataKey="major" stroke={color} strokeWidth={2} fill={color} fillOpacity={0.12} dot={{ r: 3, fill: color, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={!reduce} animationDuration={450} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <details className="mt-2">
+        <summary className="muted min-h-11 cursor-pointer py-2 text-sm">Show as a table</summary>
+        <div className="overflow-x-auto">
+          <table className="tnum w-full text-sm">
+            <thead><tr className="muted text-left"><th className="py-1 font-medium">Month end</th><th className="py-1 text-right font-medium">{name}</th></tr></thead>
+            <tbody>{data.map((d) => <tr key={d.fullLabel} className="border-t border-line"><td className="py-1.5">{d.fullLabel}</td><td className="text-right">{fmt.money(d.value, currency)}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  );
+}

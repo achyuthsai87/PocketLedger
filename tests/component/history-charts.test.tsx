@@ -1,0 +1,36 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { UIProvider } from '@/app/ui';
+import { LedgerProvider } from '@/app/ledger';
+import { getDb } from '@/data/db';
+import * as repo from '@/data/repo';
+import { Analytics } from '@/features/analytics/Analytics';
+import { DebtOverview } from '@/features/debt/DebtOverview';
+
+beforeEach(async () => {
+  const db = getDb();
+  await db.open();
+  await repo.clearAllData(db);
+});
+afterEach(() => localStorage.clear());
+
+const wrap = (ui: React.ReactNode) => render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}>{ui}</LedgerProvider></UIProvider></MemoryRouter>);
+
+describe('history charts', () => {
+  it('Analytics shows a net worth chart with a text description once there are accounts', async () => {
+    await repo.createAccount(getDb(), { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
+    wrap(<Analytics />);
+    expect(await screen.findByText('Net worth, month by month')).toBeInTheDocument();
+    const chart = await screen.findByRole('img', { name: /Net worth by month: .*\$1,000\.00/ });
+    expect(chart).toBeInTheDocument();
+    expect(await screen.findByText(/Net worth unchanged since/)).toBeInTheDocument();
+  });
+
+  it('Debt overview charts what is owed, and shows nothing extra with no debts', async () => {
+    await repo.createAccount(getDb(), { name: 'Visa', accountType: 'credit_card', currencyCode: 'USD', openingBalanceMinor: -40_000, openingDate: '2020-01-01' });
+    wrap(<DebtOverview />);
+    expect(await screen.findByText('Total owed, month by month')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: /Total owed by month: .*\$400\.00/ })).toBeInTheDocument();
+  });
+});

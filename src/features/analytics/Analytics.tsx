@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, Page, Stat } from '@/components/ui';
-import { CashFlowChart } from '@/components/LazyChart';
+import { CashFlowChart, TrendChart } from '@/components/LazyChart';
 import { CategoryBars } from '@/components/CategoryBars';
 import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
 import { lastMonths } from '@/domain/dates';
+import { wealthHistory } from '@/domain/history';
 import { cashFlowSeries, categoryTotals, periodSummary } from '@/domain/reports';
 
 export function Analytics() {
@@ -18,6 +19,10 @@ export function Analytics() {
   const flow = useMemo(() => cashFlowSeries(L.state, lastMonths(12, L.today, L.prefs), base).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), income: p.income, spending: p.spending,
   })), [L.state, L.today, L.prefs, base, fmt]);
+  const wealth = useMemo(() => wealthHistory(L.state, lastMonths(12, L.today, L.prefs), base, L.today).map((p) => ({
+    label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), value: p.netWorth,
+  })), [L.state, L.today, L.prefs, base, fmt]);
+  const hasWorth = L.state.accounts.some((a) => a.currencyCode === base && !a.isArchived);
   return (
     <Page title="Analytics">
       <Card>
@@ -36,6 +41,7 @@ export function Analytics() {
       <Card title="Spending by category"><CategoryBars rows={spend} currency={base} emptyText="No spending in this period." /></Card>
       <Card title="Income by category"><CategoryBars rows={income} currency={base} emptyText="No income in this period." /></Card>
       <Card title="Last 12 months"><CashFlowChart data={flow} currency={base} /></Card>
+      {hasWorth && <Card title="Net worth, month by month"><TrendChart data={wealth} currency={base} name="Net worth" /><p className="muted mt-2 text-[12px]">Calculated from your recorded entries at the end of each month; pending entries and accounts that didn’t exist yet aren’t included.</p></Card>}
       <p className="muted px-1 text-[13px]">Refunds reduce the category they were recorded in. Transfers, card and loan payments and balance adjustments are excluded. Amounts in other currencies aren’t converted and aren’t included here.</p>
     </Page>
   );

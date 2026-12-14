@@ -4,8 +4,10 @@ import { PartyPopper, Plus } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Card, EmptyState, Page, ProgressBar, Stat, StatusBadge } from '@/components/ui';
+import { TrendChart } from '@/components/LazyChart';
+import { wealthHistory } from '@/domain/history';
 import { chargesForDebt, upcomingPayments } from '@/domain/debt';
-import { inPeriod, periodContaining } from '@/domain/dates';
+import { inPeriod, lastMonths, periodContaining } from '@/domain/dates';
 import { periodSummary } from '@/domain/reports';
 import { formatBasisPoints } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
@@ -27,6 +29,9 @@ export function DebtOverview() {
   const sMonth = periodSummary(L.state, month, base);
   const sYear = periodSummary(L.state, year, base);
   const totalDebt = t ? t.liabilities : 0;
+  const owedHistory = useMemo(() => wealthHistory(L.state, lastMonths(12, L.today, L.prefs), base, L.today).map((p) => ({
+    label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), value: p.liabilities,
+  })), [L.state, L.today, L.prefs, base, fmt]);
 
   if (!debts.length && !otherCur.length) {
     return (
@@ -58,6 +63,8 @@ export function DebtOverview() {
         )}
         {otherCur.length > 0 && <p className="muted mt-3 text-[13px]">{otherCur.length} debt account{otherCur.length > 1 ? 's' : ''} in other currencies {otherCur.length > 1 ? 'are' : 'is'} listed separately and not added to this total.</p>}
       </Card>
+
+      {debts.length > 0 && <Card title="Total owed, month by month"><TrendChart data={owedHistory} currency={base} name="Total owed" color="var(--expense)" /><p className="muted mt-2 text-[12px]">Balance at the end of each month from your recorded entries. A drop means you paid more than you charged.</p></Card>}
 
       <Card title="Upcoming deadlines">
         {reminders.length ? (
