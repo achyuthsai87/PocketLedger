@@ -112,6 +112,6 @@ Tests prove on a fixture covering every v1 case, in fake IndexedDB and in real C
 | Stage | Scope |
 |---|---|
 | Next: debt stages | Payoff planner (avalanche / snowball / custom, month-by-month, estimates labelled), debt analytics from recorded history, interest-charge shortcut from statements, local notifications where permitted. |
-| Release 1.1 | Budgets (refund and rollover rules), savings goals with contributions as transfers, recurring rules with pending confirmations, upcoming bills, Money hub importer. |
+| Release 1.1 | Budgets and savings goals (done: the Budget tab; refunds reduce spending, no rollover, contributions optionally recorded as transfers). Next: recurring rules with pending confirmations, upcoming bills, Money hub importer. |
 | Cloud sync & recovery | Release 1 (0.4.0, done): signed requests, data set IDs, confirm before download, pause, sync history, recovery copies, sheet check and Sync Metadata. Release 2: weekly and monthly Drive snapshots with download-and-validate verification and backup statuses. Release 3: restore preview with counts and an older-than-latest warning. Release 4: safety backup before migrations, stale-sync and backup warnings, storage info, diagnostics export. |
 | Release 1.2 | Investments, net-worth history, multi-currency conversion with dated rates, advanced reports. |

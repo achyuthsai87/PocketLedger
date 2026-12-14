@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test';
+
+/** The Budget tab: a monthly budget and a savings goal work end to end on the phone and the desktop layout. */
+test('create a budget and a goal; they survive a reload and nothing scrolls sideways', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  const nav = page.getByRole('navigation', { name: 'Main' }).last();
+  await nav.getByRole('link', { name: 'Budget' }).click();
+  await expect(page).toHaveURL(/#\/budget$/);
+
+  await page.getByRole('button', { name: 'New budget' }).first().click();
+  await page.getByLabel('Applies to').selectOption({ label: 'Groceries' });
+  await page.getByLabel('Monthly limit', { exact: true }).fill('400');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: 'Edit budget: Groceries' })).toContainText('of $400.00');
+
+  await page.getByRole('radio', { name: 'Goals' }).click();
+  await page.getByRole('button', { name: 'New goal' }).first().click();
+  await page.getByLabel('Name').fill('Holiday');
+  await page.getByLabel('Target', { exact: true }).fill('1200');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: 'Open goal: Holiday' })).toContainText('of $1,200.00');
+
+  await page.reload();
+  await nav.getByRole('link', { name: 'Budget' }).click();
+  await expect(page.getByRole('button', { name: 'Edit budget: Groceries' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Goals' }).click();
+  await expect(page.getByRole('button', { name: 'Open goal: Holiday' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
