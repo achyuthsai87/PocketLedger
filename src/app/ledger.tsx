@@ -4,13 +4,15 @@ import { defaultSettings, getDb } from '@/data/db';
 import { formatMoney, type FormatOptions } from '@/domain/money';
 import { todayIn, type ISODate, type PeriodPrefs } from '@/domain/dates';
 import { balancesByAccount, totalsByCurrency, type Totals } from '@/domain/ledger';
-import type { Account, Category, LedgerState, PlanState, SavedFilter, Settings } from '@/domain/types';
+import type { Account, Category, LedgerState, PlanState, RecurringRule, SavedFilter, Settings } from '@/domain/types';
 
 export interface Ledger {
   state: LedgerState;
   /** Budgets and savings goals (read against the journal; they never change it). */
   plans: PlanState;
   savedFilters: SavedFilter[];
+  /** Bills, subscriptions and other repeating entries (they only propose entries). */
+  recurring: RecurringRule[];
   settings: Settings;
   today: ISODate;
   prefs: PeriodPrefs;
@@ -68,15 +70,16 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
   }, []);
   const data = useLiveQuery(async () => {
     const db = getDb();
-    const [accounts, entries, postings, categories, statements, budgets, goals, contributions, savedFilters, settings] = await Promise.all([
+    const [accounts, entries, postings, categories, statements, budgets, goals, contributions, savedFilters, recurring, settings] = await Promise.all([
       db.accounts.toArray(), db.entries.toArray(), db.postings.toArray(), db.categories.toArray(), db.statements.toArray(),
-      db.budgets.toArray(), db.goals.toArray(), db.goalContributions.toArray(), db.savedFilters.toArray(), db.settings.get('app'),
+      db.budgets.toArray(), db.goals.toArray(), db.goalContributions.toArray(), db.savedFilters.toArray(), db.recurring.toArray(), db.settings.get('app'),
     ]);
     const { key: _key, ...s } = { ...defaultSettings(), ...(settings ?? {}) };
     return {
       state: { accounts, entries, postings, categories, statements } as LedgerState,
       plans: { budgets, goals, contributions } as PlanState,
       savedFilters: savedFilters.sort((a, b) => a.sortOrder - b.sortOrder),
+      recurring,
       settings: s as Settings,
     };
   }, []);
@@ -84,12 +87,13 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
 
   const value = useMemo<Ledger | null>(() => {
     if (!data) return null;
-    const { state, settings, plans, savedFilters } = data;
+    const { state, settings, plans, savedFilters, recurring } = data;
     const today = todayIn(settings.timeZone, new Date(now));
     return {
       state,
       plans,
       savedFilters,
+      recurring,
       settings,
       today,
       prefs: { weekStartsOn: settings.weekStartsOn, monthStartDay: settings.monthStartDay },

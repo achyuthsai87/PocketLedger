@@ -9,6 +9,7 @@ import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
 import { getDb } from '@/data/db';
 import { removeSampleData } from '@/data/repo';
 import { upcomingPayments, type ReminderStatus } from '@/domain/debt';
+import { dueOccurrences } from '@/domain/recurring';
 import { lastMonths, periodContaining } from '@/domain/dates';
 import { cashFlowSeries, periodSummary } from '@/domain/reports';
 import { TxList } from '@/features/transactions/TxList';
@@ -51,6 +52,7 @@ export function Home() {
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), income: p.income, spending: p.spending,
   })), [L.state, L.today, L.prefs, base, fmt]);
   const items = useMemo(() => buildItems(L), [L]);
+  const billsDue = useMemo(() => dueOccurrences(L.recurring, L.today), [L.recurring, L.today]);
   const reminders = useMemo(() => upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 30), [L.state, L.today, L.settings.reminderLeadDays]);
   const hasDebt = L.state.accounts.some((a) => a.accountType === 'credit_card' || ['personal_loan', 'student_loan', 'auto_loan', 'installment_loan', 'other_debt'].includes(a.accountType));
   const year = periodContaining('year', L.today);
@@ -114,6 +116,18 @@ export function Home() {
               <p className="muted mt-1 text-[13px]">{fmt.money(repaidYear, base)} repaid this year</p>
             </div>
           )}
+        </Link>
+      )}
+
+      {billsDue.length > 0 && (
+        <Link to="/recurring" className="card block p-4" aria-label={`${billsDue.length} recurring ${billsDue.length === 1 ? 'item is' : 'items are'} due. Review.`}>
+          <div className="row">
+            <span className="min-w-0">
+              <span className="block font-semibold">{billsDue.length} due to confirm</span>
+              <span className="muted block truncate text-[13px]">{billsDue.slice(0, 3).map((o) => o.rule.name).join(', ')}{billsDue.length > 3 ? '…' : ''}</span>
+            </span>
+            <StatusBadge tone={billsDue.some((o) => o.daysUntil < 0) ? 'bad' : 'warn'}>{billsDue.some((o) => o.daysUntil < 0) ? 'Overdue' : 'Due today'}</StatusBadge>
+          </div>
         </Link>
       )}
 

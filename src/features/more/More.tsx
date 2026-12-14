@@ -1,12 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
-import { BookCheck, CalendarClock, CreditCard, DatabaseBackup, Landmark, ListChecks, Scale, Settings as Cog, ShieldCheck, Tags, Trash2 } from 'lucide-react';
+import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Landmark, ListChecks, Scale, Settings as Cog, ShieldCheck, Tags, Trash2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useSync } from '@/app/sync';
 import { Card, ListLink, Page } from '@/components/ui';
 import { getDb } from '@/data/db';
 import { getMeta } from '@/data/repo';
 import { checkBooks } from '@/domain/journal';
+import { dueOccurrences } from '@/domain/recurring';
 
 export function More() {
   const L = useLedger();
@@ -26,6 +27,7 @@ export function More() {
   const backupDetail = newest ? `${newest.what} ${fmt.date(newest.at.slice(0, 10), 'short')}` : cloud.connection ? 'Not synced yet' : 'Never backed up';
   const cards = L.state.accounts.filter((a) => a.accountType === 'credit_card' && !a.isArchived).length;
   const deleted = L.state.entries.filter((e) => e.deletedAt && e.kind !== 'opening').length;
+  const dueCount = useMemo(() => dueOccurrences(L.recurring, L.today).length, [L.recurring, L.today]);
   const booksOk = useMemo(() => checkBooks(L.state).ok, [L.state]);
   return (
     <Page title="More">
@@ -33,6 +35,7 @@ export function More() {
         <ListLink to="/accounts" icon={<Landmark className="size-5" aria-hidden />} label="Accounts" detail={String(L.state.accounts.filter((a) => !a.isArchived).length)} />
         <ListLink to="/cards" icon={<CreditCard className="size-5" aria-hidden />} label="Credit cards" detail={cards ? String(cards) : undefined} />
         <ListLink to="/debt" icon={<Scale className="size-5" aria-hidden />} label="Debt overview" />
+        <ListLink to="/recurring" icon={<CalendarSync className="size-5" aria-hidden />} label="Bills & recurring" detail={dueCount ? `${dueCount} due` : L.recurring.length ? String(L.recurring.length) : undefined} />
         <ListLink to="/planner" icon={<CalendarClock className="size-5" aria-hidden />} label="Debt payoff planner" />
       </Card>
       <Card>

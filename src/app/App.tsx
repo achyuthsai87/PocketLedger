@@ -32,6 +32,7 @@ const Deleted = lazy(() => import('@/features/settings/Settings').then((m) => ({
 const About = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.About })));
 const Books = lazy(() => import('@/features/books/Books').then((m) => ({ default: m.Books })));
 const Planner = lazy(() => import('@/features/debt/Planner').then((m) => ({ default: m.Planner })));
+const Recurring = lazy(() => import('@/features/recurring/Recurring').then((m) => ({ default: m.Recurring })));
 const DebtOverview = lazy(() => import('@/features/debt/DebtOverview').then((m) => ({ default: m.DebtOverview })));
 const Loading = () => <p className="muted p-4" role="status">Loading…</p>;
 
@@ -152,6 +153,7 @@ function Shell() {
               <Route path="/cards" element={<CreditCards />} />
               <Route path="/debt" element={<DebtOverview />} />
               <Route path="/planner" element={<Planner />} />
+              <Route path="/recurring" element={<Recurring />} />
               <Route path="/backup" element={<BackupSync />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/categories" element={<Categories />} />

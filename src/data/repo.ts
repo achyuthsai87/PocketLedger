@@ -322,7 +322,7 @@ export async function setMeta(db: PocketLedgerDB, key: string, value: unknown): 
 export async function clearAllData(db: PocketLedgerDB): Promise<void> {
   // Also forgets the Google connection and sync bookkeeping (kept in meta and the sync tables),
   // so erasing this device can never push deletions to your sheet.
-  const tables = [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.settings, db.meta, db.backupLog, db.syncRecords, db.syncConflicts, db.syncHistory];
+  const tables = [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.recurring, db.settings, db.meta, db.backupLog, db.syncRecords, db.syncConflicts, db.syncHistory];
   await db.transaction('rw', tables, async () => {
     await Promise.all(tables.map((t) => t.clear()));
     await db.categories.bulkAdd(defaultCategories(nowISO()));
@@ -336,7 +336,7 @@ export async function clearAllData(db: PocketLedgerDB): Promise<void> {
  * and their statements.
  */
 export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
-  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals], async () => {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.recurring], async () => {
     const ids = (await db.accounts.filter((a) => !!a.isSample).toArray()).map((a) => a.id);
     const now = nowISO();
     for (const g of await db.goals.filter((x) => !!x.accountId && ids.includes(x.accountId)).toArray()) await db.goals.update(g.id, { accountId: null, updatedAt: now });
@@ -344,6 +344,7 @@ export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
     await db.postings.where('entryId').anyOf(entryIds).delete();
     await db.entries.bulkDelete(entryIds);
     await db.statements.where('accountId').anyOf(ids).delete();
+    await db.recurring.filter((x) => ids.includes(x.accountId) || (!!x.toAccountId && ids.includes(x.toAccountId))).delete();
     await db.accounts.bulkDelete(ids);
   });
 }
