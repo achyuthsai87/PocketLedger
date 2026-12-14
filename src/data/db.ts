@@ -39,6 +39,24 @@ export interface SyncRecordRow {
   cellsHash: string;
 }
 
+/**
+ * One line of sync history (device-only, never synced or backed up). Holds
+ * counts and outcomes, never transaction descriptions; a "resolution" entry
+ * keeps the version you didn't choose, so it can be brought back.
+ */
+export interface SyncHistoryRow {
+  id: string;
+  at: string;
+  kind: 'sync' | 'connect' | 'download' | 'replace' | 'resolution' | 'secret' | 'verify';
+  result: 'ok' | 'held' | 'failed';
+  uploaded?: { added: number; changed: number; removed: number };
+  downloaded?: { added: number; changed: number; removed: number };
+  conflicts?: number;
+  note?: string;
+  error?: string;
+  recovery?: { tab: string; id: string; kept: 'device' | 'sheet'; discardedJson: string | null; recoveredAt?: string };
+}
+
 /** A record changed both here and in the sheet: both versions are kept until you choose. */
 export interface SyncConflictRow {
   key: string;
@@ -102,9 +120,14 @@ export const SCHEMA_V3 = {
 } as const;
 
 /** v4: device-only sync bookkeeping. Purely additive. */
-const SCHEMA_V4 = {
+export const SCHEMA_V4 = {
   syncRecords: 'key, tab',
   syncConflicts: 'key',
+} as const;
+
+/** v5: device-only sync history. Purely additive. */
+const SCHEMA_V5 = {
+  syncHistory: 'id, at',
 } as const;
 
 /**
@@ -132,6 +155,19 @@ async function upgradeToV2(tx: DexieTransaction): Promise<void> {
  * Backups carry their schema version and are migrated on import
  * (see data/backup.ts), so old files keep restoring.
  */
+/**
+ * v5: sync history, and requests are now signed. Versions before this kept
+ * the sync secret as text in the stored connection: remove it here, once,
+ * before anything reads it. The device then asks for the secret again.
+ */
+async function upgradeToV5(tx: DexieTransaction): Promise<void> {
+  const meta = tx.table('meta');
+  const row = (await meta.get('google:connection')) as { key: string; value?: Record<string, unknown> } | undefined;
+  if (!row?.value || !('secret' in row.value || 'autoSync' in row.value)) return;
+  const { secret: _secret, autoSync: _autoSync, key: _key, ...rest } = row.value;
+  await meta.put({ key: 'google:connection', value: { ...rest, legacy: true } });
+}
+
 export class PocketLedgerDB extends Dexie {
   accounts!: Table<Account, string>;
   entries!: Table<JournalEntry, string>;
@@ -147,6 +183,7 @@ export class PocketLedgerDB extends Dexie {
   backupLog!: Table<BackupLogRow, string>;
   syncRecords!: Table<SyncRecordRow, string>;
   syncConflicts!: Table<SyncConflictRow, string>;
+  syncHistory!: Table<SyncHistoryRow, string>;
 
   constructor(name = 'pocketledger') {
     super(name);
@@ -154,6 +191,7 @@ export class PocketLedgerDB extends Dexie {
     this.version(2).stores(SCHEMA_V2).upgrade(upgradeToV2);
     this.version(3).stores(SCHEMA_V3);
     this.version(4).stores(SCHEMA_V4);
+    this.version(5).stores(SCHEMA_V5).upgrade(upgradeToV5);
     this.on('populate', (tx) => {
       const now = nowISO();
       void tx.table('categories').bulkAdd(defaultCategories(now));

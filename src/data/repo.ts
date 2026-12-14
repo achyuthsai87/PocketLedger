@@ -322,7 +322,7 @@ export async function setMeta(db: PocketLedgerDB, key: string, value: unknown): 
 export async function clearAllData(db: PocketLedgerDB): Promise<void> {
   // Also forgets the Google connection and sync bookkeeping (kept in meta and the sync tables),
   // so erasing this device can never push deletions to your sheet.
-  const tables = [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.settings, db.meta, db.backupLog, db.syncRecords, db.syncConflicts];
+  const tables = [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.settings, db.meta, db.backupLog, db.syncRecords, db.syncConflicts, db.syncHistory];
   await db.transaction('rw', tables, async () => {
     await Promise.all(tables.map((t) => t.clear()));
     await db.categories.bulkAdd(defaultCategories(nowISO()));

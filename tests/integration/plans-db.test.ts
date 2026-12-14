@@ -57,7 +57,7 @@ describe('upgrading a v2 database to the current version', () => {
     old.close();
 
     const db = await freshDb(name);
-    expect(db.verno).toBe(4); // v3 plans + v4 sync bookkeeping, both additive
+    expect(db.verno).toBe(5); // v3 plans + v4 sync bookkeeping + v5 sync history, all additive
     const after = await repo.loadState(db);
     expect(after.accounts).toEqual(before.accounts);
     expect(after.entries).toEqual(before.entries);
@@ -65,6 +65,7 @@ describe('upgrading a v2 database to the current version', () => {
     expect(await db.budgets.count()).toBe(0);
     expect(await db.goals.count()).toBe(0);
     expect(await db.syncRecords.count()).toBe(0);
+    expect(await db.syncHistory.count()).toBe(0);
     expect(balancesByAccount(after).get(chk)).toBe(97_500);
     expect((await repo.getSettings(db)).onboarded).toBe(true);
   });

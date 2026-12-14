@@ -16,7 +16,7 @@ const DEBOUNCE_MS = 12_000;
 const BACKOFF_MS = [15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 1_800_000];
 const backoff = (attempt: number) => BACKOFF_MS[Math.min(Math.max(attempt, 1), BACKOFF_MS.length) - 1] as number;
 
-export type SyncStatus = 'off' | 'setup' | 'synced' | 'pending' | 'syncing' | 'waiting' | 'failed' | 'attention';
+export type SyncStatus = 'off' | 'setup' | 'secret' | 'paused' | 'synced' | 'pending' | 'syncing' | 'waiting' | 'failed' | 'conflict' | 'attention';
 export type BackupStatus = 'off' | 'completed' | 'due' | 'running' | 'failed';
 
 export interface SyncCtx {
@@ -147,7 +147,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const st = info?.sync ?? null;
   const drive = info?.drive ?? null;
   const connected = !!conn;
-  const autoOn = !!conn?.autoSync && !!st?.sheetId && !st.hold;
+  // Automatic sync: connected with a key, set up, not paused and not waiting for a decision.
+  // (After the script refused this device's key, it waits for the secret instead of retrying.)
+  const autoOn = !!conn?.key && !!st?.sheetId && !st.hold && !st.paused && st.lastErrorCode !== 'unauthorized';
 
   // Count what is waiting whenever the data changes, and sync ~12 s after the last change.
   useEffect(() => {
@@ -198,12 +200,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   const conflicts = useMemo(() => info?.conflicts ?? [], [info?.conflicts]);
   const syncStatus: SyncStatus = !conn ? 'off'
+    : !conn.key || st?.lastErrorCode === 'unauthorized' ? 'secret'
     : !st?.sheetId && !st?.hold ? 'setup'
     : syncing ? 'syncing'
-    : st?.hold || conflicts.length ? 'attention'
-    : !online ? (pending && conn ? 'waiting' : 'synced')
+    : st?.hold ? 'attention'
+    : conflicts.length ? 'conflict'
+    : st?.paused ? 'paused'
+    : !online ? (pending ? 'waiting' : 'synced')
     : st?.lastError ? 'failed'
-    : pending && conn ? 'pending'
+    : pending ? 'pending'
     : 'synced';
   const backupStatus: BackupStatus = !drive?.enabled || !info?.hasBackupKey ? 'off'
     : backingUp ? 'running'
@@ -213,7 +218,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   const value: SyncCtx = {
     ready: !!info, connection: conn, sync: st, drive, hasBackupKey: !!info?.hasBackupKey, conflicts, pending: conn ? pending : 0, online, syncing, backingUp,
-    syncStatus, backupStatus, syncNow: (o) => doSync(o, true), backupNow: doBackup,
+    syncStatus, backupStatus, syncNow: (o) => doSync({ ...o, manual: true }, true), backupNow: doBackup,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

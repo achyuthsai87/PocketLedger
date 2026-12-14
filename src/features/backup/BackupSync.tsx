@@ -9,7 +9,8 @@ import { readBackup, type BackupFile } from '@/data/backup';
 import { getSafetySnapshot, undoFromSafetySnapshot } from '@/data/safety';
 import { holdAfterRestore } from '@/data/sync';
 import { FileBackupCard, useRun } from './FileBackupCard';
-import { ConflictsCard, ConnectionCard, DriveBackupsCard, DriveCard, HoldCard } from './GoogleSetup';
+import { ConflictsCard, ConnectionCard, DriveBackupsCard, DriveCard, HoldCard, SecretCard } from './GoogleSetup';
+import { RecoveryCard, SyncHistoryCard } from './SyncLog';
 import { useRestore } from './restore';
 import { SyncStatusPanel } from './status';
 
@@ -20,6 +21,7 @@ export default function BackupSync() {
   return (
     <Page title="Backup & Sync" back="/settings">
       <Card title="Status"><SyncStatusPanel /></Card>
+      <SecretCard />
       <HoldCard />
       <ConflictsCard />
       <ConnectionCard />
@@ -28,6 +30,8 @@ export default function BackupSync() {
       <FileBackupCard />
       <FileRestoreCard />
       <SafetyCopyCard />
+      <RecoveryCard />
+      <SyncHistoryCard />
       <WhereCard />
       <HistoryCard />
     </Page>

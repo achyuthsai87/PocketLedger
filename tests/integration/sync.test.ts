@@ -13,7 +13,7 @@ import { periodSummary } from '@/domain/reports';
 import { balancesByAccount } from '@/domain/ledger';
 import { loadAppsScript, type FakeScript } from '../fakes/appsScript';
 
-const SECRET = 'correct-horse-battery-staple-42';
+const SECRET = 'K7Q2-9XMB-4TRW-HZ8C-1NPV-6DGS-3JFE-0YAK-5WMT-8RQB-2CXZ-7HNP-4VGD';
 const URL = 'https://script.google.com/macros/s/AKfycbx_TEST_deployment_id_123/exec';
 
 let n = 0;
@@ -31,7 +31,7 @@ afterEach(async () => {
 
 async function device(label: string, script: FakeScript) {
   const db = await freshDb();
-  const conn: Connection = { ...newConnection(URL, SECRET, label) };
+  const conn: Connection = await newConnection(URL, SECRET, label);
   await setConnection(db, conn);
   const f = { fetchImpl: script.fetch };
   return { db, conn, f, sync: (o: Parameters<typeof syncNow>[1] = {}) => syncNow(db, { ...f, ...o }) };
@@ -86,7 +86,10 @@ describe('connecting a sheet', () => {
     await withData(a.db);
     await startSync(a.db, a.conn, a.f);
     const b = await device('Mac', script);
-    expect(await startSync(b.db, b.conn, b.f)).toBe('downloaded');
+    expect(await startSync(b.db, b.conn, b.f)).toBe('confirm-download');
+    expect(await b.db.accounts.count()).toBe(0); // nothing is downloaded until you confirm
+    expect((await getSyncState(b.db)).hold).toMatchObject({ reason: 'download' });
+    await adoptSheet(b.db, b.conn, b.f);
     expect(await dump(b.db)).toEqual(await dump(a.db));
     expect((await repo.getSettings(b.db)).ownerName).toBe('Sai');
     expect((await repo.getSettings(b.db)).theme).toBe('system'); // appearance stays per device
@@ -227,7 +230,8 @@ describe('two devices', () => {
     const ids = await withData(a.db);
     await startSync(a.db, a.conn, a.f);
     const b = await device('Mac', script);
-    await startSync(b.db, b.conn, b.f);
+    expect(await startSync(b.db, b.conn, b.f)).toBe('confirm-download');
+    await adoptSheet(b.db, b.conn, b.f);
     return { script, a, b, ...ids };
   }
 
@@ -353,20 +357,21 @@ describe('connecting: telling the likely problem apart', () => {
   it('recognises the PocketLedger script, another script, and a page that isn’t one', async () => {
     const { identifyScript } = await import('@/data/google');
     const script = loadAppsScript(SECRET);
-    expect(await identifyScript(URL, script.fetch)).toBe('pocketledger');
+    expect(await identifyScript(URL, script.fetch)).toEqual({ kind: 'pocketledger', version: 3, setup: 'ready' });
+    expect(await identifyScript(URL, loadAppsScript(null).fetch)).toEqual({ kind: 'pocketledger', version: 3, setup: 'needed' });
     const workClock = (async () => ({ json: async () => ({ ok: true }) }) as Response) as typeof fetch;
-    expect(await identifyScript(URL, workClock)).toBe('other');
+    expect(await identifyScript(URL, workClock)).toEqual({ kind: 'other' });
     const html = (async () => ({ json: async () => { throw new SyntaxError('Unexpected token <'); } }) as unknown as Response) as typeof fetch;
-    expect(await identifyScript(URL, html)).toBe('unknown');
+    expect(await identifyScript(URL, html)).toEqual({ kind: 'unknown' });
     expect(script.calls.every((c) => !('secret' in c))).toBe(true); // the check never sends the secret
   });
 
   it('ignores spaces pasted around the secret, and reports a real mismatch clearly', async () => {
     const script = loadAppsScript(SECRET);
-    const ok = newConnection(URL, `  ${SECRET}\n`, 'iPhone');
-    expect(ok.secret).toBe(SECRET);
+    // Spaces, dashes and lower case don't matter; a different secret is refused.
+    const ok = await newConnection(URL, `  ${SECRET.toLowerCase().replace(/-/g, ' ')}\n`, 'iPhone');
     await expect(startSync((await freshDb()), ok, { fetchImpl: script.fetch })).resolves.toBe('uploaded');
-    const wrong = newConnection(URL, `${SECRET.charAt(0).toUpperCase()}${SECRET.slice(1)}`, 'iPhone');
-    await expect(startSync((await freshDb()), wrong, { fetchImpl: script.fetch })).rejects.toMatchObject({ code: 'wrong_secret' });
+    const wrong = await newConnection(URL, SECRET.replace('K7Q2', 'K7Q3'), 'iPhone');
+    await expect(startSync((await freshDb()), wrong, { fetchImpl: script.fetch })).rejects.toMatchObject({ code: 'unauthorized' });
   });
 });

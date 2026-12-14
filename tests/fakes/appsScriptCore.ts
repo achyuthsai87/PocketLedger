@@ -135,11 +135,18 @@ export interface FakeScript {
   props: Map<string, string>;
 }
 
-export function loadAppsScriptFrom(codeGs: string, secret: string, opts: { ss?: FakeSpreadsheet; drive?: FakeDrive | null; props?: Map<string, string> } = {}): FakeScript {
+/**
+ * `secret` goes where you put it in real life: Script properties (PL_SECRET).
+ * Pass null for a script that hasn't been given a secret yet.
+ */
+export function loadAppsScriptFrom(codeGs: string, secret: string | null, opts: { ss?: FakeSpreadsheet; drive?: FakeDrive | null; props?: Map<string, string>; now?: () => number } = {}): FakeScript {
   const ss = opts.ss ?? new FakeSpreadsheet();
   const drive = opts.drive === undefined ? new FakeDrive() : opts.drive;
   const props = opts.props ?? new Map<string, string>();
-  const source = codeGs.replace('CHANGE-ME-TO-SOMETHING-LONG', secret);
+  if (secret !== null && !props.has('PL_SECRET')) props.set('PL_SECRET', secret);
+  const source = codeGs;
+  const cache = new Map<string, { v: string; until: number }>();
+  const clock = opts.now ?? (() => Date.now());
   let uuid = 0;
   const env: Record<string, unknown> = {
     ContentService: {
@@ -151,6 +158,7 @@ export function loadAppsScriptFrom(codeGs: string, secret: string, opts: { ss?: 
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: (k: string) => props.get(k) ?? null,
+        getProperties: () => Object.fromEntries(props),
         setProperty: (k: string, v: string) => { props.set(k, v); },
         deleteProperty: (k: string) => { props.delete(k); },
       }),
@@ -160,8 +168,24 @@ export function loadAppsScriptFrom(codeGs: string, secret: string, opts: { ss?: 
       getUuid: () => `0000-${(++uuid).toString(16).padStart(8, '0')}-aaaa`,
       DigestAlgorithm: { SHA_256: 'SHA_256' },
       Charset: { UTF_8: 'UTF_8' },
-      computeDigest: (_alg: string, text: string) => [...sha256Bytes(new TextEncoder().encode(text))].map((b) => (b > 127 ? b - 256 : b)),
-      newBlob: (content: string) => ({ content, getBytes: () => [...new TextEncoder().encode(content)] }),
+      computeDigest: (_alg: string, text: string) => toSigned(sha256Bytes(new TextEncoder().encode(text))),
+      // Like Apps Script: bytes are signed (-128..127).
+      computeHmacSha256Signature: (value: number[], key: number[]) => toSigned(hmacSha256(toUnsigned(key), toUnsigned(value))),
+      newBlob: (content: string) => ({ content, getBytes: () => toSigned(new TextEncoder().encode(content)) }),
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k: string) => { const e = cache.get(k); return e && e.until > clock() ? e.v : null; },
+        put: (k: string, v: string, s: number) => { cache.set(k, { v, until: clock() + s * 1000 }); },
+      }),
+    },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'me@example.com' }) },
+    Date: class extends Date {
+      constructor(...a: ConstructorParameters<typeof Date>) {
+        if (a.length) super(...a);
+        else super(clock());
+      }
+      static now() { return clock(); }
     },
     ScriptApp: { getOAuthToken: () => 'token' },
     UrlFetchApp: {
@@ -185,7 +209,12 @@ export function loadAppsScriptFrom(codeGs: string, secret: string, opts: { ss?: 
       return { json: async () => JSON.parse(out.text) } as Response;
     }
     const raw = String(init?.body);
-    const body = JSON.parse(raw) as Record<string, unknown>;
+    const outer = JSON.parse(raw) as Record<string, unknown>;
+    // Signed requests carry the real request as a string; tests look at that.
+    let body = outer;
+    if (typeof outer.payload === 'string') {
+      try { body = { ...(JSON.parse(outer.payload) as Record<string, unknown>), _signed: outer }; } catch { /* left as sent */ }
+    }
     calls.push(body);
     if (fail?.(body)) {
       fail = null;
@@ -238,3 +267,22 @@ function sha256Bytes(msg: Uint8Array): Uint8Array {
   return out;
 }
 export const sha256Hex = (text: string) => [...sha256Bytes(new TextEncoder().encode(text))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+const toSigned = (u: Uint8Array | number[]) => [...u].map((b) => (b > 127 ? b - 256 : b));
+const toUnsigned = (s: number[]) => Uint8Array.from(s.map((b) => (b + 256) % 256));
+
+/** HMAC-SHA-256 (RFC 2104) on top of the small SHA-256 above. */
+function hmacSha256(key: Uint8Array, msg: Uint8Array): Uint8Array {
+  let k = key.length > 64 ? sha256Bytes(key) : key;
+  const block = new Uint8Array(64);
+  block.set(k);
+  k = block;
+  const inner = new Uint8Array(64 + msg.length), outer = new Uint8Array(64 + 32);
+  for (let i = 0; i < 64; i++) {
+    inner[i] = (k[i] as number) ^ 0x36;
+    outer[i] = (k[i] as number) ^ 0x5c;
+  }
+  inner.set(msg, 64);
+  outer.set(sha256Bytes(inner), 64);
+  return sha256Bytes(outer);
+}

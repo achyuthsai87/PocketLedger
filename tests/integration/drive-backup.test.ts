@@ -9,7 +9,7 @@ import {
 import { getSafetySnapshot, restoreWithSafetyCopy, undoFromSafetySnapshot } from '@/data/safety';
 import { loadAppsScript, type FakeScript } from '../fakes/appsScript';
 
-const SECRET = 'correct-horse-battery-staple-42';
+const SECRET = 'K7Q2-9XMB-4TRW-HZ8C-1NPV-6DGS-3JFE-0YAK-5WMT-8RQB-2CXZ-7HNP-4VGD';
 const URL = 'https://script.google.com/macros/s/AKfycbx_TEST_deployment_id_123/exec';
 const PASSWORD = 'a long backup password';
 const FAST = 1_000; // PBKDF2 rounds in tests only (the app uses 600,000)
@@ -28,7 +28,7 @@ afterEach(async () => {
 
 async function device(script: FakeScript, withPassword = true) {
   const db = await freshDb();
-  const conn: Connection = newConnection(URL, SECRET, 'iPhone');
+  const conn: Connection = await newConnection(URL, SECRET, 'iPhone');
   await setConnection(db, conn);
   if (withPassword) {
     await setBackupPassword(db, PASSWORD, FAST);
@@ -123,7 +123,7 @@ describe('daily Drive backups', () => {
     await driveBackupNow(a.db, a.conn, { ...a.f, today: '2026-12-13' });
 
     const b = await freshDb();
-    const conn = newConnection(URL, SECRET, 'Mac');
+    const conn = await newConnection(URL, SECRET, 'Mac');
     await setConnection(b, conn);
     await repo.createAccount(b, { name: 'Old wallet', accountType: 'cash', currencyCode: 'USD', openingBalanceMinor: 1_000, openingDate: '2026-01-01' });
     const list = await listDriveBackups(conn, script.fetch);

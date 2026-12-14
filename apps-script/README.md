@@ -5,7 +5,70 @@ PocketLedger keeps your records on your device. If you want a cloud copy, you se
 - A **Google Sheet** that stays up to date with your records.
 - **Daily encrypted backups** in Google Drive.
 
-Both work through one small Apps Script that you paste into your sheet. There is no PocketLedger server. Your data goes only to your own Google account.
+Both work through one small Apps Script that you paste into your sheet. There is no PocketLedger server and no PocketLedger account. Your data goes only to your own Google account.
+
+## How your devices are authorized
+
+This is built for one person's devices, with no sign-in and no server.
+
+### The secret
+
+- **One secret for all your devices.** The app generates it: 52 random characters (260 bits), shown in groups of four.
+- **Where it lives:**
+  - in your **password manager**, which is how you carry it to a new device;
+  - in your script's **Script properties** as `PL_SECRET`.
+- **Where it never is:**
+  - in `Code.gs` or anywhere in this public repository;
+  - in the app's code, backups, the sheet or any log;
+  - sent anywhere, including Google.
+- **On each device:** you type or paste it once. The app turns it into a **signing key that can't be read back out** (a non-extractable WebCrypto key, kept in the app's storage), then forgets the typed text.
+
+### Every request is signed
+
+1. **What is signed:** a timestamp, a random one-time value (nonce), and a SHA-256 hash of the request.
+2. **How:** the device signs them with HMAC-SHA-256 using its key. The signature travels with the request over HTTPS.
+3. **What the script checks before it reads or changes anything:**
+   - **The signature**, recomputed from `PL_SECRET`. A wrong one is refused and slowed down.
+   - **The time:** requests more than 5 minutes old or ahead are refused.
+   - **The nonce:** one already seen in the last 15 minutes is refused as a replay.
+   - **The data itself:** every field is validated (IDs, revisions, tab names, sizes, numbers).
+4. **Unsigned requests get no data.** The only unsigned answer is a plain `GET` saying *this is PocketLedger's script, version 3, set up or not*.
+
+### Adding a device, or reinstalling
+
+Paste the web app URL and the secret from your password manager. That's all.
+
+- **The app checks both** with a signed request before saving anything.
+- **It shows you what's in the sheet** (counts of transactions, accounts, cards, loans, budgets, goals) and **downloads nothing until you confirm.**
+
+Nothing needs to be shared through the repository, a link or a QR code.
+
+### Losing a device, or a leaked secret
+
+On any device that still works, open **Backup & Sync › Change secret**:
+
+1. **The app generates a new secret.** Save it in your password manager first; the app asks you to confirm that.
+2. **The script switches immediately.** The new secret never travels in readable form: it is sent masked with a one-time key stream derived from the old secret, together with a check value. The script installs it only if the check value proves it decoded the same secret.
+3. **Every other device then shows *Needs your secret*.** Their data stays safe; enter the new secret on each one you still use.
+
+The lost device can no longer read or change anything, even with the URL.
+
+### What this does not protect against
+
+**This is not OAuth.** With Google sign-in, each device would get its own short-lived token from Google, and you could revoke one device alone. Here, one shared secret authorizes all your devices, and revoking means changing it for all of them. This design was chosen because:
+
+- iPhone home-screen apps can't reliably keep a Google sign-in;
+- you asked for no server.
+
+**The app's storage is not a vault:**
+
+- **Someone using your unlocked phone or computer** can open PocketLedger, which is already authorized. Your device passcode protects it.
+- **The key can't be copied out**, but code running inside the PocketLedger page could use it to sign requests while the page is open. The app loads no third-party scripts, and its code is public.
+- **iOS can clear a web app's storage** (for example when the phone is low on space). The app then simply asks for the secret again.
+
+**The script's replay memory** uses Apps Script's cache, which Google may clear early. Combined with the 5-minute window, a captured request could at most be repeated within 5 minutes. Capturing one would need your HTTPS traffic, and a repeated sync request changes nothing anyway (record revisions make every write idempotent).
+
+**Your Google account is the real lock** on the sheet and the backups. Keep 2-Step Verification on.
 
 ## What you need
 
@@ -15,19 +78,25 @@ Both work through one small Apps Script that you paste into your sheet. There is
 
 ## 1. Create the sheet and paste the script
 
-1. Create a new Google Sheet, for example "PocketLedger".
+1. Create a new Google Sheet, for example "PocketLedger". **Don't share it.**
 2. Open **Extensions › Apps Script**.
-3. Delete everything in `Code.gs` and paste in [`Code.gs`](./Code.gs). In the app you can tap **Copy Code.gs** instead.
-4. Near the top, change the secret line. Pick something long and random, at least 16 characters:
-   ```js
-   const SECRET = "CHANGE-ME-TO-SOMETHING-LONG";
-   ```
-   Keep this secret private. It works like a password.
-5. Open **Project Settings** (the gear icon) and tick **Show "appsscript.json" manifest file in editor**.
-6. Back in the editor, open `appsscript.json` and replace it with [`appsscript.json`](./appsscript.json), or use **Copy appsscript.json** in the app. This file gives the script only the narrow permissions listed below, and it turns on the Drive service that the backups use.
-7. Save the project (the disk icon).
+3. Delete everything in `Code.gs` and paste in [`Code.gs`](./Code.gs). In the app you can tap **Copy Code.gs** instead. There is nothing to edit in it.
+4. Open **Project Settings** (the gear icon) and tick **Show "appsscript.json" manifest file in editor**.
+5. Back in the editor, open `appsscript.json` and replace it with [`appsscript.json`](./appsscript.json), or use **Copy appsscript.json** in the app. This gives the script only the narrow permissions listed below.
+6. Save the project (the disk icon).
 
-## 2. Deploy it as a web app
+## 2. Generate the secret and add it to the script
+
+1. In PocketLedger, open **Settings › Backup & Sync** and tap **Generate a secret (first time only)**.
+2. Tap **Copy secret** and **save it in your password manager** (on iPhone, the Passwords app works).
+3. In Apps Script, open **Project Settings**. Under **Script Properties**, choose **Add script property**:
+   - **Property:** `PL_SECRET`
+   - **Value:** paste the secret (dashes are fine).
+4. Click **Save script properties**.
+
+Script properties are visible only to editors of this script. Because the script belongs to your unshared sheet, that's only you.
+
+## 3. Deploy it as a web app
 
 1. Click **Deploy › New deployment**.
 2. Under the gear next to "Select type", choose **Web app**.
@@ -37,21 +106,23 @@ Both work through one small Apps Script that you paste into your sheet. There is
 
 ### Why "Anyone"
 
-- **The app has no server and doesn't sign you in to Google.** An iPhone home-screen app can't reliably show Google's sign-in, and browser tokens expire after an hour. So the script has to accept requests without a Google sign-in.
-- **The secret is what protects it.** Every request must carry your secret, which travels inside the request body over HTTPS, never in the URL. Wrong secrets are rejected and slowed down.
-- **Treat the URL and the secret together like a password.** Anyone who has both can read and change your sheet.
+- **The app doesn't sign you in to Google**, so the script must accept requests without a Google sign-in.
+- **The signatures are what protect it.** Without your secret, nobody can produce a valid request, even with the URL. Unsigned or wrongly signed requests get no data.
+- **The script runs as you,** so it can open your sheet and its own backup folder, and nothing else (see Permissions).
 
-## 3. Connect PocketLedger
+To check: open the web app URL in a browser. You should see only `{"ok":true,"app":"PocketLedger","version":3,"setup":"ready"}`. If it says `"setup":"needed"`, `PL_SECRET` is missing or too short.
 
-1. In PocketLedger, open **Settings › Backup & Sync**.
-2. Paste the web app URL and the same secret, give the device a name, and tap **Connect**.
+## 4. Connect PocketLedger
+
+1. In **Backup & Sync**, paste the web app URL. The secret field already holds the generated secret.
+2. Give the device a name and tap **Connect**.
 3. What happens next depends on what's already there:
    - **The sheet is empty:** your records are uploaded.
-   - **The sheet has records and this device has none:** the device loads them from the sheet.
-   - **Both have records:** you choose which to keep. Nothing is merged without you.
-4. To turn on **daily encrypted backups**, choose a backup password (at least 10 characters). Save it in a password manager.
+   - **The sheet has records and this device has none:** you see what's in the sheet, and the data downloads only when you confirm.
+   - **Both have records:** you choose which to keep. Nothing is merged. You can download a backup of this device first.
+4. To turn on **daily encrypted backups**, choose a backup password (at least 10 characters). Save it in your password manager too.
 
-Repeat step 3 on each device (iPhone, laptop). Use the same URL and secret.
+On each other device: paste the same URL and the secret from your password manager.
 
 ## Permissions the script asks for
 
@@ -60,21 +131,38 @@ Repeat step 3 on each device (iPhone, laptop). Use the same URL and secret.
 | See and edit **this spreadsheet only** (`spreadsheets.currentonly`) | Writing the sync tabs. It can't open your other sheets. |
 | See and edit **only the Drive files this script creates** (`drive.file`) | The "PocketLedger backups" folder and its files. It can't see your other Drive files. |
 | Connect to an external service (`script.external_request`) | Downloading one of its own backup files when you restore. The only address it calls is Google's own Drive API. |
+| See your email address (`userinfo.email`) | Showing in the app which Google account the sheet belongs to. |
 
-The script writes nothing to logs.
+The script writes nothing to logs, and its error replies contain no data.
 
 ## How sync works
 
 - **The device is the master copy.** Every change is saved on your device first, even offline.
-- **Only changes are sent.** About 12 seconds after your last change, while the app is open, the changed records go to the sheet in one batch. Unchanged records are not uploaded.
+- **Only changes are sent.** About 12 seconds after your last change, while the app is open, the changed records go to the sheet in batches. What still needs sending is worked out from the data itself, so nothing is lost if the app closes mid-way.
 - **Each record is one row,** with a stable ID and a revision in hidden columns. A transaction and all of its debit and credit lines share one row, so the sheet never holds half a transaction.
-- **Retries never duplicate.** Sending the same change again is recognised by its revision and ignored.
+- **Retries never duplicate.** Sending the same change again is recognised by its revision.
 - **Deleting a record keeps its row.** The row is marked **Removed = Yes**.
 - **Changes from your other devices are checked first.** They're applied all together only if your books still balance. Otherwise nothing is applied and you're told why.
-- **Two devices changing the same record is a conflict.** Neither version is overwritten. Both are kept, and **Backup & Sync** asks you which to keep.
+- **Two devices changing the same record is a conflict.** Neither version is overwritten. Both are kept until you choose in **Backup & Sync**. The version you don't choose is kept as a **recovery copy** on that device, with **Bring it back**.
 - **Removing many records at once pauses sync** until you confirm. So does restoring a backup.
+- **Every sheet belongs to one data set.** Your data has a data set ID, and the sheet remembers it. A device with a different data set is never merged into the sheet; it asks you to choose.
 
-The sheet has these tabs:
+### Status and controls
+
+**Status shows:**
+
+- Synced, Syncing…, Changes pending, Waiting for connection, Sync failed, Conflict detected
+- Paused, Needs your secret, Needs your decision
+- The last sync time and the sheet's **cloud revision**
+
+**Controls:**
+
+- **Sync now**, and an automatic retry with growing gaps after a failure.
+- **Pause sync / Resume sync:** pausing stops sending and receiving; saving on the device never pauses.
+- **Check the sheet:** compares a checksum of every record's ID and revision in the sheet with what this device last synced, and tells you whether they match.
+- **Sync history:** the last syncs with counts of records sent and received, conflicts and failures. It's kept on the device only and never includes what your transactions say.
+
+### The sheet's tabs
 
 - **Transactions**
 - **Accounts**
@@ -85,14 +173,11 @@ The sheet has these tabs:
 - **Goal Contributions**
 - **Saved Filters**
 - **Settings**: your name, main currency, week and month start. Theme and other look-and-feel options stay per device.
-- **Sync Metadata**
+- **Sync Metadata**: data set ID, sheet ID, schema version, cloud revision, last change and device, record counts, last check and its checksum, script version. No financial data.
 
-A Recurring Transactions tab will come when PocketLedger has recurring transactions. Columns starting with `_` are hidden; the app restores only from those.
+Credit cards and loans are accounts, so they're in **Accounts**. Columns starting with `_` are hidden; the app restores only from those.
 
-Please don't edit records in the sheet. If a row is changed by hand, the app treats it as untrusted:
-
-- **It must pass the same checks as any other change** before it's applied.
-- **If it's damaged, it's shown as a conflict.** You can then overwrite it with your device's version.
+Please don't edit records in the sheet. A row changed by hand must pass the same checks as any other change. If it's damaged, it's shown as a conflict, and you can overwrite it with your device's version.
 
 ## Daily Drive backups
 
@@ -108,11 +193,12 @@ Please don't edit records in the sheet. If a row is changed by hand, the app tre
 
 - **The encryption:** backups are encrypted on your device with AES-256-GCM. The key comes from your backup password using PBKDF2-SHA-256 with 600,000 rounds and a random salt.
 - **What's stored:** never the password. Your device keeps only the derived key, as a key the browser refuses to export. That's how daily backups run without asking you every time.
+- **The backup password is separate from the sync secret.** Changing one doesn't affect the other.
 - **On a new device:** open **Backups in Google Drive**, pick one, and type the password.
 - **If you lose the password, those backups can't be opened by anyone, including you.** The app warns you about this when you set it. Your **Google Sheet is a separate, readable copy** that can still restore your data.
 - **Changing the password** applies to new backups only. Older backups still need the password they were made with.
 
-**The Google Sheet is not encrypted.** It's readable by anyone with access to your Google account. Keep 2-Step Verification on for that account.
+**The Google Sheet is not encrypted.** It's readable by anyone with access to your Google account. Keep the sheet and the "PocketLedger backups" folder unshared.
 
 ## Restoring
 
@@ -129,24 +215,33 @@ Before anything is replaced:
 3. **A fresh Drive backup is made,** if daily backups are on.
 4. **A safety copy of the current data** is saved on the device. **Undo the last restore** brings it back.
 
-The restore itself is all or nothing. After a restore, sync pauses until you decide whether the sheet should be updated to match.
+The restore itself is all or nothing, and it brings back the backup's data set ID. After a restore, sync pauses until you decide whether the sheet should be updated to match.
 
 ## Testing it
+
+**Security**
+1. Open the web app URL in a browser: only the four fields above appear.
+2. In the app, change one character of the secret and connect: you're told the script didn't accept it.
 
 **Sync**
 1. Add a transaction.
 2. Within about 15 seconds the row appears in **Transactions**.
 3. Edit the transaction: the same row updates.
 4. Delete it and empty **Deleted items**: the row shows **Removed = Yes**.
+5. Tap **Check the sheet**: it matches.
 
 **Offline**
 1. Turn on airplane mode and add a transaction. The status shows **Waiting for connection**.
 2. Turn airplane mode off and reopen the app. It syncs.
 
 **Two devices**
-1. Connect a second device, add something there, and sync.
-2. Open the first device: it gets the change.
-3. Edit the same transaction on both while one is offline: you're asked to choose.
+1. Connect a second device with the URL and the secret, review the sheet's data and download it.
+2. Add something there and sync. Open the first device: it gets the change.
+3. Edit the same transaction on both while one is offline: you're asked to choose, and the other version appears under **Recovery copies**.
+
+**Changing the secret**
+1. On one device, **Change secret** and save the new one.
+2. On the other, tap **Sync now**: it asks for the secret. Enter the new one: sync continues.
 
 **Backups**
 1. Tap **Back up now**. The file appears in Drive's **PocketLedger backups** folder.
@@ -160,18 +255,30 @@ The restore itself is all or nothing. After a restore, sync pauses until you dec
 
 When a new PocketLedger version needs a newer script, the app says so.
 
-1. Paste the new `Code.gs`, keeping your SECRET line.
-2. Choose **Deploy › Manage deployments › Edit › Version: New version › Deploy**.
+1. Paste the new `Code.gs` (and `appsscript.json` if it changed). Your `PL_SECRET` stays in Script properties.
+2. Choose **Deploy › Manage deployments › ✏️ Edit › Version: New version › Deploy**.
 
 The URL stays the same.
 
+### Coming from the previous script (with a `SECRET` line in Code.gs)
+
+Version 3 signs requests, so the old secret line is gone. After the app updates, **Backup & Sync** shows **One-time update: signed requests**:
+
+1. **On your first device,** tap **Generate a secret** there and save it in your password manager.
+2. **In Apps Script,** paste the new `Code.gs` and `appsscript.json` (the card has Copy buttons), add the secret as `PL_SECRET` (step 2 above), and deploy a new version.
+3. **Enter the secret** in that card, then on each other device. Your data and the sheet stay as they are.
+
+The old secret stops working as soon as the new version is deployed, because the script then checks only `PL_SECRET`.
+
 ## Turning it off
 
-- **In the app:** **Disconnect Google** makes this device forget the URL, the secret and the backup key. Nothing is deleted from Google or from the device.
+- **In the app:** **Disconnect** makes this device forget the URL, its signing key and the backup key. Nothing is deleted from Google or from the device.
+- **To lock out every device at once:** delete `PL_SECRET` in Script properties. Every request is then refused.
 - **To revoke the script's access completely:** go to your Google Account › Security › Third-party apps with account access, then remove the script. You can also delete the deployment.
 
 ## Limits to know
 
-- **iPhone runs web apps only while they're open.** Sync and backups happen while PocketLedger is open or just reopened, never on a fixed schedule. An interrupted run is safe and continues next time.
+- **iPhone runs web apps only while they're open.** Sync and backups happen while PocketLedger is open or just reopened, never on a fixed schedule. An interrupted run is safe and continues next time; changes waiting to be sent survive closing the app.
+- **Your device's clock must be right** (within 5 minutes). On iPhone, keep **Settings › General › Date & Time › Set Automatically** on.
 - **Google Apps Script has daily quotas.** Personal use is far below them.
-- **Renaming an account or category resends the rows that show its name.** For a heavily used account that can be hundreds of rows. They go in one batch.
+- **Renaming an account or category resends the rows that show its name.** For a heavily used account that can be hundreds of rows. They go in batches.
