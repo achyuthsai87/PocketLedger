@@ -33,7 +33,7 @@ export function More() {
         <ListLink to="/accounts" icon={<Landmark className="size-5" aria-hidden />} label="Accounts" detail={String(L.state.accounts.filter((a) => !a.isArchived).length)} />
         <ListLink to="/cards" icon={<CreditCard className="size-5" aria-hidden />} label="Credit cards" detail={cards ? String(cards) : undefined} />
         <ListLink to="/debt" icon={<Scale className="size-5" aria-hidden />} label="Debt overview" />
-        <ListLink to="/planner" icon={<CalendarClock className="size-5" aria-hidden />} label="Debt payoff planner" detail="Next stage" />
+        <ListLink to="/planner" icon={<CalendarClock className="size-5" aria-hidden />} label="Debt payoff planner" />
       </Card>
       <Card>
         <ListLink to="/backup" icon={<DatabaseBackup className="size-5" aria-hidden />} label="Backup & Sync" detail={backupDetail} />
@@ -44,17 +44,6 @@ export function More() {
         <ListLink to="/about" icon={<ShieldCheck className="size-5" aria-hidden />} label="Privacy & about" />
       </Card>
       <p className="muted flex items-center gap-2 px-1 text-[13px]"><ListChecks className="size-4" aria-hidden />Your data lives only in this browser on this device.</p>
-    </Page>
-  );
-}
-
-export function Planner() {
-  return (
-    <Page title="Debt payoff planner" back="/more">
-      <Card>
-        <p className="font-semibold">Coming in the next stage</p>
-        <p className="muted mt-1 text-sm">The planner will compare avalanche and snowball strategies, month by month, using the balances, APRs and minimum payments you record. Every projection will be labelled as an estimate.</p>
-      </Card>
     </Page>
   );
 }
