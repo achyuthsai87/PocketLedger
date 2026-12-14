@@ -11,21 +11,22 @@ const ICON_SVG = readFileSync(new URL('../src/brand/pocketledger-icon.svg', impo
 const ICON_PNG = readFileSync(new URL('../public/pwa-512.png', import.meta.url));
 const APP_JS = /\/assets\/index-[^/]+\.js$/;
 
-type SplashLog = { atStart: null | { bg: string; theme?: string }; events: [string, number, string?][] };
+type SplashLog = { atStart: null | { bg: string; theme?: string; display: string }; events: [string, number, string?][]; app: number | null };
 declare global { interface Window { __splash: SplashLog } }
 
-/** Records the splash's life from the very start: present at first paint, leaving, removed, ever added again. */
+/** Records the splash's life from the very start: shown at first paint, finishing/leaving, removed, ever added again; and when the app first drew. */
 function watchSplash() {
   const t0 = performance.now();
-  window.__splash = { atStart: null, events: [] };
+  window.__splash = { atStart: null, events: [], app: null };
   document.addEventListener('DOMContentLoaded', () => {
     const s = document.getElementById('splash');
-    window.__splash.atStart = s ? { bg: getComputedStyle(s).backgroundColor, theme: document.documentElement.dataset.theme } : null;
+    window.__splash.atStart = s ? { bg: getComputedStyle(s).backgroundColor, theme: document.documentElement.dataset.theme, display: getComputedStyle(s).display } : null;
   });
   new MutationObserver((muts) => {
     for (const m of muts) {
       const now = Math.round(performance.now() - t0);
-      if (m.type === 'attributes' && (m.target as Element).id === 'splash') window.__splash.events.push(['leaving', now, getComputedStyle(m.target as Element).pointerEvents]);
+      if (window.__splash.app === null && (m.target as Element).id === 'root' && m.addedNodes.length) window.__splash.app = now;
+      if (m.type === 'attributes' && (m.target as Element).id === 'splash') window.__splash.events.push([(m.target as Element).getAttribute('data-state') ?? '', now, getComputedStyle(m.target as Element).pointerEvents]);
       m.removedNodes.forEach((n) => { if ((n as Element).id === 'splash') window.__splash.events.push(['removed', now]); });
       if (document.readyState === 'complete') m.addedNodes.forEach((n) => { if ((n as Element).id === 'splash') window.__splash.events.push(['added', now]); });
     }
@@ -104,15 +105,19 @@ async function held(browser: Browser, opts: Parameters<Browser['newContext']>[0]
   return { ctx, page };
 }
 
-test('the splash is up from the first paint, hands over as soon as the app is ready, and never shows while you move around', async ({ page }) => {
+test('opening the app plays the whole animation, then goes straight to Home; moving around never shows it', async ({ page }) => {
   await page.addInitScript(watchSplash);
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Add my first account' })).toBeVisible();
-  await expect(page.locator('#splash')).toHaveCount(0);
+  await expect(page.locator('#splash')).toHaveCount(0, { timeout: 8000 });
+  await expect(page.getByRole('button', { name: 'Add my first account' })).toBeVisible(); // Home, for a new ledger
   const log = await splashLog(page);
-  expect(log.atStart).not.toBeNull(); // part of the page itself, before any app code ran
-  expect(log.events.map((e) => e[0])).toEqual(['leaving', 'removed']);
-  expect(log.events[0]?.[2]).toBe('none'); // the app takes taps the moment it is ready
+  expect(log.atStart?.display).toBe('flex'); // part of the page itself, before any app code ran
+  expect(log.events.map((e) => e[0]).filter((e) => e !== 'finishing')).toEqual(['leaving', 'removed']);
+  const leaving = log.events.find((e) => e[0] === 'leaving');
+  expect(log.app).toBeLessThan(leaving?.[1] ?? 0); // the app was ready underneath first…
+  expect(leaving?.[1]).toBeGreaterThanOrEqual(1800); // …and still the whole animation (1.84 s) played
+  expect(leaving?.[1]).toBeLessThan(2600); // then straight to the app
+  expect(leaving?.[2]).toBe('none'); // which takes taps from that moment
 
   await setUpLedger(page);
   await page.evaluate(() => { window.__splash.events = []; });
@@ -124,6 +129,46 @@ test('the splash is up from the first paint, hands over as soon as the app is re
   await expect(page.getByLabel('Theme')).toBeVisible();
   expect((await splashLog(page)).events).toEqual([]);
   await expect(page.locator('#splash')).toHaveCount(0);
+});
+
+test('coming back without closing the app: no splash, the same screen, scrolled to where you were', async ({ page }) => {
+  await page.addInitScript(watchSplash);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Transactions' }).click();
+  await expect(page).toHaveURL(/#\/transactions$/);
+  const main = page.locator('#main');
+  // (each new screen starts at the top, so scroll once the screen has settled)
+  await expect.poll(async () => { await main.evaluate((m) => m.scrollTo(0, 700)); return main.evaluate((m) => m.scrollTop); }).toBe(700);
+  const y = await main.evaluate((m) => m.scrollTop);
+
+  await page.reload(); // like iOS reloading an app it had paused in the background
+  await expect(page).toHaveURL(/#\/transactions$/);
+  await expect(page.locator('#splash')).toHaveCount(0);
+  const log = await splashLog(page);
+  expect(log.atStart?.display).toBe('none'); // no splash, from the very first frame
+  expect(log.events.map((e) => e[0])).toEqual(['removed']);
+  await expect.poll(() => main.evaluate((m) => m.scrollTop)).toBe(y);
+});
+
+test('home-screen app: opening always lands on Home; if iOS reloads it at its start address, you are back where you were', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+  const page = await ctx.newPage();
+  await page.addInitScript(watchSplash);
+  await page.goto('/#/transactions'); // the screen used last time
+  await expect(page.locator('#splash')).toHaveCount(0, { timeout: 8000 });
+  await expect(page.getByRole('button', { name: 'Explore with sample data' })).toBeVisible(); // Home
+  expect(new URL(page.url()).hash).toBe('');
+  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Budget' }).click();
+  await expect(page).toHaveURL(/#\/budget$/);
+
+  await page.goto('/'); // iOS reloads the app at its start address
+  await expect(page).toHaveURL(/#\/budget$/);
+  expect((await splashLog(page)).atStart?.display).toBe('none');
+  await expect(page.locator('#splash')).toHaveCount(0);
+  await ctx.close();
 });
 
 test('the P is written stroke by stroke, and the finished logo is exactly the app icon', async ({ browser }) => {
@@ -179,9 +224,7 @@ test('reduced motion: the finished logo and name, still, from the first frame (s
   await page.addInitScript(watchSplash);
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Add my first account' })).toBeVisible();
-  const [leaving, removed] = (await splashLog(page)).events;
-  expect([leaving?.[0], removed?.[0]]).toEqual(['leaving', 'removed']);
-  expect((removed?.[1] ?? 0) - (leaving?.[1] ?? 0)).toBeLessThan(50);
+  expect((await splashLog(page)).events.map((e) => e[0])).toEqual(['removed']); // gone at once, no fade
   await ctx.close();
 });
 
@@ -254,9 +297,10 @@ test('opens in your theme from the first frame; the logo itself never changes co
   await page.goto('/#/settings');
   await page.getByLabel('Theme').selectOption('dark');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('pl-theme'))).toBe('dark');
-  await page.reload();
-  await expect(page.getByLabel('Theme')).toHaveValue('dark');
-  expect((await splashLog(page)).atStart).toEqual({ bg: 'rgb(11, 11, 11)', theme: 'dark' });
+  const next = await ctx.newPage(); // opening the app again
+  await next.addInitScript(watchSplash);
+  await next.goto('/');
+  expect((await splashLog(next)).atStart).toEqual({ bg: 'rgb(11, 11, 11)', theme: 'dark', display: 'flex' });
   await ctx.close();
 });
 
