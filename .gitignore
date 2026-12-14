@@ -16,3 +16,4 @@ pocketledger-transactions-*.csv
 
 # Drive backup files downloaded from Google
 PocketLedger_*.json
+.update-test

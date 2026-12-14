@@ -20,6 +20,8 @@ export interface Updates {
   /** A new version is downloaded and ready to apply. */
   ready: boolean;
   checking: boolean;
+  /** Update was tapped: switching to the new version and reloading. */
+  applying: boolean;
   lastChecked: number | null;
   check: () => Promise<CheckResult>;
   /** Switch to the waiting version and reload. */
@@ -38,13 +40,29 @@ export function useUpdates(): Updates {
 
 const AUTO_CHECK_MS = 30 * 60 * 1000;
 
+/** Wait until a new version has finished downloading (or failed). */
+function settled(sw: ServiceWorker, ms = 30_000): Promise<void> {
+  if (sw.state !== 'installing') return Promise.resolve();
+  return new Promise((resolve) => {
+    const t = window.setTimeout(resolve, ms);
+    sw.addEventListener('statechange', () => {
+      if (sw.state !== 'installing') {
+        window.clearTimeout(t);
+        resolve();
+      }
+    });
+  });
+}
+
 export function UpdateProvider({ children }: { children: ReactNode }) {
   const reg = useRef<ServiceWorkerRegistration | null>(null);
   const [registered, setRegistered] = useState(false);
   const [checking, setChecking] = useState(false);
   const [lastChecked, setLastChecked] = useState<number | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  const { needRefresh: [ready], updateServiceWorker } = useRegisterSW({
+  const [waiting, setWaiting] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const { needRefresh: [needRefresh] } = useRegisterSW({
     onRegisteredSW: (_url, r) => {
       if (r) {
         reg.current = r;
@@ -62,9 +80,15 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     setChecking(true);
     try {
       await r.update();
+      // Only say "ready" once the new version has fully downloaded.
+      if (r.installing) await settled(r.installing);
       setLastChecked(Date.now());
-      // A newer service worker is installing or installed and waiting.
-      return r.installing || r.waiting ? 'available' : 'current';
+      if (r.waiting) {
+        setWaiting(true);
+        setDismissed(false);
+        return 'available';
+      }
+      return 'current';
     } catch {
       return navigator.onLine === false ? 'offline' : 'error';
     } finally {
@@ -86,11 +110,40 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [registered, check]);
 
+  /**
+   * Hand over to the downloaded version and reload into it. Reloads as soon
+   * as the new version is active (whichever signal comes first), with a
+   * fallback, because on iPhone the page isn't always told that control
+   * changed; after the reload the new version is the one that answers.
+   */
+  const apply = useCallback(async () => {
+    setApplying(true);
+    let done = false;
+    const reload = () => {
+      if (done) return;
+      done = true;
+      window.location.reload();
+    };
+    try {
+      const r = reg.current ?? (await navigator.serviceWorker?.getRegistration());
+      const next = r?.waiting;
+      if (!next) return reload(); // already active (or nothing waiting): a reload picks up the newest version
+      navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
+      next.addEventListener('statechange', () => {
+        if (next.state === 'activated') reload();
+      });
+      next.postMessage({ type: 'SKIP_WAITING' });
+      window.setTimeout(reload, 4_000);
+    } catch {
+      reload();
+    }
+  }, []);
+
+  const ready = needRefresh || waiting;
   const value = useMemo<Updates>(() => ({
-    supported, ready, checking, lastChecked, check, dismissed,
-    apply: () => updateServiceWorker(true),
+    supported, ready, checking, applying, lastChecked, check, dismissed, apply,
     dismiss: () => setDismissed(true),
-  }), [supported, ready, checking, lastChecked, check, dismissed, updateServiceWorker]);
+  }), [supported, ready, checking, applying, lastChecked, check, dismissed, apply]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

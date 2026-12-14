@@ -10,7 +10,8 @@ import pkg from './package.json' with { type: 'json' };
 // GitHub Pages under any repository name and in a local preview.
 export default defineConfig({
   base: './',
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  // PL_TEST_VERSION is only set by the end-to-end update test, to build a "newer" copy.
+  define: { __APP_VERSION__: JSON.stringify(process.env.PL_TEST_VERSION || pkg.version) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // Recharts is split into its own lazily loaded chunk; the app shell stays under this limit.
   build: { chunkSizeWarningLimit: 700 },
