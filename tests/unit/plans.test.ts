@@ -3,7 +3,7 @@ import { Book, NOW } from '../helpers';
 import { budgetAmountFor, budgetHistory, budgetPeriod, budgetProgress, daysLeft, NEAR_LIMIT, spendingByCategory, statusFor, validateBudget, withAmountFrom } from '@/domain/budgets';
 import { customPeriod, periodContaining, type PeriodPrefs } from '@/domain/dates';
 import { allocatedByAccount, goalProgress, monthsUntil, validateContribution, validateGoal } from '@/domain/goals';
-import { checkPlanIntegrity } from '@/domain/plans';
+import { checkPlanIntegrity, clearDanglingContributionLinks } from '@/domain/plans';
 import { periodSummary } from '@/domain/reports';
 import type { Budget, Goal, GoalContribution } from '@/domain/types';
 
@@ -188,3 +188,38 @@ describe('plan integrity check (backup import)', () => {
     expect(customPeriod('2026-12-01', '2026-12-31').end).toBe('2026-12-31');
   });
 });
+
+describe('goal contribution links to transfers', () => {
+  const goal = { id: 'g1', name: 'Fund', targetMinor: 100_000, currencyCode: 'USD', isArchived: false, createdAt: NOW, updatedAt: NOW } as Goal;
+  const contrib = (entryId: string | null | undefined): GoalContribution => ({ id: 'c1', goalId: 'g1', date: '2026-12-01', amountMinor: 5_000, entryId, createdAt: NOW } as GoalContribution);
+  const data = (c: GoalContribution) => ({ budgets: [], goals: [goal], goalContributions: [c], savedFilters: [] });
+
+  it('accepts a link to an entry that exists (even one in the trash), a cleared link, and no link', () => {
+    const { b, chk } = ledger();
+    const e = b.entry({ type: 'expense', accountId: chk.id, amountMinor: 100, date: '2026-12-01', categoryId: 'sys-dining' });
+    expect(checkPlanIntegrity(data(contrib(e.id)), b.state)).toEqual([]);
+    e.deletedAt = NOW;
+    expect(checkPlanIntegrity(data(contrib(e.id)), b.state)).toEqual([]);
+    expect(checkPlanIntegrity(data(contrib(null)), b.state)).toEqual([]);
+    expect(checkPlanIntegrity(data(contrib(undefined)), b.state)).toEqual([]);
+  });
+
+  it('reports a link to an entry that does not exist, and ignores the check when no entries are given', () => {
+    const { b } = ledger();
+    expect(checkPlanIntegrity(data(contrib('ghost')), b.state).join('\n')).toMatch(/goal contribution c1: its transfer is missing/);
+    const { entries: _e, ...noEntries } = b.state;
+    expect(checkPlanIntegrity(data(contrib('ghost')), noEntries)).toEqual([]);
+  });
+
+  it('clearing dangling links keeps every other field, and changes nothing when all links are good', () => {
+    const { b, chk } = ledger();
+    const e = b.entry({ type: 'expense', accountId: chk.id, amountMinor: 100, date: '2026-12-01', categoryId: 'sys-dining' });
+    const keep = contrib(e.id), drop = { ...contrib('ghost'), id: 'c2' };
+    const r = clearDanglingContributionLinks([keep, drop], b.state.entries);
+    expect(r.cleared).toBe(1);
+    expect(r.list[0]).toBe(keep);
+    expect(r.list[1]).toMatchObject({ id: 'c2', goalId: 'g1', amountMinor: 5_000, date: '2026-12-01', entryId: null });
+    expect(clearDanglingContributionLinks([keep], b.state.entries).cleared).toBe(0);
+  });
+});
+

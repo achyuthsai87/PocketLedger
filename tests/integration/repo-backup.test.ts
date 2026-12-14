@@ -223,7 +223,7 @@ describe('backup and restore', () => {
 
   it('round-trips an encrypted backup and rejects a wrong password', async () => {
     const { db } = await populated();
-    const enc = await encryptBackup(await createBackup(db, '0.2.0'), 'correct horse', 1_000);
+    const enc = await encryptBackup(await createBackup(db, '0.2.0'), 'correct horse', 100_000);
     const text = JSON.stringify(enc);
     expect(text).not.toContain('Checking');
     expect((await readBackup(text)).ok).toBe(false);

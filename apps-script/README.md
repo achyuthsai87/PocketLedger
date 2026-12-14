@@ -66,7 +66,7 @@ The lost device can no longer read or change anything, even with the URL.
 - **The key can't be copied out**, but code running inside the PocketLedger page could use it to sign requests while the page is open. The app loads no third-party scripts, and its code is public.
 - **iOS can clear a web app's storage** (for example when the phone is low on space). The app then simply asks for the secret again.
 
-**The script's replay memory** uses Apps Script's cache, which Google may clear early. Combined with the 5-minute window, a captured request could at most be repeated within 5 minutes. Capturing one would need your HTTPS traffic, and a repeated sync request changes nothing anyway (record revisions make every write idempotent).
+**The script's replay memory** is kept in Script Properties (small `nonce.xx` entries that the script prunes after 11 minutes), not in Apps Script's cache, which Google may clear early. Every request runs inside the script lock, so two devices or two retries can never both get the same request accepted. Used identifiers are only remembered as long as the 5-minute timestamp window needs, so storage stays tiny. If a burst ever filled one of the 256 small buckets, the script refuses the request ("busy") rather than forget one that is still valid. Repeating a sync request changes nothing anyway (record revisions make every write idempotent).
 
 **Your Google account is the real lock** on the sheet and the backups. Keep 2-Step Verification on.
 

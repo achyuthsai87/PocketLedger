@@ -11,6 +11,9 @@
  * SHA-256 of the request; the secret itself is never sent. Requests with a
  * missing or wrong signature, a timestamp more than 5 minutes off, or a
  * nonce already used are refused before any data is read or changed.
+ * Used nonces are kept in Script Properties (durable, unlike the cache, which
+ * Google may empty at any time), and every request runs inside the script lock,
+ * so two devices or two retries can never both get the same nonce accepted.
  *
  * Sheets sync. Each record is one row with a stable ID and a revision.
  * The app sends only records that changed. A row is updated only if the app's
@@ -30,7 +33,8 @@
  */
 const SCRIPT_VERSION = 3;
 const MAX_SKEW_MS = 5 * 60 * 1000;   // signed requests must be this fresh
-const NONCE_TTL_S = 15 * 60;         // used nonces are remembered this long
+const NONCE_KEEP_MS = 2 * MAX_SKEW_MS + 60 * 1000;  // used nonces are remembered this long (a request can be valid for at most +/-5 minutes, so 11 is enough)
+const NONCE_SHARD_MAX = 120;    // nonces kept per property (each is ~55 bytes; a property holds 9 KB)
 const MAX_BODY = 30000000;      // characters per request (backups can be a few MB)
 const MAX_RECORDS = 2000;       // records per request
 const MAX_CELL = 45000;         // characters per cell (Sheets allows 50,000)
@@ -83,6 +87,28 @@ function hex_(bytes) { return bytes.map(function (x) { return ((x + 256) % 256).
 function hmac_(key, msg) { return Utilities.computeHmacSha256Signature(bytes_(msg), bytes_(key)); }
 
 /**
+ * Remember a nonce, durably. Nonces live in Script Properties, sharded by their first two
+ * characters ("nonce.ab" holds a small JSON map of nonce -> time), and entries older than
+ * NONCE_KEEP_MS are dropped on the way: by then the request's own timestamp has expired, so
+ * it could not be replayed anyway. Returns null when the nonce is new (now recorded),
+ * "replay" when it was already used, or "busy" when a shard is full (refuse rather than
+ * forget a nonce that is still valid). The caller holds the script lock, which is what makes
+ * this read-then-write safe across devices and overlapping requests.
+ */
+function useNonce_(nonce) {
+  const p = props_(), key = "nonce." + nonce.slice(0, 2), now = Date.now();
+  let m = {};
+  try { m = JSON.parse(p.getProperty(key) || "{}"); } catch (_) { m = {}; }
+  if (!m || typeof m !== "object" || Array.isArray(m)) m = {};
+  Object.keys(m).forEach(function (n) { if (typeof m[n] !== "number" || now - m[n] > NONCE_KEEP_MS) delete m[n]; });
+  if (Object.prototype.hasOwnProperty.call(m, nonce)) return "replay";
+  if (Object.keys(m).length >= NONCE_SHARD_MAX) return "busy";
+  m[nonce] = now;
+  p.setProperty(key, JSON.stringify(m));
+  return null;
+}
+
+/**
  * Check a signed request: {v: 1, ts, nonce, sig, payload}. Returns
  * {payload} (the parsed request) or {error}. Nothing else runs first.
  */
@@ -92,9 +118,8 @@ function auth_(b) {
   if (!b || b.v !== 1 || typeof b.payload !== "string" || !/^\d{12,14}$/.test(String(b.ts)) || !/^[0-9a-f]{32}$/.test(String(b.nonce)) || !/^[0-9a-f]{64}$/.test(String(b.sig))) return { error: "unauthorized" };
   if (!same_(b.sig, hex_(hmac_(key, "PL1\n" + b.ts + "\n" + b.nonce + "\n" + sha256Hex_(b.payload))))) return { error: "unauthorized" };
   if (Math.abs(Date.now() - Number(b.ts)) > MAX_SKEW_MS) return { error: "clock", serverTime: Date.now() };
-  const cache = CacheService.getScriptCache(), nk = "n:" + b.nonce;
-  if (cache.get(nk)) return { error: "replay" };
-  cache.put(nk, "1", NONCE_TTL_S);
+  const used = useNonce_(b.nonce);
+  if (used) return { error: used };
   try {
     const p = JSON.parse(b.payload);
     return p && typeof p === "object" && !Array.isArray(p) ? { payload: p } : { error: "Bad request" };

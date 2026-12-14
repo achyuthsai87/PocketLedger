@@ -12,7 +12,7 @@ import { loadAppsScript, type FakeScript } from '../fakes/appsScript';
 const SECRET = 'K7Q2-9XMB-4TRW-HZ8C-1NPV-6DGS-3JFE-0YAK-5WMT-8RQB-2CXZ-7HNP-4VGD';
 const URL = 'https://script.google.com/macros/s/AKfycbx_TEST_deployment_id_123/exec';
 const PASSWORD = 'a long backup password';
-const FAST = 1_000; // PBKDF2 rounds in tests only (the app uses 600,000)
+const FAST = 100_000; // PBKDF2 rounds in tests only: the smallest the app accepts (it uses 600,000)
 
 let n = 0;
 const dbs: PocketLedgerDB[] = [];
