@@ -2,7 +2,15 @@
  * @OnlyCurrentDoc
  *
  * PocketLedger: Google Sheets sync + Google Drive backups (Apps Script web app).
- * Version 2. Setup steps are in apps-script/README.md.
+ * Version 3. Setup steps are in apps-script/README.md.
+ *
+ * Security. There is no secret in this code (the repository may be public).
+ * Your secret lives in Project Settings > Script properties as PL_SECRET,
+ * which only your Google account can see. Every request must be signed with
+ * HMAC-SHA-256 using that secret over a timestamp, a one-time nonce and the
+ * SHA-256 of the request; the secret itself is never sent. Requests with a
+ * missing or wrong signature, a timestamp more than 5 minutes off, or a
+ * nonce already used are refused before any data is read or changed.
  *
  * Sheets sync. Each record is one row with a stable ID and a revision.
  * The app sends only records that changed. A row is updated only if the app's
@@ -20,8 +28,9 @@
  * script creates in Drive only, and fetching those files back for a restore.
  * Nothing is written to logs.
  */
-const SECRET = "CHANGE-ME-TO-SOMETHING-LONG";   // 16+ random characters; never share it or put it on GitHub
-const SCRIPT_VERSION = 2;
+const SCRIPT_VERSION = 3;
+const MAX_SKEW_MS = 5 * 60 * 1000;   // signed requests must be this fresh
+const NONCE_TTL_S = 15 * 60;         // used nonces are remembered this long
 const MAX_BODY = 30000000;      // characters per request (backups can be a few MB)
 const MAX_RECORDS = 2000;       // records per request
 const MAX_CELL = 45000;         // characters per cell (Sheets allows 50,000)
@@ -61,6 +70,56 @@ function cell_(v) {
 function text_(v) { return "'" + String(v == null ? "" : v); }
 
 function props_() { return PropertiesService.getScriptProperties(); }
+
+/* ---------------- request signing ---------------- */
+
+function secret_() {
+  // Same reading as the app: ignore spaces, dashes and case; O is 0, I and L are 1.
+  const s = String(props_().getProperty("PL_SECRET") || "").toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  return /^[0-9A-Z]{40,128}$/.test(s) ? s : "";
+}
+function bytes_(s) { return Utilities.newBlob(String(s)).getBytes(); }
+function hex_(bytes) { return bytes.map(function (x) { return ((x + 256) % 256).toString(16).padStart(2, "0"); }).join(""); }
+function hmac_(key, msg) { return Utilities.computeHmacSha256Signature(bytes_(msg), bytes_(key)); }
+
+/**
+ * Check a signed request: {v: 1, ts, nonce, sig, payload}. Returns
+ * {payload} (the parsed request) or {error}. Nothing else runs first.
+ */
+function auth_(b) {
+  const key = secret_();
+  if (!key) return { error: "not_set_up" };
+  if (!b || b.v !== 1 || typeof b.payload !== "string" || !/^\d{12,14}$/.test(String(b.ts)) || !/^[0-9a-f]{32}$/.test(String(b.nonce)) || !/^[0-9a-f]{64}$/.test(String(b.sig))) return { error: "unauthorized" };
+  if (!same_(b.sig, hex_(hmac_(key, "PL1\n" + b.ts + "\n" + b.nonce + "\n" + sha256Hex_(b.payload))))) return { error: "unauthorized" };
+  if (Math.abs(Date.now() - Number(b.ts)) > MAX_SKEW_MS) return { error: "clock", serverTime: Date.now() };
+  const cache = CacheService.getScriptCache(), nk = "n:" + b.nonce;
+  if (cache.get(nk)) return { error: "replay" };
+  cache.put(nk, "1", NONCE_TTL_S);
+  try {
+    const p = JSON.parse(b.payload);
+    return p && typeof p === "object" && !Array.isArray(p) ? { payload: p } : { error: "Bad request" };
+  } catch (_) {
+    return { error: "Bad request" };
+  }
+}
+
+/**
+ * Change the secret. The new one arrives masked with a keystream made from
+ * the old secret and this request's nonce (never in plain form), plus a
+ * check value so a wrong decode is refused.
+ */
+function rotate_(p, nonce) {
+  const len = Number(p.len), wrapped = String(p.wrapped || "");
+  if (!(len >= 40 && len <= 128) || !/^[0-9a-f]+$/.test(wrapped) || wrapped.length !== len * 2) return bad_();
+  const old = secret_();
+  let stream = [];
+  for (let i = 0; stream.length < len; i++) stream = stream.concat(hmac_(old, "PLrotate\n" + nonce + "\n" + i));
+  let next = "";
+  for (let i = 0; i < len; i++) next += String.fromCharCode((parseInt(wrapped.substr(i * 2, 2), 16) ^ ((stream[i] + 256) % 256)) & 255);
+  if (!/^[0-9A-Z]{40,128}$/.test(next) || !same_(p.check, hex_(hmac_(next, "PLcheck\n" + nonce)))) return bad_();
+  props_().setProperty("PL_SECRET", next);
+  return out_({ ok: true });
+}
 function seq_() { return Number(props_().getProperty("seq") || 0); }
 function sheetId_() {
   let id = props_().getProperty("sheetId");
@@ -131,15 +190,32 @@ function rowFor_(t, rec, header, sys, current) {
   return row;
 }
 
-function writeMeta_(ss, seq, label, now) {
+function info_() {
+  try { return JSON.parse(props_().getProperty("metaInfo") || "{}") || {}; } catch (_) { return {}; }
+}
+function setInfo_(patch) {
+  const i = info_();
+  Object.keys(patch).forEach(function (k) { i[k] = patch[k]; });
+  props_().setProperty("metaInfo", JSON.stringify(i));
+  return i;
+}
+
+function writeMeta_(ss) {
+  const i = info_();
   let sh = ss.getSheetByName(META_TAB);
   if (!sh) sh = ss.insertSheet(META_TAB);
+  const counts = i.counts ? Object.keys(i.counts).sort().map(function (k) { return k + ": " + i.counts[k]; }).join(", ") : "";
   const rows = [
     ["Key", "Value"],
+    ["Database ID", String(props_().getProperty("datasetId") || "")],
     ["Sheet ID", sheetId_()],
-    ["Change number", String(seq)],
-    ["Last change", now],
-    ["Last device", label],
+    ["Schema version", String(i.schema || "")],
+    ["Cloud revision", String(seq_())],
+    ["Last change", String(i.lastChange || "")],
+    ["Last device", String(i.lastDevice || "")],
+    ["Record counts", counts],
+    ["Last verified", String(i.verifiedAt || "")],
+    ["Verified checksum", String(i.checksum || "")],
     ["Script version", String(SCRIPT_VERSION)],
     ["Note", "Managed by PocketLedger. Edit records in the app, not here."],
   ];
@@ -155,17 +231,59 @@ function dataTabs_(ss) {
 
 /* ---------------- actions: sync ---------------- */
 
-function ping_(ss) {
+function tabInfo_(ss, name) {
+  const t = { sh: ss.getSheetByName(name) };
+  t.head = header_(t.sh); t.col = {};
+  t.head.forEach(function (h, i) { if (!(h in t.col)) t.col[h] = i; });
+  return ["_id", "Removed", "_rev", "_base", "_device", "_updated"].every(function (h) { return h in t.col; }) ? t : null;
+}
+
+function liveCounts_(ss) {
   const counts = {};
   dataTabs_(ss).forEach(function (name) {
-    const t = { sh: ss.getSheetByName(name) };
-    t.head = header_(t.sh); t.col = {};
-    t.head.forEach(function (h, i) { if (!(h in t.col)) t.col[h] = i; });
-    if (!("_id" in t.col) || !("Removed" in t.col) || !("_rev" in t.col) || !("_base" in t.col) || !("_device" in t.col) || !("_updated" in t.col)) return;
+    const t = tabInfo_(ss, name);
+    if (!t) return;
     const idx = index_(t);
     counts[name] = Object.keys(idx).filter(function (k) { return !idx[k].del; }).length;
   });
-  return out_({ ok: true, version: SCRIPT_VERSION, sheet: String(SpreadsheetApp.getActiveSpreadsheet().getName() || "").slice(0, 80), sheetId: sheetId_(), seq: seq_(), counts: counts, drive: typeof Drive !== "undefined" });
+  return counts;
+}
+
+function devices_() {
+  const all = props_().getProperties(), out = [];
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf("seen.") !== 0) return;
+    try { const d = JSON.parse(all[k]); out.push({ id: k.slice(5), label: String(d.label || ""), at: String(d.at || "") }); } catch (_) {}
+  });
+  return out;
+}
+
+function account_() {
+  try { return String(Session.getEffectiveUser().getEmail() || ""); } catch (_) { return ""; }
+}
+
+function ping_(ss) {
+  const counts = liveCounts_(ss);
+  setInfo_({ counts: counts });
+  return out_({ ok: true, version: SCRIPT_VERSION, sheet: String(SpreadsheetApp.getActiveSpreadsheet().getName() || "").slice(0, 80), sheetId: sheetId_(), seq: seq_(), counts: counts, drive: typeof Drive !== "undefined", account: account_(), datasetId: props_().getProperty("datasetId") || null, devices: devices_(), info: info_() });
+}
+
+// Check the sheet: live records per tab and a checksum of every live record's id and revision.
+function verifySheet_(ss) {
+  const counts = {}, lines = [];
+  dataTabs_(ss).forEach(function (name) {
+    const t = tabInfo_(ss, name);
+    if (!t) return;
+    const idx = index_(t);
+    Object.keys(idx).forEach(function (id) { if (!idx[id].del) lines.push(name + "|" + id + "|" + idx[id].rev); });
+    counts[name] = Object.keys(idx).filter(function (k) { return !idx[k].del; }).length;
+  });
+  lines.sort();
+  const checksum = sha256Hex_(lines.join("\n"));
+  const at = new Date().toISOString();
+  setInfo_({ counts: counts, checksum: checksum, verifiedAt: at });
+  writeMeta_(ss);
+  return out_({ ok: true, seq: seq_(), counts: counts, checksum: checksum, records: lines.length, verifiedAt: at, datasetId: props_().getProperty("datasetId") || null });
 }
 
 function push_(ss, b) {
@@ -183,6 +301,13 @@ function push_(ss, b) {
     if (!r.del && (typeof r.json !== "string" || r.json.length > MAX_CELL || !Array.isArray(r.cells) || r.cells.length !== h.length)) return bad_();
   }
   const force = b.force === true, prevSeq = seq_(), seq = prevSeq + 1, now = new Date().toISOString();
+  // The dataset this sheet belongs to: set once (or when you replace the sheet with a device's data).
+  const ds = props_().getProperty("datasetId");
+  if (typeof b.dataset === "string" && /^ds[0-9a-z]{8,64}$/.test(b.dataset)) {
+    if (!ds) props_().setProperty("datasetId", b.dataset);
+    else if (ds !== b.dataset && !force) return out_({ ok: false, error: "other_dataset", datasetId: ds });
+    else if (force) props_().setProperty("datasetId", b.dataset);
+  }
   const results = new Array(recs.length);
   let wrote = 0;
   const tabs = {};
@@ -223,16 +348,26 @@ function push_(ss, b) {
   });
   if (wrote) {
     props_().setProperty("seq", String(seq));
-    writeMeta_(ss, seq, label, now);
+    setInfo_({ lastChange: now, lastDevice: label + " (" + dev.slice(0, 7) + ")", schema: Number(b.schema) || info_().schema || "" });
+    writeMeta_(ss);
   }
-  return out_({ ok: true, prevSeq: prevSeq, seq: wrote ? seq : prevSeq, sheetId: sheetId_(), results: results });
+  const seenKey = "seen." + dev, prev = props_().getProperty(seenKey);
+  let prevSeen = null;
+  try { prevSeen = prev ? JSON.parse(prev) : null; } catch (_) {}
+  if (!prevSeen || prevSeen.label !== label || Date.now() - Date.parse(prevSeen.at) > 3600000) props_().setProperty(seenKey, JSON.stringify({ label: label, at: now }));
+  return out_({ ok: true, prevSeq: prevSeq, seq: wrote ? seq : prevSeq, sheetId: sheetId_(), datasetId: props_().getProperty("datasetId") || null, results: results });
 }
 
 // Rows changed after change number `since`, oldest tab first, in pages.
+function int_(v) { return typeof v === "number" && isFinite(v) && Math.floor(v) === v && v >= 0; }
+
 function changes_(ss, b) {
-  const since = Math.max(0, Math.floor(Number(b.since) || 0));
-  const limit = Math.min(MAX_RECORDS, Math.max(1, Math.floor(Number(b.limit) || 1000)));
-  const cur = b.cursor && typeof b.cursor === "object" ? b.cursor : null;
+  // Only well-formed requests: whole numbers, and a cursor exactly as this script hands it out.
+  if (!int_(b.since) || (b.limit !== undefined && !int_(b.limit))) return bad_();
+  if (b.cursor !== undefined && b.cursor !== null && !(typeof b.cursor === "object" && TAB_RE.test(String(b.cursor.tab)) && int_(b.cursor.row))) return bad_();
+  const since = b.since;
+  const limit = Math.min(MAX_RECORDS, Math.max(1, b.limit || 1000));
+  const cur = b.cursor || null;
   const names = dataTabs_(ss);
   const out = [];
   let chars = 0, next = null, ti = cur ? names.indexOf(String(cur.tab)) : 0;
@@ -243,7 +378,7 @@ function changes_(ss, b) {
     if (!SYS.every(function (h) { return h in col; })) continue;
     const n = sh.getLastRow() - 1;
     if (n <= 0) continue;
-    const start = cur && names[ti] === String(cur.tab) ? Math.max(0, Math.floor(Number(cur.row) || 0)) : 0;
+    const start = cur && names[ti] === String(cur.tab) ? cur.row : 0;
     const seqs = sh.getRange(2, col["_seq"] + 1, n, 1).getValues();
     const hit = [];
     for (let r = start; r < n; r++) if (Number(seqs[r][0]) > since) hit.push(r);
@@ -260,7 +395,7 @@ function changes_(ss, b) {
       out.push({ tab: names[ti], id: String(v("_id")), rev: String(v("_rev")), base: String(v("_base")) || null, device: String(v("_device")), del: String(v("Removed")) === "Yes", updated: String(v("_updated")), seq: Number(v("_seq")), json: json });
     }
   }
-  return out_({ ok: true, seq: seq_(), sheetId: sheetId_(), records: out, cursor: next });
+  return out_({ ok: true, seq: seq_(), sheetId: sheetId_(), datasetId: props_().getProperty("datasetId") || null, records: out, cursor: next });
 }
 
 /* ---------------- actions: Drive backups ---------------- */
@@ -377,31 +512,37 @@ function prune_(b) {
 
 /* ---------------- entry points ---------------- */
 
-function doGet() { return out_({ ok: true, app: "PocketLedger" }); }   // reveals nothing
+// Unsigned visitors learn only that this is a PocketLedger script and whether it has a secret yet.
+function doGet() { return out_({ ok: true, app: "PocketLedger", version: SCRIPT_VERSION, setup: secret_() ? "ready" : "needed" }); }
 
 function doPost(e) {
-  if (SECRET.indexOf("CHANGE-ME") === 0 || SECRET.length < 16) return out_({ ok: false, error: "Set a real SECRET (16+ characters) in the script, then deploy a new version." });
   let b;
   try {
     if (!e || !e.postData || e.postData.contents.length > MAX_BODY) return bad_();
     b = JSON.parse(e.postData.contents);
   } catch (_) { return bad_(); }
-  if (!b || typeof b !== "object" || !same_(b.secret, SECRET)) {
-    Utilities.sleep(1500);   // slows down guessing
-    return out_({ ok: false, error: "Wrong secret" });
+  if (b && typeof b === "object" && "secret" in b && !("sig" in b)) {
+    return out_({ ok: false, error: "This script needs the updated PocketLedger app. In the app: Settings › App updates." });
   }
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return out_({ ok: false, error: "busy" });
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    switch (b.action) {
+    const a = auth_(b);
+    if (a.error) {
+      if (a.error === "unauthorized") Utilities.sleep(500);   // slows down guessing
+      return out_({ ok: false, error: a.error, serverTime: a.serverTime });
+    }
+    const p = a.payload, ss = SpreadsheetApp.getActiveSpreadsheet();
+    switch (p.action) {
       case "ping": return ping_(ss);
-      case "push": return push_(ss, b);
-      case "changes": return changes_(ss, b);
-      case "backup": return backup_(b);
+      case "push": return push_(ss, p);
+      case "changes": return changes_(ss, p);
+      case "verify": return verifySheet_(ss);
+      case "rotate": return rotate_(p, b.nonce);
+      case "backup": return backup_(p);
       case "backups": return backups_();
-      case "fetchBackup": return fetchBackup_(b);
-      case "prune": return prune_(b);
+      case "fetchBackup": return fetchBackup_(p);
+      case "prune": return prune_(p);
       default: return out_({ ok: false, error: "Unknown action" });
     }
   } catch (err) {

@@ -6,7 +6,7 @@ A private, offline-first personal finance app: accounts, income, spending, trans
 
 Underneath, it keeps **double-entry books**: every transaction is saved as debits and credits that must be equal, so money can't appear or vanish by mistake. On top, the screens stay ordinary: add an expense, income or transfer. Open any transaction's *How it's recorded* panel to see its two sides, or *More → Books check* for proof that everything balances.
 
-**Status:** v0.3.0: double-entry core, plus optional Google Sheets sync and encrypted daily Drive backups through your own Apps Script (data schema v3; older data is upgraded automatically on first open). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the accounting rules, decisions and roadmap.
+**Status:** v0.4.0: double-entry core, plus optional Google Sheets sync and encrypted daily Drive backups through your own Apps Script, with every request signed (data schema v3; older data is upgraded automatically on first open). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the accounting rules, decisions and roadmap.
 
 ## Where your data lives
 
@@ -17,6 +17,7 @@ Underneath, it keeps **double-entry books**: every transaction is saved as debit
 | Google Drive (optional) | Daily full backups, encrypted on the device (AES-256-GCM) before upload. |
 | Backup files | Files you export (optionally password-protected), saved wherever you choose. |
 | App code | This repository, published to GitHub Pages. Contains no personal data, URLs, secrets or keys. |
+| Sync secret (optional) | Your password manager and your script's Script properties. On each device only as a signing key that can't be read back out. |
 
 Set up sync and Drive backups in **Settings → Backup & Sync**; the step-by-step guide is [apps-script/README.md](apps-script/README.md). Without them, browsers can clear site storage, so export backups regularly. Never commit backup or export files: `.gitignore` blocks the default file names and CI fails if a tracked file looks like one (`npm run check:data`).
 

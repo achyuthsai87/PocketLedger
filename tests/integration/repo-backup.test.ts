@@ -174,8 +174,8 @@ describe('upgrading an existing v1 database', () => {
     old.close();
 
     const db = await freshDb(name);
-    expect(db.verno).toBe(4);
-    expect(db.tables.map((t) => t.name).sort()).toEqual(['accounts', 'backupLog', 'budgets', 'categories', 'entries', 'goalContributions', 'goals', 'meta', 'postings', 'savedFilters', 'settings', 'statements', 'syncConflicts', 'syncRecords']);
+    expect(db.verno).toBe(5);
+    expect(db.tables.map((t) => t.name).sort()).toEqual(['accounts', 'backupLog', 'budgets', 'categories', 'entries', 'goalContributions', 'goals', 'meta', 'postings', 'savedFilters', 'settings', 'statements', 'syncConflicts', 'syncHistory', 'syncRecords']);
     const state = await repo.loadState(db);
     expect(checkLedgerIntegrity(state)).toEqual([]);
     expect(checkBooks(state).ok).toBe(true);

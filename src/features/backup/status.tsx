@@ -11,12 +11,15 @@ import { startSync } from '@/data/sync';
 export const SYNC_LABEL: Record<SyncStatus, { text: string; tone: 'good' | 'warn' | 'bad' | 'neutral' }> = {
   off: { text: 'Not connected', tone: 'neutral' },
   setup: { text: 'Setup not finished', tone: 'warn' },
+  secret: { text: 'Needs your secret', tone: 'warn' },
+  paused: { text: 'Paused', tone: 'neutral' },
   synced: { text: 'Synced', tone: 'good' },
-  pending: { text: 'Changes waiting', tone: 'neutral' },
+  pending: { text: 'Changes pending', tone: 'neutral' },
   syncing: { text: 'Syncing…', tone: 'neutral' },
   waiting: { text: 'Waiting for connection', tone: 'warn' },
   failed: { text: 'Sync failed', tone: 'bad' },
-  attention: { text: 'Needs your attention', tone: 'warn' },
+  conflict: { text: 'Conflict detected', tone: 'warn' },
+  attention: { text: 'Needs your decision', tone: 'warn' },
 };
 
 export const BACKUP_LABEL: Record<BackupStatus, { text: string; tone: 'good' | 'warn' | 'bad' | 'neutral' }> = {
@@ -48,7 +51,7 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
     if (!s.connection) return;
     try {
       const outcome = await startSync(getDb(), s.connection);
-      toast(outcome === 'uploaded' ? 'Connected. Your records are now in the sheet.' : outcome === 'downloaded' ? 'Connected. Your data was loaded from the sheet.' : 'Connected. Choose which data to keep below.');
+      toast(outcome === 'uploaded' ? 'Connected. Your records are now in the sheet.' : outcome === 'resumed' ? 'Connected again. Sync continues.' : outcome === 'confirm-download' ? 'Connected. Review the sheet’s data before downloading it.' : 'Connected. Choose which data to keep.');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Couldn’t finish connecting. Your data here is safe.', { tone: 'error' });
     }
@@ -82,19 +85,22 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
         </div>
         <p className="muted mt-1 text-[13px]">
           {s.sync?.lastSuccessAt ? `Last synced ${fmt.time(s.sync.lastSuccessAt)}` : 'Not synced yet'}
+          {s.sync?.sheetId ? ` · cloud revision ${s.sync.lastSeq}` : ''}
           {s.pending > 0 && ` · ${s.pending} change${s.pending === 1 ? '' : 's'} waiting`}
           {s.conflicts.length > 0 && ` · ${s.conflicts.length} conflict${s.conflicts.length === 1 ? '' : 's'}`}
         </p>
         {s.syncStatus === 'failed' && s.sync?.lastError && <p role="alert" className="mt-1 text-[13px] text-bad">{s.sync.lastError} The sheet is out of date until this works; your data here is safe.</p>}
         {s.syncStatus === 'waiting' && <p className="muted mt-1 text-[13px]">You’re offline. Changes are saved here and will sync when you’re back online.</p>}
-        {!s.connection.autoSync && <p className="muted mt-1 text-[13px]">Automatic sync is off.</p>}
+        {s.syncStatus === 'paused' && <p className="muted mt-1 text-[13px]">Sync is paused on this device. Everything still saves here; daily Drive backups continue.</p>}
+        {s.syncStatus === 'secret' && <p className="mt-1 text-[13px] text-warn">Enter your secret on this device (Backup & Sync) to continue syncing. Your data here is safe.</p>}
+        {s.syncStatus === 'conflict' && <p className="mt-1 text-[13px] text-warn">A record changed on two devices. Both versions are kept: choose one in Backup & Sync.</p>}
         {s.syncStatus === 'setup' ? (
           <>
             <p className="muted mt-1 text-[13px]">The first sync with your sheet didn’t finish (nothing here was changed).</p>
             <button type="button" className="btn btn-primary mt-2" onClick={() => void finish()}>Finish connecting</button>
           </>
         ) : (
-          <button type="button" className="btn mt-2" disabled={s.syncing || s.syncStatus === 'off'} onClick={() => void sync()}>
+          <button type="button" className="btn mt-2" disabled={s.syncing || s.syncStatus === 'off' || s.syncStatus === 'paused' || s.syncStatus === 'secret'} onClick={() => void sync()}>
             <RefreshCw className={`size-4 ${s.syncing ? 'animate-spin' : ''}`} aria-hidden />{s.syncStatus === 'failed' ? 'Retry sync' : 'Sync now'}
           </button>
         )}

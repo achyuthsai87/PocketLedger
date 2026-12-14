@@ -1,10 +1,11 @@
 import { nowISO } from '@/domain/dates';
 import { checkPlanIntegrity } from '@/domain/plans';
-import type { LedgerState } from '@/domain/types';
+import { ACCOUNT_TYPES, SCHEMA_VERSION, type LedgerState } from '@/domain/types';
 import { checkLedgerIntegrity } from '@/domain/validation';
-import { backupFileFor, readBackup, readData, restoreBackup, type BackupData } from './backup';
-import type { PocketLedgerDB, SyncConflictRow, SyncRecordRow } from './db';
-import { getConnection, pingScript, scriptCall, ScriptError, type Connection } from './google';
+import { backupFileFor, readBackup, readData, restoreBackup, type BackupData, type BackupFile } from './backup';
+import { getDatasetId, setDatasetId } from './dataset';
+import type { PocketLedgerDB, SyncConflictRow, SyncHistoryRow, SyncRecordRow } from './db';
+import { getConnection, keyFromSecret, pingScript, rotateSecret, scriptCall, ScriptError, setConnection, type Connection } from './google';
 import { getMeta, setMeta } from './repo';
 import { saveSafetySnapshot } from './safety';
 import {
@@ -24,13 +25,27 @@ import {
  *     revision it was last in step with.
  * A record changed both here and in the sheet is never overwritten either
  * way: both versions are kept as a conflict until you choose.
+ *
+ * What is waiting to be sent is worked out from the data itself (each
+ * record's fingerprint against the last one the sheet confirmed), so it
+ * survives closing the app, retries never duplicate anything, and nothing
+ * can drift out of a separate queue.
  */
 
 export type SyncHold =
-  | { reason: 'choose'; sheetRecords: number }
+  | { reason: 'choose'; sheetRecords: number; otherDataset?: boolean }
+  | { reason: 'download'; sheetRecords: number }
   | { reason: 'deletes'; count: number }
   | { reason: 'restored' }
   | { reason: 'sample' };
+
+export interface VerifyResult {
+  match: boolean;
+  sheetRecords: number;
+  deviceRecords: number;
+  pending: number;
+  at: string;
+}
 
 export interface SyncState {
   sheetId: string | null;
@@ -42,13 +57,24 @@ export interface SyncState {
   /** Consecutive failed attempts (for retry backoff). */
   attempt: number;
   hold: SyncHold | null;
+  /** You paused syncing on this device (saving here is never paused). */
+  paused: boolean;
+  account: string | null;
+  sheetName: string | null;
+  sheetDatasetId: string | null;
+  devices: { id: string; label: string; at: string }[];
+  lastVerify: VerifyResult | null;
 }
 
 const STATE_KEY = 'sync:state';
 const BATCH_RECORDS = 400;
 const BATCH_CHARS = 2_500_000;
+const HISTORY_MAX = 200;
 
-const emptyState = (): SyncState => ({ sheetId: null, lastSeq: 0, lastSuccessAt: null, lastAttemptAt: null, lastError: null, lastErrorCode: null, attempt: 0, hold: null });
+const emptyState = (): SyncState => ({
+  sheetId: null, lastSeq: 0, lastSuccessAt: null, lastAttemptAt: null, lastError: null, lastErrorCode: null, attempt: 0, hold: null,
+  paused: false, account: null, sheetName: null, sheetDatasetId: null, devices: [], lastVerify: null,
+});
 
 export async function getSyncState(db: PocketLedgerDB): Promise<SyncState> {
   return { ...emptyState(), ...((await getMeta<SyncState>(db, STATE_KEY)) ?? {}) };
@@ -74,21 +100,48 @@ export interface SyncResult {
   pushed: number;
   conflicts: number;
   held: SyncHold | null;
+  /** Sync is paused on this device: nothing was read or sent. */
+  paused?: boolean;
 }
 
 type Fetch = typeof fetch;
+type Counts = { added: number; changed: number; removed: number };
+const zero = (): Counts => ({ added: 0, changed: 0, removed: 0 });
+const total = (c: Counts) => c.added + c.changed + c.removed;
 
 const ledgerOf = (d: BackupData): LedgerState => ({ accounts: d.accounts, entries: d.entries, postings: d.postings, categories: d.categories, statements: d.statements });
 const problemsOf = (d: BackupData) => [...checkLedgerIntegrity(ledgerOf(d)), ...checkPlanIntegrity(d, ledgerOf(d))];
 
+/* ---------------- history (device-only, no transaction details) ---------------- */
+
+export async function logHistory(db: PocketLedgerDB, row: Omit<SyncHistoryRow, 'id' | 'at'>): Promise<void> {
+  await db.syncHistory.add({ id: crypto.randomUUID(), at: nowISO(), ...row });
+  const n = await db.syncHistory.count();
+  if (n > HISTORY_MAX) {
+    const old = await db.syncHistory.orderBy('at').limit(n - HISTORY_MAX).primaryKeys();
+    await db.syncHistory.bulkDelete(old);
+  }
+}
+
+export async function recentHistory(db: PocketLedgerDB, limit = 30): Promise<SyncHistoryRow[]> {
+  return db.syncHistory.orderBy('at').reverse().limit(limit).toArray();
+}
+
 /* ---------------- reading the sheet ---------------- */
 
-async function fetchChanges(conn: Connection, since: number, fetchImpl?: Fetch): Promise<{ records: RemoteRecord[]; seq: number; sheetId: string }> {
+interface Remote {
+  records: RemoteRecord[];
+  seq: number;
+  sheetId: string;
+  datasetId: string | null;
+}
+
+async function fetchChanges(conn: Connection, since: number, fetchImpl?: Fetch): Promise<Remote> {
   const byKey = new Map<string, RemoteRecord>();
-  let cursor: unknown = null, seq = 0, sheetId = '', first = true;
+  let cursor: unknown = null, seq = 0, sheetId = '', datasetId: string | null = null, first = true;
   do {
-    const r = await scriptCall<{ records: RemoteRecord[]; cursor: unknown; seq: number; sheetId: string }>(conn, { action: 'changes', since, limit: 1000, cursor }, fetchImpl);
-    if (first) { seq = Number(r.seq); sheetId = String(r.sheetId); first = false; }
+    const r = await scriptCall<{ records: RemoteRecord[]; cursor: unknown; seq: number; sheetId: string; datasetId?: string | null }>(conn, { action: 'changes', since, limit: 1000, cursor }, fetchImpl);
+    if (first) { seq = Number(r.seq); sheetId = String(r.sheetId); datasetId = r.datasetId ?? null; first = false; }
     for (const rec of r.records ?? []) {
       const k = recordKey(rec.tab, rec.id);
       const prev = byKey.get(k);
@@ -96,10 +149,10 @@ async function fetchChanges(conn: Connection, since: number, fetchImpl?: Fetch):
     }
     cursor = r.cursor ?? null;
   } while (cursor);
-  return { records: [...byKey.values()], seq, sheetId };
+  return { records: [...byKey.values()], seq, sheetId, datasetId };
 }
 
-/* ---------------- applying the sheet's changes here ---------------- */
+/* ---------------- applying changes here ---------------- */
 
 interface ApplyItem {
   key: string;
@@ -112,7 +165,7 @@ interface ApplyItem {
 
 const DATA_TABLES = (db: PocketLedgerDB) => [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.settings];
 
-async function writeItem(db: PocketLedgerDB, it: ApplyItem): Promise<void> {
+async function writeItem(db: PocketLedgerDB, it: Omit<ApplyItem, 'rev'>): Promise<void> {
   const put = <T,>(table: { put: (v: T) => Promise<unknown>; delete: (k: string) => Promise<unknown> }) => (it.del ? table.delete(it.id) : table.put(it.value as T));
   switch (it.tab) {
     case TABS.entries: {
@@ -142,11 +195,13 @@ async function writeItem(db: PocketLedgerDB, it: ApplyItem): Promise<void> {
 }
 
 /**
- * Apply changes from the sheet in one transaction. The whole data set is
- * checked afterwards; any new problem (an unbalanced entry, a line pointing
- * at a missing account, …) rolls everything back.
+ * Write records here in one transaction, then check the whole data set;
+ * any new problem (an unbalanced entry, a line pointing at a missing
+ * account, …) rolls everything back. With `rev`, the sheet's revision is
+ * recorded as "in step"; without, the write is a change made here that
+ * will be sent on the next sync.
  */
-async function applyRemote(db: PocketLedgerDB, items: ApplyItem[]): Promise<void> {
+async function applyItems(db: PocketLedgerDB, items: (Omit<ApplyItem, 'rev'> & { rev?: string })[]): Promise<void> {
   if (!items.length) return;
   await db.transaction('rw', [...DATA_TABLES(db), db.syncRecords], async () => {
     const before = new Set(problemsOf(await readData(db)));
@@ -156,6 +211,7 @@ async function applyRemote(db: PocketLedgerDB, items: ApplyItem[]): Promise<void
     if (fresh.length) throw new SyncIntegrityError(fresh);
     const local = localRecords(after);
     for (const it of items) {
+      if (it.rev === undefined) continue;
       const l = local.get(it.key);
       if (it.del || !l) await db.syncRecords.delete(it.key);
       else await db.syncRecords.put({ key: it.key, tab: it.tab, id: it.id, rev: it.rev, jsonHash: l.jsonHash, cellsHash: l.cellsHash });
@@ -177,6 +233,7 @@ interface PushItem {
 
 interface PushOutcome {
   pushed: number;
+  counts: Counts;
   conflicts: SyncConflictRow[];
   seq: number;
 }
@@ -188,6 +245,8 @@ function pushItem(l: LocalRecord | null, tab: SyncTab, id: string, base: string 
 
 async function pushAll(db: PocketLedgerDB, conn: Connection, items: PushItem[], lastSeq: number, opts: { force?: boolean; fetchImpl?: Fetch }): Promise<PushOutcome> {
   const conflicts: SyncConflictRow[] = [];
+  const counts = zero();
+  const dataset = await getDatasetId(db);
   let pushed = 0, seq = lastSeq;
   for (let i = 0; i < items.length;) {
     const batch: PushItem[] = [];
@@ -204,7 +263,7 @@ async function pushAll(db: PocketLedgerDB, conn: Connection, items: PushItem[], 
     for (const it of batch) headers[it.tab] = HEADERS[it.tab];
     type Res = { s: 'ok' | 'same' | 'conflict'; rev?: string; del?: boolean; device?: string; updated?: string; json?: string };
     const res = await scriptCall<{ results: Res[]; prevSeq: number; seq: number }>(conn, {
-      action: 'push', device: conn.deviceId, label: conn.deviceLabel, force: !!opts.force, headers,
+      action: 'push', device: conn.deviceId, label: conn.deviceLabel, force: !!opts.force, headers, dataset, schema: SCHEMA_VERSION,
       records: batch.map((it) => ({ tab: it.tab, id: it.id, base: it.base, rev: it.rev, del: it.del, ...(it.local ? { json: it.local.json, cells: it.local.cells } : {}) })),
     }, opts.fetchImpl);
     if (!Array.isArray(res.results) || res.results.length !== batch.length) throw new ScriptError('script', 'The sheet sent an incomplete reply. Nothing is lost; sync will try again.');
@@ -217,6 +276,9 @@ async function pushAll(db: PocketLedgerDB, conn: Connection, items: PushItem[], 
           else if (it.local) await db.syncRecords.put({ key: it.key, tab: it.tab, id: it.id, rev: it.rev, jsonHash: it.local.jsonHash, cellsHash: it.local.cellsHash });
           await db.syncConflicts.delete(it.key);
           pushed++;
+          if (it.del) counts.removed++;
+          else if (it.base) counts.changed++;
+          else counts.added++;
         } else {
           const row: SyncConflictRow = { key: it.key, tab: it.tab, id: it.id, detectedAt: nowISO(), localJson: it.local?.json ?? null, remote: { rev: String(r.rev ?? ''), del: !!r.del, device: String(r.device ?? ''), updated: String(r.updated ?? ''), json: r.del ? null : String(r.json ?? '') } };
           await db.syncConflicts.put(row);
@@ -225,7 +287,7 @@ async function pushAll(db: PocketLedgerDB, conn: Connection, items: PushItem[], 
       }
     });
   }
-  return { pushed, conflicts, seq };
+  return { pushed, counts, conflicts, seq };
 }
 
 /** Local records that differ from what the sheet last confirmed. */
@@ -257,6 +319,14 @@ export interface SyncOptions {
   confirmDeletes?: boolean;
   /** You confirmed updating the sheet after restoring a backup here. */
   confirmRestored?: boolean;
+  /** You tapped Sync now (recorded in history even if nothing changed). */
+  manual?: boolean;
+}
+
+async function holdFor(db: PocketLedgerDB, hold: SyncHold, note: string): Promise<SyncResult> {
+  await patchSyncState(db, { hold });
+  await logHistory(db, { kind: 'sync', result: 'held', note });
+  return { pulled: 0, pushed: 0, conflicts: 0, held: hold };
 }
 
 export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promise<SyncResult> {
@@ -264,22 +334,29 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
   if (!conn) throw new ScriptError('script', 'Connect your Google Sheet first.');
   let st = await getSyncState(db);
   if (!st.sheetId) throw new ScriptError('script', 'Finish connecting your Google Sheet first.');
-  if (st.hold?.reason === 'choose') return { pulled: 0, pushed: 0, conflicts: 0, held: st.hold };
+  if (st.hold?.reason === 'choose' || st.hold?.reason === 'download') return { pulled: 0, pushed: 0, conflicts: 0, held: st.hold };
   if (st.hold?.reason === 'restored' && !opts.confirmRestored) return { pulled: 0, pushed: 0, conflicts: 0, held: st.hold };
+  if (st.paused) return { pulled: 0, pushed: 0, conflicts: 0, held: null, paused: true };
 
   const data0 = await readData(db);
-  if (data0.accounts.some((a) => a.isSample)) {
-    const hold: SyncHold = { reason: 'sample' };
-    await patchSyncState(db, { hold });
-    return { pulled: 0, pushed: 0, conflicts: 0, held: hold };
-  }
+  if (data0.accounts.some((a) => a.isSample)) return holdFor(db, { reason: 'sample' }, 'Paused: sample data is never synced');
   await patchSyncState(db, { lastAttemptAt: nowISO() });
+  let dataset = await getDatasetId(db);
 
   // 1. What changed in the sheet.
   let remote = await fetchChanges(conn, st.lastSeq, opts.fetchImpl);
   if (remote.sheetId !== st.sheetId || remote.seq < st.lastSeq) {
     // A different or reset sheet: read everything again (revisions decide what applies).
     remote = await fetchChanges(conn, 0, opts.fetchImpl);
+  }
+  if (remote.datasetId && remote.datasetId !== dataset) {
+    if (sameSheetBeforeDatasets(st, remote.sheetId)) {
+      // Already syncing this very sheet before data set IDs existed (0.3.x): it is the same data set.
+      await setDatasetId(db, remote.datasetId);
+      dataset = remote.datasetId;
+    } else {
+      return holdFor(db, { reason: 'choose', sheetRecords: remote.records.filter((r) => !r.del).length, otherDataset: true }, 'Paused: the sheet belongs to a different data set');
+    }
   }
 
   // 2. Sort the sheet's changes: already have / apply here / conflict.
@@ -290,6 +367,7 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
   const conflicts: SyncConflictRow[] = [];
   const rebased: SyncRecordRow[] = [];
   const dropped: string[] = [];
+  const down = zero();
   for (const r of remote.records) {
     if (!(SYNC_TABS as string[]).includes(r.tab)) continue; // a tab from a newer app version
     const key = recordKey(r.tab, r.id);
@@ -319,18 +397,24 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
     const localChanged = s ? (l ? l.jsonHash !== s.jsonHash : true) : !!l;
     const remoteChanged = r.del || !s || rHash !== s.jsonHash;
     if (!remoteChanged && s) { rebased.push({ ...s, rev: r.rev }); continue; }
-    if (!localChanged) { toApply.push({ key, tab: r.tab, id: r.id, del: r.del, value, rev: r.rev }); continue; }
+    if (!localChanged) {
+      toApply.push({ key, tab: r.tab, id: r.id, del: r.del, value, rev: r.rev });
+      if (r.del) down.removed++;
+      else if (l) down.changed++;
+      else down.added++;
+      continue;
+    }
     conflicts.push({ key, tab: r.tab, id: r.id, detectedAt: nowISO(), localJson: l?.json ?? null, remote: { rev: r.rev, del: r.del, device: r.device, updated: r.updated, json: r.del ? null : r.json } });
   }
 
   // 3. Apply here (all or nothing), and record what is now in step.
-  await applyRemote(db, toApply);
+  await applyItems(db, toApply);
   await db.transaction('rw', db.syncRecords, db.syncConflicts, async () => {
     for (const r of rebased) await db.syncRecords.put(r);
     for (const k of dropped) await db.syncRecords.delete(k);
     for (const c of conflicts) await db.syncConflicts.put(c);
   });
-  st = await patchSyncState(db, { lastSeq: remote.seq, sheetId: remote.sheetId });
+  st = await patchSyncState(db, { lastSeq: remote.seq, sheetId: remote.sheetId, sheetDatasetId: remote.datasetId });
 
   // 4. Send what changed here.
   const data1 = toApply.length ? await readData(db) : data0;
@@ -339,56 +423,99 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
   const items = localDiff(localRecords(data1), synced1, skip, conn.deviceId);
   const deletes = items.filter((i) => i.del).length;
   if (deletes >= 10 && deletes >= synced1.size * 0.1 && !opts.confirmDeletes) {
-    const hold: SyncHold = { reason: 'deletes', count: deletes };
-    await patchSyncState(db, { hold });
-    return { pulled: toApply.length, pushed: 0, conflicts: skip.size, held: hold };
+    const res = await holdFor(db, { reason: 'deletes', count: deletes }, `Paused before removing ${deletes} records from the sheet`);
+    return { ...res, pulled: toApply.length, conflicts: skip.size };
   }
-  const out = await pushAll(db, conn, items, st.lastSeq, { fetchImpl: opts.fetchImpl });
+  let out: PushOutcome;
+  try {
+    out = await pushAll(db, conn, items, st.lastSeq, { fetchImpl: opts.fetchImpl });
+  } catch (e) {
+    if (e instanceof ScriptError && e.code === 'other_dataset') {
+      return holdFor(db, { reason: 'choose', sheetRecords: remote.records.filter((r) => !r.del).length, otherDataset: true }, 'Paused: the sheet belongs to a different data set');
+    }
+    throw e;
+  }
   const conflictCount = await db.syncConflicts.count();
-  await patchSyncState(db, { lastSeq: out.seq, lastSuccessAt: nowISO(), lastError: null, lastErrorCode: null, attempt: 0, hold: null });
+  await patchSyncState(db, { lastSeq: out.seq, lastSuccessAt: nowISO(), lastError: null, lastErrorCode: null, attempt: 0, hold: null, sheetDatasetId: remote.datasetId ?? dataset });
+  const newConflicts = conflicts.length + out.conflicts.length;
+  if (opts.manual || total(out.counts) || total(down) || newConflicts) {
+    await logHistory(db, { kind: 'sync', result: 'ok', uploaded: out.counts, downloaded: down, conflicts: newConflicts });
+  }
   return { pulled: toApply.length, pushed: out.pushed, conflicts: conflictCount, held: null };
 }
 
-/** Record a failed attempt (the data here is untouched). */
+/** Record a failed attempt (the data here is untouched). Repeats of the same error are logged once an hour. */
+/**
+ * This device was in step with this exact sheet before data set IDs existed
+ * (synced by 0.3.x): it never saw the sheet's data set, but it shares it.
+ */
+function sameSheetBeforeDatasets(st: SyncState, sheetId: string): boolean {
+  return !!st.sheetId && st.sheetId === sheetId && !st.sheetDatasetId && st.lastSeq > 0;
+}
+
 export async function recordSyncFailure(db: PocketLedgerDB, e: unknown): Promise<SyncState> {
   const st = await getSyncState(db);
   const code = e instanceof ScriptError ? e.code : e instanceof SyncIntegrityError ? 'integrity' : 'error';
   const msg = e instanceof Error ? e.message : 'Sync failed.';
+  if (code !== 'offline') {
+    const last = (await recentHistory(db, 1))[0];
+    const repeat = last?.result === 'failed' && last.error?.startsWith(`${code}:`) && Date.now() - Date.parse(last.at) < 3_600_000;
+    if (!repeat) await logHistory(db, { kind: 'sync', result: 'failed', error: `${code}: ${msg}`.slice(0, 300) });
+  }
   return patchSyncState(db, { lastError: code === 'offline' ? null : msg, lastErrorCode: code, attempt: code === 'offline' ? st.attempt : st.attempt + 1 });
 }
 
-/* ---------------- connecting and starting over ---------------- */
+/* ---------------- connecting, re-connecting, starting over ---------------- */
 
-export type ConnectOutcome = 'uploaded' | 'downloaded' | 'choose';
+export type ConnectOutcome = 'uploaded' | 'resumed' | 'confirm-download' | 'choose';
+
+const sheetRecordCount = (counts: Record<string, number>) => Object.entries(counts ?? {}).filter(([tab]) => tab !== TABS.settings && tab !== TABS.categories).reduce((n, [, v]) => n + Number(v), 0);
 
 /**
- * First sync with a sheet. An empty sheet gets this device's records; a
- * device with no data of its own takes the sheet's; if both hold data you
- * choose (nothing is merged silently).
+ * Connect to a sheet. An empty sheet gets this device's records. A device
+ * that was already syncing with this sheet simply carries on. A new device
+ * without data of its own is shown what's in the sheet and asked before
+ * anything is downloaded; if both hold data you choose (nothing is merged).
  */
 export async function startSync(db: PocketLedgerDB, conn: Connection, opts: { fetchImpl?: Fetch } = {}): Promise<ConnectOutcome> {
   const info = await pingScript(conn, opts.fetchImpl);
-  const sheetRecords = Object.entries(info.counts ?? {}).filter(([tab]) => tab !== TABS.settings && tab !== TABS.categories).reduce((n, [, v]) => n + Number(v), 0);
   const data = await readData(db);
   if (data.accounts.some((a) => a.isSample)) throw new ScriptError('script', 'Remove the sample data before connecting (Settings › Sample data), so it never reaches your sheet.');
+  let dataset = await getDatasetId(db);
+  if (info.datasetId && info.datasetId !== dataset && sameSheetBeforeDatasets(await getSyncState(db), info.sheetId)) {
+    await setDatasetId(db, info.datasetId);
+    dataset = info.datasetId;
+  }
+  const st = await patchSyncState(db, { account: info.account || null, sheetName: info.sheet || null, sheetDatasetId: info.datasetId, devices: info.devices ?? [] });
+  const sheetRecords = sheetRecordCount(info.counts);
+  if (st.sheetId && st.sheetId === info.sheetId && (!info.datasetId || info.datasetId === dataset)) {
+    await patchSyncState(db, { hold: st.hold?.reason === 'choose' || st.hold?.reason === 'download' ? null : st.hold, lastError: null, lastErrorCode: null, attempt: 0 });
+    await logHistory(db, { kind: 'connect', result: 'ok', note: 'Reconnected to the same sheet' });
+    return 'resumed';
+  }
   if (sheetRecords === 0) {
-    await replaceSheet(db, conn, opts);
+    await replaceSheet(db, conn, { ...opts, firstUpload: true });
     return 'uploaded';
   }
   if (!hasOwnData(data)) {
-    await adoptSheet(db, conn, opts);
-    return 'downloaded';
+    await patchSyncState(db, { sheetId: info.sheetId, lastSeq: 0, hold: { reason: 'download', sheetRecords } });
+    return 'confirm-download';
   }
-  await patchSyncState(db, { sheetId: info.sheetId, lastSeq: 0, hold: { reason: 'choose', sheetRecords } });
+  await patchSyncState(db, { sheetId: info.sheetId, lastSeq: 0, hold: { reason: 'choose', sheetRecords, otherDataset: !!info.datasetId && info.datasetId !== dataset } });
   return 'choose';
 }
 
+export interface SheetPreview {
+  backup: BackupFile;
+  remote: Remote;
+  counts: { transactions: number; accounts: number; cards: number; loans: number; budgets: number; goals: number; inTrash: number };
+}
+
 /**
- * Replace this device's data with the sheet's, after checking it fully
- * (the same checks as restoring a backup). A safety copy of this device's
- * data is kept first, so this can be undone.
+ * Download and fully check the sheet's data without changing anything here
+ * (the same checks as restoring a backup), for you to review first.
  */
-export async function adoptSheet(db: PocketLedgerDB, conn: Connection, opts: { fetchImpl?: Fetch } = {}): Promise<void> {
+export async function previewSheet(db: PocketLedgerDB, conn: Connection, opts: { fetchImpl?: Fetch } = {}): Promise<SheetPreview> {
   const remote = await fetchChanges(conn, 0, opts.fetchImpl);
   const current = await readData(db);
   const { data, damaged } = dataFromRemote(remote.records, current.settings);
@@ -397,24 +524,48 @@ export async function adoptSheet(db: PocketLedgerDB, conn: Connection, opts: { f
   const file = await backupFileFor(data, __APP_VERSION__);
   const check = await readBackup(JSON.stringify(file));
   if (!check.ok) throw new SyncIntegrityError(check.errors);
+  const d = check.backup.data;
+  const cls = (t: string) => ACCOUNT_TYPES[t as keyof typeof ACCOUNT_TYPES]?.cls;
+  return {
+    backup: check.backup, remote,
+    counts: {
+      transactions: d.entries.filter((e) => e.kind !== 'opening' && !e.deletedAt).length,
+      inTrash: d.entries.filter((e) => e.deletedAt).length,
+      accounts: d.accounts.length,
+      cards: d.accounts.filter((a) => cls(a.accountType) === 'credit_card').length,
+      loans: d.accounts.filter((a) => cls(a.accountType) === 'loan').length,
+      budgets: d.budgets.length,
+      goals: d.goals.length,
+    },
+  };
+}
+
+/**
+ * Replace this device's data with the sheet's (checked as above). A safety
+ * copy of this device's data is kept first, so this can be undone.
+ */
+export async function adoptSheet(db: PocketLedgerDB, conn: Connection, opts: { fetchImpl?: Fetch; preview?: SheetPreview } = {}): Promise<void> {
+  const p = opts.preview ?? (await previewSheet(db, conn, opts));
+  const current = await readData(db);
   if (hasOwnData(current)) await saveSafetySnapshot(db, 'Before using the Google Sheet’s data');
-  const local = localRecords(check.backup.data);
+  const local = localRecords(p.backup.data);
   const records: SyncRecordRow[] = [];
-  for (const r of remote.records) {
+  for (const r of p.remote.records) {
     const l = local.get(recordKey(r.tab, r.id));
     if (!r.del && l) records.push({ key: l.key, tab: l.tab, id: l.id, rev: r.rev, jsonHash: l.jsonHash, cellsHash: l.cellsHash });
   }
-  await restoreBackup(db, check.backup, { records });
-  await patchSyncState(db, { sheetId: remote.sheetId, lastSeq: remote.seq, lastSuccessAt: nowISO(), lastError: null, lastErrorCode: null, attempt: 0, hold: null });
+  await restoreBackup(db, p.backup, { records });
+  if (p.remote.datasetId) await setDatasetId(db, p.remote.datasetId);
+  await patchSyncState(db, { sheetId: p.remote.sheetId, lastSeq: p.remote.seq, sheetDatasetId: p.remote.datasetId, lastSuccessAt: nowISO(), lastError: null, lastErrorCode: null, attempt: 0, hold: null });
+  await logHistory(db, { kind: 'download', result: 'ok', downloaded: { added: records.length, changed: 0, removed: 0 }, note: 'This device now matches the sheet' });
 }
 
 /**
  * Make the sheet match this device exactly: every record here is written
  * (overwriting the sheet's version) and records only in the sheet are
- * marked removed. Used on first connection or when you choose this
- * device's data.
+ * marked removed. The sheet then belongs to this device's data set.
  */
-export async function replaceSheet(db: PocketLedgerDB, conn: Connection, opts: { fetchImpl?: Fetch } = {}): Promise<void> {
+export async function replaceSheet(db: PocketLedgerDB, conn: Connection, opts: { fetchImpl?: Fetch; firstUpload?: boolean } = {}): Promise<void> {
   const remote = await fetchChanges(conn, 0, opts.fetchImpl);
   const local = localRecords(await readData(db));
   // Until this finishes, automatic sync stays paused (a half-finished replace is simply run again).
@@ -428,12 +579,15 @@ export async function replaceSheet(db: PocketLedgerDB, conn: Connection, opts: {
     await db.syncConflicts.clear();
   });
   const out = await pushAll(db, conn, items, remote.seq, { force: true, fetchImpl: opts.fetchImpl });
-  await patchSyncState(db, { sheetId: remote.sheetId, lastSeq: out.seq, lastSuccessAt: nowISO(), lastError: null, lastErrorCode: null, attempt: 0, hold: null });
+  await patchSyncState(db, { sheetId: remote.sheetId, lastSeq: out.seq, sheetDatasetId: await getDatasetId(db), lastSuccessAt: nowISO(), lastError: null, lastErrorCode: null, attempt: 0, hold: null });
+  await logHistory(db, opts.firstUpload
+    ? { kind: 'connect', result: 'ok', uploaded: out.counts, note: 'Connected to an empty sheet; this device’s records were uploaded' }
+    : { kind: 'replace', result: 'ok', uploaded: out.counts, note: 'The sheet now matches this device' });
 }
 
 /* ---------------- conflicts ---------------- */
 
-/** Keep this device's version: it replaces the sheet's (which stays in the sheet's history). */
+/** Keep this device's version. The sheet's version is kept in history first, so it can be brought back. */
 export async function keepLocalVersion(db: PocketLedgerDB, key: string, opts: { fetchImpl?: Fetch } = {}): Promise<void> {
   const conn = await getConnection(db);
   const c = await db.syncConflicts.get(key);
@@ -441,12 +595,14 @@ export async function keepLocalVersion(db: PocketLedgerDB, key: string, opts: { 
   const local = localRecords(await readData(db)).get(key) ?? null;
   const st = await getSyncState(db);
   const item = pushItem(local, c.tab as SyncTab, c.id, c.remote.rev || null, conn.deviceId);
+  const discarded = c.remote.damaged ? null : c.remote.del ? null : c.remote.json;
   const out = await pushAll(db, conn, [item], st.lastSeq, { fetchImpl: opts.fetchImpl });
   await patchSyncState(db, { lastSeq: out.seq });
   if (out.conflicts.length) throw new ScriptError('script', 'The sheet changed again. Look at the newest version and choose again.');
+  await logHistory(db, { kind: 'resolution', result: 'ok', note: `Kept this device’s version (${c.tab})`, recovery: { tab: c.tab, id: c.id, kept: 'device', discardedJson: c.remote.damaged ? null : discarded } });
 }
 
-/** Use the sheet's version here (checked like any change from the sheet). */
+/** Use the sheet's version here (checked like any change from the sheet). This device's version is kept in history first. */
 export async function takeRemoteVersion(db: PocketLedgerDB, key: string): Promise<void> {
   const c = await db.syncConflicts.get(key);
   if (!c) return;
@@ -454,8 +610,72 @@ export async function takeRemoteVersion(db: PocketLedgerDB, key: string): Promis
   const r: RemoteRecord = { tab: c.tab, id: c.id, rev: c.remote.rev, base: null, device: c.remote.device, del: c.remote.del, updated: c.remote.updated, seq: 0, json: c.remote.json ?? '' };
   const value = parseRemote(r);
   if (!r.del && value === null) throw new ScriptError('script', 'The sheet’s version is damaged, so it can’t be used.');
-  await applyRemote(db, [{ key, tab: c.tab, id: c.id, del: c.remote.del, value, rev: c.remote.rev }]);
+  await logHistory(db, { kind: 'resolution', result: 'ok', note: `Used the sheet’s version (${c.tab})`, recovery: { tab: c.tab, id: c.id, kept: 'sheet', discardedJson: c.localJson } });
+  await applyItems(db, [{ key, tab: c.tab, id: c.id, del: c.remote.del, value, rev: c.remote.rev }]);
   await db.syncConflicts.delete(key);
+}
+
+/**
+ * Bring back the version you didn't choose in a conflict. It is written
+ * here as a new change (checked like any change) and syncs as usual.
+ */
+export async function recoverDiscarded(db: PocketLedgerDB, historyId: string): Promise<void> {
+  const h = await db.syncHistory.get(historyId);
+  const rc = h?.recovery;
+  if (!h || !rc) throw new Error('That recovery copy is no longer available.');
+  if (rc.recoveredAt) throw new Error('That version was already brought back.');
+  const r: RemoteRecord = { tab: rc.tab, id: rc.id, rev: '', base: null, device: '', del: rc.discardedJson === null, updated: '', seq: 0, json: rc.discardedJson ?? '' };
+  const value = parseRemote(r);
+  if (!r.del && value === null) throw new Error('That recovery copy is damaged.');
+  await applyItems(db, [{ key: recordKey(rc.tab, rc.id), tab: rc.tab, id: rc.id, del: r.del, value }]);
+  await db.syncHistory.update(historyId, { recovery: { ...rc, recoveredAt: nowISO() } });
+}
+
+/* ---------------- checking, pausing, the secret ---------------- */
+
+const hexOf = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * Check the sheet against this device: the script lists every live record's
+ * id and revision as a checksum; this device computes the same from what
+ * it last synced. A match means the sheet holds exactly what this device
+ * synced (changes still waiting here are reported separately).
+ */
+export async function verifySheet(db: PocketLedgerDB, conn: Connection, opts: { fetchImpl?: Fetch } = {}): Promise<VerifyResult> {
+  const r = await scriptCall<{ checksum: string; records: number; seq: number }>(conn, { action: 'verify' }, opts.fetchImpl);
+  const synced = await db.syncRecords.toArray();
+  const lines = synced.map((s) => `${s.tab}|${s.id}|${s.rev}`).sort();
+  const mine = hexOf(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(lines.join('\n'))));
+  const res: VerifyResult = { match: mine === r.checksum, sheetRecords: Number(r.records), deviceRecords: lines.length, pending: await pendingCount(db), at: nowISO() };
+  await patchSyncState(db, { lastVerify: res });
+  await logHistory(db, { kind: 'verify', result: res.match ? 'ok' : 'failed', note: res.match ? `Sheet matches this device (${res.sheetRecords} records)` : `Sheet differs: ${res.sheetRecords} records there, ${res.deviceRecords} synced here` });
+  return res;
+}
+
+export async function setPaused(db: PocketLedgerDB, paused: boolean): Promise<void> {
+  await patchSyncState(db, { paused });
+  await logHistory(db, { kind: 'sync', result: 'ok', note: paused ? 'Sync paused (saving on this device continues)' : 'Sync resumed' });
+}
+
+/** Enter the secret again on this device (after it was changed elsewhere, or after updating). */
+export async function reauthorize(db: PocketLedgerDB, secret: string, opts: { fetchImpl?: Fetch } = {}): Promise<void> {
+  const conn = await getConnection(db);
+  if (!conn) throw new ScriptError('script', 'Connect your Google Sheet first.');
+  const { legacy: _legacy, ...rest } = conn;
+  const next: Connection = { ...rest, key: await keyFromSecret(secret) };
+  const info = await pingScript(next, opts.fetchImpl); // proves the secret is right before saving it
+  await setConnection(db, next);
+  await patchSyncState(db, { account: info.account || null, sheetName: info.sheet || null, devices: info.devices ?? [], lastError: null, lastErrorCode: null, attempt: 0 });
+  await logHistory(db, { kind: 'secret', result: 'ok', note: 'Secret entered on this device' });
+}
+
+/** Change the secret (for a lost device or a leaked secret). Your other devices then need the new one. */
+export async function changeSecret(db: PocketLedgerDB, newSecret: string, opts: { fetchImpl?: Fetch } = {}): Promise<void> {
+  const conn = await getConnection(db);
+  if (!conn) throw new ScriptError('script', 'Connect your Google Sheet first.');
+  const next = await rotateSecret(conn, newSecret, opts.fetchImpl);
+  await setConnection(db, next);
+  await logHistory(db, { kind: 'secret', result: 'ok', note: 'Secret changed from this device' });
 }
 
 /** Forget the connection on this device. Nothing in the sheet or here is deleted. */
@@ -465,6 +685,7 @@ export async function disconnect(db: PocketLedgerDB): Promise<void> {
     await db.syncRecords.clear();
     await db.syncConflicts.clear();
   });
+  await logHistory(db, { kind: 'connect', result: 'ok', note: 'Disconnected on this device' });
 }
 
 /** After restoring a backup here, hold automatic sync until you decide what the sheet should get. */

@@ -4,6 +4,7 @@ import type { V1Data } from '@/domain/legacy/v1';
 import { checkPlanIntegrity } from '@/domain/plans';
 import { SCHEMA_VERSION, type Account, type Budget, type CardStatement, type Category, type Goal, type GoalContribution, type JournalEntry, type LedgerState, type Posting, type SavedFilter, type Settings } from '@/domain/types';
 import { checkLedgerIntegrity } from '@/domain/validation';
+import { DATASET_KEY, DATASET_RE, getDatasetId } from './dataset';
 import { defaultSettings, type BackupLogRow, type PocketLedgerDB, type SyncRecordRow } from './db';
 
 /**
@@ -54,6 +55,8 @@ export interface BackupFile {
   schemaVersion: number;
   appVersion: string;
   exportedAt: string;
+  /** Which PocketLedger data set this is (absent in backups from before 0.4). */
+  datasetId?: string;
   data: BackupData;
   integrity: { counts: Record<string, number>; sha256: string };
 }
@@ -134,7 +137,8 @@ export async function readData(db: PocketLedgerDB): Promise<BackupData> {
 }
 
 export async function createBackup(db: PocketLedgerDB, appVersion: string): Promise<BackupFile> {
-  return backupFileFor(await readData(db), appVersion);
+  const [data, datasetId] = await Promise.all([readData(db), getDatasetId(db)]);
+  return { ...(await backupFileFor(data, appVersion)), datasetId };
 }
 
 /** Wrap a data set as a backup file (with its record counts and checksum). */
@@ -297,6 +301,8 @@ export async function restoreBackup(db: PocketLedgerDB, backup: BackupFile, sync
     await db.savedFilters.bulkAdd(d.savedFilters);
     await db.settings.put({ ...defaultSettings(), ...(d.settings ?? {}), onboarded: true, key: 'app' });
     await db.meta.put({ key: 'lastRestore', value: { at: nowISO(), from: backup.exportedAt, counts: countsOf(d) } });
+    // The restored data brings its data-set identity with it.
+    if (backup.datasetId && DATASET_RE.test(backup.datasetId)) await db.meta.put({ key: DATASET_KEY, value: backup.datasetId });
   });
 }
 
