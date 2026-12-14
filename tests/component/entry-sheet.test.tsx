@@ -93,4 +93,24 @@ describe('add entry sheet', () => {
     expect(await screen.findByText('The parts must add up exactly to the total.')).toBeInTheDocument();
     expect(await recorded()).toHaveLength(0);
   });
+
+  it('offers merchants you have used and the category you usually file them under', async () => {
+    const db = getDb();
+    for (const d of ['2026-03-01', '2026-03-08']) {
+      await repo.addEntry(db, { type: 'expense', accountId: checking, amountMinor: 1_500, date: d, categoryId: 'sys-groceries', merchant: 'Corner Market' });
+    }
+    const user = userEvent.setup();
+    renderSheet();
+    const merchant = await screen.findByLabelText('Merchant (optional)');
+    expect(merchant).toHaveAttribute('list', 'merchant-list');
+    await waitFor(() => expect(document.querySelectorAll('#merchant-list option')).toHaveLength(1));
+    expect(document.querySelector('#merchant-list option')).toHaveAttribute('value', 'Corner Market');
+    await user.click(screen.getByRole('button', { name: 'Dining out' }));
+    await user.click(merchant);
+    await user.paste('corner market');
+    expect(await screen.findByText('Usually Groceries (2 times)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Use Groceries' }));
+    expect(screen.getByRole('button', { name: 'Groceries' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText(/^Usually /)).toBeNull();
+  }, 20_000);
 });

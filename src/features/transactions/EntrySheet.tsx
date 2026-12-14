@@ -10,6 +10,7 @@ import { cardSnapshot, statementProgress, statementsFor } from '@/domain/debt';
 import { toInputString } from '@/domain/money';
 import { ACCOUNT_TYPES, type Account } from '@/domain/types';
 import { accountLine, linesByEntry } from '@/domain/journal';
+import { matchName, nameSuggestions } from '@/domain/merchants';
 import { refundableRemaining, ValidationError, type EntryDraft, type TransferDraft } from '@/domain/validation';
 import { amountOf, emptyForm, FIELD_MAP, formFromRecords, readLastUsed, rememberLastUsed, type EntryForm, type EntryFormInit, type EntryMode } from './entryForm';
 
@@ -72,6 +73,8 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
   const toAcc = accountsById.get(f.toAccountId);
   const cur = acc?.currencyCode ?? settings.baseCurrency;
   const catType = f.mode === 'income' ? 'income' : 'expense';
+  const merchants = useMemo(() => nameSuggestions(state, 'merchant'), [state]);
+  const payers = useMemo(() => nameSuggestions(state, 'payer'), [state]);
   const cats = state.categories.filter((c) => c.type === catType && (!c.isArchived || c.id === f.categoryId)).sort((a, b) => a.sortOrder - b.sortOrder);
   const original = f.refundOfId ? state.entries.find((e) => e.id === f.refundOfId) : undefined;
   const originalCurrency = original ? accountLine(state.postings.filter((p) => p.entryId === original.id))?.currencyCode ?? cur : cur;
@@ -179,6 +182,17 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
   const isLiabilityDest = !!toAcc && ACCOUNT_TYPES[toAcc.accountType].liability;
   const title = editing ? `Edit ${TITLES[f.mode].toLowerCase()}` : f.mode === 'transfer' && isLiabilityDest ? 'Debt payment' : `New ${TITLES[f.mode].toLowerCase()}`;
 
+  const usual = (match: ReturnType<typeof matchName>) => {
+    const cat = match?.categoryId ? state.categories.find((c) => c.id === match.categoryId && c.type === catType && !c.isArchived) : undefined;
+    if (!match || !cat || f.splitOn || f.categoryId === cat.id) return null;
+    return (
+      <p className="row rounded-xl bg-chip px-3 py-2 text-sm">
+        <span>Usually {cat.name} ({match.count} time{match.count === 1 ? '' : 's'})</span>
+        <button type="button" className="btn btn-ghost" onClick={() => set('categoryId', cat.id)}>Use {cat.name}</button>
+      </p>
+    );
+  };
+
   return (
     <Sheet open onClose={onClose} title={title}
       footer={<button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : editing ? 'Save changes' : f.mode === 'transfer' && isLiabilityDest ? 'Record payment' : `Add ${TITLES[f.mode].toLowerCase()}`}</button>}>
@@ -270,14 +284,18 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
             {errors.refundOfId && <p role="alert" className="text-[13px] text-bad">{errors.refundOfId}</p>}
             {(f.mode === 'expense' || f.mode === 'refund') && (
               <Field label="Merchant (optional)" htmlFor="merchant" error={errors.merchant}>
-                <input id="merchant" className="input" value={f.merchant} onChange={(e) => set('merchant', e.target.value)} maxLength={80} autoComplete="off" />
+                <input id="merchant" className="input" list="merchant-list" value={f.merchant} onChange={(e) => set('merchant', e.target.value)} maxLength={80} autoComplete="off" />
+                <datalist id="merchant-list">{merchants.slice(0, 50).map((m) => <option key={m.name} value={m.name} />)}</datalist>
               </Field>
             )}
+            {(f.mode === 'expense' || f.mode === 'refund') && usual(matchName(merchants, f.merchant))}
             {f.mode === 'income' && (
               <Field label="Payer (optional)" htmlFor="payer" error={errors.payer}>
-                <input id="payer" className="input" value={f.payer} onChange={(e) => set('payer', e.target.value)} maxLength={80} autoComplete="off" />
+                <input id="payer" className="input" list="payer-list" value={f.payer} onChange={(e) => set('payer', e.target.value)} maxLength={80} autoComplete="off" />
+                <datalist id="payer-list">{payers.slice(0, 50).map((m) => <option key={m.name} value={m.name} />)}</datalist>
               </Field>
             )}
+            {f.mode === 'income' && usual(matchName(payers, f.payer))}
           </>
         )}
 
