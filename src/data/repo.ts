@@ -104,9 +104,15 @@ export async function setAccountArchived(db: PocketLedgerDB, id: string, isArchi
 
 /** Only accounts that were never used can be removed; others are archived. */
 export async function deleteAccount(db: PocketLedgerDB, id: string): Promise<void> {
-  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.holdings], async () => {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.holdings, db.recurring], async () => {
     const all = await entriesOnAccount(db, id);
     if (all.some((e) => e.kind !== 'opening')) fail({ id: 'This account has entries, so it can only be archived.' });
+    // Recurring rules are never deleted behind your back: edit or remove them first.
+    const rules = await db.recurring.filter((r) => r.accountId === id || r.toAccountId === id).toArray();
+    if (rules.length) {
+      const names = rules.slice(0, 3).map((r) => `“${r.name}”`).join(', ') + (rules.length > 3 ? ` and ${rules.length - 3} more` : '');
+      fail({ id: `${rules.length === 1 ? 'A recurring rule uses' : `${rules.length} recurring rules use`} this account (${names}). Edit or delete ${rules.length === 1 ? 'it' : 'them'} under Bills & recurring first.` });
+    }
     for (const e of all) {
       await db.postings.where('entryId').equals(e.id).delete();
       await db.entries.delete(e.id);
@@ -157,7 +163,15 @@ export async function markCleared(db: PocketLedgerDB, ids: string[]): Promise<nu
  */
 export async function reconcileAccount(db: PocketLedgerDB, accountId: string, bankBalanceMinor: number, date: ISODate, clearIds: string[], note?: string): Promise<{ adjustmentId: string | null; cleared: number }> {
   return db.transaction('rw', JOURNAL_TABLES(db), async () => {
-    const cleared = await markCleared(db, clearIds);
+    // Every selected entry must exist, be pending, not be deleted and touch this account; otherwise nothing changes.
+    const wanted = [...new Set(clearIds)];
+    for (const id of wanted) {
+      const e = await db.entries.get(id);
+      if (!e || e.deletedAt || e.status !== 'pending') fail({ clearIds: 'One of the entries you ticked is no longer pending. Close this screen and try again.' });
+      const touches = await db.postings.where('entryId').equals(id).filter((p) => p.ledgerKind === 'account' && p.ledgerId === accountId).count();
+      if (!touches) fail({ clearIds: 'One of the entries you ticked belongs to a different account, so nothing was changed.' });
+    }
+    const cleared = await markCleared(db, wanted);
     const adjustmentId = await adjustBalance(db, accountId, bankBalanceMinor, date, note);
     return { adjustmentId, cleared };
   });
@@ -387,11 +401,14 @@ export async function clearAllData(db: PocketLedgerDB): Promise<void> {
  * and their statements.
  */
 export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
-  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.recurring, db.holdings], async () => {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.goalContributions, db.recurring, db.holdings], async () => {
     const ids = (await db.accounts.filter((a) => !!a.isSample).toArray()).map((a) => a.id);
     const now = nowISO();
     for (const g of await db.goals.filter((x) => !!x.accountId && ids.includes(x.accountId)).toArray()) await db.goals.update(g.id, { accountId: null, updatedAt: now });
     const entryIds = [...new Set((await db.postings.where('ledgerId').anyOf(ids).toArray()).filter((p) => p.ledgerKind === 'account').map((p) => p.entryId))];
+    // A goal contribution keeps its amount and date; only the link to the removed transfer goes.
+    const gone = new Set(entryIds);
+    for (const c of await db.goalContributions.filter((x) => !!x.entryId && gone.has(x.entryId)).toArray()) await db.goalContributions.update(c.id, { entryId: null });
     await db.postings.where('entryId').anyOf(entryIds).delete();
     await db.entries.bulkDelete(entryIds);
     await db.statements.where('accountId').anyOf(ids).delete();

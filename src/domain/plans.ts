@@ -15,7 +15,7 @@ export interface PlanData {
  * Checks budgets, goals and saved filters before a backup is imported.
  * Reports problems; never repairs anything.
  */
-export function checkPlanIntegrity(p: PlanData, ledger: { accounts: readonly Account[]; categories: readonly Category[] }): string[] {
+export function checkPlanIntegrity(p: PlanData, ledger: { accounts: readonly Account[]; categories: readonly Category[]; entries?: readonly { id: string }[] }): string[] {
   const problems: string[] = [];
   const say = (m: string) => { if (problems.length < 50) problems.push(m); };
   const uniq = (name: string, rows: { id: string }[]) => {
@@ -48,12 +48,15 @@ export function checkPlanIntegrity(p: PlanData, ledger: { accounts: readonly Acc
   for (const g of p.goals) {
     for (const m of Object.values(validateGoal({ name: g.name, targetMinor: g.targetMinor, currencyCode: g.currencyCode, targetDate: g.targetDate ?? null, description: g.description ?? null, accountId: g.accountId ?? null }, ledger.accounts))) say(`goal ${g.id}: ${m}`);
   }
+  const entryIds = ledger.entries ? new Set(ledger.entries.map((e) => e.id)) : null;
   const saved = new Map<string, number>();
   for (const c of p.goalContributions) {
     if (!goals.has(c.goalId)) say(`goal contribution ${c.id}: its goal is missing`);
     if (!isMinor(c.amountMinor) || c.amountMinor === 0) say(`goal contribution ${c.id}: invalid amount`);
     if (!isISODate(c.date)) say(`goal contribution ${c.id}: invalid date`);
     if (c.entryId != null && typeof c.entryId !== 'string') say(`goal contribution ${c.id}: invalid transfer link`);
+    // A link, when there is one, must point at a transaction that exists (in the trash counts: it can still come back).
+    else if (c.entryId && entryIds && !entryIds.has(c.entryId)) say(`goal contribution ${c.id}: its transfer is missing`);
     saved.set(c.goalId, (saved.get(c.goalId) ?? 0) + (isMinor(c.amountMinor) ? c.amountMinor : 0));
   }
   for (const [goalId, v] of saved) if (v < 0) say(`goal ${goalId}: more taken out than was set aside`);
@@ -63,4 +66,19 @@ export function checkPlanIntegrity(p: PlanData, ledger: { accounts: readonly Acc
     if (!f.spec || typeof f.spec !== 'object' || Array.isArray(f.spec)) say(`saved filter ${f.id}: invalid settings`);
   }
   return problems;
+}
+
+/**
+ * Contributions whose link points at a transaction that no longer exists (left by
+ * older versions when sample data was removed). The link is cleared; the amount
+ * and date are kept. Returns new records only when something changed.
+ */
+export function clearDanglingContributionLinks<T extends { entryId?: string | null }>(contributions: readonly T[], entries: readonly { id: string }[]): { list: T[]; cleared: number } {
+  const ids = new Set(entries.map((e) => e.id));
+  let cleared = 0;
+  const list = contributions.map((c) => {
+    if (c.entryId && !ids.has(c.entryId)) { cleared += 1; return { ...c, entryId: null }; }
+    return c;
+  });
+  return { list, cleared };
 }

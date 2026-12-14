@@ -65,11 +65,20 @@ export function AccountDetail() {
     await repo.setAccountArchived(getDb(), acc.id, !acc.isArchived);
     toast(acc.isArchived ? 'Account restored' : 'Account archived');
   };
+  const usedByRules = L.recurring.filter((r) => r.accountId === acc.id || r.toAccountId === acc.id);
   const remove = async () => {
+    if (usedByRules.length) {
+      toast(`Can’t delete: ${usedByRules.length === 1 ? 'a recurring rule uses' : `${usedByRules.length} recurring rules use`} this account (${usedByRules.slice(0, 3).map((r) => `“${r.name}”`).join(', ')}). Edit or delete ${usedByRules.length === 1 ? 'it' : 'them'} under Bills & recurring first.`, { tone: 'error' });
+      return;
+    }
     if (!(await confirm({ title: 'Delete this account?', message: 'It has no entries other than its opening balance, so nothing else changes.', confirmLabel: 'Delete', danger: true }))) return;
-    await repo.deleteAccount(getDb(), acc.id);
-    toast('Account deleted');
-    nav('/accounts');
+    try {
+      await repo.deleteAccount(getDb(), acc.id);
+      toast('Account deleted');
+      nav('/accounts');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Couldn’t delete the account.', { tone: 'error' });
+    }
   };
 
   return (

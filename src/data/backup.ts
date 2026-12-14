@@ -1,7 +1,7 @@
 import { nowISO } from '@/domain/dates';
 import { migrateV1 } from '@/domain/legacy/migrate';
 import type { V1Data } from '@/domain/legacy/v1';
-import { checkPlanIntegrity } from '@/domain/plans';
+import { checkPlanIntegrity, clearDanglingContributionLinks } from '@/domain/plans';
 import { checkHoldingsIntegrity } from '@/domain/holdings';
 import { checkRecurringIntegrity } from '@/domain/recurring';
 import { SCHEMA_VERSION, type Account, type Budget, type CardStatement, type Category, type Goal, type GoalContribution, type Holding, type JournalEntry, type LedgerState, type Posting, type RecurringRule, type SavedFilter, type Settings } from '@/domain/types';
@@ -23,6 +23,48 @@ export const BACKUP_FORMAT = 'pocketledger-backup';
 export const ENCRYPTED_FORMAT = 'pocketledger-backup-encrypted';
 export const BACKUP_FORMAT_VERSION = 1;
 const PBKDF2_ITERATIONS = 600_000;
+/**
+ * What an encrypted backup may ask of this device before any key derivation runs.
+ * Every released version wrote exactly 600,000 PBKDF2-SHA-256 rounds, a 16-byte salt and a
+ * 12-byte AES-GCM IV. The accepted range is wider than that on purpose (so a different
+ * count chosen later still opens) but bounded, so a crafted file can't make the browser
+ * spin for minutes: 100,000 to 2,000,000 rounds is under about three seconds on a phone.
+ */
+export const KDF_MIN_ITERATIONS = 100_000;
+export const KDF_MAX_ITERATIONS = 2_000_000;
+export const SALT_BYTES = 16;
+export const IV_BYTES = 12;
+/** AES-GCM adds a 16-byte tag, so anything shorter can't hold even an empty message. */
+export const MIN_CIPHERTEXT_BYTES = 16;
+
+const B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+function decodeB64(value: unknown): Uint8Array | null {
+  if (typeof value !== 'string' || value.length % 4 !== 0 || !B64_RE.test(value)) return null;
+  try {
+    return fromB64(value);
+  } catch {
+    return null;
+  }
+}
+
+/** Checks an encrypted file's key-derivation and cipher settings. Returns a plain-language problem, or the decoded parts. */
+export function checkEncryptedParams(file: Record<string, unknown>): { ok: true; salt: Uint8Array; iv: Uint8Array; ciphertext: Uint8Array; iterations: number } | { ok: false; error: string } {
+  const kdf = file.kdf, cipher = file.cipher;
+  if (!isObj(kdf) || !isObj(cipher) || typeof file.ciphertext !== 'string') return { ok: false, error: 'The encrypted backup is incomplete.' };
+  if (kdf.name !== 'PBKDF2' || kdf.hash !== 'SHA-256') return { ok: false, error: 'This encrypted backup uses a key method this app doesn’t support.' };
+  if (cipher.name !== 'AES-GCM') return { ok: false, error: 'This encrypted backup uses a cipher this app doesn’t support.' };
+  const iterations = kdf.iterations;
+  if (typeof iterations !== 'number' || !Number.isInteger(iterations) || iterations < KDF_MIN_ITERATIONS || iterations > KDF_MAX_ITERATIONS) {
+    return { ok: false, error: `The encrypted backup’s key settings are outside the safe range (${KDF_MIN_ITERATIONS.toLocaleString('en-US')} to ${KDF_MAX_ITERATIONS.toLocaleString('en-US')} rounds), so it was not opened.` };
+  }
+  const salt = decodeB64(kdf.salt);
+  if (!salt || salt.length !== SALT_BYTES) return { ok: false, error: 'The encrypted backup’s salt is damaged.' };
+  const iv = decodeB64(cipher.iv);
+  if (!iv || iv.length !== IV_BYTES) return { ok: false, error: 'The encrypted backup’s IV is damaged.' };
+  const ciphertext = decodeB64(file.ciphertext);
+  if (!ciphertext || ciphertext.length < MIN_CIPHERTEXT_BYTES) return { ok: false, error: 'The encrypted backup’s data is damaged or too short.' };
+  return { ok: true, salt, iv, ciphertext, iterations };
+}
 const MAX_BYTES = 100 * 1024 * 1024;
 
 export interface BackupData {
@@ -242,12 +284,12 @@ export async function readBackup(text: string, password?: string, saved?: { key:
     if (Number(parsed.formatVersion) > BACKUP_FORMAT_VERSION) return bad('This backup was made by a newer version of PocketLedger. Update the app first.');
     const useSaved = !!saved && parsed.keyId === saved.keyId;
     if (!password && !useSaved) return { ok: false, reason: 'needs_password', errors: ['This backup is password-protected.'] };
-    const kdf = parsed.kdf as EncryptedBackupFile['kdf'] | undefined;
-    const cipher = parsed.cipher as EncryptedBackupFile['cipher'] | undefined;
-    if (!kdf || !cipher || typeof parsed.ciphertext !== 'string' || kdf.name !== 'PBKDF2' || cipher.name !== 'AES-GCM') return bad('The encrypted backup is incomplete.');
+    // Everything the file tells us is checked before any key is derived or anything is decrypted.
+    const params = checkEncryptedParams(parsed);
+    if (!params.ok) return bad(params.error);
     try {
-      const key = useSaved && saved ? saved.key : await deriveKey(password ?? '', fromB64(kdf.salt), Number(kdf.iterations));
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(cipher.iv) as BufferSource }, key, fromB64(parsed.ciphertext) as BufferSource);
+      const key = useSaved && saved ? saved.key : await deriveKey(password ?? '', params.salt, params.iterations);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: params.iv as BufferSource }, key, params.ciphertext as BufferSource);
       parsed = JSON.parse(new TextDecoder().decode(plain));
     } catch {
       return { ok: false, reason: 'wrong_password', errors: ['Wrong password, or the file has been changed or damaged.'] };
@@ -282,6 +324,8 @@ export async function readBackup(text: string, password?: string, saved?: { key:
     }
   }
   const data = migrated as BackupData;
+  // Older versions could leave a goal contribution pointing at a removed transfer; drop that link, keep the amount and date.
+  if (Array.isArray(data.goalContributions) && Array.isArray(data.entries)) data.goalContributions = clearDanglingContributionLinks(data.goalContributions, data.entries).list;
   const state: LedgerState = { accounts: data.accounts, entries: data.entries, postings: data.postings, categories: data.categories, statements: data.statements };
   const problems = [...checkLedgerIntegrity(state), ...checkPlanIntegrity(data, state), ...checkRecurringIntegrity(data.recurring, state), ...checkHoldingsIntegrity(data.holdings, state)];
   if (problems.length) return bad(...problems.slice(0, 10));

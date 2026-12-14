@@ -175,6 +175,75 @@ describe('signed requests', () => {
     expect(script.ss.tab('Transactions')!.rows.length).toBe(rows);
   });
 
+  it('the same request sent many times at once is accepted exactly once', async () => {
+    const { script } = await connected();
+    const req = await signed(SECRET, { action: 'ping' });
+    const results = await Promise.all(Array.from({ length: 12 }, () => raw(script, req)));
+    expect(results.filter((r) => r.ok === true)).toHaveLength(1);
+    expect(results.filter((r) => r.error === 'replay')).toHaveLength(11);
+  });
+
+  it('different requests at once are all accepted, and each nonce can be used only once afterwards', async () => {
+    const { script } = await connected();
+    const reqs = await Promise.all(Array.from({ length: 20 }, () => signed(SECRET, { action: 'ping' })));
+    expect((await Promise.all(reqs.map((r) => raw(script, r)))).every((r) => r.ok === true)).toBe(true);
+    expect((await Promise.all(reqs.map((r) => raw(script, r)))).every((r) => r.error === 'replay')).toBe(true);
+  });
+
+  it('the replay memory is durable: a fresh script run (empty cache) still refuses a used request', async () => {
+    const props = new Map<string, string>();
+    const t = Date.now();
+    const first = loadAppsScript(SECRET, { props, now: () => t });
+    const req = await signed(SECRET, { action: 'ping' }, { ts: t });
+    expect(await raw(first, req)).toMatchObject({ ok: true });
+    const second = loadAppsScript(SECRET, { props, now: () => t }); // another execution: nothing cached, same stored properties
+    expect(await raw(second, req)).toMatchObject({ ok: false, error: 'replay' });
+    expect([...props.keys()].some((k) => k.startsWith('nonce.'))).toBe(true);
+    expect([...props].filter(([k]) => k.startsWith('nonce.')).map(([, v]) => v).join('|')).not.toContain(SECRET); // replay records never hold the secret
+  });
+
+  it('a request that fails its signature or its clock check is never recorded as used', async () => {
+    const props = new Map<string, string>();
+    const script = loadAppsScript(SECRET, { props });
+    const good = await signed(SECRET, { action: 'ping' });
+    expect(await raw(script, { ...good, sig: '0'.repeat(64) })).toMatchObject({ ok: false, error: 'unauthorized' });
+    const old = await signed(SECRET, { action: 'ping' }, { ts: Date.now() - 6 * 60_000 });
+    expect(await raw(script, old)).toMatchObject({ ok: false, error: 'clock' });
+    expect([...props.keys()].filter((k) => k.startsWith('nonce.'))).toEqual([]);
+    expect(await raw(script, good)).toMatchObject({ ok: true }); // the real request is still welcome
+  });
+
+  it('old nonces are forgotten after 11 minutes so storage stays small, while recent ones are kept', async () => {
+    const props = new Map<string, string>();
+    let t = Date.now();
+    const script = loadAppsScript(SECRET, { props, now: () => t });
+    const nonceA = 'aa' + '0'.repeat(30), nonceB = 'aa' + '1'.repeat(30); // same bucket
+    expect(await raw(script, await signed(SECRET, { action: 'ping' }, { ts: t, nonce: nonceA }))).toMatchObject({ ok: true });
+    t += 4 * 60_000;
+    expect(await raw(script, await signed(SECRET, { action: 'ping' }, { ts: t, nonce: nonceB }))).toMatchObject({ ok: true });
+    expect(Object.keys(JSON.parse(props.get('nonce.aa')!))).toHaveLength(2);
+    t += 8 * 60_000; // A is now 12 minutes old, B is 8
+    expect(await raw(script, await signed(SECRET, { action: 'ping' }, { ts: t, nonce: 'aa' + '2'.repeat(30) }))).toMatchObject({ ok: true });
+    expect(Object.keys(JSON.parse(props.get('nonce.aa')!)).sort()).toEqual([nonceB, 'aa' + '2'.repeat(30)].sort());
+  });
+
+  it('a full bucket refuses new requests (busy) instead of forgetting nonces that are still valid', async () => {
+    const props = new Map<string, string>();
+    const t = Date.now();
+    const full = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`bb${String(i).padStart(30, '0')}`, t]));
+    props.set('nonce.bb', JSON.stringify(full));
+    const script = loadAppsScript(SECRET, { props, now: () => t });
+    expect(await raw(script, await signed(SECRET, { action: 'ping' }, { ts: t, nonce: 'bb' + 'f'.repeat(30) }))).toMatchObject({ ok: false, error: 'busy' });
+    expect(await raw(script, await signed(SECRET, { action: 'ping' }, { ts: t, nonce: 'cc' + 'f'.repeat(30) }))).toMatchObject({ ok: true }); // other buckets unaffected
+    expect(Object.keys(JSON.parse(props.get('nonce.bb')!))).toHaveLength(120);
+  });
+
+  it('a damaged nonce record is treated as empty rather than breaking sync', async () => {
+    const props = new Map<string, string>([['nonce.dd', 'not json']]);
+    const script = loadAppsScript(SECRET, { props });
+    expect(await raw(script, await signed(SECRET, { action: 'ping' }, { nonce: 'dd' + '3'.repeat(30) }))).toMatchObject({ ok: true });
+  });
+
   it('after the 15-minute replay memory, an old request has long expired anyway', async () => {
     let t = Date.now();
     const script = loadAppsScript(SECRET, { now: () => t });
