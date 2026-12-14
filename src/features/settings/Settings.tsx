@@ -116,7 +116,7 @@ function UpdatesCard() {
       <p className="text-sm">PocketLedger version {__APP_VERSION__}</p>
       <p className="muted mt-1 text-[13px]">{u.lastChecked ? `Last checked ${fmt.time(new Date(u.lastChecked).toISOString())}. ` : ''}Updating keeps all your data and settings; nothing is re-entered.</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {u.ready && <button type="button" className="btn btn-primary" onClick={() => void u.apply()}><Download className="size-4" aria-hidden />Update now</button>}
+        {u.ready && <button type="button" className="btn btn-primary" disabled={u.applying} onClick={() => void u.apply()}><Download className="size-4" aria-hidden />{u.applying ? 'Updating…' : 'Update now'}</button>}
         <button type="button" className="btn" disabled={u.checking} onClick={() => void check()}><RefreshCw className={`size-4 ${u.checking ? 'animate-spin' : ''}`} aria-hidden />{u.checking ? 'Checking…' : 'Check for updates'}</button>
       </div>
       {!u.supported && <p className="muted mt-2 text-[13px]">Update checks need the installed app (or the website in a normal browser tab).</p>}
