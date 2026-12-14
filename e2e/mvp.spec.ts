@@ -169,6 +169,10 @@ test('works offline after the first load, and records made offline persist', asy
 });
 
 test('screens fit narrow phones and desktop without sideways scrolling', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button').first().waitFor();
+  // iPhone zooms on a quick double tap unless touch-action says otherwise (pinch-to-zoom stays available).
+  expect(await page.evaluate(() => [document.documentElement, document.body, document.querySelector('button')].map((el) => (el ? getComputedStyle(el).touchAction : '')))).toEqual(['manipulation', 'manipulation', 'manipulation']);
   await setUpLedger(page);
   for (const path of ['/#/', '/#/transactions', '/#/analytics', '/#/budget', '/#/more', '/#/accounts', '/#/cards', '/#/debt', '/#/backup', '/#/settings', '/#/categories', '/#/books', '/#/deleted', '/#/about']) {
     await page.goto(path);
