@@ -36,7 +36,7 @@ test('pinching is stopped from the first moment and after the app loads; one-fin
     const el = document.querySelector(s);
     return `${s}: ${el ? getComputedStyle(el).touchAction : 'missing'}`;
   }), parts);
-  expect(touchAction).toEqual(parts.map((s) => `${s}: pan-x pan-y`));
+  expect(touchAction).toEqual(parts.map((s) => `${s}: pan-y`));
 });
 
 test('no field is small enough to make an iPhone zoom in when you tap it', async ({ page }) => {

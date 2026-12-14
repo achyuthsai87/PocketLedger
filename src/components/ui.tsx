@@ -167,6 +167,29 @@ export function Sheet({ open: openProp, onClose, title, children, footer }: { op
   const ctxOpen = useContext(SheetOpen);
   const open = openProp && ctxOpen;
   const ref = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<{ top: number; height: number } | null>(null);
+  // While a sheet is open the page behind it stays put. On iPhone the keyboard doesn't shrink the page, so Safari
+  // scrolls it to reveal the field: follow the visible area instead and keep the sheet inside it.
+  useEffect(() => {
+    if (!open) return;
+    const main = document.getElementById('main');
+    const prevOverflow = main?.style.overflow ?? '';
+    if (main) main.style.overflow = 'hidden';
+    const vv = window.visualViewport;
+    const sync = () => {
+      if (!vv) return;
+      setView({ top: vv.offsetTop, height: vv.height });
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    };
+    sync();
+    vv?.addEventListener('resize', sync);
+    vv?.addEventListener('scroll', sync);
+    return () => {
+      vv?.removeEventListener('resize', sync);
+      vv?.removeEventListener('scroll', sync);
+      if (main) main.style.overflow = prevOverflow;
+    };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
@@ -182,12 +205,12 @@ export function Sheet({ open: openProp, onClose, title, children, footer }: { op
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-40" role="presentation">
-          <motion.div className="absolute inset-0 bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={onClose} />
+        <div className="fixed inset-x-0 z-40 overflow-hidden" role="presentation" style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
+          <motion.div className="absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={onClose} />
           <motion.div ref={ref} role="dialog" aria-modal="true" aria-label={title}
-            className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] max-w-xl flex-col rounded-t-[24px] bg-card shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
+            className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[24px] bg-card shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'tween', duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}>
-            <div className="row h-14 flex-none border-b border-line px-2">
+            <div className="row h-14 flex-none touch-none border-b border-line px-2">
               <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Close"><X className="size-5" aria-hidden /></button>
               <h2 className="h2 truncate">{title}</h2>
               <span className="w-[52px]" />

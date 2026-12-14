@@ -35,9 +35,17 @@
 @layer base {
   html, body, #root { height: 100%; }
   body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-  /* touch-action: fingers scroll the page but never zoom it, by pinching or by two quick taps
-     (iPhone also gets a pinch guard in index.html). */
-  * { min-width: 0; touch-action: pan-x pan-y; }
+  /* touch-action: fingers scroll the page up and down but never zoom it, by pinching or by two quick taps
+     (iPhone also gets a pinch guard in index.html). Sideways is allowed only inside things that scroll sideways
+     (chip rows, charts, tables), so the screen itself can't drift left and right. */
+  * { min-width: 0; touch-action: pan-y; }
+  .overflow-x-auto, .overflow-x-auto * { touch-action: pan-x pan-y; }
+  /* No rubber-banding of the whole page: only the scrolling area inside it moves. */
+  html, body { overscroll-behavior: none; overflow: hidden; }
+  /* No scroll bar: the thin bar iOS draws at the right edge while you scroll looks like a stray line in an app.
+     Scrolling itself is unchanged. */
+  * { scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; width: 0; height: 0; }
   button { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
   input, select, textarea { font-size: 16px; }

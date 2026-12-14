@@ -172,7 +172,7 @@ test('screens fit narrow phones and desktop without sideways scrolling', async (
   await page.goto('/');
   await page.getByRole('button').first().waitFor();
   // Fingers scroll but never zoom: no double-tap zoom, no pinch (see also e2e/zoom.spec.ts).
-  expect(await page.evaluate(() => [document.documentElement, document.body, document.querySelector('button')].map((el) => (el ? getComputedStyle(el).touchAction : '')))).toEqual(['pan-x pan-y', 'pan-x pan-y', 'pan-x pan-y']);
+  expect(await page.evaluate(() => [document.documentElement, document.body, document.querySelector('button')].map((el) => (el ? getComputedStyle(el).touchAction : '')))).toEqual(['pan-y', 'pan-y', 'pan-y']);
   await setUpLedger(page);
   for (const path of ['/#/', '/#/transactions', '/#/analytics', '/#/budget', '/#/more', '/#/accounts', '/#/cards', '/#/debt', '/#/backup', '/#/settings', '/#/categories', '/#/books', '/#/deleted', '/#/about']) {
     await page.goto(path);
