@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.16.1.
+Kept up to date as work continues. Last updated for v0.16.2.
 
 ## Open
 
