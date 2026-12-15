@@ -7,6 +7,7 @@ import { addMonths } from '@/domain/dates';
 import { formatBasisPoints, parseMoneyInput, parsePercentToBasisPoints, toInputString } from '@/domain/money';
 import { comparePayoff, MAX_MONTHS, STRATEGY_LABEL, validatePayoffDebt, type PayoffDebt, type PayoffStrategy } from '@/domain/payoff';
 import { ACCOUNT_TYPES } from '@/domain/types';
+import { PlannerExtras } from './PlannerExtras';
 
 interface Row { id: string; name: string; included: boolean; apr: string; min: string }
 
@@ -173,6 +174,7 @@ export function Planner() {
           )}
         </Card>
       )}
+      {plan && plan.monthsToFree !== null && <PlannerExtras debts={parsed.list} extraMinor={parsed.extra ?? 0} currency={currency} plan={plan} />}
       <p className="muted px-1 text-[12px]">Rates shown as typed ({rows.filter((r) => r.included && r.apr).map((r) => `${r.name} ${formatBasisPoints(parsePercentToBasisPoints(r.apr) ?? 0)}`).join(', ') || 'none yet'}).</p>
     </Page>
   );

@@ -301,3 +301,21 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
   }
   return out.sort((x, y) => (x.dueDate < y.dueDate ? -1 : x.dueDate > y.dueDate ? 1 : 0));
 }
+
+/* ------------------------------------------------------------------ */
+/* Utilization levels                                                  */
+/* ------------------------------------------------------------------ */
+
+export type UtilizationLevel = 'low' | 'moderate' | 'high' | 'very_high';
+
+/**
+ * Plain bands for awareness: under 30% low, 30-50% moderate, 50-90% high,
+ * 90% and over very high (including over the limit). Null without a limit.
+ * A tracking aid, not a statement about any credit score.
+ */
+export function utilizationLevel(u: number | null): UtilizationLevel | null {
+  if (u === null) return null;
+  return u >= 0.9 ? 'very_high' : u >= 0.5 ? 'high' : u >= 0.3 ? 'moderate' : 'low';
+}
+
+export const UTILIZATION_LABEL: Record<UtilizationLevel, string> = { low: 'Low', moderate: 'Moderate', high: 'High', very_high: 'Very high' };

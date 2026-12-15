@@ -6,7 +6,7 @@ import { useUI } from '@/app/ui';
 import { Card, EmptyState, Page, ProgressBar, Stat, StatusBadge } from '@/components/ui';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { cardSnapshot, chargesForDebt, paymentsToDebt, statementProgress, statementsFor, STATEMENT_STATUS_LABEL, type StatementStatus } from '@/domain/debt';
+import { cardSnapshot, chargesForDebt, utilizationLevel, paymentsToDebt, statementProgress, statementsFor, STATEMENT_STATUS_LABEL, type StatementStatus } from '@/domain/debt';
 import { periodContaining } from '@/domain/dates';
 import { accountHasEntries, linesByEntry } from '@/domain/journal';
 import { balanceBreakdown } from '@/domain/ledger';
@@ -15,13 +15,15 @@ import { holdingsSummary, unitsText } from '@/domain/holdings';
 import { formatBasisPoints } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { TxList } from '@/features/transactions/TxList';
+import { InterestCard } from './InterestCard';
+import { cardOverview } from '@/domain/cardOverview';
 import { buildItems } from '@/features/transactions/items';
 
 export const STATUS_TONE: Record<StatementStatus, 'good' | 'warn' | 'bad' | 'neutral'> = { paid: 'good', partially_paid: 'warn', due: 'warn', overdue: 'bad', upcoming: 'neutral' };
 
 export function utilizationTone(u: number | null): 'good' | 'warn' | 'bad' | 'neutral' {
-  if (u === null) return 'neutral';
-  return u >= 0.9 ? 'bad' : u >= 0.5 ? 'warn' : 'neutral';
+  const level = utilizationLevel(u);
+  return level === 'very_high' ? 'bad' : level === 'high' ? 'warn' : 'neutral';
 }
 
 export function AccountDetail() {
@@ -49,6 +51,7 @@ export function AccountDetail() {
   const payments = meta.liability ? paymentsToDebt(acc.id, L.state) : [];
   const lastPayment = payments.find((p) => p.entry.status === 'posted');
   const d = acc.debt ?? {};
+  const ov = meta.liability ? cardOverview(acc, L.state, bal, L.today, L.settings.reminderLeadDays) : null;
   const used = accountHasEntries(acc.id, L.state, { includeDeleted: true });
   const owed = -bal;
   const isInvestment = meta.cls === 'investment';
@@ -123,6 +126,9 @@ export function AccountDetail() {
             <Stat label="Interest paid (all time)" value={fmt.money(charges?.interestMinor ?? 0, cur)} />
             {(charges?.feesMinor ?? 0) > 0 && <Stat label="Fees paid (all time)" value={fmt.money(charges?.feesMinor ?? 0, cur)} />}
             <Stat label="Last payment" value={lastPayment ? fmt.money(lastPayment.amountMinor, lastPayment.currencyCode) : 'None yet'} sub={lastPayment ? fmt.date(lastPayment.entry.date) : undefined} />
+            {isCard && ov?.statementBalanceMinor != null && <Stat label="Statement balance" value={fmt.money(ov.statementBalanceMinor, cur)} sub={ov.statementDate ? `as of ${fmt.date(ov.statementDate)} · not the same as what you owe now` : undefined} />}
+            {ov?.nextDueDate && <Stat label="Next payment due" value={fmt.date(ov.nextDueDate)} sub={ov.dueIsEstimate ? 'estimated from the usual due day' : undefined} />}
+            {isCard && ov?.nextClosingDate && <Stat label="Next statement closes" value={fmt.date(ov.nextClosingDate)} sub="from the usual closing day" />}
             {isCard && d.statementCloseDay && <Stat label="Cycle closes" value={`Day ${d.statementCloseDay}`} />}
             {isCard && d.paymentDueDay && <Stat label="Payment due" value={`Day ${d.paymentDueDay}`} />}
             {!isCard && d.nextPaymentDate && <Stat label="Next payment" value={fmt.date(d.nextPaymentDate)} sub={d.paymentFrequency ?? undefined} />}
@@ -131,6 +137,8 @@ export function AccountDetail() {
           {d.notes && <p className="muted mt-3 text-sm">{d.notes}</p>}
         </Card>
       )}
+
+      {meta.liability && <InterestCard account={acc} />}
 
       {isCard && (
         <Card title="Statements">
