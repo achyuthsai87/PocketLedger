@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pathOfHash, ScrollMemory, shouldRestore } from '@/app/scrollMemory';
+import { BACK_STATE, isBackState, pathOfHash, ScrollMemory, shouldRestore } from '@/app/scrollMemory';
 
 describe('scroll memory', () => {
   it('remembers each screen separately and starts unknown screens at the top', () => {
@@ -44,13 +44,21 @@ describe('scroll memory', () => {
     expect(m.get('/budget')).toBe(0);
   });
 
-  it('restores on tabs, lists and Back, but opens an account page fresh', () => {
-    expect(shouldRestore('/', 'PUSH')).toBe(true);
-    expect(shouldRestore('/more', 'PUSH')).toBe(true);
-    expect(shouldRestore('/accounts', 'PUSH')).toBe(true);
+  it('restores on the five tabs, the browser Back and the on-screen Back arrow; anything opened by tapping into it starts at the top', () => {
+    for (const tab of ['/', '/transactions', '/analytics', '/budget', '/more']) expect(shouldRestore(tab, 'PUSH')).toBe(true);
+    expect(shouldRestore('/accounts', 'PUSH')).toBe(false);       // opened from More
+    expect(shouldRestore('/recurring', 'PUSH')).toBe(false);
     expect(shouldRestore('/accounts/abc', 'PUSH')).toBe(false);
     expect(shouldRestore('/accounts/abc', 'REPLACE')).toBe(false);
+    expect(shouldRestore('/accounts', 'POP')).toBe(true);          // browser Back
+    expect(shouldRestore('/accounts', 'PUSH', true)).toBe(true);   // Back arrow on a screen
     expect(shouldRestore('/accounts/abc', 'POP')).toBe(true);
+  });
+
+  it('recognises the Back arrow’s marker and nothing else', () => {
+    expect(isBackState(BACK_STATE)).toBe(true);
+    expect(isBackState({ back: true })).toBe(true);
+    for (const v of [null, undefined, {}, { back: 'yes' }, 'back', 1]) expect(isBackState(v)).toBe(false);
   });
 
   it('reads the route out of a hash', () => {

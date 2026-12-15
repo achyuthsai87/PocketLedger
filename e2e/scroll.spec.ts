@@ -54,3 +54,33 @@ test('opening an account page starts at the top, and Back returns to the list wh
   await expect(page).toHaveURL(/#\/accounts$/);
   await expect.poll(top).toBe(before);
 });
+
+test('a screen opened by tapping into it starts at the top; the Back arrow returns to where the list was', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 220 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  const nav = page.getByRole('navigation', { name: 'Main' }).last();
+  const top = () => page.evaluate(() => document.getElementById('main')!.scrollTop);
+  await nav.getByRole('link', { name: 'More' }).click();
+  await page.locator('#main a[href="#/accounts"]').first().click();
+  await expect(page).toHaveURL(/#\/accounts$/);
+  const links = page.locator('#main a[href^="#/accounts/"]');
+  await expect(links.first()).toBeVisible();
+  await page.waitForTimeout(250);
+  await page.evaluate(() => document.getElementById('main')!.scrollTo(0, 80));
+  await page.waitForTimeout(500);
+  const before = await top();
+  expect(before).toBeGreaterThan(40);
+  // Into an account and back with the on-screen arrow: the list is where it was.
+  await links.first().click();
+  await expect.poll(top).toBe(0);
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/#\/accounts$/);
+  await expect.poll(top).toBe(before);
+  // Out to More and into Accounts again by tapping: a fresh open, at the top.
+  await nav.getByRole('link', { name: 'More' }).click();
+  await page.locator('#main a[href="#/accounts"]').first().click();
+  await expect(page).toHaveURL(/#\/accounts$/);
+  await expect.poll(top).toBe(0);
+});
+

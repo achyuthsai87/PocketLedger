@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle
 import { Link } from 'react-router';
 import { useUI } from '@/app/ui';
 import { SheetOpen } from '@/app/sheetOpen';
+import { BACK_STATE } from '@/app/scrollMemory';
 
 /* ---------- layout ---------- */
 
@@ -12,7 +13,7 @@ export function Page({ title, action, children, back }: { title: string; action?
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="mx-auto w-full max-w-3xl px-4 pb-32 pt-2 lg:pb-12">
       <header className="flex min-h-14 items-center gap-2 py-2">
         {back && (
-          <Link to={back} className="btn btn-ghost -ml-3 px-3" aria-label="Back">
+          <Link to={back} state={BACK_STATE} className="btn btn-ghost -ml-3 px-3" aria-label="Back">
             <ChevronRight className="size-5 rotate-180" aria-hidden />
           </Link>
         )}
