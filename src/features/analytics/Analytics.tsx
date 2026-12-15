@@ -8,6 +8,9 @@ import { lastMonths } from '@/domain/dates';
 import { wealthHistory } from '@/domain/history';
 import { InsightsCard } from './InsightsCard';
 import { SavingsRateCard } from './SavingsRateCard';
+import { LeaksCard } from './LeaksCard';
+import { WhatIfCard } from './WhatIfCard';
+import { MonthlyReportCard } from './MonthlyReportCard';
 import { currenciesInUse, cashFlowSeries, categoryTotals, periodSummary } from '@/domain/reports';
 
 export function Analytics() {
@@ -46,11 +49,14 @@ export function Analytics() {
         </div>
       </Card>
       <InsightsCard currency={base} />
+      <MonthlyReportCard currency={base} />
       <SavingsRateCard currency={base} />
+      <LeaksCard currency={base} />
       <Card title="Spending by category"><CategoryBars rows={spend} currency={base} emptyText="No spending in this period." /></Card>
       <Card title="Income by category"><CategoryBars rows={income} currency={base} emptyText="No income in this period." /></Card>
       <Card title="Last 12 months"><CashFlowChart data={flow} currency={base} /></Card>
       {hasWorth && <Card title="Net worth, month by month"><TrendChart data={wealth} currency={base} name="Net worth" /><p className="muted mt-2 text-[12px]">Calculated from your recorded entries at the end of each month; pending entries and accounts that didn’t exist yet aren’t included.</p></Card>}
+      <WhatIfCard currency={base} />
       <p className="muted px-1 text-[13px]">Refunds reduce the category they were recorded in. Transfers, card and loan payments and balance adjustments are excluded. Each currency is reported on its own; amounts are never converted or added across currencies.</p>
     </Page>
   );

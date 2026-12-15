@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.14.0.
+Kept up to date as work continues. Last updated for v0.15.0.
 
 ## Open
 
@@ -17,7 +17,6 @@ Kept up to date as work continues. Last updated for v0.14.0.
 
 ## Not built yet (from the financial-intelligence spec)
 
-- Milestone 4: spending leak detector, subscription tracker (needs a subscription flag on recurring rules), what-if simulator, monthly health report, more transaction tools.
 - Milestone 5: SIP and investment tracking fields.
 
 ## Dropped by choice

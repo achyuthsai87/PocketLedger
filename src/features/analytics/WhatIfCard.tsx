@@ -1,0 +1,54 @@
+import { useMemo, useState } from 'react';
+import { useFmt, useLedger } from '@/app/ledger';
+import { Card, Field } from '@/components/ui';
+import { MoneyField } from '@/components/MoneyField';
+import { parseMoneyInput } from '@/domain/money';
+import { baseline, whatIf } from '@/domain/whatIf';
+
+const HORIZONS = [3, 6, 12, 24];
+
+/** Try a change and see what it would add up to. Nothing is saved or recorded. */
+export function WhatIfCard({ currency }: { currency: string }) {
+  const L = useLedger();
+  const fmt = useFmt();
+  const m = (n: number) => fmt.money(n, currency);
+  const base = useMemo(() => baseline(L.state, currency, L.today, L.prefs), [L.state, currency, L.today, L.prefs]);
+  const [cuts, setCuts] = useState<Record<string, number>>({});
+  const [income, setIncome] = useState('');
+  const [target, setTarget] = useState('');
+  const [months, setMonths] = useState(12);
+  if (base.months === 0) return null;
+  const top = base.categories.slice(0, 5);
+  const inc = parseMoneyInput(income, currency);
+  const tgt = parseMoneyInput(target, currency);
+  const r = whatIf({
+    baseline: base, cuts: Object.entries(cuts).map(([categoryId, percent]) => ({ categoryId, percent })),
+    incomeChangeMinor: inc.ok ? inc.minor : 0, months, targetMinor: tgt.ok ? tgt.minor : null, startingMinor: 0,
+  });
+  const name = (id: string) => L.categoriesById.get(id)?.name ?? 'Category';
+  return (
+    <Card title="What if…">
+      <p className="muted text-sm">Starting from your average of the last {base.months} completed {base.months === 1 ? 'month' : 'months'}: {m(base.incomeMinor)} in, {m(base.spendingMinor)} out, {base.keptMinor < 0 ? `−${m(-base.keptMinor)}` : m(base.keptMinor)} kept a month.</p>
+      <div className="mt-3 space-y-3">
+        {top.map((c) => (
+          <label key={c.categoryId} className="block">
+            <span className="tnum flex justify-between text-[15px]"><span>Spend {cuts[c.categoryId] ?? 0}% less on {name(c.categoryId)}</span><span className="muted">{m(c.amountMinor)}/mo</span></span>
+            <input type="range" min={0} max={100} step={5} value={cuts[c.categoryId] ?? 0} onChange={(e) => setCuts((p) => ({ ...p, [c.categoryId]: Number(e.target.value) }))} className="mt-1 w-full" aria-label={`Spend less on ${name(c.categoryId)}, percent`} />
+          </label>
+        ))}
+        <MoneyField label="Change in monthly income (use − for less)" value={income} onChange={setIncome} currency={currency} />
+        <MoneyField label="A savings goal to reach (optional)" value={target} onChange={setTarget} currency={currency} />
+        <Field label="Look ahead" htmlFor="wi-months">
+          <select id="wi-months" className="input" value={months} onChange={(e) => setMonths(Number(e.target.value))}>{HORIZONS.map((h) => <option key={h} value={h}>{h} months</option>)}</select>
+        </Field>
+      </div>
+      <div className="tnum mt-3 border-t border-line pt-3" aria-live="polite">
+        <p className="text-[15px]">Kept each month: {m(r.monthlyKeptBeforeMinor)} → <strong>{r.monthlyKeptAfterMinor < 0 ? `−${m(-r.monthlyKeptAfterMinor)}` : m(r.monthlyKeptAfterMinor)}</strong></p>
+        <p className="text-[15px]">Over {months} months that is {r.extraOverPeriodMinor < 0 ? `${m(-r.extraOverPeriodMinor)} less` : `${m(r.extraOverPeriodMinor)} more`} than today’s habits.</p>
+        {r.monthsToTarget !== null && <p className="text-[15px]">Goal reached in {r.monthsToTarget === 0 ? '0 months' : `${r.monthsToTarget} months`}{r.monthsToTargetBefore === null ? ' (never at today’s pace)' : r.monthsToTargetBefore !== r.monthsToTarget ? ` instead of ${r.monthsToTargetBefore}` : ''}.</p>}
+        {r.monthsToTarget === null && tgt.ok && tgt.minor > 0 && <p className="text-[15px]">At this pace the goal isn’t reached.</p>}
+      </div>
+      <p className="muted mt-3 text-[12px]">A simple projection from recent averages. Prices, pay and habits change, and nothing here is saved or recorded.</p>
+    </Card>
+  );
+}

@@ -1,10 +1,11 @@
-import { Check, CheckCircle2, Pencil, Trash2, Undo2 } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Sheet, TxIcon, kindLabel } from '@/components/ui';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { accountLine, categoryLines, LINE_CLASS_LABEL, ledgerName, lineClass, sumsByCurrency, transferParts } from '@/domain/journal';
+import { toInputString } from '@/domain/money';
 import { impliedRate, refundableRemaining } from '@/domain/validation';
 import type { Posting } from '@/domain/types';
 import { buildItems } from './items';
@@ -120,6 +121,9 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
     }
   };
 
+  /** Income and expenses with one account and one category can be copied as a new entry dated today. */
+  const canCopy = (entry.kind === 'expense' || entry.kind === 'income') && !!acct && cats.length <= 1 && !entry.refundOfId && !entry.deletedAt;
+  const copy = () => openSheet({ kind: 'entry', init: { mode: entry.kind as 'expense' | 'income', accountId: acct?.ledgerId, categoryId: cats[0]?.ledgerId, amount: acct ? toInputString(Math.abs(acct.amountMinor), acct.currencyCode) : undefined, merchant: entry.merchant ?? undefined, payer: entry.payer ?? undefined, notes: entry.notes ?? undefined } });
   const canRefund = entry.kind === 'expense' && !!acct && refundableRemaining(entry, L.state) > 0;
   return (
     <Sheet open onClose={onClose} title={item ? kindLabel(item.kind) : 'Entry'}
@@ -127,6 +131,7 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-primary flex-1" onClick={() => openSheet({ kind: 'entry', editId: entry.id })}><Pencil className="size-4" aria-hidden />Edit</button>
           {entry.status === 'pending' && !entry.deletedAt && <button type="button" className="btn flex-1" onClick={() => void markCleared()}><Check className="size-4" aria-hidden />Mark as cleared</button>}
+          {canCopy && <button type="button" className="btn flex-1" onClick={copy}><Copy className="size-4" aria-hidden />Copy</button>}
           {canRefund && acct && <button type="button" className="btn flex-1" onClick={() => openSheet({ kind: 'entry', init: { mode: 'refund', accountId: acct.ledgerId, categoryId: cats[0]?.ledgerId, refundOfId: entry.id } })}><Undo2 className="size-4" aria-hidden />Record refund</button>}
           <button type="button" className="btn btn-danger" onClick={() => void remove()} aria-label="Delete entry"><Trash2 className="size-4" aria-hidden /></button>
         </div>

@@ -104,6 +104,7 @@ export interface RuleInput {
   frequency: PaymentFrequency;
   startDate: ISODate;
   endDate?: ISODate | null;
+  isSubscription?: boolean | null;
   notes?: string | null;
 }
 

@@ -26,6 +26,7 @@ export function RuleSheet({ id, onClose }: { id?: string; onClose: () => void })
     frequency: (existing?.frequency ?? 'monthly') as PaymentFrequency,
     startDate: existing?.startDate ?? L.today,
     endDate: existing?.endDate ?? '',
+    isSubscription: !!existing?.isSubscription,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -46,7 +47,7 @@ export function RuleSheet({ id, onClose }: { id?: string; onClose: () => void })
       if (!r.ok) throw new ValidationError({ amountMinor: parseMoneyMessage(r.error, currency) });
       await saveRule(getDb(), {
         name: f.name, kind: f.kind, accountId: f.accountId, toAccountId: f.kind === 'transfer' ? f.toAccountId || null : null, amountMinor: r.minor,
-        categoryId: f.kind === 'transfer' ? null : f.categoryId || null, frequency: f.frequency, startDate: f.startDate, endDate: f.endDate || null,
+        categoryId: f.kind === 'transfer' ? null : f.categoryId || null, isSubscription: f.kind === 'expense' && f.isSubscription, frequency: f.frequency, startDate: f.startDate, endDate: f.endDate || null,
       }, { id, today: L.today });
       toast(existing ? 'Rule updated' : 'Rule added');
       onClose();
@@ -105,6 +106,7 @@ export function RuleSheet({ id, onClose }: { id?: string; onClose: () => void })
             {(Object.keys(FREQUENCY_LABEL) as PaymentFrequency[]).map((k) => <option key={k} value={k}>{FREQUENCY_LABEL[k]}</option>)}
           </select>
         </Field>
+        {f.kind === 'expense' && <Switch checked={f.isSubscription} onChange={(v) => set('isSubscription', v)} label="This is a subscription" hint="Lists it under Subscriptions with its yearly cost." />}
         <div className="grid grid-cols-2 gap-3">
           <Field label="First due" htmlFor="r-start" error={errors.startDate}><input id="r-start" type="date" className="input" value={f.startDate} disabled={used} onChange={(e) => set('startDate', e.target.value)} /></Field>
           <Field label="Ends (optional)" htmlFor="r-end" error={errors.endDate}><input id="r-end" type="date" className="input" value={f.endDate} onChange={(e) => set('endDate', e.target.value)} /></Field>
