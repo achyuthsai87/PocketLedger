@@ -13,6 +13,7 @@ import { clearUpgradeSnapshot } from '@/data/upgradeSnapshot';
 import { deviceTimeZone } from '@/domain/dates';
 import { SUPPORTED_CURRENCIES } from '@/domain/money';
 import { entryAmount, entryCurrency, linesByEntry } from '@/domain/journal';
+import { isEssentialCategory } from '@/domain/planning';
 import { SCHEMA_VERSION, type CategoryType, type JournalEntry, type Settings as S } from '@/domain/types';
 import { buildItems } from '@/features/transactions/items';
 
@@ -170,6 +171,11 @@ export function Categories() {
               ) : (
                 <>
                   <button type="button" className={`flex-1 text-left ${c.isArchived ? 'muted line-through' : ''}`} onClick={() => setEditing({ id: c.id, name: c.name })} aria-label={`Rename ${c.name}`}>{c.name}{c.systemKey ? <span className="muted ml-2 text-[12px]">used for debt reports</span> : null}</button>
+                  {c.type === 'expense' && (
+                    <button type="button" role="switch" aria-checked={isEssentialCategory(c)} className={`min-h-10 rounded-full border px-3 text-[13px] font-semibold ${isEssentialCategory(c) ? 'border-accent bg-accent/10 text-accent' : 'border-line text-ink2'}`} onClick={() => void act(() => repo.setCategoryEssential(getDb(), c.id, !isEssentialCategory(c)), isEssentialCategory(c) ? `${c.name} is no longer essential` : `${c.name} marked essential`)} aria-label={`${c.name}: essential spending`}>
+                      Essential
+                    </button>
+                  )}
                   <button type="button" className="btn btn-ghost px-3" onClick={() => void act(() => repo.setCategoryArchived(getDb(), c.id, !c.isArchived), c.isArchived ? 'Category restored' : 'Category archived')} aria-label={c.isArchived ? `Restore ${c.name}` : `Archive ${c.name}`}>
                     {c.isArchived ? <ArchiveRestore className="size-4" aria-hidden /> : <Archive className="size-4" aria-hidden />}
                   </button>
@@ -178,7 +184,7 @@ export function Categories() {
             </li>
           ))}
         </ul>
-        <p className="muted mt-2 text-[12px]">Archived categories stay on past entries but aren’t offered for new ones. Tap a name to rename it.</p>
+        <p className="muted mt-2 text-[12px]">Archived categories stay on past entries but aren’t offered for new ones. Tap a name to rename it. “Essential” marks the spending that has to be paid (rent, groceries…); it sets the size of your emergency-fund target.</p>
       </Card>
     </Page>
   );
