@@ -26,7 +26,7 @@ import { UpdatePrompt } from './UpdatePrompt';
 import { UpdateProvider } from './updates';
 import { SyncProvider } from './sync';
 import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from './splash';
-import { pathOfHash, ScrollMemory, shouldRestore } from './scrollMemory';
+import { isBackState, pathOfHash, ScrollMemory, shouldRestore } from './scrollMemory';
 
 // Screens loaded on demand (all are precached, so they still open offline).
 const BackupSync = lazy(() => import('@/features/backup/BackupSync'));
@@ -128,7 +128,7 @@ function Shell() {
     const path = loc.pathname;
     const resumed = firstScreen.current ? scrollToRestore() : 0;
     firstScreen.current = false;
-    const target = resumed || (shouldRestore(path, navType) ? memory.current.get(path) : 0);
+    const target = resumed || (shouldRestore(path, navType, isBackState(loc.state)) ? memory.current.get(path) : 0);
     let frame = 0;
     let tries = 0;
     let cancelled = false;
@@ -154,7 +154,7 @@ function Shell() {
       memory.current.settle(path);
     }
     return () => { cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
-  }, [loc.pathname, navType]);
+  }, [loc.pathname, loc.state, navType]);
   useEffect(() => {
     const save = () => rememberPlace(document.getElementById('main')?.scrollTop ?? 0);
     const onHide = () => { if (document.visibilityState === 'hidden') save(); };

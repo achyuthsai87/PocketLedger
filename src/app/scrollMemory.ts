@@ -2,14 +2,19 @@
  * Where each screen was scrolled to, kept while the app is open, so leaving a
  * screen and coming back puts you where you were instead of at the top.
  *
- * A screen starts at the top when you open it fresh from a list (an account's
- * page). Coming back with the browser's Back, or to a tab or a list, restores.
+ * A screen keeps its place when you come back to it: the five tabs, the
+ * browser's Back, or the on-screen Back arrow. A screen you open by tapping
+ * into it (Accounts from More, an account from the list) always starts at the top.
  */
-const DETAIL = /^\/accounts\/[^/]+$/;
+export const TAB_PATHS: readonly string[] = ['/', '/transactions', '/analytics', '/budget', '/more'];
 
-export function shouldRestore(pathname: string, navigationType: 'POP' | 'PUSH' | 'REPLACE'): boolean {
-  return navigationType === 'POP' || !DETAIL.test(pathname);
+export function shouldRestore(pathname: string, navigationType: 'POP' | 'PUSH' | 'REPLACE', viaBackArrow = false): boolean {
+  return navigationType === 'POP' || viaBackArrow || TAB_PATHS.includes(pathname);
 }
+
+/** Marks a link as a Back arrow, so the screen it returns to is restored. */
+export const BACK_STATE = { back: true } as const;
+export const isBackState = (state: unknown): boolean => !!state && typeof state === 'object' && (state as { back?: unknown }).back === true;
 
 /** The route in a hash such as "#/budget?x=1", without the query. */
 export function pathOfHash(hash: string): string {
