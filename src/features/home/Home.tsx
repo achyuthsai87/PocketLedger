@@ -14,6 +14,9 @@ import { lastMonths, periodContaining } from '@/domain/dates';
 import { cashFlowSeries, periodSummary } from '@/domain/reports';
 import { TxList } from '@/features/transactions/TxList';
 import { buildItems } from '@/features/transactions/items';
+import { financialOverview } from '@/domain/overview';
+import { SafeToSpendCard } from './SafeToSpendCard';
+import { PrioritiesCard } from './PrioritiesCard';
 
 export const REMINDER_LABEL: Record<ReminderStatus, string> = { overdue: 'Overdue', due_today: 'Due today', due_soon: 'Due soon', upcoming: 'Upcoming' };
 export const REMINDER_TONE: Record<ReminderStatus, 'bad' | 'warn' | 'neutral'> = { overdue: 'bad', due_today: 'warn', due_soon: 'warn', upcoming: 'neutral' };
@@ -51,6 +54,7 @@ export function Home() {
   const flow = useMemo(() => cashFlowSeries(L.state, lastMonths(6, L.today, L.prefs), base).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), income: p.income, spending: p.spending,
   })), [L.state, L.today, L.prefs, base, fmt]);
+  const o = useMemo(() => financialOverview(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
   const items = useMemo(() => buildItems(L), [L]);
   const billsDue = useMemo(() => dueOccurrences(L.recurring, L.today), [L.recurring, L.today]);
   const reminders = useMemo(() => upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 30), [L.state, L.today, L.settings.reminderLeadDays]);
@@ -69,10 +73,14 @@ export function Home() {
   return (
     <Page title="Home">
       <SampleBanner />
+      <SafeToSpendCard />
+      <PrioritiesCard />
       <Card>
         <p className="muted text-sm">Cash and bank</p>
         <p className="tnum mt-0.5 text-[40px] font-bold leading-tight tracking-tight">{fmt.money(t?.cash ?? 0, base)}</p>
         <div className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3">
+          <Stat label="Checking" value={fmt.money(o.checkingMinor, base)} />
+          <Stat label="Savings" value={fmt.money(o.savingsMinor, base)} />
           <Stat label="Card balances owed" value={fmt.money(t?.creditCardDebt ?? 0, base)} />
           <Stat label="Net worth" value={fmt.money(t?.netWorth ?? 0, base)} sub="Assets minus debts" />
         </div>
@@ -91,6 +99,11 @@ export function Home() {
           {s.movedToSavings !== 0 && <Stat label="Moved to savings" value={fmt.money(s.movedToSavings, base)} sub="Transfers, not income" />}
           {s.debtRepayments !== 0 && <Stat label="Debt repaid" value={fmt.money(s.debtRepayments, base)} sub="Card and loan payments" />}
         </div>
+        {period.kind === 'month' && period.start === periodContaining('month', L.today, L.prefs).start && o.lastMonthSameDays.entryCount > 0 && (
+          <p className="muted mt-3 text-[13px]">
+            Same {o.elapsedDays} {o.elapsedDays === 1 ? 'day' : 'days'} last month: income {fmt.money(o.lastMonthSameDays.income, base)}, spending {fmt.money(o.lastMonthSameDays.spending, base)}.
+          </p>
+        )}
         <details className="mt-3 text-[13px]">
           <summary className="muted min-h-10 cursor-pointer py-2">How these numbers are calculated</summary>
           <p className="muted">Spending is expenses (card purchases, interest and fees included) minus refunds. Net cash flow is income minus spending. Savings rate is net cash flow ÷ income, shown as N/A with no income. Transfers between your accounts, card and loan payments, pending entries and balance adjustments are never counted as income or spending. Reports use each entry’s date.</p>

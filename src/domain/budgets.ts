@@ -157,3 +157,30 @@ export function validateBudget(input: BudgetInput, ctx: { categories: readonly C
 export function withAmountFrom(amounts: readonly { effectiveFrom: ISODate; amountMinor: number }[], from: ISODate, amountMinor: number) {
   return [...amounts.filter((a) => a.effectiveFrom < from), { effectiveFrom: from, amountMinor }].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1));
 }
+
+/* ------------------------------------------------------------------ */
+/* Projection                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface BudgetProjection {
+  /** Spending so far plus the daily pace so far over the days left. An estimate, not a promise. */
+  projectedMinor: number;
+  willExceed: boolean;
+  /** How much over the limit the projection ends up; 0 when it doesn't. */
+  exceedByMinor: number;
+}
+
+/**
+ * A straight-line estimate of where this period will end. Returns null when
+ * it would mislead: the period hasn't started or has ended, fewer than 5 days
+ * (and under 15% of the period) have passed, or nothing net was spent yet.
+ */
+export function projectBudget(p: BudgetProgress, today: ISODate): BudgetProjection | null {
+  if (today < p.period.start || today > p.period.end || p.spentMinor <= 0) return null;
+  const total = diffDays(p.period.start, p.period.end) + 1;
+  const elapsed = diffDays(p.period.start, today) + 1;
+  if (elapsed < 5 && elapsed / total < 0.15) return null;
+  const projectedMinor = Math.round((p.spentMinor / elapsed) * total);
+  const exceedByMinor = Math.max(projectedMinor - p.amountMinor, 0);
+  return { projectedMinor, willExceed: exceedByMinor > 0, exceedByMinor };
+}

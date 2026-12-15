@@ -6,6 +6,7 @@ import { CategoryBars } from '@/components/CategoryBars';
 import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
 import { lastMonths } from '@/domain/dates';
 import { wealthHistory } from '@/domain/history';
+import { InsightsCard } from './InsightsCard';
 import { currenciesInUse, cashFlowSeries, categoryTotals, periodSummary } from '@/domain/reports';
 
 export function Analytics() {
@@ -43,6 +44,7 @@ export function Analytics() {
           <Stat label="Moved to savings" value={fmt.money(s.movedToSavings, base)} />
         </div>
       </Card>
+      <InsightsCard currency={base} />
       <Card title="Spending by category"><CategoryBars rows={spend} currency={base} emptyText="No spending in this period." /></Card>
       <Card title="Income by category"><CategoryBars rows={income} currency={base} emptyText="No income in this period." /></Card>
       <Card title="Last 12 months"><CashFlowChart data={flow} currency={base} /></Card>
