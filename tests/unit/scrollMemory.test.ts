@@ -25,6 +25,15 @@ describe('scroll memory', () => {
     expect(m.get('/')).toBe(900);
   });
 
+  it('a late scroll event after the screen changed is not recorded, even if the address went back to the old screen', () => {
+    const m = new ScrollMemory();
+    m.settle('/accounts');
+    m.record('/accounts', 80);
+    m.unsettle(); // the account page was rendered
+    m.record('/accounts', 0); // the clamp from swapping content arrives after the person already went Back
+    expect(m.get('/accounts')).toBe(80);
+  });
+
   it('never stores a negative position, and can forget a screen', () => {
     const m = new ScrollMemory();
     m.settle('/budget');

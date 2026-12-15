@@ -40,14 +40,17 @@ test('opening an account page starts at the top, and Back returns to the list wh
   const top = () => page.evaluate(() => document.getElementById('main')!.scrollTop);
   const links = page.locator('#main a[href^="#/accounts/"]');
   await expect(links.first()).toBeVisible();
+  await page.waitForTimeout(250); // let the screen finish settling before scrolling it
   const room = await page.evaluate(() => document.getElementById('main')!.scrollHeight - document.getElementById('main')!.clientHeight);
   expect(room).toBeGreaterThan(80);
   await page.evaluate(() => document.getElementById('main')!.scrollTo(0, 80));
-  await expect.poll(top).toBe(80);
+  await page.waitForTimeout(500); // late layout can nudge the page; note where it settles
+  const before = await top();
+  expect(before).toBeGreaterThan(40);
   await links.first().click();
   await expect(page).toHaveURL(/#\/accounts\/.+/);
   await expect.poll(top).toBe(0);
   await page.goBack();
   await expect(page).toHaveURL(/#\/accounts$/);
-  await expect.poll(top).toBe(80);
+  await expect.poll(top).toBe(before);
 });

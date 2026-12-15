@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
 import { HashRouter, NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { MotionConfig } from 'motion/react';
@@ -113,6 +113,9 @@ function Shell() {
   const navType = useNavigationType();
   const memory = useRef(new ScrollMemory());
   const firstScreen = useRef(true);
+  // Stop recording the moment a different screen is in the page (before the browser can deliver the
+  // scroll event that follows the content swap), so that event is never mistaken for the person scrolling.
+  useLayoutEffect(() => { memory.current.unsettle(); }, [loc.pathname]);
   useEffect(() => {
     const main = document.getElementById('main');
     if (!main) return;
@@ -130,11 +133,11 @@ function Shell() {
     let tries = 0;
     let cancelled = false;
     const stop = () => { cancelled = true; memory.current.settle(path); }; // the person took over: just follow their scrolling
-    // The screen may still be filling in (charts, data): wait up to ~0.4s for it to be tall enough.
+    // The screen may still be filling in (lazy code, charts, data): wait up to ~2s for it to be tall enough.
     const apply = () => {
       if (cancelled || !main) return;
       const room = main.scrollHeight - main.clientHeight;
-      if (target <= room || tries >= 25) {
+      if (target <= room || tries >= 120) {
         main.scrollTo?.(0, Math.min(target, Math.max(room, 0)));
         memory.current.settle(path);
         return;

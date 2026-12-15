@@ -37,6 +37,11 @@ export class ScrollMemory {
     this.settled = path;
   }
 
+  /** A different screen is being shown: stop recording until it has been put in place. */
+  unsettle(): void {
+    this.settled = null;
+  }
+
   forget(path: string): void {
     this.map.delete(path);
   }
