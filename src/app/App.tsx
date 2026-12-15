@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
-import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router';
+import { HashRouter, NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { MotionConfig } from 'motion/react';
 import { downloadBackup } from '@/features/backup/actions';
 import { todayIn } from '@/domain/dates';
@@ -26,6 +26,7 @@ import { UpdatePrompt } from './UpdatePrompt';
 import { UpdateProvider } from './updates';
 import { SyncProvider } from './sync';
 import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from './splash';
+import { pathOfHash, ScrollMemory, shouldRestore } from './scrollMemory';
 
 // Screens loaded on demand (all are precached, so they still open offline).
 const BackupSync = lazy(() => import('@/features/backup/BackupSync'));
@@ -106,16 +107,51 @@ function Shell() {
   const L = useLedger();
   const loc = useLocation();
   useEffect(() => { void requestPersistentStorage(); }, []);
-  // Coming back to the app after iOS reloaded it: the same screen, scrolled to where you were.
-  // Otherwise each screen starts at the top.
+  // Each screen remembers how far down you were. Coming back to it (a tab, a list, or Back) puts you
+  // there; opening an account's page fresh starts at the top. After iOS reloads the app, the same
+  // screen is restored from the saved place.
+  const navType = useNavigationType();
+  const memory = useRef(new ScrollMemory());
   const firstScreen = useRef(true);
   useEffect(() => {
     const main = document.getElementById('main');
-    const y = firstScreen.current ? scrollToRestore() : 0;
+    if (!main) return;
+    const onScroll = () => memory.current.record(pathOfHash(location.hash), main.scrollTop);
+    main.addEventListener('scroll', onScroll, { passive: true });
+    return () => main.removeEventListener('scroll', onScroll);
+  }, []);
+  useEffect(() => {
+    const main = document.getElementById('main');
+    const path = loc.pathname;
+    const resumed = firstScreen.current ? scrollToRestore() : 0;
     firstScreen.current = false;
-    if (y) requestAnimationFrame(() => main?.scrollTo?.(0, y));
-    else main?.scrollTo?.(0, 0);
-  }, [loc.pathname]);
+    const target = resumed || (shouldRestore(path, navType) ? memory.current.get(path) : 0);
+    let frame = 0;
+    let tries = 0;
+    let cancelled = false;
+    const stop = () => { cancelled = true; memory.current.settle(path); }; // the person took over: just follow their scrolling
+    // The screen may still be filling in (charts, data): wait up to ~0.4s for it to be tall enough.
+    const apply = () => {
+      if (cancelled || !main) return;
+      const room = main.scrollHeight - main.clientHeight;
+      if (target <= room || tries >= 25) {
+        main.scrollTo?.(0, Math.min(target, Math.max(room, 0)));
+        memory.current.settle(path);
+        return;
+      }
+      tries += 1;
+      frame = requestAnimationFrame(apply);
+    };
+    if (target > 0) {
+      main?.addEventListener('touchstart', stop, { passive: true, once: true });
+      main?.addEventListener('wheel', stop, { passive: true, once: true });
+      frame = requestAnimationFrame(apply);
+    } else {
+      main?.scrollTo?.(0, 0);
+      memory.current.settle(path);
+    }
+    return () => { cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
+  }, [loc.pathname, navType]);
   useEffect(() => {
     const save = () => rememberPlace(document.getElementById('main')?.scrollTop ?? 0);
     const onHide = () => { if (document.visibilityState === 'hidden') save(); };
