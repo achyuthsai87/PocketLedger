@@ -170,6 +170,8 @@ export interface Category {
   isSystem: boolean;
   /** Stable key for categories the app relies on (interest, fees). */
   systemKey?: string | null;
+  /** Essential spending (rent, groceries…) counts toward the emergency-fund target. Unset means the built-in default. */
+  isEssential?: boolean | null;
   isArchived: boolean;
   sortOrder: number;
   createdAt: string;

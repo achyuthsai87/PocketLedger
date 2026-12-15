@@ -6,16 +6,17 @@ import { budgetHistory, budgetPeriod, budgetProgress, daysLeft, projectBudget, s
 import { goalProgress } from '@/domain/goals';
 import { BudgetSheet } from './BudgetSheet';
 import { GoalSheet } from './GoalSheet';
+import { Plan } from './Plan';
 
-type Tab = 'budgets' | 'goals';
+type Tab = 'budgets' | 'goals' | 'plan';
 
 /** Monthly budgets and savings goals. Both are read against the journal and never write to it. */
 export function Budget() {
   const [tab, setTab] = useState<Tab>('budgets');
   return (
     <Page title="Budget">
-      <Segmented label="Budget section" value={tab} onChange={setTab} options={[{ value: 'budgets', label: 'Budgets' }, { value: 'goals', label: 'Goals' }]} />
-      {tab === 'budgets' ? <Budgets /> : <Goals />}
+      <Segmented label="Budget section" value={tab} onChange={setTab} options={[{ value: 'budgets', label: 'Budgets' }, { value: 'goals', label: 'Goals' }, { value: 'plan', label: 'Plan' }]} />
+      {tab === 'budgets' ? <Budgets /> : tab === 'goals' ? <Goals /> : <Plan />}
     </Page>
   );
 }

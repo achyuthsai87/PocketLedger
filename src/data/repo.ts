@@ -329,6 +329,10 @@ export async function setCategoryArchived(db: PocketLedgerDB, id: string, isArch
   await db.categories.update(id, { isArchived, updatedAt: nowISO() });
 }
 
+export async function setCategoryEssential(db: PocketLedgerDB, id: string, isEssential: boolean): Promise<void> {
+  await db.categories.update(id, { isEssential, updatedAt: nowISO() });
+}
+
 /* ---------------- statements ---------------- */
 
 export async function saveStatement(db: PocketLedgerDB, input: StatementInput, id?: string): Promise<string> {
