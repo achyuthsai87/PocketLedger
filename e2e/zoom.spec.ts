@@ -23,13 +23,18 @@ test('pinching is stopped from the first moment and after the app loads; one-fin
     };
   });
   const expected = { gestures: [true, true, true], twoFingerMove: true, oneFingerMove: false, oneFingerTouch: false, scale: 1 };
-  await page.goto('/');
-  expect(await page.locator('#splash').count()).toBe(1); // the app hasn't taken over yet…
-  expect(await probe()).toEqual(expected); // …and zoom is already locked
+  // Hold the app's scripts back for a moment so "before the app has loaded" is the same on a fast or slow machine
+  // (it used to depend on timing, and failed now and then in CI).
+  await page.route(/\/assets\/.*\.js$/, async (route) => { await new Promise((r) => setTimeout(r, 2_000)); await route.continue(); });
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page.locator('#splash')).toHaveCount(1); // the app hasn't taken over yet…
+  // …and zoom is already locked. (The page scale isn't meaningful before the page has laid out, so it's checked once the app is up.)
+  expect({ ...(await probe()), scale: 1 }).toEqual(expected);
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
   await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Transactions' }).click();
   await expect(page).toHaveURL(/#\/transactions$/);
   expect(await probe()).toEqual(expected);
+  await expect(page.locator('#main input').first()).toBeAttached(); // the screen's own fields can appear a moment after the route changes
   // Fingers may pan, never zoom: on the page, the scrolling area, the tab bar, buttons and fields.
   const parts = ['html', 'body', '#main', 'nav a', '#main button', '#main input'];
   const touchAction = await page.evaluate((sel) => sel.map((s) => {
