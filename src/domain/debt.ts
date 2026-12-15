@@ -1,4 +1,5 @@
 import { addDays, addMonths, daysInMonth, diffDays, inPeriod, makeDate, parts, type ISODate, type Period } from './dates';
+import { balancesByAccount } from './ledger';
 import { accountLine, isCounted, isLive, linesByEntry, transferParts, type Books } from './journal';
 import { ACCOUNT_TYPES, type Account, type CardStatement, type JournalEntry, type LedgerState, type Posting } from './types';
 
@@ -260,6 +261,7 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
   const out: UpcomingPayment[] = [];
   const horizon = addDays(today, horizonDays);
   const lines = linesByEntry(state.postings);
+  const balances = balancesByAccount(state);
   for (const a of state.accounts) {
     if (a.isArchived || !ACCOUNT_TYPES[a.accountType].liability) continue;
     const d = a.debt ?? {};
@@ -272,11 +274,13 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
         out.push({ accountId: a.id, currency: a.currencyCode, dueDate: p.statement.dueDate, amountMinor: minLeft ? p.remainingMinimumMinor : p.remainingMinor, source: 'statement', label: minLeft ? 'minimum' : 'statement_balance', status: reminderStatus(today, p.statement.dueDate, leadDays), statementId: p.statement.id });
       }
       const coversToday = progress.some((p) => p.statement.dueDate >= today);
-      if (!open.length && !coversToday && d.paymentDueDay) {
+      // A guess from the usual due day only matters while something is owed, and never exceeds what is owed.
+      const owed = Math.max(-(balances.get(a.id) ?? 0), 0);
+      if (!open.length && !coversToday && d.paymentDueDay && owed > 0) {
         const { y, m } = parts(today);
         let due = makeDate(y, m, Math.min(d.paymentDueDay, daysInMonth(y, m)));
         if (due < today) due = addMonths(due, 1, d.paymentDueDay);
-        if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: d.minimumPaymentMinor ?? null, source: 'estimate', label: 'minimum', status: reminderStatus(today, due, leadDays) });
+        if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: d.minimumPaymentMinor != null ? Math.min(d.minimumPaymentMinor, owed) : null, source: 'estimate', label: 'minimum', status: reminderStatus(today, due, leadDays) });
       }
     } else if (d.nextPaymentDate) {
       const freq = d.paymentFrequency ?? 'monthly';

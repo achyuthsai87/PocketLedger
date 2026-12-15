@@ -23,3 +23,15 @@ test('Copy starts a new entry from an old one, and the new insight cards fit on 
     expect(over.doc, `${path} doc`).toBeLessThanOrEqual(0);
   }
 });
+
+test('a month that starts on the 15th ends on the 14th: the safe-to-spend card follows the setting', async ({ page }) => {
+  await setUpLedger(page);
+  await page.goto('/#/settings');
+  await page.getByLabel('Months start on day').selectOption('15');
+  await page.goto('/#/');
+  await expect(page.getByText(/Left until \w+ 14\b/)).toBeVisible();
+  await page.goto('/#/settings');
+  await page.getByLabel('Months start on day').selectOption('1');
+  await page.goto('/#/');
+  await expect(page.getByText(/Left until \w+ (28|29|30|31)\b/)).toBeVisible();
+});
