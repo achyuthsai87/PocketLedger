@@ -40,6 +40,7 @@ export async function saveRule(db: PocketLedgerDB, input: RuleInput, opts: { id?
       startDate: fixed.startDate,
       endDate: fixed.endDate || null,
       isPaused: existing?.isPaused ?? false,
+      isSubscription: fixed.kind === 'expense' ? !!fixed.isSubscription : false,
       handled: existing?.handled ?? [],
       notes: fixed.notes?.trim() || null,
       createdAt: existing?.createdAt ?? now,

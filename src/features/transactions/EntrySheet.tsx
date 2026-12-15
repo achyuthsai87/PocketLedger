@@ -60,6 +60,9 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
       refundOfId: init?.refundOfId ?? '',
       statementId: init?.statementId ?? '',
       amount: init?.amount ?? '',
+      merchant: init?.merchant ?? '',
+      payer: init?.payer ?? '',
+      notes: init?.notes ?? '',
     };
   });
   const [errors, setErrors] = useState<Record<string, string>>({});

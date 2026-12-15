@@ -13,6 +13,9 @@ export interface EntryFormInit {
   refundOfId?: string;
   statementId?: string;
   amount?: string;
+  merchant?: string;
+  payer?: string;
+  notes?: string;
 }
 
 export interface SplitRow {

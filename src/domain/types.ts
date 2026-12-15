@@ -343,6 +343,8 @@ export interface RecurringRule {
   startDate: ISODate;
   endDate?: ISODate | null;
   isPaused: boolean;
+  /** A bill you pay to keep a service (streaming, software…). Only used to list and total subscriptions. */
+  isSubscription?: boolean | null;
   handled: HandledOccurrence[];
   notes?: string | null;
   createdAt: string;

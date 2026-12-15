@@ -1,0 +1,53 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { UIProvider } from '@/app/ui';
+import { LedgerProvider } from '@/app/ledger';
+import { getDb } from '@/data/db';
+import * as repo from '@/data/repo';
+import { saveRule } from '@/data/recurring';
+import { addDays, todayIn } from '@/domain/dates';
+import { Recurring } from '@/features/recurring/Recurring';
+import { Analytics } from '@/features/analytics/Analytics';
+
+const today = todayIn();
+let checking = '';
+beforeEach(async () => {
+  const db = getDb();
+  await db.open();
+  await repo.clearAllData(db);
+  checking = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 500_000, openingDate: '2020-01-01' });
+});
+afterEach(() => localStorage.clear());
+const shell = (ui: React.ReactNode) => render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}>{ui}</LedgerProvider></UIProvider></MemoryRouter>);
+
+describe('Subscriptions', () => {
+  it('lists flagged bills with their yearly cost, and the flag can be turned on in the rule sheet', async () => {
+    const db = getDb();
+    await saveRule(db, { name: 'Netflix', kind: 'expense', accountId: checking, amountMinor: 1_599, categoryId: 'sys-subscriptions', frequency: 'monthly', startDate: addDays(today, 5), isSubscription: true }, { today });
+    await saveRule(db, { name: 'Rent', kind: 'expense', accountId: checking, amountMinor: 90_000, categoryId: 'sys-housing', frequency: 'monthly', startDate: addDays(today, 6) }, { today });
+    const user = userEvent.setup();
+    shell(<Recurring />);
+    expect(await screen.findByText('Subscriptions')).toBeInTheDocument();
+    expect(screen.getByText('$191.88/yr')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Edit subscription: Rent')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Edit subscription: Netflix' }));
+    expect(await screen.findByRole('switch', { name: /This is a subscription/ })).toBeChecked();
+  }, 20_000);
+});
+
+describe('Analytics insight cards', () => {
+  it('shows the monthly report, leaks and what-if once there is a month of history, without writing anything', async () => {
+    const db = getDb();
+    const start = addDays(today, -40);
+    await repo.addEntry(db, { type: 'income', accountId: checking, amountMinor: 300_000, date: start, categoryId: 'sys-salary' });
+    await repo.addEntry(db, { type: 'expense', accountId: checking, amountMinor: 20_000, date: addDays(start, 1), categoryId: 'sys-dining', merchant: 'Cafe' });
+    const before = (await db.entries.count()) + (await db.postings.count());
+    shell(<Analytics />);
+    expect(await screen.findByText('Monthly report')).toBeInTheDocument();
+    expect(screen.getByText('Money leaks to check')).toBeInTheDocument();
+    expect(screen.getByText('What if…')).toBeInTheDocument();
+    expect((await db.entries.count()) + (await db.postings.count())).toBe(before);
+  }, 20_000);
+});

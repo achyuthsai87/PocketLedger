@@ -13,6 +13,7 @@ import { dueOccurrences, FREQUENCY_LABEL, monthlyEquivalent, nextOccurrence, upc
 import { ValidationError } from '@/domain/validation';
 import { REMINDER_LABEL, REMINDER_TONE } from '@/features/home/Home';
 import { RuleSheet } from './RuleSheet';
+import { SubscriptionsCard } from './SubscriptionsCard';
 
 const KIND_WORD = { expense: 'Bill', income: 'Income', transfer: 'Transfer' } as const;
 
@@ -79,6 +80,7 @@ export function Recurring() {
           </ul>
         </Card>
       )}
+      <SubscriptionsCard onOpen={setEditing} />
       {editing && <RuleSheet id={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </Page>
   );
