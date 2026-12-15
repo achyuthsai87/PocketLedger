@@ -6,6 +6,7 @@ import { MoneyField } from '@/components/MoneyField';
 import { parseMoneyInput } from '@/domain/money';
 import { beforeYouBuy, emergencyFund, paymentCalendar, savingsBuckets, sinkingFunds, TIGHT_SHARE, type PayFrom } from '@/domain/planning';
 import type { SafeToSpendInput } from '@/domain/safeToSpend';
+import { SipCalculator } from './SipCalculator';
 
 const VERDICT = {
   comfortable: { tone: 'good', text: 'Fits comfortably' },
@@ -102,6 +103,8 @@ export function Plan() {
           </ul>
         </Card>
       )}
+
+      <SipCalculator />
 
       <Card title="Next 30 days">
         {calendar.days.length ? (

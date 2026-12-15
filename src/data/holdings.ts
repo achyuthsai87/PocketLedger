@@ -23,6 +23,8 @@ export async function saveHolding(db: PocketLedgerDB, input: HoldingInput, opts:
       costMinor: input.costMinor,
       valueMinor: input.valueMinor,
       valueDate: input.valueDate,
+      assetClass: input.assetClass ?? null,
+      sip: input.sip ? { amountMinor: input.sip.amountMinor, frequency: input.sip.frequency, startDate: input.sip.startDate, endDate: input.sip.endDate || null } : null,
       notes: input.notes?.trim() || null,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,

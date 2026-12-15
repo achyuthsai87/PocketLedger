@@ -363,6 +363,18 @@ export interface PlanState {
 /* journal. The account's recorded balance stays what the books say.     */
 /* ------------------------------------------------------------------ */
 
+export const ASSET_CLASSES = ['stock', 'fund', 'etf', 'bond', 'cash', 'other'] as const;
+export type AssetClass = (typeof ASSET_CLASSES)[number];
+
+/** A regular investment plan (SIP) for a holding. A plan you keep, not a transaction: it never writes to the journal. */
+export interface SipPlan {
+  /** Per instalment, in the account's minor units. */
+  amountMinor: number;
+  frequency: PaymentFrequency;
+  startDate: ISODate;
+  endDate?: ISODate | null;
+}
+
 export interface Holding {
   id: string;
   accountId: string;
@@ -376,6 +388,10 @@ export interface Holding {
   /** Total worth on `valueDate`, in the account's minor units. */
   valueMinor: number;
   valueDate: ISODate;
+  /** Optional label used to see how your holdings are spread. */
+  assetClass?: AssetClass | null;
+  /** Optional regular investment plan. */
+  sip?: SipPlan | null;
   notes?: string | null;
   createdAt: string;
   updatedAt: string;

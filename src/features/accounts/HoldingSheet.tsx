@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Field, Sheet } from '@/components/ui';
+import { Field, Sheet, Switch } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { getDb } from '@/data/db';
 import * as holdingsData from '@/data/holdings';
-import { parseUnits, unitsText } from '@/domain/holdings';
+import { ASSET_CLASS_LABEL, parseUnits, unitsText } from '@/domain/holdings';
+import { FREQUENCY_LABEL } from '@/domain/recurring';
+import { ASSET_CLASSES, type AssetClass, type PaymentFrequency } from '@/domain/types';
 import { parseMoneyInput, parseMoneyMessage, toInputString } from '@/domain/money';
 import { ValidationError } from '@/domain/validation';
 
@@ -24,11 +26,17 @@ export function HoldingSheet({ accountId, id, onClose }: { accountId: string; id
     value: existing ? toInputString(existing.valueMinor, cur) : '',
     valueDate: existing?.valueDate ?? L.today,
     notes: existing?.notes ?? '',
+    assetClass: (existing?.assetClass ?? '') as AssetClass | '',
+    sipOn: !!existing?.sip,
+    sipAmount: existing?.sip ? toInputString(existing.sip.amountMinor, cur) : '',
+    sipFrequency: (existing?.sip?.frequency ?? 'monthly') as PaymentFrequency,
+    sipStart: existing?.sip?.startDate ?? L.today,
+    sipEnd: existing?.sip?.endDate ?? '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
   if (!acc) return null;
 
   async function save() {
@@ -46,6 +54,8 @@ export function HoldingSheet({ accountId, id, onClose }: { accountId: string; id
     const input = {
       accountId, name: f.name, symbol: f.symbol, unitsMicro: u.ok ? u.micro : 0,
       costMinor: money('cost', f.cost), valueMinor: money('value', f.value), valueDate: f.valueDate, notes: f.notes,
+      assetClass: f.assetClass || null,
+      sip: f.sipOn ? { amountMinor: money('sipAmount', f.sipAmount), frequency: f.sipFrequency, startDate: f.sipStart, endDate: f.sipEnd || null } : null,
     };
     try {
       if (Object.keys(e).length) throw new ValidationError({});
@@ -81,6 +91,25 @@ export function HoldingSheet({ accountId, id, onClose }: { accountId: string; id
           <MoneyField label="Total paid (cost)" value={f.cost} onChange={(v) => set('cost', v)} currency={cur} error={errors.cost} hint="All you paid for these units, fees included." />
           <MoneyField label="Worth now" value={f.value} onChange={(v) => set('value', v)} currency={cur} error={errors.value} hint={existing ? `Was ${fmt.money(existing.valueMinor, cur)} on ${fmt.date(existing.valueDate)}.` : undefined} />
         </div>
+        <Field label="Type (optional)" htmlFor="h-class" error={errors.assetClass} hint="Lets you see how your holdings are spread.">
+          <select id="h-class" className="input" value={f.assetClass} onChange={(ev) => set('assetClass', ev.target.value as AssetClass | '')}>
+            <option value="">Not set</option>
+            {ASSET_CLASSES.map((c) => <option key={c} value={c}>{ASSET_CLASS_LABEL[c]}</option>)}
+          </select>
+        </Field>
+        <Switch checked={f.sipOn} onChange={(v) => set('sipOn', v)} label="Regular investment (SIP)" hint="A plan you note here. It doesn’t move any money by itself." />
+        {f.sipOn && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <MoneyField label="Each instalment" value={f.sipAmount} onChange={(v) => set('sipAmount', v)} currency={cur} error={errors.sipAmount} />
+            <Field label="Repeats" htmlFor="h-sipfreq" error={errors.sipFrequency}>
+              <select id="h-sipfreq" className="input" value={f.sipFrequency} onChange={(ev) => set('sipFrequency', ev.target.value as PaymentFrequency)}>
+                {(Object.keys(FREQUENCY_LABEL) as PaymentFrequency[]).map((k) => <option key={k} value={k}>{FREQUENCY_LABEL[k]}</option>)}
+              </select>
+            </Field>
+            <Field label="First instalment" htmlFor="h-sipstart" error={errors.sipStart}><input id="h-sipstart" type="date" className="input" value={f.sipStart} onChange={(ev) => set('sipStart', ev.target.value)} /></Field>
+            <Field label="Ends (optional)" htmlFor="h-sipend" error={errors.sipEnd}><input id="h-sipend" type="date" className="input" value={f.sipEnd} onChange={(ev) => set('sipEnd', ev.target.value)} /></Field>
+          </div>
+        )}
         <Field label="Notes (optional)" htmlFor="h-notes" error={errors.notes}><input id="h-notes" className="input" value={f.notes} maxLength={500} onChange={(ev) => set('notes', ev.target.value)} /></Field>
         {errors.form && <p role="alert" className="text-sm text-bad">{errors.form}</p>}
         <button type="submit" hidden aria-hidden tabIndex={-1} />

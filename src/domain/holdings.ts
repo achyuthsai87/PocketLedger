@@ -1,5 +1,5 @@
 import { isISODate, type ISODate } from './dates';
-import { ACCOUNT_TYPES, type Account, type Holding } from './types';
+import { ACCOUNT_TYPES, ASSET_CLASSES, type Account, type AssetClass, type Holding, type PaymentFrequency, type SipPlan } from './types';
 
 /**
  * Holdings: what is inside an investment account. Each one has units, the
@@ -38,8 +38,13 @@ export interface HoldingInput {
   costMinor: number;
   valueMinor: number;
   valueDate: ISODate;
+  assetClass?: AssetClass | null;
+  sip?: SipPlan | null;
   notes?: string | null;
 }
+
+export const ASSET_CLASS_LABEL: Record<AssetClass, string> = { stock: 'Stock', fund: 'Mutual fund', etf: 'ETF', bond: 'Bond', cash: 'Cash-like', other: 'Other' };
+const SIP_FREQUENCIES: PaymentFrequency[] = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'];
 
 export function validateHolding(input: HoldingInput, accounts: readonly Account[], today: ISODate): Record<string, string> {
   const e: Record<string, string> = {};
@@ -56,6 +61,14 @@ export function validateHolding(input: HoldingInput, accounts: readonly Account[
   if (!Number.isSafeInteger(input.valueMinor) || input.valueMinor < 0 || input.valueMinor > MAX_MINOR) e.value = 'Enter what it’s worth now (0 or more).';
   if (!isISODate(input.valueDate)) e.valueDate = 'Choose the date of this value.';
   else if (input.valueDate > today) e.valueDate = 'The value date can’t be in the future.';
+  if (input.assetClass != null && !ASSET_CLASSES.includes(input.assetClass)) e.assetClass = 'Choose one of the listed types.';
+  if (input.sip) {
+    const p = input.sip;
+    if (!Number.isSafeInteger(p.amountMinor) || p.amountMinor <= 0 || p.amountMinor > MAX_MINOR) e.sipAmount = 'Enter the amount of each instalment, above zero.';
+    if (!SIP_FREQUENCIES.includes(p.frequency)) e.sipFrequency = 'Choose how often it repeats.';
+    if (!isISODate(p.startDate)) e.sipStart = 'Choose the first instalment date.';
+    if (p.endDate && (!isISODate(p.endDate) || (isISODate(p.startDate) && p.endDate < p.startDate))) e.sipEnd = 'The end date must be on or after the start.';
+  }
   if (input.notes && input.notes.length > 500) e.notes = 'Keep notes under 500 characters.';
   return e;
 }
