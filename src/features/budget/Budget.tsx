@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { PiggyBank, Plus, Target } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, EmptyState, Page, ProgressBar, Segmented, StatusBadge } from '@/components/ui';
-import { budgetHistory, budgetPeriod, budgetProgress, daysLeft, spendingByCategory, type BudgetProgress } from '@/domain/budgets';
+import { budgetHistory, budgetPeriod, budgetProgress, daysLeft, projectBudget, spendingByCategory, type BudgetProgress } from '@/domain/budgets';
 import { goalProgress } from '@/domain/goals';
 import { BudgetSheet } from './BudgetSheet';
 import { GoalSheet } from './GoalSheet';
@@ -67,7 +67,7 @@ function Budgets() {
                       </span>
                     </div>
                     <div className="mt-2"><ProgressBar value={p.ratio} tone={p.status === 'over' ? 'bad' : p.status === 'near' ? 'warn' : 'good'} label={`${name(p)} used`} /></div>
-                    <p className="muted mt-1 text-[13px]">{daysLeft(p.period, L.today)} days left</p>
+                    <p className="muted mt-1 text-[13px]">{daysLeft(p.period, L.today)} days left{(() => { const pr = projectBudget(p, L.today); return pr ? ` · on pace to end near ${fmt.money(pr.projectedMinor, p.budget.currencyCode)}${pr.willExceed ? ', over the limit' : ''} (estimate)` : ''; })()}</p>
                   </button>
                 </li>
               ))}
