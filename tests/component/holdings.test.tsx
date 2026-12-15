@@ -95,3 +95,49 @@ describe('account page holdings', () => {
     expect(within(document.body).queryByText('Add holding')).toBeNull();
   }, 20_000);
 });
+
+describe('SIP and type on a holding', () => {
+  it('saves a type and a regular investment plan, shows it on the account, and changes no balance', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<UIProvider><LedgerProvider fallback={<p>loading</p>}><HoldingSheet accountId={inv} onClose={onClose} /><Toaster /></LedgerProvider></UIProvider>);
+    const name = await screen.findByLabelText('Name');
+    await waitFor(() => expect(name).toHaveFocus()); // the sheet moves focus here after opening; wait for it so later typing isn't pulled back
+    await user.click(name);
+    await user.paste('Index fund');
+    await user.click(screen.getByLabelText('Units held'));
+    await user.paste('2.5');
+    await user.click(screen.getByLabelText('Total paid (cost)', { selector: 'input' }));
+    await user.paste('800');
+    await user.click(screen.getByLabelText('Worth now', { selector: 'input' }));
+    await user.paste('950');
+    await user.selectOptions(screen.getByLabelText('Type (optional)'), 'etf');
+    await user.click(screen.getByRole('switch', { name: /Regular investment/ }));
+    await user.click(screen.getByLabelText('Each instalment', { selector: 'input' }));
+    await user.paste('250');
+    await user.click(screen.getByRole('button', { name: 'Add holding' }));
+    await waitFor(() => expect(onClose, `not saved: ${[...document.body.querySelectorAll('[role=alert]')].map((x) => x.textContent).join(' | ')} | values ${[...document.body.querySelectorAll('input,select')].map((x) => (x as HTMLInputElement).value).join(',')}`).toHaveBeenCalled(), { timeout: 10_000 });
+    expect(await getDb().holdings.toArray()).toMatchObject([{ name: 'Index fund', assetClass: 'etf', sip: { amountMinor: 25_000, frequency: 'monthly', startDate: today, endDate: null } }]);
+    expect(balancesByAccount(await repo.loadState(getDb())).get(inv)).toBe(100_000);
+    expect(await getDb().entries.count()).toBe(2); // only the two opening balances
+  }, 20_000);
+
+  it('asks for the instalment amount when the plan is on', async () => {
+    const user = userEvent.setup();
+    render(<UIProvider><LedgerProvider fallback={<p>loading</p>}><HoldingSheet accountId={inv} onClose={vi.fn()} /><Toaster /></LedgerProvider></UIProvider>);
+    const name = await screen.findByLabelText('Name');
+    await waitFor(() => expect(name).toHaveFocus()); // the sheet moves focus here after opening; wait for it so later typing isn't pulled back
+    await user.click(name);
+    await user.paste('Fund');
+    await user.click(screen.getByLabelText('Units held'));
+    await user.paste('1');
+    await user.click(screen.getByLabelText('Total paid (cost)', { selector: 'input' }));
+    await user.paste('10');
+    await user.click(screen.getByLabelText('Worth now', { selector: 'input' }));
+    await user.paste('10');
+    await user.click(screen.getByRole('switch', { name: /Regular investment/ }));
+    await user.click(screen.getByRole('button', { name: 'Add holding' }));
+    expect(await screen.findAllByText('Enter an amount.')).not.toHaveLength(0);
+    expect(await getDb().holdings.count()).toBe(0);
+  }, 20_000);
+});

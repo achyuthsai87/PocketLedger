@@ -12,6 +12,7 @@ import { accountHasEntries, linesByEntry } from '@/domain/journal';
 import { balanceBreakdown } from '@/domain/ledger';
 import { statementCheck } from '@/domain/reconcile';
 import { holdingsSummary, unitsText } from '@/domain/holdings';
+import { FREQUENCY_LABEL } from '@/domain/recurring';
 import { formatBasisPoints } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { TxList } from '@/features/transactions/TxList';
@@ -193,7 +194,7 @@ export function AccountDetail() {
                     <button type="button" className="row min-h-14 w-full py-2 text-left" onClick={() => openSheet({ kind: 'holding', accountId: acc.id, id: l.holding.id })} aria-label={`Edit ${l.holding.name}`}>
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{l.holding.name}{l.holding.symbol ? ` · ${l.holding.symbol}` : ''}</span>
-                        <span className="muted block text-[13px]">{unitsText(l.holding.unitsMicro)} units{l.share !== null ? ` · ${fmt.pct(l.share, 0)} of holdings` : ''} · as of {fmt.date(l.holding.valueDate)}</span>
+                        <span className="muted block text-[13px]">{unitsText(l.holding.unitsMicro)} units{l.share !== null ? ` · ${fmt.pct(l.share, 0)} of holdings` : ''} · as of {fmt.date(l.holding.valueDate)}{l.holding.sip ? ` · SIP ${fmt.money(l.holding.sip.amountMinor, cur)} ${FREQUENCY_LABEL[l.holding.sip.frequency].toLowerCase()}` : ''}</span>
                       </span>
                       <span className="tnum flex flex-col items-end">
                         <span className="font-semibold">{fmt.money(l.holding.valueMinor, cur)}</span>

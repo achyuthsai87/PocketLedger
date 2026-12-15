@@ -51,3 +51,18 @@ describe('Analytics insight cards', () => {
     expect((await db.entries.count()) + (await db.postings.count())).toBe(before);
   }, 20_000);
 });
+
+describe('Investments card and SIP calculator', () => {
+  it('shows the spread and the SIP plans on Analytics', async () => {
+    const db = getDb();
+    const inv = await repo.createAccount(db, { name: 'Brokerage', accountType: 'investment', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
+    const { saveHolding } = await import('@/data/holdings');
+    await saveHolding(db, { accountId: inv, name: 'World ETF', unitsMicro: 1_000_000, costMinor: 80_000, valueMinor: 90_000, valueDate: today, assetClass: 'etf', sip: { amountMinor: 10_000, frequency: 'monthly', startDate: addDays(today, -40) } }, { today });
+    await repo.addEntry(db, { type: 'income', accountId: checking, amountMinor: 1_000, date: addDays(today, -35), categoryId: 'sys-salary' });
+    shell(<Analytics />);
+    expect(await screen.findByText('Investments')).toBeInTheDocument();
+    expect(screen.getByText('ETF')).toBeInTheDocument();
+    expect(screen.getByText(/a month in SIPs/)).toBeInTheDocument();
+    expect(screen.getByText(/scheduled so far/)).toBeInTheDocument();
+  }, 20_000);
+});

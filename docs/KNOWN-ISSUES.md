@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.15.0.
+Kept up to date as work continues. Last updated for v0.16.0.
 
 ## Open
 
@@ -15,9 +15,10 @@ Kept up to date as work continues. Last updated for v0.15.0.
 9. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
 10. **Month start day other than 1** is covered by date-range unit tests only, not by screens.
 
-## Not built yet (from the financial-intelligence spec)
+## Remaining gaps
 
-- Milestone 5: SIP and investment tracking fields.
+- A SIP is a plan only. It isn't counted in safe to spend or the 30-day calendar unless you also set up a recurring transfer for it.
+- Holding values are typed in by hand; there are no live prices (no outside services, by design).
 
 ## Dropped by choice
 
