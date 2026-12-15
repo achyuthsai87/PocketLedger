@@ -7,6 +7,7 @@ import { Card, EmptyState, Page, ProgressBar } from '@/components/ui';
 import { cardSnapshot, overallUtilization } from '@/domain/debt';
 import { ACCOUNT_TYPES, type Account, type AccountClass } from '@/domain/types';
 import { utilizationTone } from './AccountDetail';
+import { utilizationLevel, UTILIZATION_LABEL } from '@/domain/debt';
 
 const GROUPS: { title: string; classes: AccountClass[] }[] = [
   { title: 'Cash & bank', classes: ['cash'] },
@@ -72,6 +73,7 @@ export function CreditCards() {
               <Card key={cur} title={`Overall utilization${byCur.size > 1 ? ` · ${cur}` : ''}`}>
                 <div className="row mb-1"><span className="tnum text-2xl font-bold">{o.utilization === null ? 'Unavailable' : fmt.pct(o.utilization)}</span><span className="muted tnum text-sm">{fmt.money(o.owedMinor, cur)} of {fmt.money(o.limitMinor, cur)}</span></div>
                 <ProgressBar value={o.utilization} tone={utilizationTone(o.utilization)} label="Overall credit utilization" />
+                {['high', 'very_high'].includes(utilizationLevel(o.utilization) ?? '') && <p role="status" className={`mt-2 text-sm font-medium ${utilizationLevel(o.utilization) === 'very_high' ? 'text-bad' : 'text-warn'}`}>{UTILIZATION_LABEL[utilizationLevel(o.utilization)!]} utilization: you are using {fmt.pct(o.utilization)} of your available credit.</p>}
                 <p className="muted mt-2 text-[12px]">All card balances ÷ all credit limits{o.excludedCards ? `, leaving out ${o.excludedCards} card${o.excludedCards > 1 ? 's' : ''} with no limit set` : ''}. Each card’s own figure is below. Utilization is not a credit score.</p>
               </Card>
             );
@@ -83,7 +85,7 @@ export function CreditCards() {
                   <Link to={`/accounts/${c.id}`} className="flex flex-col gap-2 py-3">
                     <span className="row"><span className="truncate font-semibold">{c.name}{c.debt?.last4 ? ` · •••• ${c.debt.last4}` : ''}</span><span className="tnum font-semibold">{fmt.money(Math.max(s.owedMinor, 0), c.currencyCode)}</span></span>
                     <ProgressBar value={s.utilization} tone={utilizationTone(s.utilization)} label={`${c.name} utilization`} />
-                    <span className="muted row text-[13px]"><span>{s.utilization === null ? 'No limit set' : `${fmt.pct(s.utilization)} used`}</span><span>{s.availableMinor === null ? '' : `${fmt.money(s.availableMinor, c.currencyCode)} available`}</span></span>
+                    <span className="muted row text-[13px]"><span>{s.utilization === null ? 'No limit set' : <>{fmt.pct(s.utilization)} used{['high', 'very_high'].includes(utilizationLevel(s.utilization) ?? '') && <> · <strong className={utilizationLevel(s.utilization) === 'very_high' ? 'text-bad' : 'text-warn'}>{UTILIZATION_LABEL[utilizationLevel(s.utilization)!]}</strong></>}</>}</span><span>{s.availableMinor === null ? '' : `${fmt.money(s.availableMinor, c.currencyCode)} available`}</span></span>
                   </Link>
                 </li>
               ))}

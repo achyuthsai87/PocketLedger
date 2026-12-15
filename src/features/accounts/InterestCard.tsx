@@ -1,0 +1,97 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { useFmt, useLedger } from '@/app/ledger';
+import { Card } from '@/components/ui';
+import { MoneyField } from '@/components/MoneyField';
+import { cardOverview } from '@/domain/cardOverview';
+import { paymentScenarios } from '@/domain/interest';
+import { parseMoneyInput, formatBasisPoints } from '@/domain/money';
+import type { Account } from '@/domain/types';
+
+/**
+ * Interest on one card or loan: what the app ESTIMATES next to what was
+ * ACTUALLY charged, and what different monthly payments would do. Estimates
+ * only; the issuer's own calculation (daily balances, grace period, fees,
+ * payment timing) will differ.
+ */
+export function InterestCard({ account }: { account: Account }) {
+  const L = useLedger();
+  const fmt = useFmt();
+  const cur = account.currencyCode;
+  const bal = L.balances.get(account.id) ?? 0;
+  const o = useMemo(() => cardOverview(account, L.state, bal, L.today, L.settings.reminderLeadDays), [account, L.state, bal, L.today, L.settings.reminderLeadDays]);
+  const [custom, setCustom] = useState('');
+  const owed = o.owedMinor;
+  const min = o.minimumPaymentMinor ?? account.debt?.minimumPaymentMinor ?? 0;
+  const customParsed = custom.trim() ? parseMoneyInput(custom, cur, L.settings.locale) : null;
+  const steps = useMemo(() => {
+    if (o.aprBp === null || owed <= 0 || min <= 0) return [];
+    const unit = Math.max(Math.round(owed / 20 / 100) * 100, 100);
+    const list = [min, min + unit, min + 2 * unit, min + 4 * unit];
+    if (customParsed?.ok && customParsed.minor > 0) list.push(customParsed.minor);
+    return paymentScenarios(owed, o.aprBp, min, [...new Set(list)].sort((a, b) => a - b), L.today);
+  }, [o.aprBp, owed, min, customParsed, L.today]);
+  const m = (n: number) => fmt.money(n, cur);
+
+  if (owed <= 0) return null;
+  return (
+    <Card title="Interest">
+      {o.aprBp === null ? (
+        <p className="muted text-sm">Add this account’s interest rate (APR) to see an estimate. Use Edit on this page.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+            <div>
+              <p className="muted text-[13px]">Estimated per month</p>
+              <p className="tnum text-lg font-semibold">{m(o.estimate?.monthlyMinor ?? 0)}</p>
+              <p className="muted text-xs">Estimate · {formatBasisPoints(o.aprBp, L.settings.locale)} on {m(owed)}</p>
+            </div>
+            <div>
+              <p className="muted text-[13px]">About per day</p>
+              <p className="tnum text-lg font-semibold">{m(o.estimate?.dailyMinor ?? 0)}</p>
+              <p className="muted text-xs">Estimate</p>
+            </div>
+            {o.lastStatementInterestMinor !== null && (
+              <div className="col-span-2 border-t border-line pt-3">
+                <p className="muted text-[13px]">Actually charged on your last statement</p>
+                <p className="tnum text-lg font-semibold">{m(o.lastStatementInterestMinor)}</p>
+                <p className="muted text-xs">From the statement you recorded, not an estimate</p>
+              </div>
+            )}
+          </div>
+          {o.statementBalanceMinor !== null && o.statementBalanceMinor !== owed && (
+            <p className="muted mt-3 text-[13px]">Your statement balance ({m(o.statementBalanceMinor)}) differs from what you owe now ({m(owed)}). The estimate uses what you owe now. Many cards charge no interest when the full statement balance is paid by the due date.</p>
+          )}
+
+          {min > 0 ? (
+            <div className="mt-4 border-t border-line pt-3">
+              <h3 className="label">If you pay the same amount every month</h3>
+              <div className="overflow-x-auto">
+                <table className="tnum w-full text-left text-[14px]">
+                  <caption className="sr-only">Estimated payoff for different monthly payments</caption>
+                  <thead><tr className="muted text-[13px]"><th scope="col" className="py-1 pr-2 font-medium">Payment</th><th scope="col" className="pr-2 font-medium">Paid off</th><th scope="col" className="pr-2 font-medium">Interest</th><th scope="col" className="font-medium">Saved</th></tr></thead>
+                  <tbody>
+                    {steps.map((s) => (
+                      <tr key={s.paymentMinor} className="border-t border-line align-top">
+                        <th scope="row" className="py-1.5 pr-2 font-normal">{m(s.paymentMinor)}{s.paymentMinor === min && <span className="muted block text-[12px]">minimum</span>}{s.belowMinimum && <span className="block text-[12px] text-warn">below minimum</span>}</th>
+                        <td className="pr-2">{s.months === null ? 'Never' : `${s.months} mo`}{s.payoffDate && <span className="muted block text-[12px]">{fmt.date(s.payoffDate, 'month')}</span>}</td>
+                        <td className="pr-2">{s.totalInterestMinor === null ? '—' : m(s.totalInterestMinor)}</td>
+                        <td>{s.savedVsMinimumMinor === null ? '—' : s.paymentMinor === min ? '—' : m(s.savedVsMinimumMinor)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-3 max-w-[14rem]"><MoneyField label="Try another monthly payment" value={custom} onChange={setCustom} currency={cur} id={`try-${account.id}`} error={customParsed && !customParsed.ok ? 'Enter an amount like 150.' : undefined} /></div>
+              {steps.some((s) => s.months === null) && <p className="muted mt-2 text-[13px]">“Never” means that payment doesn’t cover the interest, so the balance wouldn’t shrink.</p>}
+            </div>
+          ) : (
+            <p className="muted mt-3 text-sm">Add a minimum payment to compare payment amounts.</p>
+          )}
+          <p className="muted mt-3 text-[12px]">Estimates assume the rate stays the same, interest is charged monthly (APR ÷ 12) and no new purchases. They are not your issuer’s figures. Nothing here changes your records. Compare cards in the <Link className="underline" to="/planner">payoff planner</Link>.</p>
+        </>
+      )}
+      {o.missing.length > 0 && <p className="muted mt-2 text-[12px]">Not entered yet: {o.missing.join(', ')}.</p>}
+    </Card>
+  );
+}

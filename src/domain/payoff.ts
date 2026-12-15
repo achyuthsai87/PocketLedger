@@ -185,3 +185,74 @@ export function validatePayoffDebt(d: Pick<PayoffDebt, 'aprBp' | 'minimumMinor' 
   if (!Number.isInteger(d.minimumMinor) || d.minimumMinor <= 0) return 'Enter the minimum payment.';
   return null;
 }
+
+/* ------------------------------------------------------------------ */
+/* What-if comparisons (all estimates; they never touch records)       */
+/* ------------------------------------------------------------------ */
+
+export interface ExtraOutcome {
+  extraMinor: number;
+  monthsToFree: number | null;
+  debtFreeDate: ISODate | null;
+  totalInterestMinor: number | null;
+  /** Compared with paying no extra; null when either never clears. */
+  interestSavedMinor: number | null;
+  monthsSaved: number | null;
+}
+
+/** The plan's outcome for several extra monthly amounts, plus no extra as the baseline (first row). */
+export function extraPaymentOutcomes(input: Omit<PayoffInput, 'extraMinor'>, extras: readonly number[]): ExtraOutcome[] {
+  const base = projectPayoff({ ...input, extraMinor: 0 });
+  const unique = [...new Set([0, ...extras.filter((e) => e > 0)])].sort((a, b) => a - b);
+  return unique.map((extraMinor) => {
+    const r = extraMinor === 0 ? base : projectPayoff({ ...input, extraMinor });
+    const done = r.monthsToFree !== null;
+    const baseDone = base.monthsToFree !== null;
+    return {
+      extraMinor, monthsToFree: r.monthsToFree, debtFreeDate: r.debtFreeDate, totalInterestMinor: done ? r.totalInterestMinor : null,
+      interestSavedMinor: done && baseDone ? base.totalInterestMinor - r.totalInterestMinor : null,
+      monthsSaved: done && baseDone ? (base.monthsToFree as number) - (r.monthsToFree as number) : null,
+    };
+  });
+}
+
+export interface StrategyComparison {
+  avalanche: PayoffResult;
+  snowball: PayoffResult;
+  /** Snowball interest minus avalanche interest; positive means avalanche is cheaper. Null if either never clears. */
+  interestDifferenceMinor: number | null;
+  /** Snowball months minus avalanche months; positive means avalanche is faster overall. */
+  monthsDifference: number | null;
+  /** Month in which the first debt is cleared, for each strategy (snowball usually clears one sooner). */
+  firstClearedMonth: { avalanche: number | null; snowball: number | null };
+}
+
+export function compareStrategies(input: Omit<PayoffInput, 'strategy' | 'order'>): StrategyComparison {
+  const avalanche = projectPayoff({ ...input, strategy: 'avalanche' });
+  const snowball = projectPayoff({ ...input, strategy: 'snowball' });
+  const both = avalanche.monthsToFree !== null && snowball.monthsToFree !== null;
+  const first = (r: PayoffResult) => (r.payoffs.length ? Math.min(...r.payoffs.map((p) => p.month)) : null);
+  return {
+    avalanche, snowball,
+    interestDifferenceMinor: both ? snowball.totalInterestMinor - avalanche.totalInterestMinor : null,
+    monthsDifference: both ? (snowball.monthsToFree as number) - (avalanche.monthsToFree as number) : null,
+    firstClearedMonth: { avalanche: first(avalanche), snowball: first(snowball) },
+  };
+}
+
+export interface FocusOutcome {
+  debtId: string;
+  /** Month this debt is cleared when it is paid off first. */
+  clearedMonth: number | null;
+  monthsToFree: number | null;
+  totalInterestMinor: number | null;
+}
+
+/** "What if I pay this one off first?" for every debt, with the same total monthly payment. */
+export function focusOutcomes(input: Omit<PayoffInput, 'strategy' | 'order'>): FocusOutcome[] {
+  return input.debts.filter((d) => d.balanceMinor > 0).map((d) => {
+    const r = projectPayoff({ ...input, strategy: 'custom', order: [d.id] });
+    const done = r.monthsToFree !== null;
+    return { debtId: d.id, clearedMonth: r.payoffs.find((p) => p.debtId === d.id)?.month ?? null, monthsToFree: r.monthsToFree, totalInterestMinor: done ? r.totalInterestMinor : null };
+  });
+}
