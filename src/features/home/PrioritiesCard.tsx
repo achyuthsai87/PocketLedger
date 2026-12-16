@@ -26,7 +26,7 @@ export function PrioritiesCard() {
     const contributedThisMonth = new Map<string, number>();
     for (const c of L.plans.contributions) if (c.date >= month.start && c.date <= month.end) contributedThisMonth.set(c.goalId, (contributedThisMonth.get(c.goalId) ?? 0) + c.amountMinor);
     return priorities({
-      today: L.today, currency: L.base, safe, budgets, contributedThisMonth, leadDays: L.settings.reminderLeadDays,
+      today: L.today, currency: L.base, safe, budgets, projection: { state: L.state, recurring: L.recurring }, contributedThisMonth, leadDays: L.settings.reminderLeadDays,
       goals: L.plans.goals.map((g) => goalProgress(g, L.plans.contributions, L.today)),
       insights: spendingInsights(L.state, L.plans.budgets, L.today, L.base, L.prefs).insights,
       money: (n, c) => fmt.money(n, c), categoryName: (id) => L.categoriesById.get(id)?.name ?? 'Category',

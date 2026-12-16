@@ -291,25 +291,72 @@ describe('financial overview', () => {
 });
 
 describe('budget projection', () => {
-  const progress = (spent: number, today: string, amount = 30_000) => {
+  const MONTH = '2026-12';
+  /** A dining budget of `amount`, with purchases on the given days, read on `today`. */
+  const progress = (spends: [string, number][], today: string, amount = 30_000, rules: RecurringRule[] = [], cat = 'sys-dining') => {
     const { b, chk } = setup();
-    const bud = budget('sys-dining', amount);
-    if (spent) b.entry({ type: 'expense', accountId: chk.id, amountMinor: spent, date: '2026-12-01', categoryId: 'sys-dining' });
-    return { p: budgetProgress(bud, b.state, budgetPeriod(bud, today, PREFS))!, today };
+    const bud = budget(cat, amount);
+    for (const [d, a] of spends) b.entry({ type: 'expense', accountId: chk.id, amountMinor: a, date: `${MONTH}-${d}`, categoryId: cat });
+    const p = budgetProgress(bud, b.state, budgetPeriod(bud, today, PREFS))!;
+    return { p, today, b, chk, ctx: { state: b.state, recurring: rules } };
   };
-  it('projects a straight line to month end and says whether it will exceed the budget', () => {
-    const { p, today } = progress(22_000, '2026-12-10');
-    expect(projectBudget(p, today)).toEqual({ projectedMinor: 68_200, willExceed: true, exceedByMinor: 38_200 });
-    const ok = progress(5_000, '2026-12-10');
-    expect(projectBudget(ok.p, ok.today)).toMatchObject({ projectedMinor: 15_500, willExceed: false, exceedByMinor: 0 });
+  it('carries everyday spending at its own pace to month end', () => {
+    const a = progress([['01', 5_500], ['03', 5_500], ['06', 5_500], ['09', 5_500]], '2026-12-10');
+    expect(projectBudget(a.p, a.today, a.ctx)).toMatchObject({ projectedMinor: 68_200, willExceed: true, exceedByMinor: 38_200, parts: { billsMinor: 0, oneOffMinor: 0, everydaySoFarMinor: 22_000, everydayProjectedMinor: 68_200 } });
+    const ok = progress([['02', 2_500], ['08', 2_500]], '2026-12-10');
+    expect(projectBudget(ok.p, ok.today, ok.ctx)).toMatchObject({ projectedMinor: 15_500, willExceed: false, exceedByMinor: 0 });
+  });
+  it('does not stretch a one-off purchase across the month', () => {
+    // 22,000 in one go against a 30,000 budget: it is spent, not a daily rate.
+    const a = progress([['02', 22_000]], '2026-12-10');
+    expect(projectBudget(a.p, a.today, a.ctx)).toMatchObject({ projectedMinor: 22_000, willExceed: false, parts: { oneOffMinor: 22_000, everydayProjectedMinor: 0 } });
+  });
+  it('rent paid on the 5th of a $2,000 budget projects $800, not $4,960', () => {
+    const { b, chk } = setup();
+    const bud = budget(null, 200_000);
+    const r = rule({ accountId: chk.id, name: 'Rent', categoryId: 'sys-housing', amountMinor: 80_000, startDate: '2026-12-05' });
+    const e = b.entry({ type: 'expense', accountId: chk.id, amountMinor: 80_000, date: '2026-12-05', categoryId: 'sys-housing' });
+    r.handled = [{ date: '2026-12-05', outcome: 'posted', entryId: e.id }];
+    const p = budgetProgress(bud, b.state, budgetPeriod(bud, '2026-12-05', PREFS))!;
+    expect(p.remainingMinor).toBe(120_000);
+    const pr = projectBudget(p, '2026-12-05', { state: b.state, recurring: [r] })!;
+    expect(pr.projectedMinor).toBe(80_000);
+    expect(pr.willExceed).toBe(false);
+    // Typed in by hand instead of confirmed from Recurring: still large enough to be a one-off.
+    const manual = projectBudget(p, '2026-12-05', { state: b.state, recurring: [] })!;
+    expect(manual.projectedMinor).toBe(80_000);
+  });
+  it('adds a bill that is still due once, and rent plus a daily pace add up correctly', () => {
+    const { b, chk } = setup();
+    const bud = budget(null, 200_000);
+    const rent = rule({ accountId: chk.id, name: 'Rent', categoryId: 'sys-housing', amountMinor: 80_000, startDate: '2026-12-05' });
+    const e = b.entry({ type: 'expense', accountId: chk.id, amountMinor: 80_000, date: '2026-12-05', categoryId: 'sys-housing' });
+    rent.handled = [{ date: '2026-12-05', outcome: 'posted', entryId: e.id }];
+    const phone = rule({ accountId: chk.id, name: 'Phone', categoryId: 'sys-utilities', amountMinor: 6_000, startDate: '2026-12-20' }); // due later, not yet confirmed
+    const skipped = rule({ accountId: chk.id, name: 'Gym', categoryId: 'sys-fitness', amountMinor: 4_000, startDate: '2026-12-08', handled: [{ date: '2026-12-08', outcome: 'skipped' }] });
+    const paused = rule({ accountId: chk.id, name: 'Old', categoryId: 'sys-utilities', amountMinor: 9_000, startDate: '2026-12-22', isPaused: true });
+    const lastMonth = rule({ accountId: chk.id, name: 'Next month', categoryId: 'sys-utilities', amountMinor: 7_000, startDate: '2027-01-02' });
+    for (const [d, a] of [['02', 1_000], ['04', 2_000], ['07', 2_000]] as const) b.entry({ type: 'expense', accountId: chk.id, amountMinor: a, date: `2026-12-${d}`, categoryId: 'sys-dining' });
+    const p = budgetProgress(bud, b.state, budgetPeriod(bud, '2026-12-10', PREFS))!;
+    const pr = projectBudget(p, '2026-12-10', { state: b.state, recurring: [rent, phone, skipped, paused, lastMonth] })!;
+    expect(pr.parts).toEqual({ billsMinor: 86_000, oneOffMinor: 0, everydaySoFarMinor: 5_000, everydayProjectedMinor: 15_500 });
+    expect(pr.projectedMinor).toBe(86_000 + 15_500);
+  });
+  it('only counts bills in the budget’s own category, and refunds reduce everyday spending', () => {
+    const a = progress([['02', 4_000], ['04', 4_000]], '2026-12-10', 30_000, [], 'sys-dining');
+    const { b, chk } = a;
+    const other = rule({ accountId: chk.id, name: 'Phone', categoryId: 'sys-utilities', amountMinor: 6_000, startDate: '2026-12-20' });
+    expect(projectBudget(a.p, a.today, { state: b.state, recurring: [other] })!.parts.billsMinor).toBe(0);
+    const dining = rule({ accountId: chk.id, name: 'Meal kit', categoryId: 'sys-dining', amountMinor: 6_000, startDate: '2026-12-20' });
+    expect(projectBudget(a.p, a.today, { state: b.state, recurring: [dining] })!.parts.billsMinor).toBe(6_000);
   });
   it('refuses to guess in the first days, with nothing spent, or outside the period', () => {
-    const early = progress(8_000, '2026-12-02');
-    expect(projectBudget(early.p, early.today)).toBeNull();
-    const none = progress(0, '2026-12-10');
-    expect(projectBudget(none.p, none.today)).toBeNull();
-    const done = progress(8_000, '2026-12-10');
-    expect(projectBudget(done.p, '2027-01-02')).toBeNull();
+    const early = progress([['01', 8_000]], '2026-12-02', 100_000);
+    expect(projectBudget(early.p, early.today, early.ctx)).toBeNull();
+    const none = progress([], '2026-12-10');
+    expect(projectBudget(none.p, none.today, none.ctx)).toBeNull();
+    const done = progress([['01', 8_000]], '2026-12-10', 100_000);
+    expect(projectBudget(done.p, '2027-01-02', done.ctx)).toBeNull();
   });
 });
 
@@ -421,7 +468,7 @@ describe('spending insights', () => {
 describe('priorities', () => {
   const base = (b: Book, extra: Partial<Parameters<typeof priorities>[0]> = {}, rules: RecurringRule[] = []) => {
     const safe = run(b, { recurring: rules });
-    return priorities({ today: TODAY, currency: 'USD', safe, budgets: [], goals: [], contributedThisMonth: new Map(), insights: [], leadDays: 5, money: (n) => `$${n / 100}`, categoryName: (id) => id, ...extra });
+    return priorities({ today: TODAY, currency: 'USD', safe, budgets: [], goals: [], contributedThisMonth: new Map(), insights: [], leadDays: 5, money: (n) => `$${n / 100}`, categoryName: (id) => id, projection: { state: b.state, recurring: rules }, ...extra });
   };
   it('puts overdue before short before due soon before budgets, and caps the list', () => {
     const { b, chk } = setup();
@@ -448,7 +495,7 @@ describe('priorities', () => {
     const g = goal({ targetMinor: 120_000, targetDate: '2027-06-10', accountId: chk.id });
     const gp = { goal: g, savedMinor: 0, remainingMinor: 120_000, ratio: 0, reached: false, overdue: false, daysLeft: 182, perMonthMinor: 20_000 };
     const bud = budget('sys-dining', 30_000);
-    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 22_000, date: '2026-12-02', categoryId: 'sys-dining' });
+    for (const d of ['02', '03', '05', '07']) b.entry({ type: 'expense', accountId: chk.id, amountMinor: 5_500, date: `2026-12-${d}`, categoryId: 'sys-dining' });
     const p = budgetProgress(bud, b.state, budgetPeriod(bud, TODAY, PREFS))!;
     const out = base(b, { goals: [gp], budgets: [{ ...p, name: 'Dining' }] });
     expect(out.map((x) => x.kind)).toEqual(['budget_projected', 'goal_behind']);
