@@ -76,10 +76,10 @@ describe('safe to spend', () => {
     b.statement({ accountId: card.id, periodStart: '2026-11-01', periodEnd: '2026-11-30', closingDate: '2026-11-30', dueDate: '2026-12-18', statementBalanceMinor: 60_000, minimumPaymentMinor: 3_500 } as never);
     const payRule = rule({ accountId: chk.id, toAccountId: card.id, kind: 'transfer', amountMinor: 60_000, name: 'Pay Visa', startDate: '2026-12-18' });
     const r = run(b, { recurring: [payRule] });
-    expect(line(r, 'payments')).toBe(3_500);       // the minimum still owed, held back once
+    expect(line(r, 'payments')).toBe(60_000); // the full plan includes the minimum
     expect(r.lines.some((l) => l.key === 'savings')).toBe(false);
     expect(r.commitments.filter((c) => c.kind === 'card')).toHaveLength(1);
-    expect(r.restOfMonthMinor).toBe(300_000 - 3_500);
+    expect(r.restOfMonthMinor).toBe(300_000 - 60_000);
   });
 
   it('counts a recurring card payment when no payment is recorded for that card', () => {
@@ -546,5 +546,131 @@ describe('card minimum reservations', () => {
     expect(r.commitments[0]?.amountMinor).toBe(3_500);
     b.transfer({ ...payment, amountMinor: 4_000, status: 'pending' });
     expect(run(b).restOfMonthMinor).toBe(295_000);
+  });
+});
+
+describe('Safe to Spend cash and deadlines', () => {
+  it('ignores future paychecks and reserves only outflows through the reporting cutoff', () => {
+    const { b, chk } = setup();
+    b.entry({ type: 'income', accountId: chk.id, amountMinor: 150_000, date: '2026-12-12', categoryId: 'sys-salary' });
+    for (const date of ['2026-12-14', '2026-12-15']) {
+      b.entry({ type: 'expense', accountId: chk.id, amountMinor: 5_000, date, categoryId: 'sys-dining' });
+    }
+    const r = run(b, { prefs: { ...PREFS, monthStartDay: 15 } });
+    expect(r.spendableMinor).toBe(300_000);
+    expect(r.restOfMonthMinor).toBe(295_000);
+  });
+
+  it('reserves each weekly installment, credits partial payments and stops at payoff', () => {
+    const { b, chk } = setup();
+    const loan = b.account('Loan', 'auto_loan', -100_000, { debt: { paymentFrequency: 'weekly', nextPaymentDate: TODAY, minimumPaymentMinor: 10_000 } });
+    expect(line(run(b), 'payments')).toBe(40_000);
+    const pay = { fromAccountId: chk.id, toAccountId: loan.id, date: TODAY };
+    b.transfer({ ...pay, amountMinor: 4_000 });
+    expect(run(b).commitments.map(c => c.amountMinor)).toEqual([6_000, 10_000, 10_000, 10_000]);
+    b.transfer({ ...pay, amountMinor: 96_000 });
+    expect(run(b).commitments).toEqual([]);
+  });
+
+  it('caps the final installment and keeps dates anchored', () => {
+    const { b } = setup();
+    b.account('Loan', 'personal_loan', -15_000, { debt: { paymentFrequency: 'biweekly', nextPaymentDate: TODAY, minimumPaymentMinor: 10_000 } });
+    expect(run(b).commitments.map(c => [c.date, c.amountMinor])).toEqual([[TODAY, 10_000], ['2026-12-24', 5_000]]);
+  });
+
+  it('counts planned transfers once, including unknown minimums and late transfers', () => {
+    const { b, chk } = setup();
+    for (const minimumPaymentMinor of [3_500, null]) {
+      const c = b.account('Debt', 'credit_card', -100_000, { debt: { paymentDueDay: 20, minimumPaymentMinor } });
+      const pay = (startDate: string) => rule({ kind: 'transfer', accountId: chk.id, toAccountId: c.id, startDate });
+      const late = pay('2026-12-22');
+      expect(line(run(b, { recurring: [late] }), 'payments')).toBe(10_000 + (minimumPaymentMinor ?? 0));
+      expect(line(run(b, { recurring: [pay('2026-12-15'), late] }), 'payments')).toBe(20_000);
+      c.isArchived = true;
+    }
+  });
+
+  it('offsets only one installment with each planned dollar', () => {
+    const { b, chk } = setup();
+    const loan = b.account('Loan', 'auto_loan', -100_000, { debt: { paymentFrequency: 'weekly', nextPaymentDate: TODAY, minimumPaymentMinor: 10_000 } });
+    const recurring = [rule({ kind: 'transfer', accountId: chk.id, toAccountId: loan.id, amountMinor: 12_000, startDate: TODAY })];
+    expect(line(run(b, { recurring }), 'payments')).toBe(40_000);
+  });
+
+  it('does not offset this month’s budget with an older overdue bill', () => {
+    const { b, chk } = setup();
+    const recurring = [rule({ accountId: chk.id, categoryId: 'sys-groceries', amountMinor: 12_000, startDate: '2026-11-28', endDate: '2026-11-28' })];
+    for (const category of ['sys-groceries', null]) {
+      expect(run(b, { recurring, budgets: [budget(category, 50_000)] }).restOfMonthMinor).toBe(238_000);
+    }
+  });
+});
+
+it('keeps future dated loan transfers out of posted installment progress and reserves their principal once', () => {
+  const { b, chk } = setup();
+  const loan = b.account('Loan', 'personal_loan', -80_000, { debt: { nextPaymentDate: '2026-12-15', minimumPaymentMinor: 10_000 } });
+  b.transfer({ fromAccountId: chk.id, toAccountId: loan.id, date: '2026-12-12', amountMinor: 6_000 });
+  const r = run(b);
+  expect(line(r, 'future')).toBe(6_000);
+  expect(line(r, 'payments')).toBe(4_000);
+  expect(r.spendableMinor).toBe(300_000);
+});
+
+describe('Safe to Spend overlapping cash reservations', () => {
+  it('keeps grocery cash unchanged when a pending purchase clears', () => {
+    const { b, chk } = setup();
+    const entry = b.entry({ type: 'expense', accountId: chk.id, categoryId: 'sys-groceries', amountMinor: 8_000, date: TODAY, status: 'pending' });
+    for (const category of ['sys-groceries', null]) {
+      const budgets = [budget(category, 50_000)];
+      const r = run(b, { budgets });
+      expect(line(r, 'pending')).toBe(8_000);
+      expect(line(r, 'budgets')).toBe(42_000);
+      expect(r.restOfMonthMinor).toBe(250_000);
+      expect(entry.status).toBe('pending');
+      entry.status = 'posted';
+      expect(run(b, { budgets }).restOfMonthMinor).toBe(r.restOfMonthMinor);
+      entry.status = 'pending';
+    }
+  });
+
+  it('uses pending split lines only in their own category and dates', () => {
+    const { b, chk } = setup();
+    for (const date of [TODAY, '2026-11-29']) {
+      b.entry({ type: 'expense', accountId: chk.id, date, status: 'pending', amountMinor: 8_000, splits: [
+        { categoryId: 'sys-groceries', amountMinor: 5_000 }, { categoryId: 'sys-dining', amountMinor: 3_000 },
+      ] });
+    }
+    const r = run(b, { budgets: [budget('sys-groceries', 50_000), budget('sys-dining', 20_000)] });
+    expect(line(r, 'pending')).toBe(16_000);
+    expect(line(r, 'budgets')).toBe(45_000);
+    expect(r.discretionaryBudgetMinor).toBe(17_000);
+  });
+
+  it('counts the largest active room once per category after proration', () => {
+    const { b } = setup();
+    const dates = { period: 'custom' as const, startDate: '2026-12-01', endDate: '2026-12-31' };
+    const budgets = [budget('sys-groceries', 50_000), budget('sys-groceries', 50_000, dates),
+      budget('sys-groceries', 120_000, { ...dates, endDate: '2027-01-22' }), budget('sys-housing', 25_000)];
+    expect(line(run(b, { budgets }), 'budgets')).toBe(85_000);
+    expect(line(run(b, { budgets: budgets.reverse() }), 'budgets')).toBe(85_000);
+  });
+
+  it('reserves only fees between spendable accounts and the full amount leaving for savings', () => {
+    const { b, chk, sav } = setup();
+    const cash = b.account('Cash', 'cash');
+    const transfer = { fromAccountId: chk.id, date: TODAY, amountMinor: 15_000, feeMinor: 200, status: 'pending' as const };
+    b.transfer({ ...transfer, toAccountId: cash.id });
+    expect(run(b).restOfMonthMinor).toBe(299_800);
+    expect(run(b).pendingInMinor).toBe(0);
+    b.transfer({ ...transfer, toAccountId: sav.id });
+    expect(line(run(b), 'pending')).toBe(15_400);
+  });
+
+  it('keeps separate savings plans and goal money in checking, excluding savings balances', () => {
+    const { b, chk, sav } = setup();
+    const goals = [goal({ accountId: chk.id }), goal({ accountId: sav.id })];
+    const contributions = goals.map(g => contrib(g.id, 20_000));
+    const recurring = [rule({ kind: 'transfer', accountId: chk.id, toAccountId: sav.id })];
+    expect(run(b, { goals, contributions, recurring }).restOfMonthMinor).toBe(270_000);
   });
 });

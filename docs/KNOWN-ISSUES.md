@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.18.1.
+Kept up to date as work continues. Last updated for v0.18.2.
 
 ## Open
 
@@ -9,6 +9,11 @@ Kept up to date as work continues. Last updated for v0.18.1.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.18.2
+
+- Safe to Spend no longer counts future paychecks, misses later installments, reserves cleared loans, drops larger planned transfers or offsets this month’s budget with last month’s bill.
+- Pending cash purchases reduce matching budget room. Overlapping limits for the same category count once. Pending transfers within spendable cash reserve fees without reserving principal.
 
 ## Fixed in 0.18.1
 
@@ -41,6 +46,9 @@ Kept up to date as work continues. Last updated for v0.18.1.
 - A month that starts on another day (such as the 15th) now has a browser test of the safe-to-spend card.
 
 ## Remaining gaps
+
+- A pending purchase and an unconfirmed recurring bill can represent the same obligation. Without a link, both remain reserved. Equal amounts alone are insufficient evidence.
+- Loan projections use the recorded balance and installment. Future interest or fees may change the final payment.
 
 - Without a statement, the issuer’s cycle and the purpose of an unlinked payment are uncertain. A shifted due date across a month boundary can affect estimates. Check the issuer statement before relying on an estimate.
 
