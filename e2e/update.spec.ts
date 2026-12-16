@@ -9,6 +9,7 @@ import { exploreSample } from './helpers';
  * version. (Runs its own server so the main suite's build is untouched.)
  */
 const PORT = 4181;
+test.use({ baseURL: `http://localhost:${PORT}/` });
 const DIR = '.update-test';
 const ROOT = new URL('..', import.meta.url).pathname;
 // Run Vite directly (not through npx), so stopping the server really stops it.
@@ -53,7 +54,7 @@ test('Update now switches to the new version', async ({ page }) => {
     await page.addLocatorHandler(reminder, async () => {
       await reminder.getByRole('button', { name: 'Got it', exact: true }).click();
     });
-    await exploreSample(page, `http://localhost:${PORT}/`);
+    await exploreSample(page);
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
     await page.reload(); // like reopening the app: the page is now run by the installed version
     await page.goto(`http://localhost:${PORT}/#/settings`);
