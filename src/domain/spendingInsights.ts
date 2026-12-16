@@ -43,15 +43,35 @@ const MATERIAL_SHARE = 0.05;
 
 interface Spend { entryId: string; date: ISODate; amountMinor: number; merchant: string }
 
+/**
+ * Purchase insights use the amount actually kept after linked refunds.
+ * A refund in the same calendar month reduces that month's purchase insight;
+ * a later-month refund is not retroactively applied to the earlier month's
+ * purchase. Monthly category comparisons already use refund-date net totals.
+ */
 function expenseEntries(state: Pick<LedgerState, 'categories' | 'entries' | 'postings'>, currency: string): Spend[] {
   const expenseCats = new Set(state.categories.filter((c) => c.type === 'expense').map((c) => c.id));
   const lines = linesByEntry(state.postings);
+  const entries = new Map(state.entries.map((e) => [e.id, e]));
+  const refunds = new Map<string, number>();
+  for (const e of state.entries) {
+    if (e.kind !== 'refund' || !e.refundOfId || !isCounted(e)) continue;
+    const purchase = entries.get(e.refundOfId);
+    if (!purchase || purchase.kind !== 'expense' || !isCounted(purchase)) continue;
+    // Compare calendar months rather than day counts. Later refunds belong to
+    // their own reporting month and must not rewrite an earlier insight.
+    if (e.date.slice(0, 7) !== purchase.date.slice(0, 7)) continue;
+    const refunded = (lines.get(e.id) ?? []).reduce((total, l) =>
+      total + (l.ledgerKind === 'category' && l.currencyCode === currency && expenseCats.has(l.ledgerId) && l.amountMinor < 0 ? -l.amountMinor : 0), 0);
+    if (refunded) refunds.set(purchase.id, (refunds.get(purchase.id) ?? 0) + refunded);
+  }
   const out: Spend[] = [];
   for (const e of state.entries) {
     if (e.kind !== 'expense' || !isCounted(e)) continue;
     let amount = 0;
     for (const l of lines.get(e.id) ?? []) if (l.ledgerKind === 'category' && l.currencyCode === currency && expenseCats.has(l.ledgerId) && l.amountMinor > 0) amount += l.amountMinor;
-    if (amount > 0) out.push({ entryId: e.id, date: e.date, amountMinor: amount, merchant: (e.merchant ?? '').trim() });
+    const net = Math.max(amount - (refunds.get(e.id) ?? 0), 0);
+    if (net > 0) out.push({ entryId: e.id, date: e.date, amountMinor: net, merchant: (e.merchant ?? '').trim() });
   }
   return out;
 }
