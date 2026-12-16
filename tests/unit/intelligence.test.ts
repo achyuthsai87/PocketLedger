@@ -360,6 +360,32 @@ describe('spending insights', () => {
     expect(r.insights.find((i) => i.kind === 'small_repeats')).toMatchObject({ merchant: 'Corner Cafe', count: 6, currentMinor: 2_700 });
   });
 
+  it('does not flag a fully refunded large purchase as a large expense', () => {
+    const { b, chk } = history();
+    const purchase = b.entry({ type: 'expense', accountId: chk.id, amountMinor: 120_000, date: '2026-12-08', categoryId: 'sys-shopping', merchant: 'Gadget Store' });
+    b.entry({ type: 'refund', accountId: chk.id, amountMinor: 120_000, date: '2026-12-09', categoryId: 'sys-shopping', refundOfId: purchase.id });
+    const r = spendingInsights(b.state, [], TODAY, 'USD', PREFS);
+    expect(r.insights.some((i) => i.kind === 'large_expense' && i.entryId === purchase.id)).toBe(false);
+  });
+
+  it('nets partial same-month refunds from large purchases', () => {
+    const { b, chk } = history();
+    const purchase = b.entry({ type: 'expense', accountId: chk.id, amountMinor: 120_000, date: '2026-12-08', categoryId: 'sys-shopping', merchant: 'Gadget Store' });
+    b.entry({ type: 'refund', accountId: chk.id, amountMinor: 20_000, date: '2026-12-09', categoryId: 'sys-shopping', refundOfId: purchase.id });
+    const r = spendingInsights(b.state, [], TODAY, 'USD', PREFS);
+    expect(r.insights.find((i) => i.kind === 'large_expense')).toMatchObject({ entryId: purchase.id, currentMinor: 100_000 });
+  });
+
+  it('does not rewrite a purchase insight for a refund in a later month', () => {
+    const { b, chk } = setup();
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 20_000, date: '2026-11-02', categoryId: 'sys-groceries' });
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 20_000, date: '2026-11-03', categoryId: 'sys-groceries' });
+    const purchase = b.entry({ type: 'expense', accountId: chk.id, amountMinor: 120_000, date: '2026-11-04', categoryId: 'sys-shopping', merchant: 'Gadget Store' });
+    b.entry({ type: 'refund', accountId: chk.id, amountMinor: 120_000, date: '2026-12-02', categoryId: 'sys-shopping', refundOfId: purchase.id });
+    const r = spendingInsights(b.state, [], '2026-11-10', 'USD', PREFS);
+    expect(r.insights.find((i) => i.kind === 'large_expense')).toMatchObject({ entryId: purchase.id, currentMinor: 120_000 });
+  });
+
   it('flags a category over budget three complete months in a row', () => {
     const { b, spend } = history();
     for (const m of ['09', '10', '11']) spend(40_000, `2026-${m}-10`, 'sys-entertainment');
