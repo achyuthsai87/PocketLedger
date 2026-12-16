@@ -10,6 +10,7 @@ test('a bill due today shows on Home, records once, and survives a reload', asyn
   await expect(page).toHaveURL(/#\/recurring$/);
 
   await page.getByRole('button', { name: 'New recurring' }).first().click();
+  await expect(page.getByLabel('Name')).toBeFocused();
   await page.getByLabel('Name').fill('Gym');
   await page.getByLabel('Amount', { exact: true }).fill('45');
   await page.getByLabel('Category').selectOption({ label: 'Health' });

@@ -2,34 +2,33 @@ import { exploreSample } from './helpers';
 import { expect, test } from '@playwright/test';
 
 /** Leave a screen scrolled down, visit another tab, come back: it stays where it was. */
-test('a screen keeps its scroll position when you leave and return', async ({ page }) => {
+test('a screen keeps its scroll position when you leave and return', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 390, height: 600 }); // short enough that Home scrolls
   await exploreSample(page);
   await expect(page.getByRole('heading', { name: 'Safe to spend' })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
   const top = () => page.evaluate(() => document.getElementById('main')!.scrollTop);
-  const room = await page.evaluate(() => document.getElementById('main')!.scrollHeight - document.getElementById('main')!.clientHeight);
-  expect(room).toBeGreaterThan(300);
-
-  // Charts load in a moment and can nudge the page, so note where it settles rather than assume.
-  await page.evaluate(() => document.getElementById('main')!.scrollTo(0, 400));
-  await page.waitForTimeout(500);
-  const first = await top();
-  expect(first).toBeGreaterThan(300);
-  await nav.getByRole('link', { name: 'More' }).click();
-  await expect(page).toHaveURL(/#\/more$/);
-  await expect.poll(top).toBe(0); // a screen you haven't scrolled starts at the top
-  await nav.getByRole('link', { name: 'Home' }).click();
-  await expect(page).toHaveURL(/#\/$/);
-  await expect.poll(top).toBe(first);
-
-  // Back from a page opened from a list also returns to where the list was.
-  await page.evaluate(() => document.getElementById('main')!.scrollTo(0, 250));
-  await page.waitForTimeout(500);
-  const second = await top();
-  await nav.getByRole('link', { name: 'Budget' }).click();
-  await nav.getByRole('link', { name: 'Home' }).click();
-  await expect.poll(top).toBe(second);
+  const chart = page.getByRole('img', { name: /^Income and spending by month/ });
+  // Wait for the lazy chart and fonts before measuring. WebKit on the iPhone
+  // profile can report 249 for 250 CSS pixels. Chromium must be exact.
+  const tolerance = browserName === 'webkit' ? 1 : 0;
+  await chart.waitFor();
+  await page.evaluate(async () => { await document.fonts.ready; });
+  for (const [tab, target] of [['More', 400], ['Budget', 250]] as const) {
+    await page.locator('#main').evaluate((main, y) => main.scrollTo(0, y), target);
+    await expect.poll(async () => Math.abs(await top() - target)).toBeLessThanOrEqual(tolerance);
+    // Let the scroll listener record the change before navigation.
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const before = await top();
+    expect(Math.abs(before - target)).toBeLessThanOrEqual(tolerance);
+    await nav.getByRole('link', { name: tab }).click();
+    await expect(page.getByRole('heading', { name: tab, exact: true, level: 1 })).toBeVisible();
+    await expect.poll(top).toBe(0);
+    await nav.getByRole('link', { name: 'Home' }).click();
+    await expect(page).toHaveURL(/#\/$/);
+    await chart.waitFor();
+    await expect.poll(async () => Math.abs(await top() - before)).toBeLessThanOrEqual(tolerance);
+  }
 });
 
 test('opening an account page starts at the top, and Back returns to the list where you were', async ({ page }) => {

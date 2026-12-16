@@ -213,7 +213,12 @@ test('the P is written stroke by stroke, and the finished logo is exactly the ap
 test('reduced motion: the finished logo and name, still, from the first frame (system setting or the app’s own)', async ({ browser }) => {
   for (const [opts, init] of [[{ reducedMotion: 'reduce' as const }, undefined], [{}, () => localStorage.setItem('pl-motion', 'reduce')]] as const) {
     const { ctx, page } = await held(browser, opts, init);
-    const moving = await page.evaluate(() => document.getAnimations().filter((a) => !(a.effect as KeyframeEffect).target?.closest('.splash-progress')).length);
+    // WebKit reports even the .01ms reduced-motion CSS transitions.
+    // The logo must have no animation and no visible transition.
+    const moving = await page.evaluate(() => document.getAnimations().filter((a) => {
+      if ((a.effect as KeyframeEffect).target?.closest('.splash-progress')) return false;
+      return !(a instanceof CSSTransition && Number(a.effect?.getComputedTiming().duration) <= 0.01);
+    }).length);
     expect(moving).toBe(0);
     const w = await whiteIn(page);
     expect(w.stem).toBeGreaterThan(240);
@@ -309,7 +314,9 @@ test('opens in your theme from the first frame; the logo itself never changes co
 
 test('if this device’s storage can’t be opened, you see why (never an endless splash)', async ({ browser }) => {
   const cases: [string, () => void][] = [
-    ['storage missing', () => Object.defineProperty(window, 'indexedDB', { get: () => undefined })],
+    ['storage missing', () => {
+      for (const key of ['indexedDB', 'webkitIndexedDB']) Object.defineProperty(window, key, { get: () => undefined });
+    }],
     ['storage refused', () => { indexedDB.open = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); }; }],
   ];
   for (const [name, init] of cases) {

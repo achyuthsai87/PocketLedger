@@ -29,6 +29,7 @@ Requires Node 22+.
 npm install
 npm run dev          # http://localhost:5173
 npm run verify       # data guard + type-check + lint + unit/integration/component tests + build
+npx playwright install --with-deps webkit chromium  # once per machine or browser upgrade
 npm run test:e2e     # Playwright end-to-end tests against the production build (iPhone + desktop viewports)
 ```
 
