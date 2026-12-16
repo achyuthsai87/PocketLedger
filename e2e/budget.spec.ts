@@ -16,6 +16,7 @@ test('create a budget and a goal; they survive a reload and nothing scrolls side
 
   await page.getByRole('radio', { name: 'Goals' }).click();
   await page.getByRole('button', { name: 'New goal' }).first().click();
+  await expect(page.getByLabel('Name')).toBeFocused();
   await page.getByLabel('Name').fill('Holiday');
   await page.getByLabel('Target', { exact: true }).fill('1200');
   await page.getByRole('button', { name: 'Save' }).click();

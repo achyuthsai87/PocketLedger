@@ -28,11 +28,27 @@ jobs:
       - name: Refuse committed financial data
         run: node scripts/check-no-financial-data.mjs
       - run: npm run typecheck
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/eslint
+          key: ${{ runner.os }}-eslint-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-eslint-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-
       - run: npm run lint
       - run: npm test
       - run: npm run build
 
-  browser-tests:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: iphone
+            engine: webkit
+            workers: 2
+          - project: desktop
+            engine: chromium
+            workers: 4
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,7 +58,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ matrix.engine }}-${{ hashFiles('package-lock.json') }}
+      # Even a warm browser cache needs the runner's system libraries.
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
       - run: npm run build
-      - name: Browser tests (iPhone and desktop sizes)
-        run: npx playwright test
+      - run: npm run test:e2e -- --project=${{ matrix.project }} --workers=${{ matrix.workers }}
+
+  # Preserve the existing required check name across both projects.
+  browser-tests:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.browser.result }}" = success

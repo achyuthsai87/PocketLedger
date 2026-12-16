@@ -42,6 +42,9 @@ Current phase: fix existing issues, not feature expansion or AI.
 - AI behind the scenes, no chatbot tab or AI branding. AI may classify fixed/recurring/variable/exceptional spending and learn corrections; deterministic code computes balances, budgets, debt, forecasts and goals. Prefer local processing and low cost. PWA on iPhone/iPad; no Mac assumed. Never embed API keys in public frontend. Assess feasibility and privacy before any integration. No AI work until explicitly requested.
 - SIP plans and holdings: verify existing functionality and known limitations; no live price service or new integration without approval.
 
+## Continuous integration
+GitHub runs iPhone WebKit and desktop Chromium on separate runners with two WebKit workers and four Chromium workers. Both must pass the browser-tests check. npm, browser binaries and content-based ESLint results are cached. System libraries and all test suites run on every PR.
+
 ## Assistant working agreement
 Read latest repository and relevant code/tests/docs. Use direct GitHub tools when available rather than repeatedly handing work back to the owner. Identify reproducible issue, explain impact, make smallest coherent change on a separate branch, add regression tests, update relevant documentation. Do not rewrite architecture, remove features, change financial semantics silently, bypass failing checks or commit user data.
 Run npm run verify and npm run test:e2e when environment supports them; use relevant time-zone tests (Denver/Auckland) for calendar logic. Check GitHub checks and browser-tests on exact latest PR head. If merge authorized, require both successful and mergeable, merge with expected head SHA, then verify resulting main GitHub Pages deployment. If failed, inspect logs and report actionable cause; distinguish local tests, CI, deployment and actual device testing. Never claim manual device testing without doing it.

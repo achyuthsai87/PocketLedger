@@ -1,3 +1,4 @@
+import { createServer, get } from 'node:http';
 import { expect, test } from '@playwright/test';
 import { v1Fixture } from '../tests/fixtures/v1';
 import { addAccount, closed, entry, expectHome, ORIGIN, setUpLedger, stat } from './helpers';
@@ -152,12 +153,31 @@ test('data saved by the previous (single-entry) version is upgraded on first ope
   await expect(page.getByRole('button', { name: /Payment to loan/ })).toBeVisible();
 });
 
-test('works offline after the first load, and records made offline persist', async ({ page, context }) => {
-  await page.goto('/');
-  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  await page.reload();
-  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  await context.setOffline(true);
+test('works offline after the first load, and records made offline persist', async ({ page, context, browserName }) => {
+  // WebKit's simulated offline mode rejects navigation before the service
+  // worker runs. Give this page a dedicated origin, then shut it down.
+  const server = createServer((req, res) => {
+    get(ORIGIN + req.url, (response) => {
+      res.writeHead(response.statusCode ?? 502, response.headers);
+      response.pipe(res);
+    }).on('error', () => res.destroy());
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Missing preview port');
+    await page.goto('http://127.0.0.1:' + address.port);
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload();
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+  if (browserName === 'chromium') await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Welcome to PocketLedger' })).toBeVisible();
   await page.getByRole('button', { name: 'Add my first account' }).click();
@@ -165,7 +185,7 @@ test('works offline after the first load, and records made offline persist', asy
   await entry(page, { mode: 'Expense', amount: '4.50', account: 'Wallet', category: 'Dining out', submit: 'Add expense' });
   await page.reload();
   await expect(page.getByText('Cash and bank').locator('+ p')).toHaveText('$35.50');
-  await context.setOffline(false);
+  if (browserName === 'chromium') await context.setOffline(false);
 });
 
 test('screens fit narrow phones and desktop without sideways scrolling', async ({ page }) => {

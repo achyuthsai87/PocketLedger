@@ -3,6 +3,10 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { loadAppsScriptFrom, type FakeScript } from '../tests/fakes/appsScriptCore';
 import { closed, entry, expectHome, setUpLedger } from './helpers';
 
+// A controlling WebKit worker can bypass route() after reload. Keep the
+// in-memory Google endpoint isolated. Offline and update tests use real workers.
+test.use({ serviceWorkers: 'block' });
+
 /**
  * The real Backup & Sync screens against the real Apps Script code: calls
  * to script.google.com are answered by apps-script/Code.gs running here
