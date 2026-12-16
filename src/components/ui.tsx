@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, Clock, Scale, Undo2, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { useUI } from '@/app/ui';
@@ -213,6 +213,7 @@ export function Sheet({ open: openProp, onClose, title, children, footer, entry 
         <div className="fixed inset-x-0 z-40 overflow-hidden" role="presentation" style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
           <motion.div className="absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={onClose} />
           <motion.div ref={ref} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
+            style={entry ? { '--entry-top': `${view?.top ?? 0}px` } as CSSProperties : undefined}
             className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[24px] bg-card shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'tween', duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}>
             <div className="row h-14 flex-none touch-none border-b border-line px-2">
