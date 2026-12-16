@@ -50,7 +50,7 @@ describe('add entry sheet', () => {
   it('saves exactly once even when the button is tapped twice', async () => {
     const user = userEvent.setup();
     const onClose = renderSheet();
-    await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '12.34');
+    await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '1234');
     await user.selectOptions(screen.getByLabelText('Paid from'), checking);
     await user.click(screen.getByRole('button', { name: 'Groceries' }));
     const add = screen.getByRole('button', { name: 'Add expense' });
@@ -67,7 +67,7 @@ describe('add entry sheet', () => {
     const user = userEvent.setup();
     renderSheet();
     await user.click(await screen.findByRole('radio', { name: 'Transfer' }));
-    await user.type(screen.getByLabelText('Amount', { selector: 'input' }), '250');
+    await user.type(screen.getByLabelText('Amount', { selector: 'input' }), '25000');
     await user.selectOptions(screen.getByLabelText('From'), checking);
     const savings = (await getDb().accounts.toArray()).find((a) => a.name === 'Savings')!.id;
     await user.selectOptions(screen.getByLabelText('To'), savings);
@@ -81,7 +81,7 @@ describe('add entry sheet', () => {
   it('blocks a split whose parts do not add up', async () => {
     const user = userEvent.setup();
     renderSheet();
-    await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '60');
+    await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '6000');
     await user.selectOptions(screen.getByLabelText('Paid from'), checking);
     await user.click(screen.getByRole('switch', { name: /Split across categories/ }));
     await user.selectOptions(screen.getByLabelText('Part 1 category'), 'sys-groceries');

@@ -20,7 +20,7 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
   await page.goto('/#/transactions');
   await page.getByRole('button', { name: /Groceries.*Checking.*85\.40/ }).click();
   await page.getByRole('button', { name: 'Record refund' }).click();
-  await page.getByLabel('Amount', { exact: true }).fill('20');
+  await page.getByLabel('Amount', { exact: true }).fill('20.00');
   await page.getByRole('button', { name: 'Add refund' }).click();
   await closed(page);
   await expectHome(page, { cash: '$3,234.60', owed: '$50.00', worth: '$3,184.60', income: '$2,000.00', spending: '$115.40', flow: '+$1,884.60', rate: '94%' });

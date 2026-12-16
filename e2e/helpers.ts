@@ -23,7 +23,7 @@ export async function addAccount(page: Page, a: { type: string; name: string; am
 export async function entry(page: Page, e: { mode: 'Expense' | 'Income' | 'Transfer'; amount: string; account: string; to?: string; category?: string; submit: string }) {
   await openAdd(page);
   await page.getByRole('radio', { name: e.mode, exact: true }).click();
-  await page.getByLabel('Amount', { exact: true }).fill(e.amount);
+  await page.getByLabel('Amount', { exact: true }).fill(e.amount.includes('.') ? e.amount : e.amount + '.00');
   if (e.mode === 'Transfer') {
     await page.getByLabel('From', { exact: true }).selectOption({ label: `${e.account} · USD` });
     await page.getByLabel(/^(To|Pay toward)$/).selectOption({ label: `${e.to} · USD` });

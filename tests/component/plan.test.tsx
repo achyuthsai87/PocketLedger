@@ -20,6 +20,8 @@ const journalSize = async () => (await getDb().entries.count()) + (await getDb()
 
 describe('Plan tab', () => {
   it('shows the planning cards, answers “before you buy” without writing anything, and explains an empty emergency fund', async () => {
+    await repo.createAccount(getDb(), { name: 'Wallet', accountType: 'cash', currencyCode: 'USD', openingBalanceMinor: 1000, openingDate: '2026-01-01' });
+    const card = await repo.createAccount(getDb(), { name: 'Visa', accountType: 'credit_card', currencyCode: 'USD', openingBalanceMinor: 0, openingDate: '2026-01-01' });
     const user = userEvent.setup();
     render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Budget /></LedgerProvider></UIProvider></MemoryRouter>);
     await user.click(await screen.findByRole('radio', { name: 'Plan' }));
@@ -31,13 +33,17 @@ describe('Plan tab', () => {
     await user.click(screen.getByLabelText('Price'));
     await user.paste('400');
     await waitFor(() => expect(screen.getByText(/Safe to spend goes from/)).toBeInTheDocument());
-    expect(screen.getByText(/Safe to spend goes from \$1,000\.00 to \$600\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/Safe to spend goes from \$1,010\.00 to \$610\.00/)).toBeInTheDocument();
     expect(screen.getByText('Fits comfortably')).toBeInTheDocument();
     await user.clear(screen.getByLabelText('Price'));
     await user.click(screen.getByLabelText('Price'));
     await user.paste('950');
     expect(await screen.findByText('Fits, but it’s tight')).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'Card' }));
+    const picker = screen.getByLabelText('Pay with');
+    await user.selectOptions(picker, 'Wallet · Cash');
+    expect(screen.getByText('Wallet is $940.00 short.')).toBeInTheDocument();
+    expect(screen.getByText('More than you can spare')).toBeInTheDocument();
+    await user.selectOptions(picker, card);
     expect(await screen.findByText(/counts against safe to spend when you pay the card/)).toBeInTheDocument();
     expect(await journalSize()).toBe(before);
   }, 20_000);
@@ -47,6 +53,7 @@ describe('Plan tab', () => {
     render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Budget /></LedgerProvider></UIProvider></MemoryRouter>);
     await user.click(await screen.findByRole('radio', { name: 'Plan' }));
     const before = await journalSize();
+    expect(screen.queryByRole('combobox', { name: 'Pay with' })).toBeNull();
     await user.click(await screen.findByLabelText('Invest each month'));
     await user.paste('100');
     await user.clear(screen.getByLabelText('Yearly return, %'));

@@ -206,7 +206,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
         {f.mode === 'refund' && <p className="muted text-sm">Money back for a purchase. It reduces spending in its category and is never counted as income.</p>}
         {f.mode === 'adjustment' && <p className="muted text-sm">Corrects a balance to match your bank. Adjustments aren’t counted as income or spending.</p>}
 
-        <MoneyField big label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing} />
+        <MoneyField big autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing} />
 
         {cardHelp && (
           <div className="flex flex-wrap justify-center gap-2" aria-label="Payment amount shortcuts">

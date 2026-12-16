@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Book, NOW } from '../helpers';
 import { DEFAULT_PERIOD_PREFS } from '@/domain/dates';
-import { averageRate, beforeYouBuy, emergencyFund, isEssentialCategory, paymentCalendar, savingsBuckets, savingsRateHistory, sinkingFunds } from '@/domain/planning';
+import { averageRate, beforeYouBuy, purchaseSources, emergencyFund, isEssentialCategory, paymentCalendar, savingsBuckets, savingsRateHistory, sinkingFunds } from '@/domain/planning';
 import type { SafeToSpendInput } from '@/domain/safeToSpend';
 import type { Goal, GoalContribution, RecurringRule } from '@/domain/types';
 
@@ -269,4 +269,33 @@ it('keeps a minimum on the calendar when a recurring transfer starts outside the
   b.statement({ accountId: card.id, statementDate: '2026-11-30', dueDate: TODAY, statementBalanceMinor: 50_000, minimumPaymentMinor: 2_500 });
   const recurring = [rule({ kind: 'transfer', accountId: bank.id, toAccountId: card.id, startDate: '2027-02-01' })];
   expect(paymentCalendar(input(b, { recurring }), 30).outMinor).toBe(2_500);
+});
+
+describe('Before you buy funding choices', () => {
+  it('keeps the chosen wallet separate from checking and excludes unavailable accounts', () => {
+    const b = new Book();
+    b.account('Bank', 'checking', 100_000);
+    const wallet = b.account('Wallet', 'cash', 1000);
+    b.account('Old', 'checking', 0, { isArchived: true });
+    b.account('Rupees', 'cash', 0, { currencyCode: 'INR' });
+    b.account('Later', 'cash', 0, { openingDate: '2027-01-01' });
+    b.account('Investments', 'investment');
+    b.entry({ type: 'expense', accountId: wallet.id, amountMinor: 300, date: TODAY, categoryId: 'sys-dining', status: 'pending' });
+    b.entry({ type: 'income', accountId: wallet.id, amountMinor: 900, date: TODAY, categoryId: 'sys-salary', status: 'pending' });
+    const sources = purchaseSources(input(b));
+    expect(sources.map(s => s.available)).toEqual([100_000, 700]);
+    expect(beforeYouBuy(input(b), 701, 'spendable', null, sources[1]!.available).verdict).toBe('over');
+  });
+
+  it('uses the current credit limit, leaves unknown limits unknown and protects goal reserves', () => {
+    const b = new Book();
+    b.account('Visa', 'credit_card', -5000, { debt: { creditLimits: [
+      { effectiveDate: TODAY, limitMinor: 10000 }, { effectiveDate: '2027-01-01', limitMinor: 50000 },
+    ] } });
+    b.account('Unknown', 'credit_card');
+    const savings = b.account('Savings', 'savings', 20000);
+    const g = goal({ accountId: savings.id });
+    const options = purchaseSources(input(b, { goals: [g], contributions: [contrib(g.id, 1000)] }));
+    expect(options.map(s => s.available)).toEqual([5000, null, 19000]);
+  });
 });
