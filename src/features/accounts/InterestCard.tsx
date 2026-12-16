@@ -4,8 +4,10 @@ import { useFmt, useLedger } from '@/app/ledger';
 import { Card } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { cardOverview } from '@/domain/cardOverview';
+import { monthlyInterest, parseMinimumRule, projectedMinimum } from '@/domain/payoff';
+import { MinimumFields } from '../debt/MinimumFields';
 import { paymentScenarios } from '@/domain/interest';
-import { parseMoneyInput, formatBasisPoints } from '@/domain/money';
+import { currencyExponent, parseMoneyInput, formatBasisPoints } from '@/domain/money';
 import type { Account } from '@/domain/types';
 
 /**
@@ -22,15 +24,19 @@ export function InterestCard({ account }: { account: Account }) {
   const o = useMemo(() => cardOverview(account, L.state, bal, L.today, L.settings.reminderLeadDays), [account, L.state, bal, L.today, L.settings.reminderLeadDays]);
   const [custom, setCustom] = useState('');
   const owed = o.owedMinor;
-  const min = o.monthlyComparisonMinor ?? 0;
+  const [draft, setDraft] = useState({ rate: '', floor: '' });
+  const rule = useMemo(() => parseMinimumRule(draft.rate, draft.floor, cur, L.settings.locale), [draft, cur, L.settings.locale]);
+  const min = rule ? Math.min(owed + monthlyInterest(owed, o.aprBp ?? 0), projectedMinimum(owed, rule.floor, rule.rateBp)) : o.monthlyComparisonMinor ?? 0;
   const customParsed = custom.trim() ? parseMoneyInput(custom, cur, L.settings.locale) : null;
   const steps = useMemo(() => {
-    if (o.aprBp === null || owed <= 0 || min <= 0) return [];
-    const unit = Math.max(Math.round(owed / 20 / 100) * 100, 100);
+    if (rule === null || o.aprBp === null || owed <= 0 || min <= 0) return [];
+    const major = 10 ** currencyExponent(cur);
+    const unit = Math.max(Math.round(owed / 20 / major) * major, major);
     const list = [min, min + unit, min + 2 * unit, min + 4 * unit];
     if (customParsed?.ok && customParsed.minor > 0) list.push(customParsed.minor);
-    return paymentScenarios(owed, o.aprBp, min, [...new Set(list)].sort((a, b) => a - b), L.today);
-  }, [o.aprBp, owed, min, customParsed, L.today]);
+    const payments = [...new Set(list)].sort((a, b) => a - b);
+    return paymentScenarios(owed, o.aprBp, min, payments, L.today, rule);
+  }, [o.aprBp, owed, min, customParsed, L.today, rule, cur]);
   const m = (n: number) => fmt.money(n, cur);
 
   if (owed <= 0) return null;
@@ -63,28 +69,29 @@ export function InterestCard({ account }: { account: Account }) {
             <p className="muted mt-3 text-[13px]">Your statement balance ({m(o.statementBalanceMinor)}) differs from what you owe now ({m(owed)}). The estimate uses what you owe now. Many cards charge no interest when the full statement balance is paid by the due date.</p>
           )}
 
-          {min > 0 ? (
+          {account.accountType === 'credit_card' && <MinimumFields id={account.id} currency={cur} value={draft} onChange={setDraft} />}
+          {rule === null ? <p role="alert" className="text-sm text-bad">Enter a percentage above 0 and up to 100 and a positive payment floor.</p> : min > 0 ? (
             <div className="mt-4 border-t border-line pt-3">
-              <h3 className="label">If you pay the same amount every month</h3>
-              <p className="muted text-[13px]">This estimate holds the {account.debt?.minimumPaymentMinor == null ? 'last statement' : 'usual'} minimum fixed. Your actual minimum can change each month.</p>
+              <h3 className="label">Monthly payment comparison</h3>
+              <p className="muted text-[13px]">{rule ? 'The minimum row shows the first payment and recalculates it each month. Other rows use fixed payments.' : <>This estimate holds the {account.debt?.minimumPaymentMinor == null ? 'last statement' : 'usual'} minimum fixed. Your actual minimum can change each month.</>}</p>
               <div className="overflow-x-auto">
                 <table className="tnum w-full text-left text-[14px]">
                   <caption className="sr-only">Estimated payoff for different monthly payments</caption>
                   <thead><tr className="muted text-[13px]"><th scope="col" className="py-1 pr-2 font-medium">Payment</th><th scope="col" className="pr-2 font-medium">Paid off</th><th scope="col" className="pr-2 font-medium">Interest</th><th scope="col" className="font-medium">Saved</th></tr></thead>
                   <tbody>
                     {steps.map((s) => (
-                      <tr key={s.paymentMinor} className="border-t border-line align-top">
-                        <th scope="row" className="py-1.5 pr-2 font-normal">{m(s.paymentMinor)}{s.paymentMinor === min && <span className="muted block text-[12px]">minimum</span>}{s.belowMinimum && <span className="block text-[12px] text-warn">below minimum</span>}</th>
-                        <td className="pr-2">{s.months === null ? 'Never' : `${s.months} mo`}{s.payoffDate && <span className="muted block text-[12px]">{fmt.date(s.payoffDate, 'month')}</span>}</td>
+                      <tr key={s.isMinimum ? 'minimum' : s.paymentMinor} className="border-t border-line align-top">
+                        <th scope="row" className="py-1.5 pr-2 font-normal">{m(s.paymentMinor)}{s.isMinimum && <span className="muted block text-[12px]">minimum</span>}{s.belowMinimum && <span className="block text-[12px] text-warn">below minimum</span>}</th>
+                        <td className="pr-2">{s.months === null ? 'Over 50 yr or unpaid' : `${s.months} mo`}{s.payoffDate && <span className="muted block text-[12px]">{fmt.date(s.payoffDate, 'month')}</span>}</td>
                         <td className="pr-2">{s.totalInterestMinor === null ? '—' : m(s.totalInterestMinor)}</td>
-                        <td>{s.savedVsMinimumMinor === null ? '—' : s.paymentMinor === min ? '—' : m(s.savedVsMinimumMinor)}</td>
+                        <td>{s.savedVsMinimumMinor === null ? '—' : s.isMinimum ? '—' : m(s.savedVsMinimumMinor)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
               <div className="mt-3 max-w-[14rem]"><MoneyField label="Try another monthly payment" value={custom} onChange={setCustom} currency={cur} id={`try-${account.id}`} error={customParsed && !customParsed.ok ? 'Enter an amount like 150.' : undefined} /></div>
-              {steps.some((s) => s.months === null) && <p className="muted mt-2 text-[13px]">“Never” means that payment doesn’t cover the interest, so the balance wouldn’t shrink.</p>}
+              {steps.some((s) => s.months === null) && <p className="muted mt-2 text-[13px]">A balance may remain after 50 years if payments are small or do not cover interest.</p>}
             </div>
           ) : (
             <p className="muted mt-3 text-sm">Add a minimum payment to compare payment amounts.</p>

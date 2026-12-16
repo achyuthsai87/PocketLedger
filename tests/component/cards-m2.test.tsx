@@ -54,3 +54,15 @@ describe('payoff planner extras', () => {
     expect(screen.getByRole('heading', { name: 'If one card goes first' })).toBeInTheDocument();
   }, 20_000);
 });
+
+it('only uses a valid percentage and floor for the planner and never writes them to the card', async () => {
+  const user = userEvent.setup();
+  wrap(<Planner />);
+  await user.click(await screen.findByText('Does the minimum depend on the balance?'));
+  await user.type(screen.getByLabelText('Balance (%)'), '4');
+  expect(screen.queryByText('Debt-free in')).toBeNull();
+  await user.type(screen.getByLabelText('Payment floor'), '25');
+  expect(await screen.findByText('Debt-free in')).toBeVisible();
+  expect(screen.getByText('Monthly payment').parentElement).toHaveTextContent('$40.00');
+  expect((await getDb().accounts.get(card))?.debt?.minimumPaymentMinor).toBe(5000);
+}, 20000);

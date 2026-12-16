@@ -190,3 +190,11 @@ it('keeps a fixed monthly comparison separate from a partially paid statement mi
   b.transfer({ ...pay, amountMinor: 100 });
   expect(cardOverview(c, b.state, -47_500, START, 5)).toMatchObject({ minimumPaymentMinor: 0, monthlyComparisonMinor: 3_500 });
 });
+
+it('compares a declining minimum with paying the initial amount every month', () => {
+  const [minimum, fixed] = paymentScenarios(100_000, 2400, 5000, [5000], START, { rateBp: 500, floor: 2500 });
+  expect(minimum!.isMinimum).toBe(true);
+  expect(fixed!.isMinimum).toBe(false);
+  expect(minimum!.months!).toBeGreaterThan(fixed!.months!);
+  expect(fixed!.savedVsMinimumMinor!).toBeGreaterThan(0);
+});
