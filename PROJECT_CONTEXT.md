@@ -17,6 +17,7 @@ Last verified production baseline before this change was v0.18.2 on de53b4e, dep
 - #40 and #41 added and corrected opening reminders, minimum estimates and statement-linked pending reservations. See architecture decision 35.
 - v0.18.2 brings both Safe to Spend fixes together. See decision 36 for date boundaries, loan schedules, cash reservations and how overlapping budgets are interpreted. No stored financial records change.
 - v0.18.3 corrects rolling purchase totals, the 90-day baseline, net refund comparisons and suggestions. Reports retain refund dates. See decision 37. Next focus on analytics clarity and everyday usability.
+- Sheet autofocus preserves a field already selected while opening. Browser tests for scrolling, holdings and recurring bills wait for the sample ledger to finish loading.
 
 Recent work:
 - #32: analytics/refund visibility, currency selection, savings scenario, settings retry, weighted savings rate and reliability improvements.
