@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { currencyExponent } from '@/domain/money';
 
 interface Props {
@@ -9,6 +9,7 @@ interface Props {
   error?: string;
   hint?: string;
   big?: boolean;
+  autoCents?: boolean;
   autoFocus?: boolean;
   id?: string;
   placeholder?: string;
@@ -23,11 +24,46 @@ function symbolFor(currency: string): string {
 }
 
 /** Decimal keypad input; the exact value is parsed into minor units by the form on save. */
-export function MoneyField({ label, value, onChange, currency, error, hint, big, autoFocus, id, placeholder }: Props) {
+export function MoneyField({ label, value, onChange, currency, error, hint, big, autoCents, autoFocus, id, placeholder }: Props) {
   const auto = useId();
   const fid = id ?? auto;
   const exp = currencyExponent(currency);
   const ph = placeholder ?? (exp ? `0.${'0'.repeat(exp)}` : '0');
+  const [automatic, setAutomatic] = useState(true);
+  const canChoose = autoCents && exp === 2;
+  const cents = canChoose && automatic;
+  const instruction = hint ?? (canChoose && !value ? (automatic ? '1250 → 12.50' : '1250 → 1,250.00') : undefined);
+  // Only shift digits that were typed into an empty field. Pasted, prefilled
+  // and manually edited amounts keep their literal decimal representation.
+  const typed = useRef({ digits: '', display: '' });
+  function change(e: ChangeEvent<HTMLInputElement>) {
+    const next = e.target.value;
+    const event = e.nativeEvent as InputEvent;
+    const previous = typed.current;
+    const continuing = previous.display === value && !!previous.digits;
+    typed.current = { digits: '', display: '' };
+    if (cents && !event.isComposing && e.target.selectionStart === next.length) {
+      let digits = '';
+      if (event.inputType === 'insertText' && event.data && next === value + event.data && (continuing || !value)) {
+        if (/^[0-9]+$/.test(event.data)) digits = (continuing ? previous.digits : '') + event.data;
+        // An explicit decimal separator switches to ordinary entry, e.g. 12.34.
+        if (continuing && /^[.,]$/.test(event.data)) return onChange(previous.digits + event.data);
+      } else if (event.inputType === 'deleteContentBackward' && continuing && next === value.slice(0, -1)) {
+        digits = previous.digits.slice(0, -1);
+        if (!digits) return onChange('');
+      } else if (event.inputType === 'insertText' && next === event.data && /^[0-9]+$/.test(next)) {
+        digits = next;
+      }
+      if (digits) {
+        const padded = digits.replace(/^0+(?=\d)/, '').padStart(3, '0');
+        const display = padded.slice(0, -2) + '.' + padded.slice(-2);
+        typed.current = { digits, display };
+        return onChange(display);
+      }
+    }
+    onChange(next);
+  }
+
   return (
     <div className="flex flex-col">
       <label htmlFor={fid} className={big ? 'sr-only' : 'label'}>{label}</label>
@@ -41,9 +77,9 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
           value={value}
           placeholder={ph}
           aria-invalid={!!error}
-          aria-describedby={error || hint ? `${fid}-msg` : undefined}
+          aria-describedby={error || instruction ? `${fid}-msg` : undefined}
           data-autofocus={autoFocus ? '' : undefined}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={change}
           className={big
             ? 'tnum w-[7ch] max-w-[70%] bg-transparent text-[44px] font-bold tracking-tight outline-none placeholder:text-ink2/40'
             : 'input tnum pl-8'}
@@ -51,7 +87,12 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
         />
       </div>
       {big && <span className="sr-only">{label}</span>}
-      {(error || hint) && <p id={`${fid}-msg`} role={error ? 'alert' : undefined} className={`mt-1 text-[13px] ${error ? 'text-bad' : 'muted'} ${big ? 'text-center' : ''}`}>{error ?? hint}</p>}
+      {canChoose && !value && !error ? (
+        <button type="button" className="muted min-h-11 self-center text-[13px]" aria-pressed={automatic}
+          onClick={() => { setAutomatic(!automatic); document.getElementById(fid)?.focus(); }}>
+          <span className="font-semibold underline">Auto decimal {automatic ? 'on' : 'off'}</span> · <span id={`${fid}-msg`}>{instruction}</span>
+        </button>
+      ) : (error || instruction) && <p id={`${fid}-msg`} role={error ? 'alert' : undefined} className={`mt-1 text-[13px] ${error ? 'text-bad' : 'muted'} ${big ? 'text-center' : ''}`}>{error ?? instruction}</p>}
     </div>
   );
 }

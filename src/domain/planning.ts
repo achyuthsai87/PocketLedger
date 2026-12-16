@@ -1,3 +1,4 @@
+import { creditLimitOn } from './debt';
 import { throughToday } from './analytics';
 import { addDays, lastMonths, periodContaining, type ISODate, type PeriodPrefs } from './dates';
 import { goalProgress, goalSaved } from './goals';
@@ -250,6 +251,32 @@ export function paymentCalendar(input: SafeToSpendInput, days: number): { days: 
 /* ------------------------------------------------------------------ */
 
 export type PayFrom = 'spendable' | 'card' | 'savings';
+/** Funding choices for a hypothetical purchase. Pending debits reduce capacity,
+ * but pending deposits and card payments cannot be relied on until posted. */
+export function purchaseSources(input: SafeToSpendInput) {
+  const { state, today, currency, goals, contributions } = input;
+  const posted = balancesByAccount(state, { asOf: today });
+  const pending = new Set(state.entries.filter(e => e.status === 'pending' && !e.deletedAt && e.date <= today).map(e => e.id));
+  const holds = new Map<string, number>();
+  for (const p of state.postings) {
+    if (p.ledgerKind === 'account' && p.amountMinor < 0 && pending.has(p.entryId)) {
+      holds.set(p.ledgerId, (holds.get(p.ledgerId) ?? 0) - p.amountMinor);
+    }
+  }
+  return state.accounts.flatMap(account => {
+    const balance = posted.get(account.id);
+    if (account.isArchived || account.currencyCode !== currency || balance == null) return [];
+    const type = account.accountType;
+    if (!['checking', 'cash', 'savings', 'credit_card'].includes(type)) return [];
+    const payFrom: PayFrom = type === 'credit_card' ? 'card' : type === 'savings' ? 'savings' : 'spendable';
+    const reserved = goals.filter(g => !g.isArchived && g.accountId === account.id && g.currencyCode === currency)
+      .reduce((sum, g) => sum + goalSaved(g.id, contributions), 0);
+    const limit = payFrom === 'card' ? creditLimitOn(account, today) : 0;
+    const available = limit === null ? null : Math.max(0, limit + balance - reserved - (holds.get(account.id) ?? 0));
+    return [{ account, payFrom, available }];
+  }).sort((a, b) => a.account.sortOrder - b.account.sortOrder);
+}
+
 export type BuyVerdict = 'comfortable' | 'tight' | 'over';
 
 export interface BeforeYouBuy {
@@ -271,7 +298,7 @@ export interface BeforeYouBuy {
 /** "Tight" means less than a quarter of today's safe-to-spend would remain. */
 export const TIGHT_SHARE = 0.25;
 
-export function beforeYouBuy(input: SafeToSpendInput, priceMinor: number, payFrom: PayFrom, fund: EmergencyFund | null): BeforeYouBuy {
+export function beforeYouBuy(input: SafeToSpendInput, priceMinor: number, payFrom: PayFrom, fund: EmergencyFund | null, available: number | null = null): BeforeYouBuy {
   const s = safeToSpend(input);
   const before = s.restOfMonthMinor;
   const notes: string[] = [];
@@ -297,6 +324,7 @@ export function beforeYouBuy(input: SafeToSpendInput, priceMinor: number, payFro
     notes.push('Savings aren’t counted in safe to spend, so that figure doesn’t change.');
     if (!fund || monthly === 0) notes.push('There isn’t enough recorded spending yet to measure the emergency fund.');
   }
+  if (available !== null && priceMinor > available) verdict = 'over';
   const perDay = s.perDayMinor;
   return {
     currency: input.currency, priceMinor, payFrom, verdict, beforeMinor: before, afterMinor: after,

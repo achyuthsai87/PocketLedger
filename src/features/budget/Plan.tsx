@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useFmt, useLedger } from '@/app/ledger';
-import { Card, ProgressBar, Segmented, StatusBadge } from '@/components/ui';
+import { Card, ProgressBar, Field, StatusBadge } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
+import { ACCOUNT_TYPES } from '@/domain/types';
 import { parseMoneyInput } from '@/domain/money';
-import { beforeYouBuy, emergencyFund, paymentCalendar, savingsBuckets, sinkingFunds, TIGHT_SHARE, type PayFrom } from '@/domain/planning';
+import { beforeYouBuy, emergencyFund, paymentCalendar, savingsBuckets, sinkingFunds, TIGHT_SHARE, purchaseSources } from '@/domain/planning';
 import type { SafeToSpendInput } from '@/domain/safeToSpend';
 import { SipCalculator } from './SipCalculator';
 
@@ -30,9 +31,11 @@ export function Plan() {
   const calendar = useMemo(() => paymentCalendar(input, 30), [input]);
 
   const [price, setPrice] = useState('');
-  const [payFrom, setPayFrom] = useState<PayFrom>('spendable');
+  const sources = useMemo(() => purchaseSources(input), [input]);
+  const [selected, setSelected] = useState('');
+  const source = sources.find(s => s.account.id === selected) ?? sources.find(s => s.payFrom === 'spendable') ?? sources[0];
   const parsed = parseMoneyInput(price, cur);
-  const buy = parsed.ok && parsed.minor > 0 ? beforeYouBuy(input, parsed.minor, payFrom, fund) : null;
+  const buy = source && parsed.ok && parsed.minor > 0 ? beforeYouBuy(input, parsed.minor, source.payFrom, fund, source.available) : null;
 
   return (
     <>
@@ -56,21 +59,34 @@ export function Plan() {
         <p className="muted mt-3 text-[12px]">Essential spending comes from the categories marked <Link to="/categories" className="underline">Essential</Link>. It’s an estimate from what you recorded, not a recommendation.</p>
       </Card>
 
-      <Card title="Before you buy">
-        <MoneyField label="Price" value={price} onChange={setPrice} currency={cur} />
-        <div className="mt-3"><Segmented<PayFrom> label="Pay with" value={payFrom} onChange={setPayFrom} options={[{ value: 'spendable', label: 'Checking or cash' }, { value: 'card', label: 'Card' }, { value: 'savings', label: 'Savings' }]} /></div>
+      {source && <Card title="Before you buy">
+        <MoneyField autoCents label="Price" value={price} onChange={setPrice} currency={cur} />
+        <div className="mt-3">
+          {sources.length > 1 ? (
+            <Field label="Pay with" htmlFor="purchase-account">
+              <select className="input min-w-0 max-w-full truncate" id="purchase-account" value={source.account.id} onChange={e => setSelected(e.target.value)}>
+                {sources.map(({ account }) => (
+                  <option key={account.id} value={account.id}>{account.name}{account.name !== ACCOUNT_TYPES[account.accountType].label && ' · ' + ACCOUNT_TYPES[account.accountType].label}</option>
+                ))}
+              </select>
+            </Field>
+          ) : <p className="text-sm">Pay with <strong>{source.account.name}</strong></p>}
+          <p className="muted mt-1 text-sm tnum">{source.available === null ? 'Credit limit unknown. Only repayment affordability is checked.' :
+            m(source.available) + (source.payFrom === 'card' ? ' estimated credit available' : ' available after pending charges and goal reserves')}</p>
+        </div>
         {buy ? (
           <div className="mt-3 border-t border-line pt-3" aria-live="polite">
             <div className="flex items-center justify-between gap-2"><span className="font-semibold">{m(buy.priceMinor)}</span><StatusBadge tone={VERDICT[buy.verdict].tone}>{VERDICT[buy.verdict].text}</StatusBadge></div>
+            {source.available !== null && buy.priceMinor > source.available && <p className="text-bad text-sm">{source.account.name} is {m(buy.priceMinor - source.available)} short.</p>}
             {buy.payFrom === 'spendable' && <p className="tnum mt-1 text-[15px]">Safe to spend goes from {m(buy.beforeMinor)} to {buy.afterMinor < 0 ? `−${m(-buy.afterMinor)}` : m(buy.afterMinor)}.</p>}
-            {buy.payFrom === 'card' && <p className="tnum mt-1 text-[15px]">Safe to spend today is {m(buy.beforeMinor)}; the card payment will need to come out of it.</p>}
+            {buy.payFrom === 'card' && <p className="tnum mt-1 text-[15px]">Safe to spend today is {m(buy.beforeMinor)} before repayment.</p>}
             {buy.payFrom === 'savings' && buy.monthsBefore !== null && buy.monthsAfter !== null && <p className="tnum mt-1 text-[15px]">Your cushion goes from {buy.monthsBefore.toFixed(1)} to {buy.monthsAfter.toFixed(1)} months.</p>}
             {buy.daysOfPace !== null && buy.payFrom !== 'savings' && <p className="muted text-[14px]">That’s about {buy.daysOfPace} days of your daily pace.</p>}
             {buy.notes.map((n) => <p key={n} className="muted text-[13px]">{n}</p>)}
           </div>
         ) : <p className="muted mt-3 text-[13px]">Enter a price to see how it fits. Nothing is recorded.</p>}
-        <p className="muted mt-3 text-[12px]">“Tight” means less than {Math.round(TIGHT_SHARE * 100)}% of today’s safe-to-spend would remain.</p>
-      </Card>
+        {buy?.verdict === 'tight' && <p className="muted mt-3 text-[12px]">{buy.payFrom === 'savings' ? 'This would leave less than three months of essential expenses in savings.' : `Less than ${Math.round(TIGHT_SHARE * 100)}% of today’s safe-to-spend would remain after payment.`}</p>}
+      </Card>}
 
       <Card title="Sinking funds">
         {sinking.funds.length ? (

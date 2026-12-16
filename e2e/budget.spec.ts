@@ -30,7 +30,11 @@ test('create a budget and a goal; they survive a reload and nothing scrolls side
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('radio', { name: 'Plan' }).click();
   await expect(page.getByText('Emergency fund')).toBeVisible();
-  await page.getByLabel('Price').fill('25');
+  const price = page.getByLabel('Price');
+  await price.pressSequentially('25');
+  await expect(price).toHaveValue('0.25');
+  await price.pressSequentially('00');
+  await expect(price).toHaveValue('25.00');
   await expect(page.getByText(/Safe to spend goes from/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await page.evaluate(() => { const m = document.getElementById('main')!; return m.scrollWidth - m.clientWidth; })).toBeLessThanOrEqual(1);
