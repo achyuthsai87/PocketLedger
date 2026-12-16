@@ -1,3 +1,4 @@
+import { throughToday } from './analytics';
 import { addDays, diffDays, lastMonths, type ISODate, type PeriodPrefs } from './dates';
 import { categoryTotals } from './reports';
 import { expenseCharges } from './purchases';
@@ -50,7 +51,7 @@ export function spendingLeaks(state: Pick<LedgerState, 'accounts' | 'categories'
   const interestId = key('interest'), feesId = key('fees');
   let interest = 0, fees = 0;
   const periods = lastMonths(3, today, prefs);
-  for (const p of periods) for (const r of categoryTotals(state, p, currency, 'expense')) {
+  for (const p of periods) for (const r of categoryTotals(state, throughToday(p, today), currency, 'expense')) {
     if (r.categoryId === interestId) interest += r.amountMinor;
     else if (r.categoryId === feesId) fees += r.amountMinor;
   }

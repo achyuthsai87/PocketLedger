@@ -23,7 +23,9 @@ export function WhatIfCard({ currency }: { currency: string }) {
   const goals = L.plans.goals.filter((g) => !g.isArchived && g.currencyCode === currency);
   if (base.months === 0) return null;
   const top = base.categories.slice(0, 5);
-  const inc = parseMoneyInput(income, currency);
+  const decrease = /^[-−]/.test(income.trim());
+  const inc = parseMoneyInput(income.trim().replace(/^[-−]/, ''), currency, L.settings.locale);
+  const invalidIncome = !!income.trim() && !inc.ok;
   const tgt = parseMoneyInput(target, currency);
   const startGoal = goals.find((g) => g.id === startMode);
   const startManual = parseMoneyInput(startText, currency);
@@ -31,12 +33,14 @@ export function WhatIfCard({ currency }: { currency: string }) {
   const startLabel = startGoal ? `${m(startingMinor)} already saved toward “${startGoal.name}” (from your recorded contributions)` : startMode === 'manual' && startManual.ok && startingMinor > 0 ? `${m(startingMinor)} you entered (not from your records)` : null;
   const r = whatIf({
     baseline: base, cuts: Object.entries(cuts).map(([categoryId, percent]) => ({ categoryId, percent })),
-    incomeChangeMinor: inc.ok ? inc.minor : 0, months, targetMinor: tgt.ok ? tgt.minor : null, startingMinor,
+    incomeChangeMinor: inc.ok ? (decrease ? -inc.minor : inc.minor) : 0, months, targetMinor: tgt.ok ? tgt.minor : null, startingMinor,
   });
   const name = (id: string) => L.categoriesById.get(id)?.name ?? 'Category';
   return (
-    <Card title="What if…">
-      <p className="muted text-sm">Starting from your average of the last {base.months} completed {base.months === 1 ? 'month' : 'months'}: {m(base.incomeMinor)} in, {m(base.spendingMinor)} out, {base.keptMinor < 0 ? `−${m(-base.keptMinor)}` : m(base.keptMinor)} kept a month.</p>
+    <Card>
+      <details>
+      <summary className="h2 cursor-pointer py-2">What if…</summary>
+      <p className="muted text-sm">Monthly average across {base.months} completed {base.months === 1 ? 'month' : 'months'} with records · {m(base.incomeMinor)} in, {m(base.spendingMinor)} out, {base.keptMinor < 0 ? `−${m(-base.keptMinor)}` : m(base.keptMinor)} kept a month.</p>
       <div className="mt-3 space-y-3">
         {top.map((c) => (
           <label key={c.categoryId} className="block">
@@ -44,7 +48,7 @@ export function WhatIfCard({ currency }: { currency: string }) {
             <input type="range" min={0} max={100} step={5} value={cuts[c.categoryId] ?? 0} onChange={(e) => setCuts((p) => ({ ...p, [c.categoryId]: Number(e.target.value) }))} className="mt-1 w-full" aria-label={`Spend less on ${name(c.categoryId)}, percent`} />
           </label>
         ))}
-        <MoneyField label="Change in monthly income (use − for less)" value={income} onChange={setIncome} currency={currency} />
+        <MoneyField label="Change in monthly income (use − for less)" value={income} error={invalidIncome ? 'Enter an amount such as 100 or −100.' : undefined} onChange={setIncome} currency={currency} />
         <MoneyField label="A savings goal to reach (optional)" value={target} onChange={setTarget} currency={currency} />
         <Field label="Savings you already have" htmlFor="wi-start" hint="Counts toward the goal above. Only used here; nothing is recorded.">
           <select id="wi-start" className="input" value={startMode} onChange={(e) => setStartMode(e.target.value)}>
@@ -58,14 +62,14 @@ export function WhatIfCard({ currency }: { currency: string }) {
           <select id="wi-months" className="input" value={months} onChange={(e) => setMonths(Number(e.target.value))}>{HORIZONS.map((h) => <option key={h} value={h}>{h} months</option>)}</select>
         </Field>
       </div>
-      <div className="tnum mt-3 border-t border-line pt-3" aria-live="polite">
+      {!invalidIncome && <div className="tnum mt-3 border-t border-line pt-3" aria-live="polite">
         <p className="text-[15px]">Kept each month: {m(r.monthlyKeptBeforeMinor)} → <strong>{r.monthlyKeptAfterMinor < 0 ? `−${m(-r.monthlyKeptAfterMinor)}` : m(r.monthlyKeptAfterMinor)}</strong></p>
-        <p className="text-[15px]">Over {months} months that is {r.extraOverPeriodMinor < 0 ? `${m(-r.extraOverPeriodMinor)} less` : `${m(r.extraOverPeriodMinor)} more`} than today’s habits.</p>
+        {r.extraOverPeriodMinor !== 0 && <p className="text-[15px]">Over {months} months that is {r.extraOverPeriodMinor < 0 ? `${m(-r.extraOverPeriodMinor)} less` : `${m(r.extraOverPeriodMinor)} more`} than at your current pace.</p>}
         {startLabel && <p className="muted text-[13px]">Starting with {startLabel}.</p>}
         {r.monthsToTarget !== null && <p className="text-[15px]">Goal reached in {r.monthsToTarget === 0 ? '0 months' : `${r.monthsToTarget} months`}{r.monthsToTargetBefore === null ? ' (never at today’s pace)' : r.monthsToTargetBefore !== r.monthsToTarget ? ` instead of ${r.monthsToTargetBefore}` : ''}.</p>}
         {r.monthsToTarget === null && tgt.ok && tgt.minor > 0 && <p className="text-[15px]">At this pace the goal isn’t reached.</p>}
-      </div>
-      <p className="muted mt-3 text-[12px]">A simple projection from recent averages. Prices, pay and habits change, and nothing here is saved or recorded.</p>
+      </div>}
+      </details>
     </Card>
   );
 }

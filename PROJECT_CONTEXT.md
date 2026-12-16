@@ -13,7 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-Last verified production baseline before this change was v0.18.3 on a4992cd, deployed by [run 49797436147](https://github.com/achyuthsai87/PocketLedger/actions/runs/49797436147). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
+Last verified production baseline before this change was v0.18.4 on 7b551cc, deployed by [run 49800480791](https://github.com/achyuthsai87/PocketLedger/actions/runs/49800480791). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
 - #40 and #41 added and corrected opening reminders, minimum estimates and statement-linked pending reservations. See architecture decision 35.
 - v0.18.2 brings both Safe to Spend fixes together. See decision 36 for date boundaries, loan schedules, cash reservations and how overlapping budgets are interpreted. No stored financial records change.
 - v0.18.3 corrects rolling purchase totals, the 90-day baseline, net refund comparisons and suggestions. Reports retain refund dates. See decision 37. Next focus on analytics clarity and everyday usability.
@@ -33,7 +33,7 @@ Current phase: fix existing issues, not feature expansion or AI.
 2. Safe to Spend audit completed for v0.18.2. Keep unlinked recurring bills and pending purchases separate unless there is evidence they are the same payment.
 3. Cross-period refund audit completed for v0.18.3. Only explicitly linked posted refunds through the analysis date can change purchase-level insights.
 4. v0.18.4 separates minimum-only and rollover estimates, supports temporary percentage and floor assumptions, and handles manual bills in budget forecasts. See decision 38. No changes to recorded dues, sync or storage.
-5. Improve analytics and everyday usability after correctness. Home answers what matters now; Analytics explains why; individual screens enable action. Show useful conclusions first, details on demand. Keep navigation familiar.
+5. v0.18.5 leads Analytics with the selected period’s cash flow, biggest category change and relevant checks. Insights shows supporting entries and separates rolling patterns from period comparisons. Keep the overview brief and omit empty alerts. See decision 39.
 6. Polish visual consistency: premium, restrained, soft lavender/pastel and white surfaces, subtle texture, elegant typography, rounded cards, delicate navigation, readable pastel charts, meaningful motion and reduced-motion support. References: Budget App by InnerGrow (https://apps.apple.com/us/app/budget-app-spending-tracker/id1525179720), Apple Wallet/Health, Things 3. Inspiration, not a pixel-for-pixel clone. Preserve accessibility and existing launch logo animation. Avoid redesigning unrelated screens during bug fixes.
 
 ## Deferred roadmap (not authorization to implement)

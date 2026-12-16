@@ -13,7 +13,10 @@ test('Copy starts a new entry from an old one, and the new insight cards fit on 
   await expect(page.getByRole('button', { name: /Groceries.*Checking.*85\.40/ })).toHaveCount(2);
 
   await page.goto('/#/analytics');
-  await expect(page.getByText('Money leaks to check')).toBeVisible();
+  await expect(page.getByText('Income exceeded spending by $1,779.20.')).toBeVisible();
+  await page.getByRole('radio', { name: 'Insights', exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Groceries' }).first().click();
+  await expect(page.getByRole('button', { name: /View entry.*85\.40/ })).toHaveCount(2);
   await expect(page.getByText('Monthly report')).toBeVisible();
   for (const path of ['/#/analytics', '/#/recurring']) {
     await page.goto(path);

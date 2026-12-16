@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.18.4.
+Kept up to date as work continues. Last updated for v0.18.5.
 
 ## Open
 
@@ -9,6 +9,10 @@ Kept up to date as work continues. Last updated for v0.18.4.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.18.5
+
+- Analytics excludes future activity from current results and compares elapsed days with the equivalent prior window. Monthly income reductions now lower What if projections.
 
 ## Fixed in 0.18.4
 
