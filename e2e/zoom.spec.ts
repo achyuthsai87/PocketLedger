@@ -12,8 +12,18 @@ test.skip(({ isMobile }) => !isMobile, 'phone behaviour');
 test('pinching is stopped from the first moment and after the app loads; one-finger moves are left alone', async ({ page }) => {
   const probe = () => page.evaluate(() => {
     const stopped = (e: Event) => { document.body.dispatchEvent(e); return e.defaultPrevented; };
-    const finger = (id: number, x: number) => new Touch({ identifier: id, target: document.body, clientX: x, clientY: 300 });
-    const touch = (type: string, touches: Touch[]) => new TouchEvent(type, { bubbles: true, cancelable: true, touches });
+    // WebKit exposes Touch but rejects its constructor. Dispatch the same
+    // cancelable input with the touches list the document listener reads.
+    const finger = (id: number, x: number) => ({ identifier: id, target: document.body, clientX: x, clientY: 300 });
+    const touch = (type: string, touches: ReturnType<typeof finger>[]) => {
+      const init = { bubbles: true, cancelable: true };
+      try {
+        return new TouchEvent(type, { ...init, touches: touches.map((item) => new Touch(item)) });
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+        return Object.assign(new Event(type, init), { touches });
+      }
+    };
     return {
       gestures: ['gesturestart', 'gesturechange', 'gestureend'].map((type) => stopped(new Event(type, { bubbles: true, cancelable: true }))),
       twoFingerMove: stopped(touch('touchmove', [finger(1, 120), finger(2, 260)])),

@@ -1,10 +1,10 @@
+import { exploreSample } from './helpers';
 import { expect, test } from '@playwright/test';
 
 /** Leave a screen scrolled down, visit another tab, come back: it stays where it was. */
 test('a screen keeps its scroll position when you leave and return', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 }); // short enough that Home scrolls
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await exploreSample(page);
   await expect(page.getByRole('heading', { name: 'Safe to spend' })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
   const top = () => page.evaluate(() => document.getElementById('main')!.scrollTop);
@@ -34,8 +34,7 @@ test('a screen keeps its scroll position when you leave and return', async ({ pa
 
 test('opening an account page starts at the top, and Back returns to the list where you were', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 220 }); // very short, so the list scrolls
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await exploreSample(page);
   await page.goto('/#/accounts');
   const top = () => page.evaluate(() => document.getElementById('main')!.scrollTop);
   const links = page.locator('#main a[href^="#/accounts/"]');
@@ -57,8 +56,7 @@ test('opening an account page starts at the top, and Back returns to the list wh
 
 test('a screen opened by tapping into it starts at the top; the Back arrow returns to where the list was', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 220 });
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await exploreSample(page);
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
   const top = () => page.evaluate(() => document.getElementById('main')!.scrollTop);
   await nav.getByRole('link', { name: 'More' }).click();

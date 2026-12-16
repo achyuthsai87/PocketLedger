@@ -1,9 +1,9 @@
+import { exploreSample } from './helpers';
 import { expect, test } from '@playwright/test';
 
 /** Investment holdings, end to end: add, see gain, survive a reload, never touch the balance by themselves. */
 test('an investment account lists holdings with gain, and they survive a reload', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await exploreSample(page);
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
   await nav.getByRole('link', { name: 'More' }).click();
   await page.getByRole('link', { name: /^Accounts/ }).first().click();
@@ -16,6 +16,7 @@ test('an investment account lists holdings with gain, and they survive a reload'
 
   await expect(page.getByText('No holdings yet')).toBeVisible();
   await page.getByRole('button', { name: 'Add holding' }).first().click();
+  await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
   await page.getByLabel('Name', { exact: true }).fill('Index fund');
   await page.getByLabel('Units held').fill('2.5');
   await page.getByRole('textbox', { name: 'Total paid (cost)' }).fill('800');
