@@ -45,11 +45,11 @@ interface Spend { entryId: string; date: ISODate; amountMinor: number; merchant:
 
 /**
  * Purchase insights use the amount actually kept after linked refunds.
- * A refund in the same calendar month reduces that month's purchase insight;
+ * A refund in the same configured reporting month reduces that month's purchase insight;
  * a later-month refund is not retroactively applied to the earlier month's
  * purchase. Monthly category comparisons already use refund-date net totals.
  */
-function expenseEntries(state: Pick<LedgerState, 'categories' | 'entries' | 'postings'>, currency: string, asOf: ISODate): Spend[] {
+function expenseEntries(state: Pick<LedgerState, 'categories' | 'entries' | 'postings'>, currency: string, asOf: ISODate, prefs: PeriodPrefs): Spend[] {
   const expenseCats = new Set(state.categories.filter((c) => c.type === 'expense').map((c) => c.id));
   const lines = linesByEntry(state.postings);
   const entries = new Map(state.entries.map((e) => [e.id, e]));
@@ -58,9 +58,8 @@ function expenseEntries(state: Pick<LedgerState, 'categories' | 'entries' | 'pos
     if (e.kind !== 'refund' || !e.refundOfId || !isCounted(e) || e.date > asOf) continue;
     const purchase = entries.get(e.refundOfId);
     if (!purchase || purchase.kind !== 'expense' || !isCounted(purchase)) continue;
-    // Compare calendar months rather than day counts. Later refunds belong to
-    // their own reporting month and must not rewrite an earlier insight.
-    if (e.date.slice(0, 7) !== purchase.date.slice(0, 7)) continue;
+    // Respect the user's configured month start.
+    if (periodContaining('month', e.date, prefs).start !== periodContaining('month', purchase.date, prefs).start) continue;
     const refunded = (lines.get(e.id) ?? []).reduce((total, l) =>
       total + (l.ledgerKind === 'category' && l.currencyCode === currency && expenseCats.has(l.ledgerId) && l.amountMinor < 0 ? -l.amountMinor : 0), 0);
     if (refunded) refunds.set(purchase.id, (refunds.get(purchase.id) ?? 0) + refunded);
@@ -116,7 +115,7 @@ export function spendingInsights(
     }
   }
 
-  const all = expenseEntries(state, currency, today);
+  const all = expenseEntries(state, currency, today, prefs);
   const monthSpend = all.filter((s) => s.date >= month.start && s.date <= today);
   const monthTotal = monthSpend.reduce((s, x) => s + x.amountMinor, 0);
   if (monthSpend.length >= 3) {
@@ -160,7 +159,7 @@ export function describeInsight(i: Insight, c: DescribeCtx): string {
     case 'increase': return i.change == null ? `You’ve spent ${c.money(i.currentMinor, i.currency)} on ${cat} so far this month, and nothing in the same days last month.` : `You’ve spent ${pct} more on ${cat} than in the same days last month (${c.money(i.currentMinor, i.currency)} vs ${c.money(i.previousMinor ?? 0, i.currency)}).`;
     case 'decrease': return `You’ve spent ${pct} less on ${cat} than in the same days last month (${c.money(i.currentMinor, i.currency)} vs ${c.money(i.previousMinor ?? 0, i.currency)}).`;
     case 'streak_down': return `${cat} spending has fallen three months in a row, from ${c.money(i.previousMinor ?? 0, i.currency)} to ${c.money(i.currentMinor, i.currency)}.`;
-    case 'large_expense': return `${i.merchant ? `A ${c.money(i.currentMinor, i.currency)} purchase at ${i.merchant}` : `One ${c.money(i.currentMinor, i.currency)} purchase`} is ${Math.round((i.change ?? 0) * 100)}% of this month’s spending so far.`;
+    case 'large_expense': return `${i.merchant ? `A ${c.money(i.currentMinor, i.currency)} purchase at ${i.merchant}` : `One ${c.money(i.currentMinor, i.currency)} purchase`} is ${Math.round((i.change ?? 0) * 100)}% of this month’s purchase total after linked refunds.`;
     case 'small_repeats': return `${i.count} small purchases at ${i.merchant} in the last 30 days add up to ${c.money(i.currentMinor, i.currency)}. Worth a look.`;
     case 'over_budget_streak': return `${cat} has gone over its budget three months in a row (last month ${c.money(i.currentMinor, i.currency)} against ${c.money(i.previousMinor ?? 0, i.currency)}).`;
   }
