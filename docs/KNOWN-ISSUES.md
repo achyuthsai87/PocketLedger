@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.18.0.
+Kept up to date as work continues. Last updated for v0.18.1.
 
 ## Open
 
@@ -9,6 +9,12 @@ Kept up to date as work continues. Last updated for v0.18.0.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.18.1
+
+- A late payment linked to a recorded statement cannot satisfy the next estimate. A met minimum no longer turns the remaining balance into a payment request or cash reserve.
+- Pending principal linked to a statement no longer reserves spendable cash twice. Partial payments no longer distort fixed monthly comparisons.
+- Recent estimated dates can prompt a statement check. Dismissing new reminders preserves earlier dismissals that day.
 
 ## Fixed in 0.18.0
 
@@ -35,6 +41,8 @@ Kept up to date as work continues. Last updated for v0.18.0.
 - A month that starts on another day (such as the 15th) now has a browser test of the safe-to-spend card.
 
 ## Remaining gaps
+
+- Without a statement, the issuer’s cycle and the purpose of an unlinked payment are uncertain. A shifted due date across a month boundary can affect estimates. Check the issuer statement before relying on an estimate.
 
 - Card payments only count toward a recorded statement when the payment is linked to it. A statement paid by an unlinked transfer still shows as unpaid.
 

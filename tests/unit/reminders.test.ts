@@ -63,3 +63,63 @@ describe('opening reminders', () => {
     expect(unseenReminders(more, seen, TODAY).map((r) => r.title)).toEqual(['Rent']);
   });
 });
+
+describe('card reminder boundaries', () => {
+  function setup() {
+    const b = new Book();
+    const bank = b.account('Bank', 'checking', 100_000);
+    const card = b.account('Card', 'credit_card', -50_000, { debt: { paymentDueDay: 12, minimumPaymentMinor: 2_500 } });
+    const pay = { fromAccountId: bank.id, toAccountId: card.id, amountMinor: 2_500 };
+    const reminders = (today = TODAY) => openingReminders({ state: b.state, recurring: [], today, leadDays: 5 });
+    return { b, card, pay, reminders };
+  }
+
+  it('does not use a late payment linked to November to clear December', () => {
+    const { b, card, pay, reminders } = setup();
+    const st = b.statement({ accountId: card.id, statementDate: '2026-10-25', dueDate: '2026-11-12', statementBalanceMinor: 50_000, minimumPaymentMinor: 2_500 });
+    b.transfer({ ...pay, date: '2026-11-14', statementId: st.id });
+    expect(reminders()).toMatchObject([{ amountMinor: 2_500, estimated: true, tone: 'today' }]);
+  });
+
+  it('does not request the statement remainder after the minimum posts', () => {
+    const { b, card, pay, reminders } = setup();
+    const st = b.statement({ accountId: card.id, statementDate: '2026-11-25', dueDate: TODAY, statementBalanceMinor: 50_000, minimumPaymentMinor: 2_500 });
+    b.transfer({ ...pay, date: TODAY, statementId: st.id });
+    expect(reminders()).toEqual([]);
+    expect(reminders('2026-12-13')).toEqual([]);
+  });
+
+  it('asks for review after an estimated date without reporting confirmed arrears', () => {
+    const { b, pay, reminders } = setup();
+    b.transfer({ ...pay, date: TODAY, amountMinor: 1_000 });
+    expect(reminders('2026-12-13')).toMatchObject([{ tone: 'review', amountMinor: 1_500, dueDate: TODAY, estimated: true }]);
+    b.transfer({ ...pay, date: '2026-12-13', amountMinor: 1_500 });
+    expect(reminders('2026-12-13')).toEqual([]);
+  });
+});
+
+it('does not reissue a met minimum when the actual due date precedes the usual day', () => {
+  const b = new Book();
+  const card = b.account('Card', 'credit_card', -50_000, { debt: { paymentDueDay: 15, minimumPaymentMinor: 2_500 } });
+  b.statement({ accountId: card.id, statementDate: '2026-11-22', dueDate: '2026-12-11', statementBalanceMinor: 50_000, minimumPaymentMinor: 0 });
+  expect(openingReminders({ state: b.state, recurring: [], today: TODAY, leadDays: 5 })).toEqual([]);
+});
+
+it('reviews leap-day estimates only for cards owing on that date', () => {
+  const b = new Book();
+  const debt = { paymentDueDay: 31, minimumPaymentMinor: 2_500 };
+  b.account('Earlier', 'credit_card', -1_000, { debt });
+  b.account('New', 'credit_card', -5_000, { debt, openingDate: '2028-03-01' });
+  const input = { state: b.state, recurring: [], leadDays: 2 };
+  expect(openingReminders({ ...input, today: '2028-03-01' })).toMatchObject([{ tone: 'review', dueDate: '2028-02-29', amountMinor: 1_000 }]);
+  expect(openingReminders({ ...input, today: '2028-03-03' })).toEqual([]);
+});
+
+it('does not clear a recorded minimum with a future payment', () => {
+  const b = new Book();
+  const bank = b.account('Bank', 'checking', 100_000);
+  const card = b.account('Card', 'credit_card', -50_000);
+  const st = b.statement({ accountId: card.id, statementDate: '2026-11-25', dueDate: TODAY, statementBalanceMinor: 50_000, minimumPaymentMinor: 2_500 });
+  b.transfer({ fromAccountId: bank.id, toAccountId: card.id, date: '2026-12-14', amountMinor: 2_500, statementId: st.id });
+  expect(openingReminders({ state: b.state, recurring: [], today: TODAY, leadDays: 5 })).toMatchObject([{ tone: 'today', amountMinor: 2_500 }]);
+});

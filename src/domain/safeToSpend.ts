@@ -1,5 +1,6 @@
+import { linesByEntry, transferParts } from './journal';
 import { diffDays, periodContaining, type ISODate, type Period, type PeriodPrefs } from './dates';
-import { upcomingPayments } from './debt';
+import { paymentRequired, upcomingPayments } from './debt';
 import { budgetPeriod, budgetProgress, daysLeft } from './budgets';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
@@ -131,13 +132,23 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   if (!spendable.length) return empty();
 
   // Pending entries: money leaving is reserved, money arriving is not counted.
+  const pendingByStatement = new Map<string, number>();
+  const postings = linesByEntry(state.postings);
   let pendingInMinor = 0;
   for (const e of state.entries) {
     if (e.status !== 'pending' || e.deletedAt) continue;
     let out = 0;
-    for (const p of state.postings) {
-      if (p.entryId !== e.id || p.ledgerKind !== 'account' || !spendableIds.has(p.ledgerId)) continue;
+    const entryLines = postings.get(e.id) ?? [];
+    for (const p of entryLines) {
+      if (p.ledgerKind !== 'account' || !spendableIds.has(p.ledgerId)) continue;
       if (p.amountMinor < 0) out += -p.amountMinor; else pendingInMinor += p.amountMinor;
+    }
+    // Only the linked principal overlaps a minimum. Fees stay reserved in full.
+    if (out && e.statementId && e.kind === 'transfer') {
+      const transfer = transferParts(entryLines);
+      if (transfer && transfer.destination.currencyCode === currency) {
+        pendingByStatement.set(e.statementId, (pendingByStatement.get(e.statementId) ?? 0) + transfer.toAmountMinor);
+      }
     }
     if (out) add('pending', e.description || e.merchant || 'Pending entry', out, e.date);
   }
@@ -152,23 +163,24 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
 
   // Card and loan payments due before the period ends (overdue ones included).
   const horizon = Math.max(diffDays(today, period.end), 1);
-  const owedNow = (id: string) => Math.max(-(balances.get(id) ?? 0), 0);
-  const payments = upcomingPayments(state, today, input.leadDays, horizon)
-    .filter((p) => p.currency === currency && p.dueDate <= period.end)
-    // A guess from the usual due day only matters while something is owed, and never exceeds what is owed.
-    .filter((p) => p.source !== 'estimate' || owedNow(p.accountId) > 0)
-    .map((p) => (p.source === 'estimate' && p.amountMinor !== null ? { ...p, amountMinor: Math.min(p.amountMinor, owedNow(p.accountId)) } : p));
-  const accountsWithPayment = new Set(payments.map((p) => p.accountId));
-  for (const p of payments) {
+  const reminders = upcomingPayments(state, today, input.leadDays, horizon)
+    .filter((p) => p.currency === currency && p.dueDate <= period.end);
+  const accountsWithPayment = new Set<string>();
+  for (const p of reminders) {
+    // Keep the balance visible in reminders without treating it as required cash.
+    if (!paymentRequired(p)) continue;
+    accountsWithPayment.add(p.accountId);
     const a = state.accounts.find((x) => x.id === p.accountId);
     const label = `${a?.name ?? 'Account'}${p.label === 'minimum' ? ' (minimum)' : p.label === 'installment' ? ' (installment)' : ''}`;
-    add('payments', label, p.amountMinor, p.dueDate);
+    const pending = p.statementId ? pendingByStatement.get(p.statementId) ?? 0 : 0;
+    const reserve = p.amountMinor === null ? null : Math.max(p.amountMinor - pending, 0);
+    if (reserve !== 0) add('payments', pending ? label + ' after pending payment' : label, reserve, p.dueDate);
     commitments.push({ kind: a?.accountType === 'credit_card' ? 'card' : 'loan', label, date: p.dueDate, amountMinor: p.amountMinor, overdue: p.status === 'overdue', estimated: p.source === 'estimate', accountId: p.accountId });
     if (p.amountMinor === null) limitations.push(`${a?.name ?? 'An account'} has a payment due ${p.dueDate} but no amount is known. Enter a minimum payment so it can be held back.`);
   }
   const balanceOf = (id: string) => balances.get(id) ?? 0;
   for (const a of state.accounts) {
-    if (a.isArchived || a.currencyCode !== currency || a.accountType !== 'credit_card' || accountsWithPayment.has(a.id)) continue;
+    if (a.isArchived || a.currencyCode !== currency || a.accountType !== 'credit_card' || reminders.some((p) => p.accountId === a.id)) continue;
     if (balanceOf(a.id) < 0) limitations.push(`${a.name} has a balance owed, but no payment due before ${period.end} is recorded, so none is held back.`);
   }
 

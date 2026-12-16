@@ -6,7 +6,7 @@ import { useUI } from '@/app/ui';
 import { Card, EmptyState, Page, ProgressBar, Stat, StatusBadge } from '@/components/ui';
 import { TrendChart } from '@/components/LazyChart';
 import { wealthHistory } from '@/domain/history';
-import { chargesForDebt, upcomingPayments } from '@/domain/debt';
+import { chargesForDebt, paymentRequired, upcomingPayments } from '@/domain/debt';
 import { inPeriod, lastMonths, periodContaining } from '@/domain/dates';
 import { periodSummary } from '@/domain/reports';
 import { formatBasisPoints } from '@/domain/money';
@@ -23,8 +23,8 @@ export function DebtOverview() {
   const month = periodContaining('month', L.today, L.prefs);
   const year = periodContaining('year', L.today);
   const t = L.totals.get(base);
-  const reminders = useMemo(() => upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 60), [L.state, L.today, L.settings.reminderLeadDays]);
-  const dueThisMonth = reminders.filter((r) => r.currency === base && inPeriod(r.dueDate, month) && r.amountMinor !== null && (r.label !== 'statement_balance'));
+  const reminders = useMemo(() => upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 60).filter(paymentRequired), [L.state, L.today, L.settings.reminderLeadDays]);
+  const dueThisMonth = reminders.filter((r) => r.currency === base && inPeriod(r.dueDate, month) && r.amountMinor !== null);
   const minThisMonth = dueThisMonth.reduce((a, r) => a + (r.amountMinor ?? 0), 0);
   const sMonth = periodSummary(L.state, month, base);
   const sYear = periodSummary(L.state, year, base);
@@ -74,7 +74,7 @@ export function DebtOverview() {
                 <Link to={`/accounts/${r.accountId}`} className="row min-h-14 py-2">
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{L.accountsById.get(r.accountId)?.name}</span>
-                    <span className="muted block text-[13px]">{fmt.date(r.dueDate, 'weekday')} · {r.label === 'installment' ? 'installment' : r.label === 'minimum' ? 'minimum due' : 'statement balance left'}{r.source === 'estimate' ? ' · estimated' : ''}</span>
+                    <span className="muted block text-[13px]">{fmt.date(r.dueDate, 'weekday')} · {r.label === 'installment' ? 'installment' : 'minimum due'}{r.source === 'estimate' ? ' · estimated' : ''}</span>
                   </span>
                   <span className="flex flex-col items-end gap-1">
                     {r.amountMinor !== null && <span className="tnum font-semibold">{fmt.money(r.amountMinor, r.currency)}</span>}
@@ -90,7 +90,7 @@ export function DebtOverview() {
       <Card title="Each debt">
         <div className="-mx-1 overflow-x-auto">
           <table className="tnum w-full min-w-[420px] text-[15px]">
-            <thead><tr className="muted text-left text-[13px]"><th className="px-1 py-1 font-medium">Debt</th><th className="px-1 py-1 text-right font-medium">Owed</th><th className="px-1 py-1 text-right font-medium">APR</th><th className="px-1 py-1 text-right font-medium">Minimum</th><th className="px-1 py-1 text-right font-medium">Interest (yr)</th></tr></thead>
+            <thead><tr className="muted text-left text-[13px]"><th className="px-1 py-1 font-medium">Debt</th><th className="px-1 py-1 text-right font-medium">Owed</th><th className="px-1 py-1 text-right font-medium">APR</th><th className="px-1 py-1 text-right font-medium">Usual minimum</th><th className="px-1 py-1 text-right font-medium">Interest (yr)</th></tr></thead>
             <tbody>
               {[...debts, ...otherCur].map((a) => {
                 const owed = -(L.balances.get(a.id) ?? 0);

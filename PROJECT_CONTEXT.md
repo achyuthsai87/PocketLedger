@@ -1,0 +1,49 @@
+# PocketLedger: project context and assistant handover
+
+Updated 2026-12-16. This is a living orientation document, not a substitute for reading current code. Repository: https://github.com/achyuthsai87/PocketLedger. Live app: https://achyuthsai87.github.io/PocketLedger/.
+
+## Purpose and owner preferences
+A personal-use, iPhone-first, offline-first finance PWA, not a commercial product. Keep it inexpensive, private, fast, beautiful and straightforward. GitHub hosts code, never financial records. No unnecessary features, accounts, servers, tracking, theme proliferation or visibility toggles. Preserve existing useful functionality. Prefer conclusions and actionable guidance over dashboards that require hunting for answers.
+
+## Architecture and invariants
+React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md, docs/ARCHITECTURE.md and docs/KNOWN-ISSUES.md first. Domain functions in src/domain are pure; persistence and atomic writes in src/data; providers in src/app; UI in src/features and src/components. Keep calculations out of presentation. Backup schema v5, database v7 as documented at this snapshot; verify before changes.
+- Integer minor units, explicit currency precision, balanced postings per currency, derived balances, no floating-point money accounting or adding currencies together.
+- Ordinary expense/income/transfer UI over double-entry journals. Credit-card payments are transfers, not expenses; interest and fees are expenses; refunds reduce spending, not income. Preserve posted/pending/void and soft-delete semantics, reporting dates, split totals, historical records and links.
+- Recurring rules propose entries; confirmation is explicit and atomic. Statements and actual linked payments are distinct from estimated obligations. Never silently write financial transactions.
+- IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
+
+## Current baseline (verify on every new session)
+Last verified production baseline before this branch was v0.18.0 on b6a7b5c, deployed by [run 49766759787](https://github.com/achyuthsai87/PocketLedger/actions/runs/49766759787). Check GitHub again for the latest release and manual device validation.
+- #40 added launch reminders and payment-aware estimates. This v0.18.1 branch supersedes the conflicting #39 and incorporates the context from #38.
+- Card audit covered linked and partial payments, pending cash, reminders across screens, previous estimated dates and interest comparisons. See architecture decision 35. No storage migration or automatic journal changes.
+- Next audit Safe to Spend, particularly multiple recurring transfers to the same account and custom budget windows. A proposed transfer cannot establish payment. Keep checking issuer dates that move across months and ambiguous unlinked transfers.
+
+Recent work:
+- #32: analytics/refund visibility, currency selection, savings scenario, settings retry, weighted savings rate and reliability improvements.
+- #33 v0.17.1: Safe to Spend reserves essential budget room, separates discretionary room, prorates active custom budgets and avoids overlapping recurring bill reservations. All-spending budgets remain conservative.
+- #34 v0.17.2: emergency-fund estimate averages completed months with recorded essential spending rather than treating missing data as zero.
+- #35: same-reporting-month linked refunds reduce purchase-based insights, including custom month boundaries. Later-period refunds do not rewrite historical purchase insights. Rolling-window refund treatment is a follow-up audit candidate.
+- #36: reconciliation component test waits for Dexie live-query UI refresh after database commit. No production calculation change.
+- #37 v0.17.3: budget forecast counts confirmed and still-due recurring bills once, large one-off purchases (>=30% of budget) once, and extrapolates only everyday net spending. Early-period everyday forecasts withheld. Budget UI and alerts share logic. Smaller manually entered fixed bills can still be misclassified; threshold is a documented heuristic. Do not spend time perfecting this before higher-priority fixes.
+
+## Work order
+Current phase: fix existing issues, not feature expansion or AI.
+1. Initial audit completed in v0.18.1. Recheck credit-card minimum-payment estimates, due-date reminders, linked/partial payments, statement vs current balance, zero balances, due-day boundaries and duplicate Safe to Spend reservations. Known limitations: fixed minimums in long projections, monthly APR/12 rather than issuer daily balance. Distinguish actual statement values from estimates. Reproduce problems before changing code.
+2. Audit remaining Safe to Spend overlaps, custom-date budgets, planned savings, recurring obligations and debt payments. Avoid double reservation.
+3. Audit rolling spending insights and refunds across reporting periods; preserve reporting policy and distinguish historical reports from rolling behavioral insights.
+4. Improve analytics and everyday usability after correctness. Home answers what matters now; Analytics explains why; individual screens enable action. Show useful conclusions first, details on demand. Keep navigation familiar.
+5. Polish visual consistency: premium, restrained, soft lavender/pastel and white surfaces, subtle texture, elegant typography, rounded cards, delicate navigation, readable pastel charts, meaningful motion and reduced-motion support. References: Budget App by InnerGrow (https://apps.apple.com/us/app/budget-app-spending-tracker/id1525179720), Apple Wallet/Health, Things 3. Inspiration, not a pixel-for-pixel clone. Preserve accessibility and existing launch logo animation. Avoid redesigning unrelated screens during bug fixes.
+
+## Deferred roadmap (not authorization to implement)
+- Goal amount/deadline -> required contribution, progress/shortfall, adjust when ahead/behind; integrate with Safe to Spend without double counting existing goal money or planned savings. Verify existing capabilities first.
+- Savings opportunities from actual spending patterns: recurring subscriptions for review, frequent purchases, category increases; show evidence and realistic savings, no unsupported judgments, no automatic cancellations.
+- Merchant/category intelligence and correction memory; mixed retailers need review or splits, not blanket classification.
+- Receipt scanning: local OCR first, optional AI for ambiguous items; review and match existing transaction, allocate discounts/tax correctly, never duplicate expenses or invent prices.
+- AI behind the scenes, no chatbot tab or AI branding. AI may classify fixed/recurring/variable/exceptional spending and learn corrections; deterministic code computes balances, budgets, debt, forecasts and goals. Prefer local processing and low cost. PWA on iPhone/iPad; no Mac assumed. Never embed API keys in public frontend. Assess feasibility and privacy before any integration. No AI work until explicitly requested.
+- SIP plans and holdings: verify existing functionality and known limitations; no live price service or new integration without approval.
+
+## Assistant working agreement
+Read latest repository and relevant code/tests/docs. Use direct GitHub tools when available rather than repeatedly handing work back to the owner. Identify reproducible issue, explain impact, make smallest coherent change on a separate branch, add regression tests, update relevant documentation. Do not rewrite architecture, remove features, change financial semantics silently, bypass failing checks or commit user data.
+Run npm run verify and npm run test:e2e when environment supports them; use relevant time-zone tests (Denver/Auckland) for calendar logic. Check GitHub checks and browser-tests on exact latest PR head. If merge authorized, require both successful and mergeable, merge with expected head SHA, then verify resulting main GitHub Pages deployment. If failed, inspect logs and report actionable cause; distinguish local tests, CI, deployment and actual device testing. Never claim manual device testing without doing it.
+Do not assume prior merge permission applies to unrelated PRs. If ongoing monitoring is requested and available, set up a verified automation and notify on terminal success or actionable failure; stop after completion. Otherwise state monitoring limitation, do not promise background work. Owner prefers proactive completion updates, not repeated requests to check status.
+Keep this document current after meaningful decisions; avoid duplicating detailed architecture and known-issue docs. If documentation conflicts with code, investigate and report rather than blindly follow stale text. Ask only when a material decision or permission is missing.
