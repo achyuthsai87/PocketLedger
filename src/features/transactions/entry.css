@@ -77,6 +77,12 @@
 @container entry (max-width: 430px) {
   [data-entry=picker] .entry-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
+/* The keyboard can resize the viewport halfway through the sheet slide.
+   Paint the final background from frame one, keeping the tap target intact. */
+@media (max-width: 36rem) {
+  [role=presentation]:has(> [data-entry]) { background: var(--bg); }
+  [role=presentation]:has(> [data-entry]) > :first-child { background: transparent; }
+}
 /* A floating sheet needs room above the corners. Once the keyboard
    shortens the visible phone viewport, fill it without exposing the scrim.
    Safari may already have shifted that viewport below the status bar. */

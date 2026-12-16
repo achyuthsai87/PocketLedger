@@ -15,6 +15,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 ## Current baseline (verify on every new session)
 Last verified production baseline before this change was v0.19.0 on eace377, deployed by [run 49906412651](https://github.com/achyuthsai87/PocketLedger/actions/runs/49906412651). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
 - GitHub Actions use Node 24-compatible releases for checks and Pages. The app build and test runtime remains Node 22.
+- v0.19.2 keeps the phone entry backdrop at the app background color throughout keyboard opening. Check for a flash on a physical iPhone when tapping +.
 - v0.19.1 removes the exposed backdrop at the top corners of the compact entry sheet. Verify keyboard opening and closing below the Dynamic Island on a physical iPhone.
 - v0.19.0 implements the approved design/entry-preview direction in the transaction sheet. The main amount keeps native input and automatic cents. See decision 42. Verify keyboard, date selection and focus on physical iPhones.
 - v0.18.7 separates purchase funding accounts under Budget → Plan. New primary transaction amounts and Plan prices default to automatic cents or paise for two-decimal currencies. See decision 41.
