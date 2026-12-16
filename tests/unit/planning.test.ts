@@ -55,6 +55,19 @@ describe('emergency fund', () => {
     expect(f.targets.map((t) => [t.months, t.targetMinor, t.missingMinor, t.reached])).toEqual([[3, 420_000, 0, true], [6, 840_000, 0, true]]);
   });
 
+  it('skips a month with only non-essential spending instead of averaging it in as zero', () => {
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 1_000_000);
+    const exp = (amountMinor: number, date: string, categoryId: string) => b.entry({ type: 'expense', accountId: chk.id, amountMinor, date, categoryId });
+    exp(140_000, '2026-09-05', 'sys-housing'); exp(20_000, '2026-09-10', 'sys-dining');
+    exp(140_000, '2026-10-05', 'sys-housing'); exp(30_000, '2026-10-10', 'sys-dining');
+    exp(50_000, '2026-11-10', 'sys-dining'); // November: dining only, no essentials recorded
+    const f = emergencyFund(b.state, [], [], 'USD', TODAY, PREFS);
+    expect(f.essentialMonthlyMinor).toBe(140_000); // not 93,333
+    expect(f.monthsOfHistory).toBe(2);
+    expect(f.targets.map((t) => t.targetMinor)).toEqual([420_000, 840_000]);
+  });
+
   it('does not count savings already set aside for a goal, and reports what is missing', () => {
     const { b, sav } = history();
     const g = goal({ accountId: sav.id });
