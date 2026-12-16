@@ -180,6 +180,23 @@ describe('safe to spend', () => {
     expect(line(ends, 'budgets')).toBe(100_000);
   });
 
+  it('a custom-date essential budget does not reserve a recurring bill that is already held back', () => {
+    const { b, chk } = setup();
+    const rent = rule({ accountId: chk.id, name: 'Rent', categoryId: 'sys-housing', amountMinor: 120_000, startDate: '2026-12-15' });
+    // Runs past this month: 52 days left, 22 in December. 400,000 left, minus the 120,000 rent, then December's 22/52 share.
+    const long = run(b, { recurring: [rent], budgets: [budget('sys-housing', 400_000, { period: 'custom', startDate: '2026-12-01', endDate: '2027-01-30' })] });
+    expect(line(long, 'bills')).toBe(120_000);
+    expect(line(long, 'budgets')).toBe(Math.floor((280_000 * 22) / 52));
+    // Ends this month: no proration, bill subtracted once.
+    const short = run(b, { recurring: [rent], budgets: [budget('sys-housing', 400_000, { period: 'custom', startDate: '2026-12-01', endDate: '2026-12-31' })] });
+    expect(line(short, 'budgets')).toBe(280_000);
+    // A bill outside the budget's dates, or in another category, is not subtracted.
+    const outside = run(b, { recurring: [rent], budgets: [budget('sys-housing', 400_000, { period: 'custom', startDate: '2026-12-01', endDate: '2026-12-14' })] });
+    expect(line(outside, 'budgets')).toBe(400_000);
+    const other = run(b, { recurring: [rule({ accountId: chk.id, name: 'Phone', categoryId: 'sys-utilities', amountMinor: 6_000, startDate: '2026-12-15' })], budgets: [budget('sys-housing', 400_000, { period: 'custom', startDate: '2026-12-01', endDate: '2026-12-31' })] });
+    expect(line(other, 'budgets')).toBe(400_000);
+  });
+
   it('shows a shortfall instead of a misleading positive amount', () => {
     const { b, chk } = setup();
     const r = run(b, { recurring: [rule({ accountId: chk.id, name: 'Rent', amountMinor: 350_000, startDate: '2026-12-15' })] });

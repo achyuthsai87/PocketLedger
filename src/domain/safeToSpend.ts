@@ -177,6 +177,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const window = [...dueOccurrences(rules, today), ...upcomingOccurrences(rules, today, Math.max(diffDays(today, period.end), 0))]
     .filter((o) => o.date <= period.end);
   const billByCategory = new Map<string, number>();
+  const billItems: { categoryId: string; date: ISODate; amountMinor: number }[] = [];
   let billsTotal = 0;
   let expectedIncomeMinor = 0;
   for (const { rule, date } of window) {
@@ -190,6 +191,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
       add('bills', rule.name, rule.amountMinor, date);
       commitments.push({ kind: 'bill', label: rule.name, date, amountMinor: rule.amountMinor, overdue, estimated: false, accountId: rule.accountId });
       billsTotal += rule.amountMinor;
+      if (rule.categoryId) billItems.push({ categoryId: rule.categoryId, date, amountMinor: rule.amountMinor });
       if (rule.categoryId) billByCategory.set(rule.categoryId, (billByCategory.get(rule.categoryId) ?? 0) + rule.amountMinor);
     } else {
       const to = rule.toAccountId ? state.accounts.find((a) => a.id === rule.toAccountId) : undefined;
@@ -224,12 +226,14 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const roomFor = (b: Budget): number => {
     const p = progressOf(b);
     if (!p) return 0;
-    let room = Math.max(p.remainingMinor - (b.period === 'monthly' ? billByCategory.get(b.categoryId as string) ?? 0 : 0), 0);
-    if (b.period === 'custom') {
-      const budgetLeft = Math.max(endsInDays(b.endDate as ISODate), 1);
-      if (budgetLeft > monthLeftDays) room = Math.floor((room * monthLeftDays) / budgetLeft);
-    }
-    return room;
+    if (b.period === 'monthly') return Math.max(p.remainingMinor - (billByCategory.get(b.categoryId as string) ?? 0), 0);
+    // Custom dates: take off the bills already held back that fall inside this budget's dates (they are all
+    // inside this month already), then count only this month's share of what is left.
+    const start = b.startDate as ISODate, end = b.endDate as ISODate;
+    const billsInside = billItems.filter((x) => x.categoryId === b.categoryId && x.date >= start && x.date <= end).reduce((t, x) => t + x.amountMinor, 0);
+    const room = Math.max(p.remainingMinor - billsInside, 0);
+    const budgetLeft = Math.max(endsInDays(end), 1);
+    return budgetLeft > monthLeftDays ? Math.floor((room * monthLeftDays) / budgetLeft) : room;
   };
   if (byCategory.length) {
     for (const b of byCategory) {
