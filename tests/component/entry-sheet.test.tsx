@@ -39,9 +39,10 @@ describe('add entry sheet', () => {
     renderSheet();
     const amount = await screen.findByLabelText('Amount', { selector: 'input' });
     await user.type(amount, '12.345');
-    await user.selectOptions(screen.getByLabelText('Paid from'), checking);
+    await user.click(screen.getByRole('button', { name: /^Paid from / }));
+    await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
     await user.click(screen.getByRole('button', { name: 'Groceries' }));
-    await user.click(screen.getByRole('button', { name: 'Add expense' }));
+    await user.click(screen.getByRole('button', { name: /^Save expense/ }));
     expect(await screen.findByText('USD allows 2 decimal places.')).toBeInTheDocument();
     expect(amount).toHaveValue('12.345');
     expect(await recorded()).toHaveLength(0);
@@ -51,9 +52,10 @@ describe('add entry sheet', () => {
     const user = userEvent.setup();
     const onClose = renderSheet();
     await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '1234');
-    await user.selectOptions(screen.getByLabelText('Paid from'), checking);
+    await user.click(screen.getByRole('button', { name: /^Paid from / }));
+    await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
     await user.click(screen.getByRole('button', { name: 'Groceries' }));
-    const add = screen.getByRole('button', { name: 'Add expense' });
+    const add = screen.getByRole('button', { name: /^Save expense/ });
     await user.dblClick(add);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const entries = await recorded();
@@ -68,10 +70,12 @@ describe('add entry sheet', () => {
     renderSheet();
     await user.click(await screen.findByRole('radio', { name: 'Transfer' }));
     await user.type(screen.getByLabelText('Amount', { selector: 'input' }), '25000');
-    await user.selectOptions(screen.getByLabelText('From'), checking);
+    await user.click(screen.getByRole('button', { name: /^From / }));
+    await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
     const savings = (await getDb().accounts.toArray()).find((a) => a.name === 'Savings')!.id;
-    await user.selectOptions(screen.getByLabelText('To'), savings);
-    await user.click(screen.getByRole('button', { name: 'Add transfer' }));
+    await user.click(screen.getByRole('button', { name: /^To / }));
+    await user.click(screen.getByRole('button', { name: /^Savings .*USD/ }));
+    await user.click(screen.getByRole('button', { name: /^Save transfer/ }));
     await waitFor(async () => expect(await recorded()).toHaveLength(1));
     const [t] = await recorded();
     expect(t!.kind).toBe('transfer');
@@ -82,14 +86,16 @@ describe('add entry sheet', () => {
     const user = userEvent.setup();
     renderSheet();
     await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '6000');
-    await user.selectOptions(screen.getByLabelText('Paid from'), checking);
+    await user.click(screen.getByRole('button', { name: /^Paid from / }));
+    await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
+    await user.click(screen.getByRole('button', { name: /More details/ }));
     await user.click(screen.getByRole('switch', { name: /Split across categories/ }));
     await user.selectOptions(screen.getByLabelText('Part 1 category'), 'sys-groceries');
     await user.selectOptions(screen.getByLabelText('Part 2 category'), 'sys-household');
     await user.type(screen.getByLabelText('Part 1 amount'), '40');
     await user.type(screen.getByLabelText('Part 2 amount'), '10');
     expect(screen.getByText(/left to assign/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Add expense' }));
+    await user.click(screen.getByRole('button', { name: /^Save expense/ }));
     expect(await screen.findByText('The parts must add up exactly to the total.')).toBeInTheDocument();
     expect(await recorded()).toHaveLength(0);
   });
@@ -113,4 +119,55 @@ describe('add entry sheet', () => {
     expect(screen.getByRole('button', { name: 'Groceries' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText(/^Usually /)).toBeNull();
   }, 20_000);
+});
+
+describe('entry pickers', () => {
+  it('keeps the amount and a category outside the shortcuts when returning from a picker', async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '1250');
+    await user.click(screen.getByRole('button', { name: 'All categories' }));
+    await user.type(screen.getByRole('searchbox'), 'health');
+    await user.click(screen.getByRole('button', { name: 'Health' }));
+    expect(screen.getByRole('button', { name: 'Health' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: /^Paid from/ }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: /Save expense.*12.50/ })).toBeInTheDocument();
+    expect(await recorded()).toHaveLength(0);
+  });
+
+  it('applies a linked card minimum only to the card currency and saves the selected statement', async () => {
+    const db = getDb();
+    const card = await repo.createAccount(db, { name: 'Blue', accountType: 'credit_card', currencyCode: 'INR', openingBalanceMinor: -50000, openingDate: '2020-01-01' });
+    const statementId = await repo.saveStatement(db, { accountId: card, statementDate: '2026-01-02', statementBalanceMinor: 40000, minimumPaymentMinor: 2500, dueDate: '2026-01-24' });
+    const user = userEvent.setup();
+    render(<UIProvider><LedgerProvider fallback={null}><EntrySheet init={{ mode: 'transfer', accountId: checking, toAccountId: card, statementId }} onClose={vi.fn()} /></LedgerProvider></UIProvider>);
+    const amount = await screen.findByLabelText('Amount', { selector: 'input' });
+    await user.type(amount, '100');
+    await user.click(screen.getByRole('button', { name: /^Minimum / }));
+    expect(amount).toHaveValue('1.00');
+    expect(screen.getByLabelText('Amount received in INR')).toHaveValue('25.00');
+    expect(screen.getByLabelText('Apply to statement')).toHaveValue(statementId);
+    await user.click(screen.getByRole('button', { name: /^Record payment/ }));
+    await waitFor(async () => expect(await recorded()).toHaveLength(1));
+    const [entry] = await recorded();
+    expect(entry).toMatchObject({ kind: 'transfer', statementId });
+    expect(await linesOf(entry!.id)).toEqual([[card, 2500], ['eq-fx', 100], [checking, -100], ['eq-fx', -2500]]);
+  });
+});
+
+it('keeps the statement link when editing a recorded card charge', async () => {
+  const db = getDb();
+  const card = await repo.createAccount(db, { name: 'Visa', accountType: 'credit_card', currencyCode: 'USD', openingBalanceMinor: 0, openingDate: '2020-01-01' });
+  const statementId = await repo.saveStatement(db, { accountId: card, statementDate: '2026-01-02', statementBalanceMinor: 40000, minimumPaymentMinor: 2500, dueDate: '2026-01-24', interestChargedMinor: 900 });
+  const id = await repo.postStatementCharge(db, statementId, 'interest');
+  const before = await db.entries.get(id);
+  const user = userEvent.setup();
+  const close = vi.fn();
+  render(<UIProvider><LedgerProvider fallback={null}><EntrySheet editId={id} onClose={close} /></LedgerProvider></UIProvider>);
+  await user.click(await screen.findByRole('button', { name: /More details/ }));
+  await user.type(screen.getByLabelText('Notes (optional)'), 'Checked');
+  await user.click(screen.getByRole('button', { name: /Save changes/ }));
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(await db.entries.get(id)).toMatchObject({ statementId, description: before!.description, notes: 'Checked' });
 });

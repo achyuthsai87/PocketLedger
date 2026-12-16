@@ -97,7 +97,7 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
 
   // A new expense reaches the sheet by itself about 12 seconds later.
   await page.goto('/#/');
-  await entry(page, { mode: 'Expense', amount: '12.30', account: 'Checking', category: 'Dining out', submit: 'Add expense' });
+  await entry(page, { mode: 'Expense', amount: '12.30', account: 'Checking', category: 'Dining out', submit: 'Save expense' });
   await expect.poll(() => rows(script, 'Transactions').length, { timeout: 40_000 }).toBe(9);
   expect(rows(script, 'Transactions').find((r) => r.Amount === 12.3)).toMatchObject({ Categories: 'Dining out', Accounts: 'Checking' });
 

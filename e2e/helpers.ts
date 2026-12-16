@@ -24,14 +24,19 @@ export async function entry(page: Page, e: { mode: 'Expense' | 'Income' | 'Trans
   await openAdd(page);
   await page.getByRole('radio', { name: e.mode, exact: true }).click();
   await page.getByLabel('Amount', { exact: true }).fill(e.amount.includes('.') ? e.amount : e.amount + '.00');
-  if (e.mode === 'Transfer') {
-    await page.getByLabel('From', { exact: true }).selectOption({ label: `${e.account} · USD` });
-    await page.getByLabel(/^(To|Pay toward)$/).selectOption({ label: `${e.to} · USD` });
-  } else {
-    await page.getByLabel(e.mode === 'Income' ? 'Received in' : 'Paid from').selectOption({ label: `${e.account} · USD` });
-    await page.getByRole('button', { name: e.category, exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  async function pick(label: RegExp, name: string) {
+    await dialog.getByRole('button', { name: label }).click();
+    await dialog.getByRole('button').filter({ hasText: name }).first().click();
   }
-  await page.getByRole('button', { name: e.submit }).click();
+  if (e.mode === 'Transfer') {
+    await pick(/^From /, e.account);
+    await pick(/^(To|Pay toward) /, e.to!);
+  } else {
+    await pick(e.mode === 'Income' ? /^Received in / : /^Paid from /, e.account);
+    await dialog.getByRole('button', { name: e.category, exact: true }).click();
+  }
+  await dialog.getByRole('button', { name: e.submit }).click();
   await closed(page);
 }
 
@@ -45,10 +50,10 @@ export async function setUpLedger(page: Page) {
     await addAccount(page, a);
   }
   await page.goto('/#/');
-  await entry(page, { mode: 'Income', amount: '2000', account: 'Checking', category: 'Salary', submit: 'Add income' });
-  await entry(page, { mode: 'Expense', amount: '85.40', account: 'Checking', category: 'Groceries', submit: 'Add expense' });
-  await entry(page, { mode: 'Transfer', amount: '300', account: 'Checking', to: 'Savings', submit: 'Add transfer' });
-  await entry(page, { mode: 'Expense', amount: '50', account: 'Visa', category: 'Groceries', submit: 'Add expense' });
+  await entry(page, { mode: 'Income', amount: '2000', account: 'Checking', category: 'Salary', submit: 'Save income' });
+  await entry(page, { mode: 'Expense', amount: '85.40', account: 'Checking', category: 'Groceries', submit: 'Save expense' });
+  await entry(page, { mode: 'Transfer', amount: '300', account: 'Checking', to: 'Savings', submit: 'Save transfer' });
+  await entry(page, { mode: 'Expense', amount: '50', account: 'Visa', category: 'Groceries', submit: 'Save expense' });
   await entry(page, { mode: 'Transfer', amount: '200', account: 'Checking', to: 'Visa', submit: 'Record payment' });
 }
 

@@ -21,7 +21,7 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
   await page.getByRole('button', { name: /Groceries.*Checking.*85\.40/ }).click();
   await page.getByRole('button', { name: 'Record refund' }).click();
   await page.getByLabel('Amount', { exact: true }).fill('20.00');
-  await page.getByRole('button', { name: 'Add refund' }).click();
+  await page.getByRole('button', { name: 'Save refund' }).click();
   await closed(page);
   await expectHome(page, { cash: '$3,234.60', owed: '$50.00', worth: '$3,184.60', income: '$2,000.00', spending: '$115.40', flow: '+$1,884.60', rate: '94%' });
 
@@ -182,7 +182,7 @@ test('works offline after the first load, and records made offline persist', asy
   await expect(page.getByRole('heading', { name: 'Welcome to PocketLedger' })).toBeVisible();
   await page.getByRole('button', { name: 'Add my first account' }).click();
   await addAccount(page, { type: 'cash', name: 'Wallet', amount: '40' });
-  await entry(page, { mode: 'Expense', amount: '4.50', account: 'Wallet', category: 'Dining out', submit: 'Add expense' });
+  await entry(page, { mode: 'Expense', amount: '4.50', account: 'Wallet', category: 'Dining out', submit: 'Save expense' });
   await page.reload();
   await expect(page.getByText('Cash and bank').locator('+ p')).toHaveText('$35.50');
   if (browserName === 'chromium') await context.setOffline(false);
