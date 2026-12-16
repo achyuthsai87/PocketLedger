@@ -1,0 +1,92 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BellRing } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useFmt, useLedger } from './ledger';
+import { openingReminders, unseenReminders, type OpeningReminder, type ReminderTone } from '@/domain/reminders';
+import type { ISODate } from '@/domain/dates';
+
+const KEY = 'pl-reminders-seen';
+
+type Seen = { day: ISODate; ids: string[] } | null;
+
+function readSeen(): Seen {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Seen;
+    return v && typeof v.day === 'string' && Array.isArray(v.ids) ? v : null;
+  } catch { return null; }
+}
+function writeSeen(day: ISODate, ids: string[]) {
+  try { localStorage.setItem(KEY, JSON.stringify({ day, ids })); } catch { /* the pop-up just shows again next time */ }
+}
+
+const WORD: Record<ReminderTone, string> = { overdue: 'Overdue', today: 'Due today', soon: 'Due soon' };
+const TONE: Record<ReminderTone, string> = { overdue: 'text-bad', today: 'text-warn', soon: 'muted' };
+
+/**
+ * Shown when the app opens, only for payments and bills that are late, due today or due soon, and only
+ * for ones not already closed today. The app can't notify while it is closed, so this is the reminder.
+ * Closing it never changes any record.
+ */
+export function ReminderPopup() {
+  const L = useLedger();
+  const fmt = useFmt();
+  const reduce = useReducedMotion() || L.settings.reducedMotion === 'reduce';
+  const all = useMemo(() => openingReminders({ state: L.state, recurring: L.recurring, today: L.today, leadDays: L.settings.reminderLeadDays }), [L.state, L.recurring, L.today, L.settings.reminderLeadDays]);
+  // Decided once per launch: what was not yet closed today when the app opened.
+  const [items, setItems] = useState<OpeningReminder[] | null>(null);
+  const decided = useRef(false);
+  useEffect(() => {
+    if (decided.current) return;
+    decided.current = true;
+    setItems(unseenReminders(all, readSeen(), L.today));
+  }, [all, L.today]);
+  const btn = useRef<HTMLButtonElement>(null);
+  const open = !!items && items.length > 0;
+  const close = () => {
+    if (items) writeSeen(L.today, items.map((i) => i.id));
+    setItems([]);
+  };
+  useEffect(() => {
+    if (!open) return;
+    btn.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  return (
+    <AnimatePresence>
+      {open && items && (
+        <motion.div className="fixed inset-0 z-[80] grid place-items-center bg-black/30 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.15 }} onClick={close}>
+          <motion.div
+            role="dialog" aria-modal="true" aria-labelledby="reminder-title"
+            className="max-h-[80dvh] w-full max-w-md overflow-y-auto rounded-[20px] border border-line bg-card p-4 text-ink shadow-[0_6px_24px_rgba(0,0,0,0.08)]"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? { opacity: 0 } : { opacity: 0, y: 12 }} transition={{ duration: reduce ? 0 : 0.2 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 flex-none place-items-center rounded-full bg-chip" aria-hidden><BellRing className="size-5" /></span>
+              <h2 id="reminder-title" className="text-[18px] font-semibold leading-tight">{items.length === 1 ? 'A payment needs a look' : `${items.length} payments need a look`}</h2>
+            </div>
+            <ul className="mt-3 divide-y divide-line">
+              {items.map((r) => (
+                <li key={r.id} className="flex items-start justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-medium">{r.title}</p>
+                    <p className={`text-[13px] ${TONE[r.tone]}`}>
+                      {WORD[r.tone]}{r.tone === 'soon' ? ` in ${r.daysUntil} ${r.daysUntil === 1 ? 'day' : 'days'}` : r.tone === 'overdue' ? ` by ${-r.daysUntil} ${-r.daysUntil === 1 ? 'day' : 'days'}` : ''} · {fmt.date(r.dueDate)}{r.estimated ? ' · estimated from the usual due day' : ''}
+                    </p>
+                  </div>
+                  <span className="tnum flex-none text-[15px] font-semibold">{r.amountMinor === null ? '—' : fmt.money(r.amountMinor, r.currency)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="muted mt-2 text-[12px]">Paying or confirming happens in Recurring and your card accounts. Closing this doesn’t change anything.</p>
+            <button ref={btn} type="button" className="btn btn-primary mt-3 w-full" onClick={close}>Got it</button>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

@@ -195,3 +195,29 @@ describe('payment reminders', () => {
     expect(upcomingPayments(b.state, '2026-12-12', 5)).toEqual([]);
   });
 });
+
+describe('card estimate and payments already made', () => {
+  it('counts a payment made since the previous due date toward the estimated minimum', async () => {
+    const { upcomingPayments } = await import('@/domain/debt');
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 500_000);
+    const card = b.account('Card', 'credit_card', -50_000, { debt: { paymentDueDay: 20, minimumPaymentMinor: 2_500 } });
+    expect(upcomingPayments(b.state, '2026-12-12', 10)[0]).toMatchObject({ source: 'estimate', dueDate: '2026-12-20', amountMinor: 2_500 });
+    b.transfer({ fromAccountId: chk.id, toAccountId: card.id, amountMinor: 1_000, date: '2026-12-05' });
+    expect(upcomingPayments(b.state, '2026-12-12', 10)[0]).toMatchObject({ amountMinor: 1_500 }); // $10 of the $25 is paid
+    b.transfer({ fromAccountId: chk.id, toAccountId: card.id, amountMinor: 1_500, date: '2026-12-06' });
+    expect(upcomingPayments(b.state, '2026-12-12', 10)[0]).toMatchObject({ source: 'estimate', amountMinor: 0 }); // the minimum is met: still the next date, with nothing left to pay
+  });
+
+  it('ignores payments from before the previous due date, and never asks for more than is owed', async () => {
+    const { upcomingPayments } = await import('@/domain/debt');
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 500_000);
+    const card = b.account('Card', 'credit_card', -50_000, { debt: { paymentDueDay: 20, minimumPaymentMinor: 2_500 } });
+    b.transfer({ fromAccountId: chk.id, toAccountId: card.id, amountMinor: 2_500, date: '2026-11-19' }); // paid last month's
+    expect(upcomingPayments(b.state, '2026-12-12', 10)[0]).toMatchObject({ amountMinor: 2_500 });
+    const small = new Book();
+    small.account('Small', 'credit_card', -1_000, { debt: { paymentDueDay: 20, minimumPaymentMinor: 2_500 } });
+    expect(upcomingPayments(small.state, '2026-12-12', 10)[0]).toMatchObject({ amountMinor: 1_000 });
+  });
+});

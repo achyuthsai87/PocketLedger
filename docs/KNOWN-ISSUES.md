@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.17.3.
+Kept up to date as work continues. Last updated for v0.18.0.
 
 ## Open
 
@@ -9,6 +9,11 @@ Kept up to date as work continues. Last updated for v0.17.3.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.18.0
+
+- Opening the app now shows a closable reminder for late, due-today and due-soon card, loan and bill payments (once a day per set of items). It is not a notification: nothing appears while the app is closed.
+- A card with no statement recorded no longer shows its full usual minimum as due after you have already paid toward it since the last due date.
 
 ## Fixed in 0.17.3
 
@@ -30,6 +35,8 @@ Kept up to date as work continues. Last updated for v0.17.3.
 - A month that starts on another day (such as the 15th) now has a browser test of the safe-to-spend card.
 
 ## Remaining gaps
+
+- Card payments only count toward a recorded statement when the payment is linked to it. A statement paid by an unlinked transfer still shows as unpaid.
 
 - A SIP is a plan only. It isn't counted in safe to spend or the 30-day calendar unless you also set up a recurring transfer for it.
 - Holding values are typed in by hand; there are no live prices (no outside services, by design).
