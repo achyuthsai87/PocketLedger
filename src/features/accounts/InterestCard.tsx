@@ -22,7 +22,7 @@ export function InterestCard({ account }: { account: Account }) {
   const o = useMemo(() => cardOverview(account, L.state, bal, L.today, L.settings.reminderLeadDays), [account, L.state, bal, L.today, L.settings.reminderLeadDays]);
   const [custom, setCustom] = useState('');
   const owed = o.owedMinor;
-  const min = o.minimumPaymentMinor ?? account.debt?.minimumPaymentMinor ?? 0;
+  const min = o.monthlyComparisonMinor ?? 0;
   const customParsed = custom.trim() ? parseMoneyInput(custom, cur, L.settings.locale) : null;
   const steps = useMemo(() => {
     if (o.aprBp === null || owed <= 0 || min <= 0) return [];
@@ -66,6 +66,7 @@ export function InterestCard({ account }: { account: Account }) {
           {min > 0 ? (
             <div className="mt-4 border-t border-line pt-3">
               <h3 className="label">If you pay the same amount every month</h3>
+              <p className="muted text-[13px]">This estimate holds the {account.debt?.minimumPaymentMinor == null ? 'last statement' : 'usual'} minimum fixed. Your actual minimum can change each month.</p>
               <div className="overflow-x-auto">
                 <table className="tnum w-full text-left text-[14px]">
                   <caption className="sr-only">Estimated payoff for different monthly payments</caption>

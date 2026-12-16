@@ -503,3 +503,48 @@ describe('priorities', () => {
     expect(done.some((x) => x.kind === 'goal_behind')).toBe(false);
   });
 });
+
+describe('card minimum reservations', () => {
+  function fixture(minimumPaymentMinor = 3_500) {
+    const { b, chk, card } = setup();
+    b.entry({ type: 'expense', accountId: card.id, amountMinor: 60_000, date: '2026-11-20', categoryId: 'sys-groceries' });
+    const statement = b.statement({ accountId: card.id, statementDate: '2026-11-30', dueDate: TODAY, statementBalanceMinor: 60_000, minimumPaymentMinor });
+    const payment = { fromAccountId: chk.id, toAccountId: card.id, date: TODAY, statementId: statement.id };
+    return { b, payment };
+  }
+
+  it('reserves the unpaid minimum through the due day, never the optional remainder', () => {
+    const { b, payment } = fixture();
+    b.transfer({ ...payment, amountMinor: 1_000 });
+    expect(line(run(b), 'payments')).toBe(2_500);
+    b.transfer({ ...payment, amountMinor: 2_500 });
+    expect(run(b).restOfMonthMinor).toBe(296_500);
+    expect(run(b).commitments).toEqual([]);
+    expect(line(run(fixture(0).b), 'payments')).toBe(0);
+  });
+
+  it('still reserves a separately planned transfer when no minimum remains', () => {
+    const { b, payment } = fixture(0);
+    const recurring = [rule({ kind: 'transfer', accountId: payment.fromAccountId, toAccountId: payment.toAccountId })];
+    expect(line(run(b, { recurring }), 'payments')).toBe(10_000);
+  });
+
+  it('offsets principal only and leaves unlinked pending transfers separate', () => {
+    const { b, payment } = fixture();
+    b.transfer({ ...payment, amountMinor: 1_000, feeMinor: 150, status: 'pending' });
+    b.transfer({ ...payment, statementId: null, amountMinor: 700, status: 'pending' });
+    expect(line(run(b), 'pending')).toBe(1_850);
+    expect(line(run(b), 'payments')).toBe(2_500);
+  });
+
+  it('reserves pending linked cash once without clearing the reminder', () => {
+    const { b, payment } = fixture();
+    b.transfer({ ...payment, amountMinor: 1_000, status: 'pending' });
+    const r = run(b);
+    expect(line(r, 'pending')).toBe(1_000);
+    expect(line(r, 'payments')).toBe(2_500);
+    expect(r.commitments[0]?.amountMinor).toBe(3_500);
+    b.transfer({ ...payment, amountMinor: 4_000, status: 'pending' });
+    expect(run(b).restOfMonthMinor).toBe(295_000);
+  });
+});

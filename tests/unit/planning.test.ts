@@ -261,3 +261,12 @@ describe('savings rate summary', () => {
     expect(some.averageOfMonthlyRates).toBe(1);
   });
 });
+
+it('keeps a minimum on the calendar when a recurring transfer starts outside the window', () => {
+  const b = new Book();
+  const bank = b.account('Checking', 'checking', 100_000);
+  const card = b.account('Visa', 'credit_card', -50_000);
+  b.statement({ accountId: card.id, statementDate: '2026-11-30', dueDate: TODAY, statementBalanceMinor: 50_000, minimumPaymentMinor: 2_500 });
+  const recurring = [rule({ kind: 'transfer', accountId: bank.id, toAccountId: card.id, startDate: '2027-02-01' })];
+  expect(paymentCalendar(input(b, { recurring }), 30).outMinor).toBe(2_500);
+});

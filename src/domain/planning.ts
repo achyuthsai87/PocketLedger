@@ -217,14 +217,15 @@ export function paymentCalendar(input: SafeToSpendInput, days: number): { days: 
   const accounts = new Map(state.accounts.map((a) => [a.id, a]));
   const items: CalendarItem[] = [];
   const inCurrency = (r: RecurringRule) => accounts.get(r.accountId)?.currencyCode === currency;
+  const paidByRule = new Set<string>();
   const add = (r: RecurringRule, date: ISODate, overdue: boolean) => {
     if (!inCurrency(r)) return;
+    if (r.kind === 'transfer' && r.toAccountId) paidByRule.add(r.toAccountId);
     items.push({ date, label: r.name, amountMinor: r.amountMinor, direction: r.kind === 'expense' ? 'out' : r.kind === 'income' ? 'in' : 'move', overdue, estimated: false });
   };
   for (const o of dueOccurrences(recurring, today)) add(o.rule, o.date, o.date < today);
   for (const o of upcomingOccurrences(recurring, today, days)) add(o.rule, o.date, false);
 
-  const paidByRule = new Set(recurring.filter((r) => r.kind === 'transfer' && !r.isPaused && r.toAccountId).map((r) => r.toAccountId as string));
   const horizon = addDays(today, days);
   for (const c of safeToSpend(input).commitments) {
     if ((c.kind !== 'card' && c.kind !== 'loan') || (c.accountId && paidByRule.has(c.accountId)) || c.date > horizon) continue;

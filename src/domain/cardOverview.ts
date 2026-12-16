@@ -1,5 +1,5 @@
 import { addMonths, daysInMonth, makeDate, parts, type ISODate } from './dates';
-import { cardSnapshot, paymentsToDebt, statementsFor, upcomingPayments } from './debt';
+import { cardSnapshot, paymentRequired, paymentsToDebt, statementsFor, upcomingPayments } from './debt';
 import { isCounted } from './journal';
 import { estimateInterest, type InterestEstimate } from './interest';
 import type { Account, LedgerState } from './types';
@@ -24,6 +24,8 @@ export interface CardOverview {
   aprBp: number | null;
   /** Remaining minimum on the next statement, else the card's usual minimum. */
   minimumPaymentMinor: number | null;
+  /** Fixed projection baseline, independent of this cycle’s partial payments. */
+  monthlyComparisonMinor: number | null;
   nextDueDate: ISODate | null;
   /** True when the due date comes from the card's usual due day, not a recorded statement. */
   dueIsEstimate: boolean;
@@ -48,8 +50,9 @@ export function cardOverview(account: Account, state: Pick<LedgerState, 'account
   const d = account.debt ?? {};
   const stmts = statementsFor(account.id, state.statements);
   const latest = stmts.length ? stmts.reduce((a, b) => (b.statementDate > a.statementDate ? b : a)) : null;
-  const due = upcomingPayments(state, today, leadDays, 120).filter((p) => p.accountId === account.id).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1))[0] ?? null;
-  const pay = paymentsToDebt(account.id, state).find((p) => isCounted(p.entry)) ?? null;
+  const dates = upcomingPayments(state, today, leadDays, 120).filter((p) => p.accountId === account.id);
+  const due = dates.find(paymentRequired) ?? dates[0] ?? null;
+  const pay = paymentsToDebt(account.id, state).find((p) => isCounted(p.entry) && p.entry.date <= today) ?? null;
   const aprBp = d.aprBp ?? null;
   const missing: string[] = [];
   if (aprBp === null) missing.push('interest rate (APR)');
@@ -63,7 +66,8 @@ export function cardOverview(account: Account, state: Pick<LedgerState, 'account
     statementBalanceMinor: latest ? latest.statementBalanceMinor : null, statementDate: latest ? latest.statementDate : null,
     limitMinor: snap.limitMinor, availableMinor: snap.availableMinor, utilization: snap.utilization,
     aprBp,
-    minimumPaymentMinor: due && due.label === 'minimum' && due.amountMinor !== null ? due.amountMinor : d.minimumPaymentMinor ?? null,
+    minimumPaymentMinor: due?.label === 'statement_balance' ? 0 : due?.label === 'minimum' ? due.amountMinor : d.minimumPaymentMinor ?? null,
+    monthlyComparisonMinor: d.minimumPaymentMinor ?? latest?.minimumPaymentMinor ?? null,
     nextDueDate: due ? due.dueDate : null, dueIsEstimate: !!due && due.source === 'estimate',
     nextClosingDate: d.statementCloseDay ? nextDayOfMonth(d.statementCloseDay, today) : null,
     lastPayment: pay ? { date: pay.entry.date, amountMinor: pay.amountMinor } : null,

@@ -1,5 +1,5 @@
 import { dueOccurrences, upcomingOccurrences } from './recurring';
-import { upcomingPayments } from './debt';
+import { upcomingPayments, paymentRequired, recentEstimateReview } from './debt';
 import { diffDays, type ISODate } from './dates';
 import type { LedgerState, RecurringRule } from './types';
 
@@ -10,7 +10,7 @@ import type { LedgerState, RecurringRule } from './types';
  * closed, so this is shown when it is opened.
  */
 
-export type ReminderTone = 'overdue' | 'today' | 'soon';
+export type ReminderTone = 'overdue' | 'today' | 'soon' | 'review';
 
 export interface OpeningReminder {
   /** Stable for the same payment and due date, so a dismissed one stays dismissed. */
@@ -42,11 +42,17 @@ export function openingReminders({ state, recurring, today, leadDays }: Input): 
 
   for (const p of upcomingPayments(state, today, leadDays, leadDays)) {
     const days = diffDays(today, p.dueDate);
-    if (days > leadDays) continue;
-    if (p.source === 'estimate' && p.amountMinor === 0) continue; // the usual minimum is already paid this cycle
+    if (days > leadDays || !paymentRequired(p)) continue;
     const name = accounts.get(p.accountId)?.name ?? 'Account';
-    const what = p.label === 'installment' ? 'payment' : p.label === 'minimum' ? 'minimum payment' : 'statement balance';
-    out.push({ id: `pay:${p.accountId}:${p.dueDate}:${p.label}`, tone: toneOf(days), title: `${name} ${what}`, dueDate: p.dueDate, amountMinor: p.amountMinor, currency: p.currency, estimated: p.source === 'estimate', daysUntil: days });
+    const what = p.label === 'installment' ? 'payment' : 'minimum payment';
+    out.push({ id: `pay:${p.statementId ?? p.accountId}:${p.dueDate}:${p.label}`, tone: toneOf(days), title: `${name} ${what}`, dueDate: p.dueDate, amountMinor: p.amountMinor, currency: p.currency, estimated: p.source === 'estimate', daysUntil: days });
+  }
+
+  for (const card of state.accounts) {
+    const review = recentEstimateReview(card, state, today, leadDays);
+    if (!review) continue;
+    out.push({ id: `review:${card.id}:${review.dueDate}`, tone: 'review', title: `${card.name} minimum payment`,
+      ...review, currency: card.currencyCode, estimated: true, daysUntil: diffDays(today, review.dueDate) });
   }
 
   const rules = recurring.filter((r) => r.kind === 'expense');
@@ -58,7 +64,7 @@ export function openingReminders({ state, recurring, today, leadDays }: Input): 
   }
 
   // Late first (the longest-late at the top), then today, then the soonest.
-  return out.sort((a, b) => a.daysUntil - b.daysUntil || a.title.localeCompare(b.title));
+  return out.sort((a, b) => Number(a.tone === 'review') - Number(b.tone === 'review') || a.daysUntil - b.daysUntil || a.title.localeCompare(b.title));
 }
 
 function recurringItem(rule: RecurringRule, date: ISODate, days: number, accounts: Map<string, { currencyCode: string }>): OpeningReminder {

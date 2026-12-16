@@ -42,10 +42,12 @@ describe('reminder pop-up', () => {
 
   it('closes with Escape, and shows nothing when nothing is near', async () => {
     await seed(1);
+    localStorage.setItem('pl-reminders-seen', JSON.stringify({ day: today, ids: ['earlier'] }));
     const user = userEvent.setup();
     shell();
     await screen.findByRole('dialog');
     await user.keyboard('{Escape}');
+    expect(JSON.parse(localStorage.getItem('pl-reminders-seen')!).ids).toContain('earlier');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   }, 20_000);
 

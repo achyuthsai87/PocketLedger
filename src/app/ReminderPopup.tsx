@@ -16,11 +16,13 @@ function readSeen(): Seen {
   } catch { return null; }
 }
 function writeSeen(day: ISODate, ids: string[]) {
-  try { localStorage.setItem(KEY, JSON.stringify({ day, ids })); } catch { /* the pop-up just shows again next time */ }
+  const seen = readSeen();
+  const previous = seen?.day === day ? seen.ids : [];
+  try { localStorage.setItem(KEY, JSON.stringify({ day, ids: [...new Set([...previous, ...ids])] })); } catch { /* the pop-up just shows again next time */ }
 }
 
-const WORD: Record<ReminderTone, string> = { overdue: 'Overdue', today: 'Due today', soon: 'Due soon' };
-const TONE: Record<ReminderTone, string> = { overdue: 'text-bad', today: 'text-warn', soon: 'muted' };
+const WORD: Record<ReminderTone, string> = { overdue: 'Overdue', today: 'Due today', soon: 'Due soon', review: 'Check payment' };
+const TONE: Record<ReminderTone, string> = { overdue: 'text-bad', today: 'text-warn', soon: 'muted', review: 'text-warn' };
 
 /**
  * Shown when the app opens, only for payments and bills that are late, due today or due soon, and only
@@ -75,7 +77,7 @@ export function ReminderPopup() {
                   <div className="min-w-0">
                     <p className="truncate text-[15px] font-medium">{r.title}</p>
                     <p className={`text-[13px] ${TONE[r.tone]}`}>
-                      {WORD[r.tone]}{r.tone === 'soon' ? ` in ${r.daysUntil} ${r.daysUntil === 1 ? 'day' : 'days'}` : r.tone === 'overdue' ? ` by ${-r.daysUntil} ${-r.daysUntil === 1 ? 'day' : 'days'}` : ''} · {fmt.date(r.dueDate)}{r.estimated ? ' · estimated from the usual due day' : ''}
+                      {WORD[r.tone]}{r.tone === 'soon' ? ` in ${r.daysUntil} ${r.daysUntil === 1 ? 'day' : 'days'}` : r.tone === 'overdue' ? ` by ${-r.daysUntil} ${-r.daysUntil === 1 ? 'day' : 'days'}` : ''} · {fmt.date(r.dueDate)}{r.tone === 'review' ? ' · estimated date passed. Check your statement.' : r.estimated ? ' · estimated from the usual due day' : ''}
                     </p>
                   </div>
                   <span className="tnum flex-none text-[15px] font-semibold">{r.amountMinor === null ? '—' : fmt.money(r.amountMinor, r.currency)}</span>

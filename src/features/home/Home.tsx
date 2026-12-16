@@ -8,7 +8,7 @@ import { CashFlowChart } from '@/components/LazyChart';
 import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
 import { getDb } from '@/data/db';
 import { removeSampleData } from '@/data/repo';
-import { upcomingPayments, type ReminderStatus } from '@/domain/debt';
+import { paymentRequired, upcomingPayments, type ReminderStatus } from '@/domain/debt';
 import { dueOccurrences } from '@/domain/recurring';
 import { lastMonths, periodContaining } from '@/domain/dates';
 import { cashFlowSeries, periodSummary } from '@/domain/reports';
@@ -57,7 +57,7 @@ export function Home() {
   const o = useMemo(() => financialOverview(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
   const items = useMemo(() => buildItems(L), [L]);
   const billsDue = useMemo(() => dueOccurrences(L.recurring, L.today), [L.recurring, L.today]);
-  const reminders = useMemo(() => upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 30), [L.state, L.today, L.settings.reminderLeadDays]);
+  const reminders = useMemo(() => upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 30).filter(paymentRequired), [L.state, L.today, L.settings.reminderLeadDays]);
   const hasDebt = L.state.accounts.some((a) => a.accountType === 'credit_card' || ['personal_loan', 'student_loan', 'auto_loan', 'installment_loan', 'other_debt'].includes(a.accountType));
   const year = periodContaining('year', L.today);
   const repaidYear = useMemo(() => periodSummary(L.state, year, base).debtRepayments, [L.state, year, base]);
@@ -120,6 +120,7 @@ export function Home() {
           {reminders[0] && (
             <p className="mt-3 text-sm">
               Next: <strong>{L.accountsById.get(reminders[0].accountId)?.name}</strong> · {fmt.date(reminders[0].dueDate, 'short')}
+              {reminders[0].source === 'estimate' && ' · estimated'}
               {reminders[0].amountMinor !== null && <> · {reminders[0].label === 'minimum' ? 'minimum ' : ''}{fmt.money(reminders[0].amountMinor, reminders[0].currency)}</>}
             </p>
           )}
@@ -148,12 +149,12 @@ export function Home() {
         <Card title="Upcoming payments">
           <ul className="flex flex-col divide-y divide-line">
             {reminders.slice(0, 4).map((r) => (
-              <li key={`${r.accountId}-${r.dueDate}`}>
+              <li key={`${r.accountId}-${r.dueDate}-${r.statementId ?? ''}`}>
                 <Link to={`/accounts/${r.accountId}`} className="flex min-h-14 items-center gap-3 py-2">
                   <CreditCard className="size-5 flex-none text-ink2" aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{L.accountsById.get(r.accountId)?.name}</span>
-                    <span className="muted block text-[13px]">{fmt.date(r.dueDate, 'weekday')}{r.source === 'estimate' ? ' · estimated' : ''}</span>
+                    <span className="muted block text-[13px]">{fmt.date(r.dueDate, 'weekday')}{r.label === 'minimum' && ' · minimum'}{r.source === 'estimate' ? ' · estimated' : ''}</span>
                   </span>
                   <span className="flex flex-col items-end gap-1">
                     {r.amountMinor !== null && <span className="tnum font-semibold">{fmt.money(r.amountMinor, r.currency)}</span>}

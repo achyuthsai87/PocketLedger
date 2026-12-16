@@ -1,5 +1,5 @@
 import { addDays, addMonths, daysInMonth, diffDays, inPeriod, makeDate, parts, type ISODate, type Period } from './dates';
-import { balancesByAccount } from './ledger';
+import { accountBalance, balancesByAccount } from './ledger';
 import { accountLine, isCounted, isLive, linesByEntry, transferParts, type Books } from './journal';
 import { ACCOUNT_TYPES, type Account, type CardStatement, type JournalEntry, type LedgerState, type Posting } from './types';
 
@@ -131,7 +131,7 @@ export interface StatementProgress {
 export function statementProgress(st: CardStatement, state: Books, today: ISODate, leadDays: number, lines: Map<string, Posting[]> = linesByEntry(state.postings)): StatementProgress {
   const payments: DebtPayment[] = [];
   for (const e of state.entries) {
-    if (e.statementId !== st.id || !isCounted(e)) continue;
+    if (e.statementId !== st.id || !isCounted(e) || e.date > today) continue;
     const p = paymentTo(st.accountId, e, lines.get(e.id) ?? []);
     if (p) payments.push(p);
   }
@@ -246,6 +246,40 @@ function reminderStatus(today: ISODate, due: ISODate, leadDays: number): Reminde
   return 'upcoming';
 }
 
+/** Optional remainders and satisfied estimates remain available to card detail only. */
+export function paymentRequired(p: UpcomingPayment): boolean {
+  return p.label !== 'statement_balance' && p.amountMinor !== 0;
+}
+
+/** Review the last estimated date without creating a second obligation or declaring arrears. */
+export function recentEstimateReview(card: Account, state: Books & Pick<LedgerState, 'statements'>, today: ISODate, leadDays: number) {
+  const day = card.debt?.paymentDueDay;
+  const minimum = card.debt?.minimumPaymentMinor;
+  if (card.isArchived || card.accountType !== 'credit_card' || !day || minimum === 0) return null;
+  const { y, m } = parts(today);
+  const anchor = makeDate(y, m, Math.min(day, daysInMonth(y, m)));
+  const dueDate = anchor < today ? anchor : addMonths(anchor, -1, day);
+  if (diffDays(dueDate, today) > Math.max(1, leadDays)) return null;
+  // The issuer's date can differ from the usual day. Prefer the recorded cycle.
+  const statements = statementsFor(card.id, state.statements);
+  if (statements.some((s) => s.dueDate >= dueDate || s.dueDate.slice(0, 7) === dueDate.slice(0, 7)
+    || statementProgress(s, state, today, leadDays).remainingMinimumMinor > 0)) return null;
+  const owedThen = -(accountBalance(card, state, { asOf: dueDate }) ?? 0);
+  const owedNow = -(accountBalance(card, state, { asOf: today }) ?? 0);
+  if (owedThen <= 0 || owedNow <= 0) return null;
+  const since = addMonths(dueDate, -1, day);
+  let onTime = 0;
+  let late = 0;
+  for (const p of paymentsToDebt(card.id, state)) {
+    const e = p.entry;
+    if (!isCounted(e) || e.statementId || e.date <= since || e.date > today) continue;
+    if (e.date <= dueDate) onTime += p.amountMinor;
+    else late += p.amountMinor;
+  }
+  const amountMinor = minimum == null ? null : Math.min(owedNow, Math.min(owedThen, minimum - onTime) - late);
+  return amountMinor !== null && amountMinor <= 0 ? null : { dueDate, amountMinor };
+}
+
 /**
  * Next payments across cards and loans, earliest first.
  * - Cards: every statement that is not paid; once its minimum is met the
@@ -261,7 +295,7 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
   const out: UpcomingPayment[] = [];
   const horizon = addDays(today, horizonDays);
   const lines = linesByEntry(state.postings);
-  const balances = balancesByAccount(state);
+  const balances = balancesByAccount(state, { asOf: today });
   for (const a of state.accounts) {
     if (a.isArchived || !ACCOUNT_TYPES[a.accountType].liability) continue;
     const d = a.debt ?? {};
@@ -280,11 +314,13 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
         const { y, m } = parts(today);
         let due = makeDate(y, m, Math.min(d.paymentDueDay, daysInMonth(y, m)));
         if (due < today) due = addMonths(due, 1, d.paymentDueDay);
-        // Money already paid toward the card since the previous due date counts toward this minimum.
+        // An earlier actual deadline in the same month already covered this cycle.
+        if (progress.some((p) => p.statement.dueDate.slice(0, 7) === due.slice(0, 7))) continue;
+        // A transfer explicitly applied to a statement belongs only to that statement.
         const since = addMonths(due, -1, d.paymentDueDay);
         let paidSince = 0;
         for (const e of state.entries) {
-          if (!isCounted(e) || e.date <= since || e.date > today) continue;
+          if (!isCounted(e) || e.statementId || e.date <= since || e.date > today) continue;
           const pay = paymentTo(a.id, e, lines.get(e.id) ?? []);
           if (pay) paidSince += pay.amountMinor;
         }

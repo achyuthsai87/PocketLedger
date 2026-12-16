@@ -128,7 +128,7 @@ export function AccountDetail() {
             {(charges?.feesMinor ?? 0) > 0 && <Stat label="Fees paid (all time)" value={fmt.money(charges?.feesMinor ?? 0, cur)} />}
             <Stat label="Last payment" value={lastPayment ? fmt.money(lastPayment.amountMinor, lastPayment.currencyCode) : 'None yet'} sub={lastPayment ? fmt.date(lastPayment.entry.date) : undefined} />
             {isCard && ov?.statementBalanceMinor != null && <Stat label="Statement balance" value={fmt.money(ov.statementBalanceMinor, cur)} sub={ov.statementDate ? `as of ${fmt.date(ov.statementDate)} · not the same as what you owe now` : undefined} />}
-            {ov?.nextDueDate && <Stat label="Next payment due" value={fmt.date(ov.nextDueDate)} sub={ov.dueIsEstimate ? 'estimated from the usual due day' : undefined} />}
+            {ov?.nextDueDate && <Stat label={ov.minimumPaymentMinor === 0 && isCard ? (ov.dueIsEstimate ? 'Estimated minimum met' : 'Statement due · minimum met') : 'Next payment due'} value={fmt.date(ov.nextDueDate)} sub={ov.dueIsEstimate ? 'estimated from the usual due day' : undefined} />}
             {isCard && ov?.nextClosingDate && <Stat label="Next statement closes" value={fmt.date(ov.nextClosingDate)} sub="from the usual closing day" />}
             {isCard && d.statementCloseDay && <Stat label="Cycle closes" value={`Day ${d.statementCloseDay}`} />}
             {isCard && d.paymentDueDay && <Stat label="Payment due" value={`Day ${d.paymentDueDay}`} />}
@@ -152,6 +152,13 @@ export function AccountDetail() {
                       <span className="font-semibold">Closed {fmt.date(p.statement.statementDate)}</span>
                       <StatusBadge tone={STATUS_TONE[p.status]}>{STATEMENT_STATUS_LABEL[p.status]}</StatusBadge>
                     </span>
+                    {p.remainingMinor > 0 && (
+                      <span className="muted text-[13px]">
+                        {p.remainingMinimumMinor > 0 ? `${fmt.money(p.remainingMinimumMinor, cur)} minimum remaining`
+                          : p.daysUntilDue >= 0 ? 'Minimum met. Paying the full statement balance by the due date may help avoid purchase interest.'
+                          : 'No minimum remaining.'}
+                      </span>
+                    )}
                     {(() => {
                       const c = statementCheck(acc, p.statement, L.state);
                       const open = c.interest.missingMinor > 0 || c.fees.missingMinor > 0;
