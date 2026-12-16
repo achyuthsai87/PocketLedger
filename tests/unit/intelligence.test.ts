@@ -615,3 +615,62 @@ it('keeps future dated loan transfers out of posted installment progress and res
   expect(line(r, 'payments')).toBe(4_000);
   expect(r.spendableMinor).toBe(300_000);
 });
+
+describe('Safe to Spend overlapping cash reservations', () => {
+  it('keeps grocery cash unchanged when a pending purchase clears', () => {
+    const { b, chk } = setup();
+    const entry = b.entry({ type: 'expense', accountId: chk.id, categoryId: 'sys-groceries', amountMinor: 8_000, date: TODAY, status: 'pending' });
+    for (const category of ['sys-groceries', null]) {
+      const budgets = [budget(category, 50_000)];
+      const r = run(b, { budgets });
+      expect(line(r, 'pending')).toBe(8_000);
+      expect(line(r, 'budgets')).toBe(42_000);
+      expect(r.restOfMonthMinor).toBe(250_000);
+      expect(entry.status).toBe('pending');
+      entry.status = 'posted';
+      expect(run(b, { budgets }).restOfMonthMinor).toBe(r.restOfMonthMinor);
+      entry.status = 'pending';
+    }
+  });
+
+  it('uses pending split lines only in their own category and dates', () => {
+    const { b, chk } = setup();
+    for (const date of [TODAY, '2026-11-29']) {
+      b.entry({ type: 'expense', accountId: chk.id, date, status: 'pending', amountMinor: 8_000, splits: [
+        { categoryId: 'sys-groceries', amountMinor: 5_000 }, { categoryId: 'sys-dining', amountMinor: 3_000 },
+      ] });
+    }
+    const r = run(b, { budgets: [budget('sys-groceries', 50_000), budget('sys-dining', 20_000)] });
+    expect(line(r, 'pending')).toBe(16_000);
+    expect(line(r, 'budgets')).toBe(45_000);
+    expect(r.discretionaryBudgetMinor).toBe(17_000);
+  });
+
+  it('counts the largest active room once per category after proration', () => {
+    const { b } = setup();
+    const dates = { period: 'custom' as const, startDate: '2026-12-01', endDate: '2026-12-31' };
+    const budgets = [budget('sys-groceries', 50_000), budget('sys-groceries', 50_000, dates),
+      budget('sys-groceries', 120_000, { ...dates, endDate: '2027-01-22' }), budget('sys-housing', 25_000)];
+    expect(line(run(b, { budgets }), 'budgets')).toBe(85_000);
+    expect(line(run(b, { budgets: budgets.reverse() }), 'budgets')).toBe(85_000);
+  });
+
+  it('reserves only fees between spendable accounts and the full amount leaving for savings', () => {
+    const { b, chk, sav } = setup();
+    const cash = b.account('Cash', 'cash');
+    const transfer = { fromAccountId: chk.id, date: TODAY, amountMinor: 15_000, feeMinor: 200, status: 'pending' as const };
+    b.transfer({ ...transfer, toAccountId: cash.id });
+    expect(run(b).restOfMonthMinor).toBe(299_800);
+    expect(run(b).pendingInMinor).toBe(0);
+    b.transfer({ ...transfer, toAccountId: sav.id });
+    expect(line(run(b), 'pending')).toBe(15_400);
+  });
+
+  it('keeps separate savings plans and goal money in checking, excluding savings balances', () => {
+    const { b, chk, sav } = setup();
+    const goals = [goal({ accountId: chk.id }), goal({ accountId: sav.id })];
+    const contributions = goals.map(g => contrib(g.id, 20_000));
+    const recurring = [rule({ kind: 'transfer', accountId: chk.id, toAccountId: sav.id })];
+    expect(run(b, { goals, contributions, recurring }).restOfMonthMinor).toBe(270_000);
+  });
+});

@@ -13,10 +13,10 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-Last verified production baseline before this branch was v0.18.0 on b6a7b5c, deployed by [run 49766759787](https://github.com/achyuthsai87/PocketLedger/actions/runs/49766759787). Check GitHub again for the latest release and manual device validation.
-- #40 added launch reminders and payment-aware estimates. This v0.18.1 branch supersedes the conflicting #39 and incorporates the context from #38.
-- Card audit covered linked and partial payments, pending cash, reminders across screens, previous estimated dates and interest comparisons. See architecture decision 35. No storage migration or automatic journal changes.
-- Next audit Safe to Spend, particularly multiple recurring transfers to the same account and custom budget windows. A proposed transfer cannot establish payment. Keep checking issuer dates that move across months and ambiguous unlinked transfers.
+Last verified production baseline before this change was v0.18.1 on 4260c7f, deployed by [run 49773195305](https://github.com/achyuthsai87/PocketLedger/actions/runs/49773195305). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
+- #40 and #41 added and corrected opening reminders, minimum estimates and statement-linked pending reservations. See architecture decision 35.
+- v0.18.2 brings both Safe to Spend fixes together. See decision 36 for date boundaries, loan schedules, cash reservations and how overlapping budgets are interpreted. No stored financial records change.
+- Next audit rolling insights and cross-period refunds. Keep historical reports tied to their original reporting periods.
 
 Recent work:
 - #32: analytics/refund visibility, currency selection, savings scenario, settings retry, weighted savings rate and reliability improvements.
@@ -29,7 +29,7 @@ Recent work:
 ## Work order
 Current phase: fix existing issues, not feature expansion or AI.
 1. Initial audit completed in v0.18.1. Recheck credit-card minimum-payment estimates, due-date reminders, linked/partial payments, statement vs current balance, zero balances, due-day boundaries and duplicate Safe to Spend reservations. Known limitations: fixed minimums in long projections, monthly APR/12 rather than issuer daily balance. Distinguish actual statement values from estimates. Reproduce problems before changing code.
-2. Audit remaining Safe to Spend overlaps, custom-date budgets, planned savings, recurring obligations and debt payments. Avoid double reservation.
+2. Safe to Spend audit completed for v0.18.2. Keep unlinked recurring bills and pending purchases separate unless there is evidence they are the same payment.
 3. Audit rolling spending insights and refunds across reporting periods; preserve reporting policy and distinguish historical reports from rolling behavioral insights.
 4. Improve analytics and everyday usability after correctness. Home answers what matters now; Analytics explains why; individual screens enable action. Show useful conclusions first, details on demand. Keep navigation familiar.
 5. Polish visual consistency: premium, restrained, soft lavender/pastel and white surfaces, subtle texture, elegant typography, rounded cards, delicate navigation, readable pastel charts, meaningful motion and reduced-motion support. References: Budget App by InnerGrow (https://apps.apple.com/us/app/budget-app-spending-tracker/id1525179720), Apple Wallet/Health, Things 3. Inspiration, not a pixel-for-pixel clone. Preserve accessibility and existing launch logo animation. Avoid redesigning unrelated screens during bug fixes.
