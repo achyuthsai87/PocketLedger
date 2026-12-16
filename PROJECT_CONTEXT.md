@@ -13,8 +13,9 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-Last verified production baseline before this change was v0.18.7 on 0967c9c, deployed by [run 49816352251](https://github.com/achyuthsai87/PocketLedger/actions/runs/49816352251). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
+Last verified production baseline before this change was v0.19.0 on eace377, deployed by [run 49906412651](https://github.com/achyuthsai87/PocketLedger/actions/runs/49906412651). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
 - GitHub Actions use Node 24-compatible releases for checks and Pages. The app build and test runtime remains Node 22.
+- v0.19.1 removes the exposed backdrop at the top corners of the compact entry sheet. Verify keyboard opening and closing below the Dynamic Island on a physical iPhone.
 - v0.19.0 implements the approved design/entry-preview direction in the transaction sheet. The main amount keeps native input and automatic cents. See decision 42. Verify keyboard, date selection and focus on physical iPhones.
 - v0.18.7 separates purchase funding accounts under Budget → Plan. New primary transaction amounts and Plan prices default to automatic cents or paise for two-decimal currencies. See decision 41.
 - #40 and #41 added and corrected opening reminders, minimum estimates and statement-linked pending reservations. See architecture decision 35.
