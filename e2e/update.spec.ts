@@ -1,6 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { exploreSample } from './helpers';
 
 /**
  * A real update, end to end: install an "old" build, publish a "new" one in
@@ -46,9 +47,13 @@ test('Update now switches to the new version', async ({ page }) => {
   try {
     build('1.0.0-old');
     server = await serve();
-    await page.goto(`http://localhost:${PORT}/`);
-    await page.getByRole('button', { name: 'Explore with sample data' }).click();
-    await page.getByRole('navigation', { name: 'Main' }).last().waitFor(); // the sample data is saved
+    // A sample payment can be due on either launch. Acknowledge only the
+    // reminder dialog, just as a person would before tapping Settings.
+    const reminder = page.getByRole('dialog', { name: /payments? needs? a look/i });
+    await page.addLocatorHandler(reminder, async () => {
+      await reminder.getByRole('button', { name: 'Got it', exact: true }).click();
+    });
+    await exploreSample(page, `http://localhost:${PORT}/`);
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
     await page.reload(); // like reopening the app: the page is now run by the installed version
     await page.goto(`http://localhost:${PORT}/#/settings`);
@@ -60,7 +65,7 @@ test('Update now switches to the new version', async ({ page }) => {
     server = await serve();
 
     // One button: Check for updates turns into Update now when a new version is found.
-    await page.getByRole('button', { name: 'Check for updates' }).click();
+    await page.getByRole('button', { name: 'Check for updates' }).click({ timeout: 10_000 });
     await expect(page.getByRole('button', { name: 'Update now' })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
     await expect(page.getByText('A new version is downloaded and ready.')).toBeVisible();
@@ -68,7 +73,7 @@ test('Update now switches to the new version', async ({ page }) => {
     await page.getByRole('button', { name: 'Update now' }).click();
     await expect(page.getByText('PocketLedger version 2.0.0-new')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('A new version of PocketLedger is ready.')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Check for updates' }).click();
+    await page.getByRole('button', { name: 'Check for updates' }).click({ timeout: 10_000 });
     await expect(page.getByText(/You’re up to date/)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Check for updates' })).toBeVisible();
     // The data survived the update.
