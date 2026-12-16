@@ -674,3 +674,52 @@ describe('Safe to Spend overlapping cash reservations', () => {
     expect(run(b, { goals, contributions, recurring }).restOfMonthMinor).toBe(270_000);
   });
 });
+
+describe('small manual bills', () => {
+  function forecast(dates: string[], withRule = false) {
+    const { b, chk } = setup();
+    const bud = budget(null, 200_000);
+    for (const date of dates) b.entry({ type: 'expense', accountId: chk.id, amountMinor: 6000, date, merchant: 'Phone', categoryId: 'sys-utilities' });
+    const today = '2026-12-10';
+    const p = budgetProgress(bud, b.state, budgetPeriod(bud, today, PREFS))!;
+    const recurring = withRule ? [rule({ accountId: chk.id, name: 'Phone', merchant: 'Phone', categoryId: 'sys-utilities', amountMinor: 6000, startDate: '2026-12-05' })] : [];
+    return projectBudget(p, today, { state: b.state, recurring });
+  }
+  it('counts three matching monthly charges as one bill this month', () => {
+    expect(forecast(['2026-10-05', '2026-11-05', '2026-12-05'])?.projectedMinor).toBe(6000);
+  });
+  it('does not stretch an exact manual match or add the same occurrence again', () => {
+    expect(forecast(['2026-12-05'], true)?.projectedMinor).toBe(6000);
+  });
+  it('does not infer a monthly bill from two charges or frequent purchases', () => {
+    expect(forecast(['2026-11-05', '2026-12-05'])?.projectedMinor).toBe(18600);
+    expect(forecast(['2026-10-05', '2026-11-05', '2026-12-05', '2026-12-08'])?.projectedMinor).toBe(37200);
+  });
+});
+
+it('nets a linked bill refund without reducing the everyday pace or changing a rule', () => {
+  const { b, chk } = setup();
+  const bud = budget(null, 200_000);
+  const phone = rule({ accountId: chk.id, name: 'Phone', amountMinor: 6000, categoryId: 'sys-utilities', startDate: '2026-12-05' });
+  const bill = b.entry({ type: 'expense', accountId: chk.id, categoryId: 'sys-utilities', amountMinor: 6000, merchant: ' PHONE ', date: '2026-12-05' });
+  b.entry({ type: 'refund', accountId: chk.id, categoryId: 'sys-utilities', amountMinor: 1000, refundOfId: bill.id, date: '2026-12-06' });
+  b.entry({ type: 'expense', accountId: chk.id, categoryId: 'sys-dining', amountMinor: 2000, date: '2026-12-07' });
+  const p = budgetProgress(bud, b.state, budgetPeriod(bud, TODAY, PREFS))!;
+  expect(projectBudget(p, TODAY, { state: b.state, recurring: [phone] })).toMatchObject({
+    projectedMinor: 11200, parts: { billsMinor: 5000, everydayProjectedMinor: 6200 },
+  });
+  expect(phone.handled).toEqual([]);
+});
+
+it('requires the same account and posted history for a small monthly bill', () => {
+  const { b, chk } = setup();
+  const bud = budget(null, 200_000);
+  const other = b.account('Other', 'checking', 50_000);
+  const detail = { type: 'expense' as const, categoryId: 'sys-utilities', amountMinor: 6000, merchant: 'Phone' };
+  b.entry({ ...detail, accountId: other.id, date: '2026-10-05' });
+  b.entry({ ...detail, accountId: chk.id, date: '2026-10-05', status: 'pending' });
+  b.entry({ ...detail, accountId: chk.id, date: '2026-11-05' });
+  b.entry({ ...detail, accountId: chk.id, date: '2026-12-05' });
+  const p = budgetProgress(bud, b.state, budgetPeriod(bud, TODAY, PREFS))!;
+  expect(projectBudget(p, TODAY, { state: b.state, recurring: [] })?.parts.billsMinor).toBe(0);
+});

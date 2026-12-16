@@ -1,5 +1,5 @@
 import type { ISODate } from './dates';
-import { monthlyInterest, projectPayoff, type PayoffResult } from './payoff';
+import { minimumOnly, monthlyInterest, projectPayoff, type PayoffResult } from './payoff';
 
 /**
  * Interest ESTIMATES for a card or loan. They are never the issuer's figure:
@@ -35,7 +35,8 @@ export function estimateInterest(balanceMinor: number, aprBp: number | null | un
 }
 
 export interface PaymentScenario {
-  /** A fixed amount paid every month. */
+  isMinimum: boolean;
+  /** First minimum or a fixed amount paid every month. */
   paymentMinor: number;
   /** Null when it never clears (the payment doesn't beat the interest) or isn't cleared in 50 years. */
   months: number | null;
@@ -54,17 +55,24 @@ function run(balanceMinor: number, aprBp: number, paymentMinor: number, start: I
 /**
  * What a fixed monthly payment does to one debt: the months it takes and the
  * interest it costs, next to paying only the minimum. A payment under the
- * minimum is flagged. A minimum that is really a share of the balance (as
- * many cards use) is treated as the fixed amount you entered.
+ * minimum is flagged. A known card rule only changes the baseline.
  */
-export function paymentScenarios(balanceMinor: number, aprBp: number, minimumMinor: number, payments: readonly number[], start: ISODate): PaymentScenario[] {
-  const base = minimumMinor > 0 ? run(balanceMinor, aprBp, minimumMinor, start) : null;
-  return payments.filter((p) => p > 0).map((paymentMinor) => {
-    const r = run(balanceMinor, aprBp, paymentMinor, start);
+export function paymentScenarios(balanceMinor: number, aprBp: number, minimumMinor: number, payments: readonly number[], start: ISODate, rule?: { floor: number; rateBp: number }): PaymentScenario[] {
+  const base = minimumMinor > 0 ? minimumOnly({
+    debts: [{ id: 'd', name: 'd', balanceMinor, aprBp, minimumMinor: rule?.floor ?? minimumMinor, minimumRateBp: rule?.rateBp }],
+    extraMinor: 0, strategy: 'avalanche', start,
+  }) : null;
+  // Show a level payment beside the declining minimum even when both start at the same amount.
+  const amounts = payments.filter(p => p > 0);
+  const baselineIndex = amounts.indexOf(minimumMinor);
+  if (rule && baselineIndex >= 0) amounts.splice(baselineIndex, 0, minimumMinor);
+  return amounts.map((paymentMinor, index) => {
+    const isMinimum = index === baselineIndex;
+    const r = isMinimum && base ? base : run(balanceMinor, aprBp, paymentMinor, start);
     const done = r.monthsToFree !== null;
     const baseDone = !!base && base.monthsToFree !== null;
     return {
-      paymentMinor,
+      paymentMinor, isMinimum,
       months: done ? r.monthsToFree : null,
       totalInterestMinor: done ? r.totalInterestMinor : null,
       payoffDate: done ? r.debtFreeDate : null,

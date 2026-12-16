@@ -5,11 +5,12 @@ import { Card, EmptyState, Field, Page, Segmented, Stat } from '@/components/ui'
 import { MoneyField } from '@/components/MoneyField';
 import { addMonths } from '@/domain/dates';
 import { formatBasisPoints, parseMoneyInput, parsePercentToBasisPoints, toInputString } from '@/domain/money';
-import { comparePayoff, MAX_MONTHS, STRATEGY_LABEL, validatePayoffDebt, type PayoffDebt, type PayoffStrategy } from '@/domain/payoff';
+import { comparePayoff, parseMinimumRule, MAX_MONTHS, STRATEGY_LABEL, validatePayoffDebt, type PayoffDebt, type PayoffStrategy } from '@/domain/payoff';
 import { ACCOUNT_TYPES } from '@/domain/types';
+import { MinimumFields, type MinimumDraft } from './MinimumFields';
 import { PlannerExtras } from './PlannerExtras';
 
-interface Row { id: string; name: string; included: boolean; apr: string; min: string }
+interface Row { id: string; name: string; included: boolean; apr: string; min: string; formula?: MinimumDraft }
 
 /**
  * What-if payoff projections from the balances, rates and minimums you've recorded.
@@ -44,8 +45,11 @@ export function Planner() {
       const min = parseMoneyInput(r.min, currency, L.settings.locale);
       const owed = -(L.balances.get(r.id) ?? 0);
       if (apr === null) { problems.set(r.id, 'Enter this debt’s interest rate (use 0 if none).'); continue; }
-      if (!min.ok) { problems.set(r.id, 'Enter the minimum monthly payment.'); continue; }
-      const debt = { id: r.id, name: r.name, balanceMinor: owed, aprBp: apr, minimumMinor: min.minor };
+      const rule = r.formula && parseMinimumRule(r.formula.rate, r.formula.floor, currency, L.settings.locale);
+      if (rule === null) { problems.set(r.id, 'Enter a percentage above 0 and up to 100 and a positive payment floor.'); continue; }
+      const floor = rule?.floor ?? (min.ok ? min.minor : null);
+      if (floor === null) { problems.set(r.id, 'Enter the minimum monthly payment.'); continue; }
+      const debt = { id: r.id, name: r.name, balanceMinor: owed, aprBp: apr, minimumMinor: floor, minimumRateBp: rule?.rateBp };
       const err = validatePayoffDebt(debt);
       if (err) problems.set(r.id, err); else list.push(debt);
     }
@@ -81,7 +85,7 @@ export function Planner() {
   const plan = cmp?.plan;
   return (
     <Page title="Debt payoff planner" back="/more">
-      <p className="muted px-1 text-[13px]">An estimate, not a promise. It assumes your rates stay the same, interest is charged monthly (APR ÷ 12) and you pay the same total every month. Your statements will differ a little.</p>
+      <p className="muted px-1 text-[13px]">An estimate, not a promise. It assumes your rates stay the same, interest is charged monthly (APR ÷ 12) and your plan keeps paying the same total as balances fall. Minimums only lets payments fall and stops each payment when that debt clears.</p>
 
       {currencies.length > 1 && (
         <Field label="Currency" htmlFor="pl-cur">
@@ -102,8 +106,11 @@ export function Planner() {
               {r.included && (
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Rate (APR %)" htmlFor={`apr-${r.id}`}><input id={`apr-${r.id}`} className="input tnum" inputMode="decimal" value={r.apr} onChange={(e) => setRow(r.id, { apr: e.target.value })} placeholder="24.99" /></Field>
-                  <MoneyField label="Minimum a month" id={`min-${r.id}`} value={r.min} onChange={(v) => setRow(r.id, { min: v })} currency={currency} />
+                  {r.formula && (r.formula.rate || r.formula.floor) ? <p className="muted self-center text-sm">Using the balance rule below</p> : <MoneyField label="Minimum a month" id={`min-${r.id}`} value={r.min} onChange={(v) => setRow(r.id, { min: v })} currency={currency} />}
                 </div>
+              )}
+              {r.included && L.accountsById.get(r.id)?.accountType === 'credit_card' && (
+                <MinimumFields id={r.id} currency={currency} value={r.formula ?? { rate: '', floor: '' }} onChange={formula => setRow(r.id, { formula })} />
               )}
               {r.included && parsed.problems.get(r.id) && <p role="alert" className="text-[13px] text-bad">{parsed.problems.get(r.id)}</p>}
             </li>
@@ -147,8 +154,8 @@ export function Planner() {
               <div className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3">
                 <Stat label="Interest you’d pay" value={fmt.money(plan.totalInterestMinor, currency)} />
                 <Stat label="Monthly payment" value={fmt.money(plan.months[0]?.paidMinor ?? 0, currency)} />
-                {cmp.interestSavedMinor !== null && (parsed.extra ?? 0) > 0 && <Stat tone="good" label="Interest saved vs minimums only" value={fmt.money(cmp.interestSavedMinor, currency)} sub={`${cmp.monthsSaved} month${cmp.monthsSaved === 1 ? '' : 's'} sooner`} />}
-                {cmp.minimumsOnly.monthsToFree === null && <Stat label="Minimums only" value="Never cleared" />}
+                {cmp.interestSavedMinor !== null && ((parsed.extra ?? 0) > 0 || cmp.monthsSaved !== 0 || cmp.interestSavedMinor !== 0) && <Stat tone="good" label="Interest saved vs minimums only" value={fmt.money(cmp.interestSavedMinor, currency)} sub={`${cmp.monthsSaved} month${cmp.monthsSaved === 1 ? '' : 's'} sooner`} />}
+                {cmp.minimumsOnly.monthsToFree === null && <Stat label="Minimums only" value="Over 50 years or unpaid" />}
               </div>
               <h3 className="label mt-4">Order debts are cleared</h3>
               <ol className="divide-y divide-line">

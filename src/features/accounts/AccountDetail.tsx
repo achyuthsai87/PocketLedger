@@ -139,7 +139,7 @@ export function AccountDetail() {
         </Card>
       )}
 
-      {meta.liability && <InterestCard account={acc} />}
+      {meta.liability && <InterestCard key={acc.id} account={acc} />}
 
       {isCard && (
         <Card title="Statements">

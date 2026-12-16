@@ -13,7 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-Last verified production baseline before this change was v0.18.2 on de53b4e, deployed by [run 49781484501](https://github.com/achyuthsai87/PocketLedger/actions/runs/49781484501). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
+Last verified production baseline before this change was v0.18.3 on a4992cd, deployed by [run 49797436147](https://github.com/achyuthsai87/PocketLedger/actions/runs/49797436147). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
 - #40 and #41 added and corrected opening reminders, minimum estimates and statement-linked pending reservations. See architecture decision 35.
 - v0.18.2 brings both Safe to Spend fixes together. See decision 36 for date boundaries, loan schedules, cash reservations and how overlapping budgets are interpreted. No stored financial records change.
 - v0.18.3 corrects rolling purchase totals, the 90-day baseline, net refund comparisons and suggestions. Reports retain refund dates. See decision 37. Next focus on analytics clarity and everyday usability.
@@ -29,11 +29,12 @@ Recent work:
 
 ## Work order
 Current phase: fix existing issues, not feature expansion or AI.
-1. Initial audit completed in v0.18.1. Recheck credit-card minimum-payment estimates, due-date reminders, linked/partial payments, statement vs current balance, zero balances, due-day boundaries and duplicate Safe to Spend reservations. Known limitations: fixed minimums in long projections, monthly APR/12 rather than issuer daily balance. Distinguish actual statement values from estimates. Reproduce problems before changing code.
+1. Initial audit completed in v0.18.1. Recheck credit-card minimum-payment estimates, due-date reminders, linked/partial payments, statement vs current balance, zero balances, due-day boundaries and duplicate Safe to Spend reservations. Known limitations: issuer-specific minimum formulas, monthly APR/12 rather than issuer daily balance. Distinguish actual statement values from estimates. Reproduce problems before changing code.
 2. Safe to Spend audit completed for v0.18.2. Keep unlinked recurring bills and pending purchases separate unless there is evidence they are the same payment.
 3. Cross-period refund audit completed for v0.18.3. Only explicitly linked posted refunds through the analysis date can change purchase-level insights.
-4. Improve analytics and everyday usability after correctness. Home answers what matters now; Analytics explains why; individual screens enable action. Show useful conclusions first, details on demand. Keep navigation familiar.
-5. Polish visual consistency: premium, restrained, soft lavender/pastel and white surfaces, subtle texture, elegant typography, rounded cards, delicate navigation, readable pastel charts, meaningful motion and reduced-motion support. References: Budget App by InnerGrow (https://apps.apple.com/us/app/budget-app-spending-tracker/id1525179720), Apple Wallet/Health, Things 3. Inspiration, not a pixel-for-pixel clone. Preserve accessibility and existing launch logo animation. Avoid redesigning unrelated screens during bug fixes.
+4. v0.18.4 separates minimum-only and rollover estimates, supports temporary percentage and floor assumptions, and handles manual bills in budget forecasts. See decision 38. No changes to recorded dues, sync or storage.
+5. Improve analytics and everyday usability after correctness. Home answers what matters now; Analytics explains why; individual screens enable action. Show useful conclusions first, details on demand. Keep navigation familiar.
+6. Polish visual consistency: premium, restrained, soft lavender/pastel and white surfaces, subtle texture, elegant typography, rounded cards, delicate navigation, readable pastel charts, meaningful motion and reduced-motion support. References: Budget App by InnerGrow (https://apps.apple.com/us/app/budget-app-spending-tracker/id1525179720), Apple Wallet/Health, Things 3. Inspiration, not a pixel-for-pixel clone. Preserve accessibility and existing launch logo animation. Avoid redesigning unrelated screens during bug fixes.
 
 ## Deferred roadmap (not authorization to implement)
 - Goal amount/deadline -> required contribution, progress/shortfall, adjust when ahead/behind; integrate with Safe to Spend without double counting existing goal money or planned savings. Verify existing capabilities first.

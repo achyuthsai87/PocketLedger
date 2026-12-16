@@ -1,3 +1,4 @@
+import { parseMoneyInput, parsePercentToBasisPoints } from './money';
 import { addMonths, type ISODate } from './dates';
 
 /**
@@ -27,7 +28,9 @@ export interface PayoffDebt {
   balanceMinor: number;
   /** APR in basis points (24.99% = 2499). */
   aprBp: number;
+  /** Fixed minimum, or the cash floor when a balance percentage is given. */
   minimumMinor: number;
+  minimumRateBp?: number;
 }
 
 export interface PayoffInput {
@@ -70,7 +73,7 @@ export const MAX_MONTHS = 600;
 
 /** One month's interest on a balance. */
 export function monthlyInterest(balanceMinor: number, aprBp: number): number {
-  return Math.round((balanceMinor * aprBp) / 120_000);
+  return Number((BigInt(balanceMinor) * BigInt(aprBp) + 60_000n) / 120_000n);
 }
 
 function priorityOrder(debts: readonly PayoffDebt[], strategy: PayoffStrategy, order: readonly string[] = []): string[] {
@@ -87,12 +90,39 @@ function priorityOrder(debts: readonly PayoffDebt[], strategy: PayoffStrategy, o
   return sorted.map((d) => d.id);
 }
 
+/** No card formula is assumed from a single statement or a usual payment. */
+export function parseMinimumRule(rate: string, floor: string, currency: string, locale: string) {
+  if (!rate.trim() && !floor.trim()) return undefined;
+  const rateBp = parsePercentToBasisPoints(rate);
+  const cash = parseMoneyInput(floor, currency, locale);
+  if (!rateBp || rateBp > 10000 || !cash.ok || cash.minor <= 0) return null;
+  return { rateBp, floor: cash.minor };
+}
+
+/** Share of the opening balance, rounded half up in the currency's minor units. */
+export function projectedMinimum(balance: number, floor: number, rateBp?: number): number {
+  if (!rateBp) return floor;
+  const share = Number((BigInt(balance) * BigInt(rateBp) + 5000n) / 10000n);
+  return Math.max(floor, share);
+}
+
 export function projectPayoff(input: PayoffInput): PayoffResult {
+  return simulate(input, false);
+}
+
+export function minimumOnly(input: PayoffInput): PayoffResult {
+  return simulate({ ...input, extraMinor: 0 }, true);
+}
+
+function simulate(input: PayoffInput, minimumsOnly: boolean): PayoffResult {
   const debts = input.debts.filter((d) => d.balanceMinor > 0);
   const priority = priorityOrder(debts, input.strategy, input.order);
   const bal = new Map(debts.map((d) => [d.id, d.balanceMinor]));
   const byId = new Map(debts.map((d) => [d.id, d]));
-  const monthlyTotal = debts.reduce((s, d) => s + d.minimumMinor, 0) + Math.max(input.extraMinor, 0);
+  const monthlyTotal = debts.reduce((sum, d) => {
+    const payment = projectedMinimum(d.balanceMinor, d.minimumMinor, d.minimumRateBp);
+    return sum + (d.minimumRateBp ? Math.min(d.balanceMinor + monthlyInterest(d.balanceMinor, d.aprBp), payment) : payment);
+  }, 0) + Math.max(input.extraMinor, 0);
   const months: PayoffMonth[] = [];
   const payoffs: PayoffResult['payoffs'] = [];
   let totalInterest = 0;
@@ -108,11 +138,18 @@ export function projectPayoff(input: PayoffInput): PayoffResult {
     // Interest first, then minimums, then everything left to the priority debt.
     const owed = new Map(debts.map((d) => [d.id, (bal.get(d.id) ?? 0) + (interest.get(d.id) ?? 0)]));
     const pay = new Map<string, number>(debts.map((d) => [d.id, 0]));
-    let pool = monthlyTotal;
-    for (const d of debts) {
-      const o = owed.get(d.id) ?? 0;
-      if (o <= 0) continue;
-      const p = Math.min(d.minimumMinor, o, pool);
+    const minimums = debts.map(d => {
+      const opening = bal.get(d.id) ?? 0;
+      return Math.min(owed.get(d.id) ?? 0, projectedMinimum(opening, d.minimumMinor, d.minimumRateBp));
+    });
+    // The comparison pays only each active debt's minimum, with no rollover.
+    const required = minimums.reduce((a, b) => a + b, 0);
+    // A growing debt can push required payments above a fixed plan.
+    // Do not manufacture additional cash to keep the plan running.
+    if (!minimumsOnly && required > monthlyTotal) break;
+    let pool = minimumsOnly ? required : monthlyTotal;
+    for (const [index, d] of debts.entries()) {
+      const p = minimums[index]!;
       pay.set(d.id, p);
       pool -= p;
     }
@@ -142,7 +179,8 @@ export function projectPayoff(input: PayoffInput): PayoffResult {
     totalPaid += paid;
     months.push({ month: m, date, paidMinor: paid, interestMinor: int, balanceMinor: total, lines });
     // Nothing moving: the payment doesn't even cover interest on what's left.
-    if (paid === 0) break;
+    if (paid === 0 || lines.every(l => l.paymentMinor <= l.interestMinor)) break;
+    if (minimumsOnly && lines.some(l => l.balanceMinor > 0 && l.paymentMinor <= l.interestMinor)) break;
   }
 
   const left = [...bal.entries()].filter(([, b]) => b > 0).map(([id]) => id);
@@ -156,7 +194,9 @@ export function projectPayoff(input: PayoffInput): PayoffResult {
     payoffs,
     stuck: done ? [] : left.filter((id) => {
       const d = byId.get(id) as PayoffDebt;
-      return d.minimumMinor + Math.max(input.extraMinor, 0) <= monthlyInterest(d.balanceMinor, d.aprBp);
+      const balance = bal.get(id) ?? 0;
+      const available = minimumsOnly ? projectedMinimum(balance, d.minimumMinor, d.minimumRateBp) : monthlyTotal;
+      return available <= monthlyInterest(balance, d.aprBp);
     }),
   };
 }
@@ -171,7 +211,7 @@ export interface PayoffComparison {
 
 export function comparePayoff(input: PayoffInput): PayoffComparison {
   const plan = projectPayoff(input);
-  const minimumsOnly = projectPayoff({ ...input, extraMinor: 0 });
+  const minimumsOnly = minimumOnly(input);
   return {
     plan,
     minimumsOnly,
@@ -202,7 +242,7 @@ export interface ExtraOutcome {
 
 /** The plan's outcome for several extra monthly amounts, plus no extra as the baseline (first row). */
 export function extraPaymentOutcomes(input: Omit<PayoffInput, 'extraMinor'>, extras: readonly number[]): ExtraOutcome[] {
-  const base = projectPayoff({ ...input, extraMinor: 0 });
+  const base = minimumOnly({ ...input, extraMinor: 0 });
   const unique = [...new Set([0, ...extras.filter((e) => e > 0)])].sort((a, b) => a - b);
   return unique.map((extraMinor) => {
     const r = extraMinor === 0 ? base : projectPayoff({ ...input, extraMinor });

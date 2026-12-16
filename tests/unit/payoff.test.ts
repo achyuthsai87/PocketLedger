@@ -75,3 +75,32 @@ describe('payoff projection', () => {
     expect(r.monthsToFree).toBe(0);
   });
 });
+
+describe('minimum-only comparison', () => {
+  it('does not recycle a cleared loan payment into a card', () => {
+    const result = comparePayoff({ ...base, debts: [{ ...card, aprBp: 0 }, { ...loan, balanceMinor: 1000, aprBp: 0 }], strategy: 'avalanche' });
+    expect(result.minimumsOnly.monthsToFree).toBe(20);
+    expect(result.plan.monthsToFree).toBe(11);
+  });
+
+  it('recalculates a percentage down to a floor and caps the final payment', () => {
+    const debt = { ...card, aprBp: 0, minimumMinor: 5000, minimumRateBp: 1000 };
+    const { minimumsOnly, plan } = comparePayoff({ ...base, debts: [debt], strategy: 'avalanche' });
+    expect(minimumsOnly.months.slice(0, 2).map(m => m.paidMinor)).toEqual([10000, 9000]);
+    expect(minimumsOnly.months[8]?.paidMinor).toBe(5000);
+    expect(minimumsOnly.months.at(-1)!.paidMinor).toBeLessThanOrEqual(5000);
+    expect(minimumsOnly.totalPaidMinor).toBe(100000);
+    expect(plan.monthsToFree).toBe(10);
+  });
+});
+
+it('rounds the share to a minor unit and reconciles interest through the last payment', () => {
+  const debt = { ...card, balanceMinor: 100_010, minimumMinor: 2500, minimumRateBp: 500 };
+  const result = comparePayoff({ ...base, debts: [debt], strategy: 'avalanche' });
+  expect(result.minimumsOnly.months[0]?.paidMinor).toBe(5001);
+  for (const projection of [result.minimumsOnly, result.plan]) {
+    expect(projection.monthsToFree).not.toBeNull();
+    expect(projection.totalPaidMinor).toBe(debt.balanceMinor + projection.totalInterestMinor);
+    expect(projection.months.at(-1)?.balanceMinor).toBe(0);
+  }
+});

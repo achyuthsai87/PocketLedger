@@ -47,7 +47,7 @@ export function PlannerExtras({ debts, extraMinor, currency, plan }: { debts: re
               {outcomes.map((o) => (
                 <tr key={o.extraMinor} className="border-t border-line align-top">
                   <th scope="row" className="py-1.5 pr-2 font-normal">{o.extraMinor === 0 ? 'None (minimums)' : `+${m(o.extraMinor)}`}</th>
-                  <td className="pr-2">{o.monthsToFree === null ? 'Never' : `${o.monthsToFree} mo`}{o.debtFreeDate && <span className="muted block text-[12px]">{fmt.date(o.debtFreeDate, 'month')}</span>}</td>
+                  <td className="pr-2">{o.monthsToFree === null ? 'Over 50 yr or unpaid' : `${o.monthsToFree} mo`}{o.debtFreeDate && <span className="muted block text-[12px]">{fmt.date(o.debtFreeDate, 'month')}</span>}</td>
                   <td className="pr-2">{o.totalInterestMinor === null ? '—' : m(o.totalInterestMinor)}</td>
                   <td>{o.interestSavedMinor === null ? (o.monthsToFree !== null ? 'Now clears' : '—') : o.extraMinor === 0 ? '—' : `${m(o.interestSavedMinor)}${o.monthsSaved ? ` · ${o.monthsSaved} mo sooner` : ''}`}</td>
                 </tr>

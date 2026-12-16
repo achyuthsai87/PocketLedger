@@ -1,5 +1,5 @@
-import { customPeriod, diffDays, isISODate, periodContaining, shiftPeriod, type ISODate, type Period, type PeriodPrefs } from './dates';
-import { entriesById, isCounted } from './journal';
+import { addMonths, customPeriod, diffDays, isISODate, periodContaining, shiftPeriod, type ISODate, type Period, type PeriodPrefs } from './dates';
+import { entriesById, isCounted, linesByEntry } from './journal';
 import { isMinor, isSupportedCurrency } from './money';
 import { periodSummary } from './reports';
 import { occurrencesThrough } from './recurring';
@@ -189,6 +189,57 @@ export interface ProjectionContext {
   recurring: readonly RecurringRule[];
 }
 
+const normalized = (s?: string | null) => s?.trim().toLowerCase().replace(/\s+/g, ' ') ?? '';
+
+// Only unambiguous, single-category charges can stand in for a scheduled
+// occurrence. Matching is local to the forecast and never confirms a rule.
+function manualBills(state: ReportState, currency: string, start: ISODate, today: ISODate, fromRule: Set<string>) {
+  const lines = linesByEntry(state.postings);
+  type Charge = { id: string; date: ISODate; amount: number };
+  const groups = new Map<string, Map<string, Charge[]>>();
+  const since = addMonths(start, -2).slice(0, 7);
+  const key = (account: string, category: string, merchant: string) => JSON.stringify([account, category, merchant]);
+  for (const e of state.entries) {
+    const merchant = normalized(e.merchant);
+    if (!merchant || e.kind !== 'expense' || !isCounted(e) || e.date > today || e.date.slice(0, 7) < since) continue;
+    const postings = lines.get(e.id) ?? [];
+    const account = postings.find(l => l.ledgerKind === 'account');
+    const category = postings.find(l => l.ledgerKind === 'category');
+    if (postings.length !== 2 || !account || !category || category.currencyCode !== currency || category.amountMinor <= 0) continue;
+    const k = key(account.ledgerId, category.ledgerId, merchant);
+    const months = groups.get(k) ?? new Map<string, Charge[]>();
+    const month = e.date.slice(0, 7);
+    const charges = months.get(month) ?? [];
+    charges.push({ id: e.id, date: e.date, amount: category.amountMinor });
+    months.set(month, charges);
+    groups.set(k, months);
+  }
+  const ids = new Set<string>();
+  for (const months of groups.values()) {
+    const single = (month: string) => {
+      const charges = months.get(month);
+      return charges?.length === 1 ? charges[0] : undefined;
+    };
+    for (const month of months.keys()) {
+      const current = single(month);
+      if (!current || current.date < start) continue;
+      const previous = single(addMonths(current.date, -1).slice(0, 7));
+      const oldest = single(addMonths(current.date, -2).slice(0, 7));
+      if (!previous || !oldest || current.amount !== previous.amount || previous.amount !== oldest.amount) continue;
+      if ([diffDays(oldest.date, previous.date), diffDays(previous.date, current.date)].every(gap => gap >= 25 && gap <= 35)) {
+        for (const charge of [current, previous, oldest]) ids.add(charge.id);
+      }
+    }
+  }
+  function match(r: RecurringRule, date: ISODate) {
+    const merchant = normalized(r.merchant) || normalized(r.name);
+    const candidates = groups.get(key(r.accountId, r.categoryId ?? '', merchant))?.get(date.slice(0, 7))
+      ?.filter(c => c.date === date && c.amount === r.amountMinor && !fromRule.has(c.id));
+    return candidates?.length === 1 ? candidates[0]?.id : undefined;
+  }
+  return { ids, match };
+}
+
 /**
  * Where a period will probably end. Spending is split first, because only
  * everyday spending repeats day after day:
@@ -200,8 +251,7 @@ export interface ProjectionContext {
  * Returns null when it would mislead: the period hasn't started or has ended,
  * nothing net was spent or is due, or fewer than 5 days (and under 15% of the
  * period) have passed while everyday spending is what would be extrapolated.
- * A bill you typed in by hand rather than confirming from Recurring can't be
- * told apart from everyday spending unless it is large enough to be a one-off.
+ * Manual bills require an exact scheduled match or three monthly charges.
  */
 export function projectBudget(p: BudgetProgress, today: ISODate, ctx: ProjectionContext): BudgetProjection | null {
   if (today < p.period.start || today > p.period.end) return null;
@@ -222,22 +272,30 @@ export function projectBudget(p: BudgetProgress, today: ISODate, ctx: Projection
     if (!e || !isCounted(e) || e.date < p.period.start || e.date > p.period.end) continue;
     net.set(l.entryId, (net.get(l.entryId) ?? 0) + l.amountMinor);
   }
-  let billsSoFar = 0, oneOff = 0, everyday = 0;
-  for (const [id, amount] of net) {
-    if (fromRule.has(id)) billsSoFar += amount;
-    else if (amount > 0 && amount >= p.amountMinor * ONE_OFF_SHARE) oneOff += amount;
-    else everyday += amount;
-  }
-
+  const manual = manualBills(state, b.currencyCode, p.period.start, today, fromRule);
+  const matched = new Set<string>();
   // Bills still due in the period that haven't been confirmed or skipped.
   const accountCurrency = new Map(state.accounts.map((a) => [a.id, a.currencyCode]));
   let billsDue = 0;
   for (const r of recurring) {
     if (r.isPaused || r.kind !== 'expense' || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
     const handled = new Set(r.handled.map((h) => h.date));
-    for (const d of occurrencesThrough(r, p.period.end)) if (d >= p.period.start && !handled.has(d)) billsDue += r.amountMinor;
+    for (const d of occurrencesThrough(r, p.period.end)) {
+      if (d < p.period.start || handled.has(d)) continue;
+      const id = manual.match(r, d);
+      if (id && !matched.has(id)) matched.add(id);
+      else billsDue += r.amountMinor;
+    }
   }
 
+  let billsSoFar = 0, oneOff = 0, everyday = 0;
+  for (const [id, amount] of net) {
+    const e = entries.get(id);
+    const source = e?.refundOfId && net.has(e.refundOfId) ? e.refundOfId : id;
+    if (fromRule.has(source) || matched.has(source) || manual.ids.has(source)) billsSoFar += amount;
+    else if ((net.get(source) ?? 0) >= p.amountMinor * ONE_OFF_SHARE || (e && e.date > today)) oneOff += amount;
+    else everyday += amount;
+  }
   const bills = billsSoFar + billsDue;
   const everydaySoFar = Math.max(everyday, 0);
   if (bills + oneOff + everydaySoFar <= 0) return null;

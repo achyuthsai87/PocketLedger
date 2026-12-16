@@ -1,14 +1,19 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.18.3.
+Kept up to date as work continues. Last updated for v0.18.4.
 
 ## Open
 
-1. **Budget forecasts can't spot every fixed bill.** Bills confirmed from Recurring count once, and a single purchase of 30% of the budget or more counts as a one-off. A smaller bill typed in by hand looks like everyday spending and is carried at its pace. Forecasts are labeled estimates and withheld in the first days.
-2. **Minimums that are a share of the balance.** Payoff and payment scenarios treat the minimum as a fixed amount, so long minimum-only projections are approximate.
+1. **Uncertain manual bills.** Variable amounts, split transactions, missing merchants and irregular dates can still look like everyday spending.
+2. **Issuer-specific minimums.** The optional percentage and floor model does not cover fees, interest-plus-principal rules or past-due adjustments. Use the actual statement for payments.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.18.4
+
+- Minimum-only comparisons stop each payment when that debt clears. Card estimates can recalculate a balance percentage down to a floor.
+- A small manual bill with a matching schedule or three consistent monthly charges no longer gets extrapolated as everyday spending.
 
 ## Fixed in 0.18.3
 
