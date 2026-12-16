@@ -6,7 +6,8 @@ import { LedgerProvider } from '@/app/ledger';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { saveRule } from '@/data/recurring';
-import { addDays, todayIn } from '@/domain/dates';
+import { saveBudget } from '@/data/plans';
+import { addDays, DEFAULT_PERIOD_PREFS, todayIn } from '@/domain/dates';
 import { Home } from '@/features/home/Home';
 
 const today = todayIn();
@@ -31,6 +32,19 @@ describe('Home: safe to spend and priorities', () => {
     expect(within(card).getByText(/How this was worked out/)).toBeInTheDocument();
     expect(await screen.findByText('Phone is overdue')).toBeInTheDocument();
   });
+
+  it('holds back an essentials budget but only mentions an extras budget, so it does not make the figure needlessly low', async () => {
+    const db = getDb();
+    await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
+    const opts = { today, prefs: DEFAULT_PERIOD_PREFS };
+    await saveBudget(db, { categoryId: 'sys-groceries', currencyCode: 'USD', period: 'monthly', amountMinor: 30_000 }, opts);
+    await saveBudget(db, { categoryId: 'sys-dining', currencyCode: 'USD', period: 'monthly', amountMinor: 20_000 }, opts);
+    renderHome();
+    const card = (await screen.findByRole('heading', { name: 'Safe to spend' })).closest('section')!;
+    expect(within(card).getAllByText('$700.00')[0]).toHaveClass('text-[34px]'); // 1,000 − 300 groceries; the 200 dining budget is not held back
+    expect(within(card).getByText(/budgets for extras have \$200\.00 left/)).toBeInTheDocument();
+    expect(within(card).getByText(/plan on \$500\.00/)).toBeInTheDocument();
+  }, 20_000);
 
   it('shows a shortfall rather than a positive number when bills exceed the money', async () => {
     const db = getDb();
