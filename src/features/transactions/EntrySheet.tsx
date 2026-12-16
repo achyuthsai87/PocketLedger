@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, ChevronRight, FileText, Plus, SlidersHorizontal, Store, Trash2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Field, Segmented, Sheet, Switch } from '@/components/ui';
@@ -8,34 +8,18 @@ import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { cardSnapshot, statementProgress, statementsFor } from '@/domain/debt';
 import { toInputString } from '@/domain/money';
-import { ACCOUNT_TYPES, type Account } from '@/domain/types';
+import { ACCOUNT_TYPES } from '@/domain/types';
 import { accountLine, linesByEntry } from '@/domain/journal';
 import { matchName, nameSuggestions } from '@/domain/merchants';
 import { refundableRemaining, ValidationError, type EntryDraft, type TransferDraft } from '@/domain/validation';
 import { amountOf, emptyForm, FIELD_MAP, formFromRecords, readLastUsed, rememberLastUsed, type EntryForm, type EntryFormInit, type EntryMode } from './entryForm';
 
-const TITLES: Record<EntryMode, string> = { expense: 'Expense', income: 'Income', transfer: 'Transfer', refund: 'Refund', adjustment: 'Balance adjustment' };
+import { AccountPicker, accountIcon, CategoryPicker, QuickCategories, useRankedCategories } from './EntryPickers';
+import { addDays } from '@/domain/dates';
+import './entry.css';
 
-function AccountSelect({ id, label, value, onChange, accounts, error, exclude }: { id: string; label: string; value: string; onChange: (v: string) => void; accounts: Account[]; error?: string; exclude?: string }) {
-  const groups: [string, Account[]][] = [
-    ['Cash & bank', accounts.filter((a) => ACCOUNT_TYPES[a.accountType].cls === 'cash')],
-    ['Credit cards', accounts.filter((a) => a.accountType === 'credit_card')],
-    ['Loans & debts', accounts.filter((a) => ['loan', 'other_debt'].includes(ACCOUNT_TYPES[a.accountType].cls))],
-    ['Investments & assets', accounts.filter((a) => ['investment', 'other_asset'].includes(ACCOUNT_TYPES[a.accountType].cls))],
-  ];
-  return (
-    <Field label={label} error={error} htmlFor={id}>
-      <select id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error}>
-        <option value="">Choose an account</option>
-        {groups.filter(([, list]) => list.length).map(([g, list]) => (
-          <optgroup key={g} label={g}>
-            {list.filter((a) => a.id !== exclude).map((a) => <option key={a.id} value={a.id}>{a.name}{a.currencyCode ? ` · ${a.currencyCode}` : ''}</option>)}
-          </optgroup>
-        ))}
-      </select>
-    </Field>
-  );
-}
+type Picker = 'accountId' | 'toAccountId' | 'categoryId' | 'date';
+const TITLES: Record<EntryMode, string> = { expense: 'Expense', income: 'Income', transfer: 'Transfer', refund: 'Refund', adjustment: 'Balance adjustment' };
 
 export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; editId?: string; onClose: () => void }) {
   const L = useLedger();
@@ -43,6 +27,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
   const { toast } = useUI();
   const { state, settings, today, accountsById } = L;
   const editing = !!editId;
+  const description = editId ? state.entries.find(e => e.id === editId)?.description : undefined;
 
   const [f, setF] = useState<EntryForm>(() => {
     if (editing) return formFromRecords(state, today, editId) ?? emptyForm(today);
@@ -52,9 +37,10 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
     const okAcc = (id?: string) => (id && active.some((a) => a.id === id) ? id : '');
     const okCat = (id?: string) => (id && state.categories.some((c) => c.id === id && !c.isArchived) ? id : '');
     const only = active.length === 1 ? active[0]?.id : '';
+    const source = okAcc(init?.accountId) || okAcc(last.accountId) || only || '';
     return {
       ...emptyForm(today), mode,
-      accountId: okAcc(init?.accountId) || okAcc(last.accountId) || only || '',
+      accountId: mode === 'transfer' && source === init?.toAccountId ? '' : source,
       toAccountId: okAcc(init?.toAccountId) || (mode === 'transfer' ? okAcc(last.toAccountId) : ''),
       categoryId: okCat(init?.categoryId) || okCat(last.categoryId),
       refundOfId: init?.refundOfId ?? '',
@@ -65,13 +51,30 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
       notes: init?.notes ?? '',
     };
   });
+  const [picker, setPicker] = useState<Picker | null>(null);
+  const [details, setDetails] = useState(false);
+  const [trigger, setTrigger] = useState<HTMLElement | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const back = useCallback(() => setPicker(null), []);
+  function openPicker(which: Picker) {
+    setTrigger(document.activeElement as HTMLElement);
+    setPicker(which);
+  }
+  useLayoutEffect(() => {
+    if (picker) {
+      panel.current?.focus({ preventScroll: true });
+      if (panel.current?.parentElement) panel.current.parentElement.scrollTop = 0;
+    } else if (trigger) {
+      trigger.focus({ preventScroll: true });
+    }
+  }, [picker, trigger]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const keySeq = useRef(100);
   const set = <K extends keyof EntryForm>(k: K, v: EntryForm[K]) => setF((p) => ({ ...p, [k]: v }));
 
-  const active = state.accounts.filter((a) => !a.isArchived || a.id === f.accountId || a.id === f.toAccountId);
+  const active = state.accounts.filter((a) => !a.isArchived || a.id === f.accountId || a.id === f.toAccountId).sort((a,b) => a.sortOrder - b.sortOrder);
   const acc = accountsById.get(f.accountId);
   const toAcc = accountsById.get(f.toAccountId);
   const cur = acc?.currencyCode ?? settings.baseCurrency;
@@ -79,6 +82,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
   const merchants = useMemo(() => nameSuggestions(state, 'merchant'), [state]);
   const payers = useMemo(() => nameSuggestions(state, 'payer'), [state]);
   const cats = state.categories.filter((c) => c.type === catType && (!c.isArchived || c.id === f.categoryId)).sort((a, b) => a.sortOrder - b.sortOrder);
+  const ranked = useRankedCategories(catType, f.categoryId);
   const original = f.refundOfId ? state.entries.find((e) => e.id === f.refundOfId) : undefined;
   const originalCurrency = original ? accountLine(state.postings.filter((p) => p.entryId === original.id))?.currencyCode ?? cur : cur;
 
@@ -128,7 +132,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
         const draft: TransferDraft = {
           fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
           feeMinor: fee.minor, interestMinor: interest.minor, date: f.date, status: f.pending ? 'pending' : 'posted',
-          notes: f.notes, statementId: to?.accountType === 'credit_card' && f.statementId ? f.statementId : null,
+          description, notes: f.notes, statementId: to?.accountType === 'credit_card' && f.statementId ? f.statementId : null,
         };
         if (editId) {
           await repo.updateTransfer(db, editId, draft);
@@ -152,6 +156,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
         const draft: EntryDraft = {
           type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date: f.date,
           status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
+          description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
           merchant: f.merchant, payer: f.payer, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
           direction: f.mode === 'adjustment' ? f.direction : null,
         };
@@ -171,6 +176,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
           const target = FIELD_MAP[k] ?? 'form';
           errs[target] = errs[target] ?? v;
         }
+        if (errs.fee || errs.interest || errs.notes) setDetails(true);
         setErrors(errs);
       } else {
         setErrors({ form: e instanceof Error ? e.message : 'Something went wrong. Nothing was saved.' });
@@ -196,63 +202,120 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
     );
   };
 
+  const sourceLabel = f.mode === 'transfer' ? 'From' : f.mode === 'income' ? 'Received in' : f.mode === 'refund' ? 'Refunded to' : f.mode === 'adjustment' ? 'Account' : 'Paid from';
+  const destLabel = isLiabilityDest ? 'Pay toward' : 'To';
+  const pickerTitle = picker === 'categoryId' ? 'Choose category' : picker === 'date' ? 'Date' : picker === 'toAccountId' ? destLabel : sourceLabel;
+  const cross = !!(toAcc && cur !== toAcc.currencyCode);
+  const cardCurrency = toAcc?.currencyCode ?? cur;
+  const paymentField = cross ? 'toAmount' : 'amount';
+  const shortcuts = [
+    { label: 'Minimum', amount: linkedProgress?.remainingMinimumMinor ?? 0 },
+    { label: 'Statement', amount: linkedProgress?.remainingMinor ?? 0 },
+    { label: 'Full balance', amount: cardHelp?.snap.owedMinor ?? 0 },
+  ].filter(x => x.amount > 0);
+  const action = editing ? 'Save changes' : f.mode === 'transfer' && isLiabilityDest ? 'Record payment' : `Save ${TITLES[f.mode].toLowerCase()}`;
+  const price = amountMinor > 0 ? fmt.money(amountMinor, cur) : '';
+  const yesterday = addDays(today, -1);
+  const dateLabel = f.date === today ? 'Today' : f.date === yesterday ? 'Yesterday' : f.date ? fmt.date(f.date) : 'Choose date';
+  const pick = (id: string) => {
+    if (picker === 'toAccountId' && id !== f.toAccountId) {
+      setF(p => ({ ...p, toAccountId: id, statementId: '', toAmount: '', interest: '' }));
+    } else if (picker === 'accountId' && id !== f.accountId && f.mode === 'transfer' && acc && accountsById.get(id)?.currencyCode !== cur) {
+      // Never reinterpret a payment shortcut as an amount in another currency.
+      setF(p => ({ ...p, accountId: id, amount: '', toAmount: '', fee: '', interest: '' }));
+    } else if (picker) set(picker, id);
+    back();
+  };
+  const accountRow = (key: 'accountId' | 'toAccountId', label: string) => {
+    const account = accountsById.get(f[key]);
+    const Icon = accountIcon(account);
+    return <>
+      <button type="button" className="entry-row" onClick={() => openPicker(key)} aria-label={label + " " + (account?.name ?? "Choose account")} aria-invalid={!!errors[key]}>
+        <Icon aria-hidden />{label}<strong>{account ? account.name + (account.currencyCode === settings.baseCurrency ? '' : ' · ' + account.currencyCode) : 'Choose account'}</strong><ChevronRight aria-hidden />
+      </button>
+      {errors[key] && <p role="alert" className="text-sm text-bad">{errors[key]}</p>}
+    </>;
+  };
+  const dateRow = <>
+          <button type="button" className="entry-row" onClick={() => openPicker('date')}><CalendarDays aria-hidden />Date <strong>{dateLabel}</strong><ChevronRight aria-hidden /></button>
+          {errors.date && <p role="alert" className="text-sm text-bad">{errors.date}</p>}
+  </>;
+  const extra = [f.pending && 'Pending', f.splitOn && 'Split', f.notes && 'Note', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
   return (
-    <Sheet open onClose={onClose} title={title}
-      footer={<button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : editing ? 'Save changes' : f.mode === 'transfer' && isLiabilityDest ? 'Record payment' : `Add ${TITLES[f.mode].toLowerCase()}`}</button>}>
-      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
+    <Sheet open entry={picker ? 'picker' : 'form'} onClose={picker ? back : onClose} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
+      footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
+      {picker && <div tabIndex={-1} ref={panel} className="outline-none">
+        {picker === 'date' ? <>
+          <div className="entry-group">
+            {[today, yesterday].map(d => <button type="button" key={d} className="entry-row" aria-pressed={f.date === d} onClick={() => pick(d)}>{d === today ? 'Today' : 'Yesterday'}<strong>{fmt.date(d)}</strong></button>)}
+          </div>
+          <label className="entry-label" htmlFor="date">Other date</label>
+          <input id="date" type="date" className="input" value={f.date} min={acc?.openingDate} onChange={e => set('date', e.target.value)} />
+          <button type="button" className="btn btn-primary mt-4 w-full" onClick={back}>Done</button>
+        </> : picker === 'categoryId' ? <CategoryPicker items={ranked} value={f.categoryId} onPick={pick} /> :
+          <AccountPicker accounts={active.filter(a => a.id !== (picker === 'toAccountId' ? f.accountId : f.mode === 'transfer' ? f.toAccountId : ''))}
+            value={f[picker]} onPick={pick} context={(f.mode === 'income' ? f.payer : f.mode === 'transfer' ? '' : f.merchant) || TITLES[f.mode]} amount={price} />}
+      </div>}
+      <form hidden={!!picker} className={picker ? 'hidden' : 'entry-form'} onSubmit={e => { e.preventDefault(); if (!picker) void submit(); }} noValidate>
         {!editing && (f.mode === 'expense' || f.mode === 'income' || f.mode === 'transfer') && (
-          <Segmented label="Entry type" value={f.mode} options={modeOptions} onChange={(m) => setF((p) => ({ ...p, mode: m, categoryId: (readLastUsed()[m]?.categoryId) ?? '', splitOn: false, splits: [] }))} />
+          <Segmented label="Entry type" value={f.mode} options={modeOptions} onChange={m => {
+            if (m === f.mode) return;
+            const last = readLastUsed()[m];
+            const accountId = active.find(a => a.id === last?.accountId)?.id ?? (active.length === 1 ? active[0]?.id : '') ?? '';
+            const categoryId = state.categories.find(c => !c.isArchived && c.id === last?.categoryId && c.type === m)?.id ?? '';
+            setErrors({});
+            setF(p => ({ ...p, mode: m, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', fee: '', merchant: '', payer: '', splitOn: false, splits: [] }));
+          }} />
         )}
         {f.mode === 'refund' && <p className="muted text-sm">Money back for a purchase. It reduces spending in its category and is never counted as income.</p>}
         {f.mode === 'adjustment' && <p className="muted text-sm">Corrects a balance to match your bank. Adjustments aren’t counted as income or spending.</p>}
 
         <MoneyField big autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing} />
 
-        {cardHelp && (
-          <div className="flex flex-wrap justify-center gap-2" aria-label="Payment amount shortcuts">
-            {linkedProgress && linkedProgress.remainingMinimumMinor > 0 && <button type="button" className="chip" onClick={() => set('amount', toInputString(linkedProgress.remainingMinimumMinor, cur))}>Minimum {fmt.money(linkedProgress.remainingMinimumMinor, cur)}</button>}
-            {linkedProgress && linkedProgress.remainingMinor > 0 && <button type="button" className="chip" onClick={() => set('amount', toInputString(linkedProgress.remainingMinor, cur))}>Statement {fmt.money(linkedProgress.remainingMinor, cur)}</button>}
-            {cardHelp.snap.owedMinor > 0 && <button type="button" className="chip" onClick={() => set('amount', toInputString(cardHelp.snap.owedMinor, cur))}>Full balance {fmt.money(cardHelp.snap.owedMinor, cur)}</button>}
+        {cardHelp && acc && shortcuts.length > 0 && (
+          <div className="entry-grid payment-options" aria-label="Payment amount shortcuts">
+            {shortcuts.map(({ label, amount }) => <button key={label} type="button"
+              aria-pressed={amountOf(f[paymentField], cardCurrency, settings.locale).minor === amount}
+              onClick={() => set(paymentField, toInputString(amount, cardCurrency))}>
+              {label} <strong>{fmt.money(amount, cardCurrency)}</strong>
+            </button>)}
           </div>
         )}
-
         {f.mode === 'transfer' ? (
           <>
-            <AccountSelect id="from" label="From" value={f.accountId} onChange={(v) => set('accountId', v)} accounts={active} error={errors.accountId} exclude={f.toAccountId} />
-            <AccountSelect id="to" label={isLiabilityDest ? 'Pay toward' : 'To'} value={f.toAccountId} onChange={(v) => setF((p) => ({ ...p, toAccountId: v, statementId: '' }))} accounts={active} error={errors.toAccountId} exclude={f.accountId} />
+            <div className="entry-group">{accountRow('accountId', sourceLabel)}{accountRow('toAccountId', destLabel)}{dateRow}</div>
             {acc && toAcc && acc.currencyCode !== toAcc.currencyCode && (
               <MoneyField label={`Amount received in ${toAcc.currencyCode}`} value={f.toAmount} onChange={(v) => set('toAmount', v)} currency={toAcc.currencyCode} error={errors.toAmount} hint="Enter exactly what arrived; the exchange rate is stored with the transfer." />
             )}
             {cardHelp && cardHelp.progress.length > 0 && (
-              <Field label="Apply to statement" htmlFor="stmt" error={errors.statementId} hint="Linking a payment to a statement is how that statement is marked paid.">
-                <select id="stmt" className="input" value={f.statementId} onChange={(e) => set('statementId', e.target.value)}>
+              <div className="entry-accent relative rounded-2xl px-3 py-2">
+                <label className="flex items-center gap-2 text-sm font-semibold" htmlFor="stmt"><FileText className="size-4" aria-hidden />Apply to statement</label>
+                <ChevronRight className="pointer-events-none absolute right-3 top-1/2 size-4" aria-hidden />
+                <select id="stmt" className="min-h-11 w-full min-w-0 truncate bg-transparent pr-5 text-base" value={f.statementId} onChange={e => set('statementId', e.target.value)}>
                   <option value="">Not linked to a statement</option>
-                  {cardHelp.progress.slice(0, 6).map((p) => (
-                    <option key={p.statement.id} value={p.statement.id}>Closed {fmt.date(p.statement.statementDate, 'short')} · {fmt.money(p.remainingMinor, cur)} left · due {fmt.date(p.statement.dueDate, 'short')}</option>
+                  {cardHelp.progress.map(p => (
+                    <option key={p.statement.id} value={p.statement.id}>Closed {fmt.date(p.statement.statementDate, 'short')} · {fmt.money(p.remainingMinor, cardCurrency)} left</option>
                   ))}
                 </select>
-              </Field>
+                {linkedProgress && <p className="text-[13px]">{linkedProgress.remainingMinimumMinor ? 'Minimum left ' + fmt.money(linkedProgress.remainingMinimumMinor, cardCurrency) : 'No minimum remaining'} · Due {fmt.date(linkedProgress.statement.dueDate)}</p>}
+                {errors.statementId && <p role="alert" className="text-bad">{errors.statementId}</p>}
+              </div>
             )}
+            {cardHelp && <p className="muted text-center text-xs">Records a transfer. No money is sent.</p>}
             {isLiabilityDest && toAcc?.accountType !== 'credit_card' && (
-              <MoneyField label="Interest included (optional)" value={f.interest} onChange={(v) => set('interest', v)} currency={cur} error={errors.interest} hint="The interest part counts as an expense; only the rest reduces what you owe." />
+              <MoneyField label="Interest included (optional)" value={f.interest} onChange={v => set('interest', v)} currency={cur} error={errors.interest} hint="Only the rest reduces what you owe." />
             )}
-            <MoneyField label="Fee (optional)" value={f.fee} onChange={(v) => set('fee', v)} currency={cur} error={errors.fee} hint="Charged by your bank for this transfer; counted as spending." />
           </>
         ) : (
           <>
-            <AccountSelect id="acc" label={f.mode === 'income' ? 'Received in' : f.mode === 'refund' ? 'Refunded to' : f.mode === 'adjustment' ? 'Account' : 'Paid from'} value={f.accountId} onChange={(v) => set('accountId', v)} accounts={active} error={errors.accountId} />
             {f.mode === 'adjustment' && (
               <Segmented label="Direction" value={f.direction} onChange={(v) => set('direction', v)} options={[{ value: 'in', label: 'Increase balance' }, { value: 'out', label: 'Decrease balance' }]} />
             )}
             {f.mode !== 'adjustment' && !f.splitOn && (
-              <fieldset>
-                <legend className="label">Category</legend>
-                <div className="flex flex-wrap gap-2">
-                  {cats.map((c) => (
-                    <button key={c.id} type="button" className="chip" aria-pressed={f.categoryId === c.id} onClick={() => set('categoryId', c.id)}>{c.name}</button>
-                  ))}
-                </div>
-                {errors.categoryId && <p role="alert" className="mt-1 text-[13px] text-bad">{errors.categoryId}</p>}
+              <fieldset className="min-w-0">
+                <legend className="sr-only">Category</legend>
+                <QuickCategories items={ranked} value={f.categoryId} onPick={id => set('categoryId', id)} onAll={() => openPicker('categoryId')} />
+                {errors.categoryId && <p role="alert" className="text-sm text-bad">{errors.categoryId}</p>}
               </fieldset>
             )}
             {f.mode === 'expense' && f.splitOn && (
@@ -260,7 +323,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
                 <legend className="label">Split across categories</legend>
                 {f.splits.map((r, i) => (
                   <div key={r.key} className="flex items-end gap-2">
-                    <div className="flex-1">
+                    <div className="min-w-0 flex-1">
                       <select className="input" aria-label={`Part ${i + 1} category`} value={r.categoryId} onChange={(e) => set('splits', f.splits.map((x) => (x.key === r.key ? { ...x, categoryId: e.target.value } : x)))}>
                         <option value="">Category</option>
                         {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -285,38 +348,43 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
               </p>
             )}
             {errors.refundOfId && <p role="alert" className="text-[13px] text-bad">{errors.refundOfId}</p>}
-            {(f.mode === 'expense' || f.mode === 'refund') && (
-              <Field label="Merchant (optional)" htmlFor="merchant" error={errors.merchant}>
-                <input id="merchant" className="input" list="merchant-list" value={f.merchant} onChange={(e) => set('merchant', e.target.value)} maxLength={80} autoComplete="off" />
-                <datalist id="merchant-list">{merchants.slice(0, 50).map((m) => <option key={m.name} value={m.name} />)}</datalist>
-              </Field>
-            )}
-            {(f.mode === 'expense' || f.mode === 'refund') && usual(matchName(merchants, f.merchant))}
-            {f.mode === 'income' && (
-              <Field label="Payer (optional)" htmlFor="payer" error={errors.payer}>
-                <input id="payer" className="input" list="payer-list" value={f.payer} onChange={(e) => set('payer', e.target.value)} maxLength={80} autoComplete="off" />
-                <datalist id="payer-list">{payers.slice(0, 50).map((m) => <option key={m.name} value={m.name} />)}</datalist>
-              </Field>
-            )}
-            {f.mode === 'income' && usual(matchName(payers, f.payer))}
           </>
         )}
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Date" htmlFor="date" error={errors.date}>
-            <input id="date" type="date" className="input" value={f.date} min={acc?.openingDate} onChange={(e) => set('date', e.target.value)} aria-invalid={!!errors.date} />
-          </Field>
+        {f.mode !== 'transfer' && <div className="entry-group">
+          {f.mode !== 'adjustment' && (
+            <label className="entry-row">
+              <Store aria-hidden />{f.mode === 'income' ? 'Payer' : 'Merchant'}<span className="sr-only"> (optional)</span>
+              {f.mode === 'income' ?
+                <input aria-label="Payer (optional)" id="payer" placeholder="Optional" list="payer-list" value={f.payer} onChange={e => set('payer', e.target.value)} maxLength={80} autoComplete="off" /> :
+                <input aria-label="Merchant (optional)" id="merchant" placeholder="Optional" list="merchant-list" value={f.merchant} onChange={e => set('merchant', e.target.value)} maxLength={80} autoComplete="off" />}
+            </label>
+          )}
+          <datalist id="merchant-list">{merchants.slice(0, 50).map(m => <option key={m.name} value={m.name} />)}</datalist>
+          <datalist id="payer-list">{payers.slice(0, 50).map(m => <option key={m.name} value={m.name} />)}</datalist>
+          {(errors.merchant || errors.payer) && <p role="alert" className="text-bad">{errors.merchant || errors.payer}</p>}
+          {(f.mode === 'expense' || f.mode === 'refund') && usual(matchName(merchants, f.merchant))}
+          {f.mode === 'income' && usual(matchName(payers, f.payer))}
+          {accountRow('accountId', sourceLabel)}
+          {errors.statementId && <p className="text-bad text-sm" role="alert">{errors.statementId}</p>}
+          {dateRow}
+        </div>}
+        <button type="button" aria-expanded={details} className="muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={() => setDetails(!details)}>
+          <SlidersHorizontal className="size-4" aria-hidden />{details ? 'Hide details' : 'More details'}{extra && ' · ' + extra}
+        </button>
+        {details && <>
+          {f.mode === 'transfer' && (
+            <MoneyField label="Fee (optional)" value={f.fee} onChange={(v) => set('fee', v)} currency={cur} error={errors.fee} hint="Charged by your bank for this transfer; counted as spending." />
+          )}
           <Field label="Notes (optional)" htmlFor="notes" error={errors.notes}>
             <input id="notes" className="input" value={f.notes} onChange={(e) => set('notes', e.target.value)} maxLength={500} autoComplete="off" />
           </Field>
-        </div>
-
-        <div className="flex flex-col divide-y divide-line rounded-2xl border border-line px-3">
+          <div className="flex flex-col divide-y divide-line rounded-2xl border border-line px-3">
           {f.mode === 'expense' && (
             <Switch label="Split across categories" checked={f.splitOn} onChange={(on) => setF((p) => ({ ...p, splitOn: on, categoryId: on ? '' : p.categoryId, splits: on && p.splits.length < 2 ? [{ key: ++keySeq.current, categoryId: p.categoryId, amount: '' }, { key: ++keySeq.current, categoryId: '', amount: '' }] : p.splits }))} />
           )}
           {f.mode !== 'adjustment' && <Switch label="Pending" hint="Not yet cleared by the bank. Left out of balances and reports until posted." checked={f.pending} onChange={(v) => set('pending', v)} />}
         </div>
+        </>}
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
         <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
