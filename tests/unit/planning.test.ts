@@ -217,3 +217,34 @@ describe('savings buckets', () => {
     expect(over[0]!.freeMinor).toBe(-30_000);
   });
 });
+
+describe('savings rate summary', () => {
+  it('weights by income: a small-income month cannot drag the overall rate like it drags the plain average', async () => {
+    const { savingsRateSummary } = await import('@/domain/planning');
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 0);
+    // Oct: income 1,000, spend 900 (10% kept). Nov: income 10,000, spend 2,000 (80% kept).
+    b.entry({ type: 'income', accountId: chk.id, amountMinor: 100_000, date: '2026-10-01', categoryId: 'sys-salary' });
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 90_000, date: '2026-10-02', categoryId: 'sys-dining' });
+    b.entry({ type: 'income', accountId: chk.id, amountMinor: 1_000_000, date: '2026-11-01', categoryId: 'sys-salary' });
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 200_000, date: '2026-11-02', categoryId: 'sys-dining' });
+    const sum = savingsRateSummary(savingsRateHistory(b.state, 'USD', TODAY, PREFS, 3));
+    expect(sum).toMatchObject({ months: 2, incomeMinor: 1_100_000, keptMinor: 810_000, monthsWithoutIncome: 0 });
+    expect(sum.weightedRate).toBeCloseTo(810_000 / 1_100_000);
+    expect(sum.averageOfMonthlyRates).toBeCloseTo(0.45);
+  });
+
+  it('leaves out the running month, handles no income at all, and counts spending in a month with no income', async () => {
+    const { savingsRateSummary } = await import('@/domain/planning');
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 0);
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 5_000, date: '2026-11-02', categoryId: 'sys-dining' });
+    b.entry({ type: 'income', accountId: chk.id, amountMinor: 100_000, date: '2026-12-02', categoryId: 'sys-salary' }); // December is still running
+    const none = savingsRateSummary(savingsRateHistory(b.state, 'USD', TODAY, PREFS, 3));
+    expect(none).toMatchObject({ months: 1, weightedRate: null, averageOfMonthlyRates: null, monthsWithoutIncome: 1, keptMinor: -5_000 });
+    b.entry({ type: 'income', accountId: chk.id, amountMinor: 100_000, date: '2026-10-02', categoryId: 'sys-salary' });
+    const some = savingsRateSummary(savingsRateHistory(b.state, 'USD', TODAY, PREFS, 3));
+    expect(some.weightedRate).toBeCloseTo(95_000 / 100_000);
+    expect(some.averageOfMonthlyRates).toBe(1);
+  });
+});

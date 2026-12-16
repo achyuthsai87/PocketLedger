@@ -74,18 +74,26 @@ export function Settings() {
   );
 }
 
-function NameCard() {
+export function NameCard() {
   const L = useLedger();
   const { toast } = useUI();
   const [name, setName] = useState(L.settings.ownerName ?? '');
   // Tapping Save also blurs the field; remember what was saved so it saves once.
   const saved = useRef(L.settings.ownerName ?? '');
+  const writing = useRef(false);
   const save = async () => {
     const n = name.trim().replace(/\s+/g, ' ').slice(0, 40);
-    if (n === saved.current) return;
-    saved.current = n;
-    await repo.updateSettings(getDb(), { ownerName: n });
-    toast(n ? `Saved. Hi, ${n}!` : 'Name removed');
+    if (n === saved.current || writing.current) return; // nothing new, or the blur and the Save tap are the same save
+    writing.current = true;
+    try {
+      await repo.updateSettings(getDb(), { ownerName: n });
+      saved.current = n; // only once it is really stored, so a failed save can be tried again with the same name
+      toast(n ? `Saved. Hi, ${n}!` : 'Name removed');
+    } catch (e) {
+      toast(`Couldn’t save your name${e instanceof Error && e.message ? `: ${e.message}` : ''}. Tap Save to try again.`, { tone: 'error' });
+    } finally {
+      writing.current = false;
+    }
   };
   return (
     <Card title="You">

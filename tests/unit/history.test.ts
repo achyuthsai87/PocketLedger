@@ -33,3 +33,18 @@ describe('wealth history', () => {
     expect(wealthHistory(b.state, lastMonths(1, today), 'GBP', today)[0]?.netWorth).toBe(0);
   });
 });
+
+describe('reporting currencies and archived accounts', () => {
+  it('keeps a currency whose only account is archived, and its history, in reports', async () => {
+    const { reportCurrencies, categoryTotals } = await import('@/domain/reports');
+    const { Book } = await import('../helpers');
+    const b = new Book();
+    const usd = b.account('Checking', 'checking', 100_000);
+    const eur = b.account('Euro', 'checking', 50_000, { currencyCode: 'EUR' });
+    b.entry({ type: 'expense', accountId: eur.id, amountMinor: 4_000, date: '2026-11-05', categoryId: 'sys-dining' });
+    eur.isArchived = true;
+    expect(reportCurrencies(b.state.accounts, 'USD')).toEqual(['USD', 'EUR']);
+    expect(categoryTotals(b.state, { start: '2026-11-01', end: '2026-11-30' } as never, 'EUR', 'expense')).toEqual([{ categoryId: 'sys-dining', amountMinor: 4_000 }]);
+    expect(usd.isArchived).toBe(false);
+  });
+});

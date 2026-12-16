@@ -12,14 +12,14 @@ import { LeaksCard } from './LeaksCard';
 import { InvestmentsCard } from './InvestmentsCard';
 import { WhatIfCard } from './WhatIfCard';
 import { MonthlyReportCard } from './MonthlyReportCard';
-import { currenciesInUse, cashFlowSeries, categoryTotals, periodSummary } from '@/domain/reports';
+import { reportCurrencies, cashFlowSeries, categoryTotals, periodSummary } from '@/domain/reports';
 
 export function Analytics() {
   const L = useLedger();
   const fmt = useFmt();
   const { period, setPeriod } = usePeriod('month');
   const [picked, setPicked] = useState<string | null>(null);
-  const currencies = useMemo(() => currenciesInUse(L.state.accounts.filter((a) => !a.isArchived), L.base), [L.state.accounts, L.base]);
+  const currencies = useMemo(() => reportCurrencies(L.state.accounts, L.base), [L.state.accounts, L.base]);
   const base = picked && currencies.includes(picked) ? picked : L.base;
   const s = useMemo(() => periodSummary(L.state, period, base), [L.state, period, base]);
   const spend = useMemo(() => categoryTotals(L.state, period, base, 'expense').map((c) => ({ id: c.categoryId, name: L.categoriesById.get(c.categoryId)?.name ?? 'Uncategorized', amountMinor: c.amountMinor })), [L.state, L.categoriesById, period, base]);
@@ -30,7 +30,7 @@ export function Analytics() {
   const wealth = useMemo(() => wealthHistory(L.state, lastMonths(12, L.today, L.prefs), base, L.today).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), value: p.netWorth,
   })), [L.state, L.today, L.prefs, base, fmt]);
-  const hasWorth = L.state.accounts.some((a) => a.currencyCode === base && !a.isArchived);
+  const hasWorth = L.state.accounts.some((a) => a.currencyCode === base); // net-worth history counts archived accounts too
   return (
     <Page title="Analytics">
       {currencies.length > 1 && (
@@ -55,7 +55,7 @@ export function Analytics() {
       <LeaksCard currency={base} />
       <InvestmentsCard currency={base} />
       <Card title="Spending by category"><CategoryBars rows={spend} currency={base} emptyText="No spending in this period." /></Card>
-      <Card title="Income by category"><CategoryBars rows={income} currency={base} emptyText="No income in this period." /></Card>
+      <Card title="Income by category"><CategoryBars rows={income} currency={base} emptyText="No income in this period." negativeLabel="Net reversal" /></Card>
       <Card title="Last 12 months"><CashFlowChart data={flow} currency={base} /></Card>
       {hasWorth && <Card title="Net worth, month by month"><TrendChart data={wealth} currency={base} name="Net worth" /><p className="muted mt-2 text-[12px]">Calculated from your recorded entries at the end of each month; pending entries and accounts that didn’t exist yet aren’t included.</p></Card>}
       <WhatIfCard currency={base} />
