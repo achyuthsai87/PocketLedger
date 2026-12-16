@@ -68,7 +68,10 @@ describe('Statement check', () => {
     expect(section).toHaveTextContent('$10.00 less than the statement');
     await user.click(screen.getByRole('button', { name: 'Record interest' }));
     await waitFor(async () => expect(await bal(card)).toBe(-41_000));
-    expect(await screen.findByRole('region', { name: 'Check against your records' })).toHaveTextContent('Matches');
-    expect(screen.queryByRole('button', { name: 'Record interest' })).toBeNull();
+    // The database commit can finish before Dexie's live query updates React.
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Check against your records' })).toHaveTextContent('Matches');
+      expect(screen.queryByRole('button', { name: 'Record interest' })).toBeNull();
+    });
   });
 });
