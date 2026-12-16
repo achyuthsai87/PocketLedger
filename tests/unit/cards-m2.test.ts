@@ -178,3 +178,15 @@ describe('card overview', () => {
     expect(o.estimate).toMatchObject({ monthlyMinor: 0, dailyMinor: 0 });
   });
 });
+
+it('keeps a fixed monthly comparison separate from a partially paid statement minimum', () => {
+  const b = new Book();
+  const bank = b.account('Bank', 'checking', 100_000);
+  const c = b.account('Card', 'credit_card', -50_000, { debt: { minimumPaymentMinor: 3_500 } });
+  const st = b.statement({ accountId: c.id, statementDate: '2026-12-25', dueDate: START, statementBalanceMinor: 50_000, minimumPaymentMinor: 2_500 });
+  const pay = { fromAccountId: bank.id, toAccountId: c.id, date: START, statementId: st.id };
+  b.transfer({ ...pay, amountMinor: 2_400 });
+  expect(cardOverview(c, b.state, -47_600, START, 5)).toMatchObject({ minimumPaymentMinor: 100, monthlyComparisonMinor: 3_500 });
+  b.transfer({ ...pay, amountMinor: 100 });
+  expect(cardOverview(c, b.state, -47_500, START, 5)).toMatchObject({ minimumPaymentMinor: 0, monthlyComparisonMinor: 3_500 });
+});

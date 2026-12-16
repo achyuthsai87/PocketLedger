@@ -24,6 +24,8 @@ export interface CardOverview {
   aprBp: number | null;
   /** Remaining minimum on the next statement, else the card's usual minimum. */
   minimumPaymentMinor: number | null;
+  /** Fixed projection baseline, independent of this cycle’s partial payments. */
+  monthlyComparisonMinor: number | null;
   nextDueDate: ISODate | null;
   /** True when the due date comes from the card's usual due day, not a recorded statement. */
   dueIsEstimate: boolean;
@@ -63,7 +65,8 @@ export function cardOverview(account: Account, state: Pick<LedgerState, 'account
     statementBalanceMinor: latest ? latest.statementBalanceMinor : null, statementDate: latest ? latest.statementDate : null,
     limitMinor: snap.limitMinor, availableMinor: snap.availableMinor, utilization: snap.utilization,
     aprBp,
-    minimumPaymentMinor: due && due.label === 'minimum' && due.amountMinor !== null ? due.amountMinor : d.minimumPaymentMinor ?? null,
+    minimumPaymentMinor: due?.label === 'statement_balance' ? 0 : due?.label === 'minimum' ? due.amountMinor : d.minimumPaymentMinor ?? null,
+    monthlyComparisonMinor: d.minimumPaymentMinor ?? latest?.minimumPaymentMinor ?? null,
     nextDueDate: due ? due.dueDate : null, dueIsEstimate: !!due && due.source === 'estimate',
     nextClosingDate: d.statementCloseDay ? nextDayOfMonth(d.statementCloseDay, today) : null,
     lastPayment: pay ? { date: pay.entry.date, amountMinor: pay.amountMinor } : null,

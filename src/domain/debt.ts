@@ -276,7 +276,7 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
       const coversToday = progress.some((p) => p.statement.dueDate >= today);
       // A guess from the usual due day only matters while something is owed, and never exceeds what is owed.
       const owed = Math.max(-(balances.get(a.id) ?? 0), 0);
-      if (!open.length && !coversToday && d.paymentDueDay && owed > 0) {
+      if (!open.length && !coversToday && d.paymentDueDay && d.minimumPaymentMinor !== 0 && owed > 0) {
         const { y, m } = parts(today);
         let due = makeDate(y, m, Math.min(d.paymentDueDay, daysInMonth(y, m)));
         if (due < today) due = addMonths(due, 1, d.paymentDueDay);

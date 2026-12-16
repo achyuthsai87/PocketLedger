@@ -22,6 +22,12 @@ Recent work:
 - #36: reconciliation component test waits for Dexie live-query UI refresh after database commit. No production calculation change.
 - #37 v0.17.3: budget forecast counts confirmed and still-due recurring bills once, large one-off purchases (>=30% of budget) once, and extrapolates only everyday net spending. Early-period everyday forecasts withheld. Budget UI and alerts share logic. Smaller manually entered fixed bills can still be misclassified; threshold is a documented heuristic. Do not spend time perfecting this before higher-priority fixes.
 
+## Card audit · v0.17.4 branch
+Based on #38 and the v0.17.3 main baseline above. Verify merge and Pages status on GitHub before treating this version as live.
+- Home and Safe to Spend distinguish the required minimum from the optional remainder. Debt and Recurring still show the balance through the due date. Pending linked principal offsets duplicate cash reservations only. Posting and statement status rules are unchanged.
+- Estimate tests cover zero versus unknown, leap day, partial payments, pending fees, unlinked payments and recurring transfers outside the calendar window. Monthly interest comparisons use a fixed usual minimum or the latest original statement minimum.
+- Next review recurring transfers within the same window, including multiple payments on different dates and amounts. The existing overlap rule matches by account. Do not infer that a proposed transfer paid a statement. Device checks remain outstanding.
+
 ## Work order
 Current phase: fix existing issues, not feature expansion or AI.
 1. Audit credit-card minimum-payment estimates, due-date reminders, linked/partial payments, statement vs current balance, zero balances, due-day boundaries and duplicate Safe to Spend reservations. Known limitations: fixed minimums in long projections, monthly APR/12 rather than issuer daily balance. Distinguish actual statement values from estimates. Reproduce problems before changing code.

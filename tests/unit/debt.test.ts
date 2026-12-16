@@ -195,3 +195,14 @@ describe('payment reminders', () => {
     expect(upcomingPayments(b.state, '2026-12-12', 5)).toEqual([]);
   });
 });
+
+it('does not issue a zero minimum estimate or confuse it with an unknown minimum', async () => {
+  const { upcomingPayments } = await import('@/domain/debt');
+  const b = new Book();
+  b.account('Zero', 'credit_card', -5_000, { debt: { paymentDueDay: 31, minimumPaymentMinor: 0 } });
+  const unknown = b.account('Unknown', 'credit_card', -5_000, { debt: { paymentDueDay: 31 } });
+  expect(upcomingPayments(b.state, '2028-02-29', 5)).toMatchObject([
+    { accountId: unknown.id, dueDate: '2028-02-29', amountMinor: null, status: 'due_today' },
+  ]);
+  expect(upcomingPayments(b.state, '2028-03-01', 5)[0]?.dueDate).toBe('2028-03-31');
+});

@@ -74,7 +74,7 @@ export function DebtOverview() {
                 <Link to={`/accounts/${r.accountId}`} className="row min-h-14 py-2">
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{L.accountsById.get(r.accountId)?.name}</span>
-                    <span className="muted block text-[13px]">{fmt.date(r.dueDate, 'weekday')} · {r.label === 'installment' ? 'installment' : r.label === 'minimum' ? 'minimum due' : 'statement balance left'}{r.source === 'estimate' ? ' · estimated' : ''}</span>
+                    <span className="muted block text-[13px]">{fmt.date(r.dueDate, 'weekday')} · {r.label === 'installment' ? 'installment' : r.label === 'minimum' ? 'minimum due' : 'statement balance · minimum met'}{r.source === 'estimate' ? ' · estimated' : ''}</span>
                   </span>
                   <span className="flex flex-col items-end gap-1">
                     {r.amountMinor !== null && <span className="tnum font-semibold">{fmt.money(r.amountMinor, r.currency)}</span>}
@@ -90,7 +90,7 @@ export function DebtOverview() {
       <Card title="Each debt">
         <div className="-mx-1 overflow-x-auto">
           <table className="tnum w-full min-w-[420px] text-[15px]">
-            <thead><tr className="muted text-left text-[13px]"><th className="px-1 py-1 font-medium">Debt</th><th className="px-1 py-1 text-right font-medium">Owed</th><th className="px-1 py-1 text-right font-medium">APR</th><th className="px-1 py-1 text-right font-medium">Minimum</th><th className="px-1 py-1 text-right font-medium">Interest (yr)</th></tr></thead>
+            <thead><tr className="muted text-left text-[13px]"><th className="px-1 py-1 font-medium">Debt</th><th className="px-1 py-1 text-right font-medium">Owed</th><th className="px-1 py-1 text-right font-medium">APR</th><th className="px-1 py-1 text-right font-medium">Usual minimum</th><th className="px-1 py-1 text-right font-medium">Interest (yr)</th></tr></thead>
             <tbody>
               {[...debts, ...otherCur].map((a) => {
                 const owed = -(L.balances.get(a.id) ?? 0);
