@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { UIProvider } from '@/app/ui';
+import { LedgerProvider } from '@/app/ledger';
+import { getDb } from '@/data/db';
+import * as repo from '@/data/repo';
+import { addDays, todayIn } from '@/domain/dates';
+import { Analytics } from '@/features/analytics/Analytics';
+import { NameCard } from '@/features/settings/Settings';
+import { Toaster } from '@/components/ui';
+import { CategoryBars } from '@/components/CategoryBars';
+import { CashFlowChart } from '@/components/charts';
+
+const today = todayIn();
+const shell = (ui: React.ReactNode) => render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}>{ui}</LedgerProvider></UIProvider></MemoryRouter>);
+
+beforeEach(async () => { const db = getDb(); await db.open(); await repo.clearAllData(db); });
+afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
+
+describe('refunds larger than purchases', () => {
+  it('CategoryBars shows a net refund as a labelled, non-zero bar and keeps shares to positive amounts', async () => {
+    shell(<CategoryBars currency="USD" emptyText="none" rows={[{ id: 'a', name: 'Groceries', amountMinor: 30_000 }, { id: 'b', name: 'Shopping', amountMinor: -15_000 }]} />);
+    expect(await screen.findByText('Net refund')).toBeInTheDocument();
+    expect(screen.getByText('-$150.00')).toBeInTheDocument();
+    expect(screen.getByText('100%')).toBeInTheDocument(); // the only positive row is the whole of the positive total
+    const bar = screen.getByText('Shopping').closest('li')!.querySelector('div[style]') as HTMLElement;
+    expect(bar.style.width).toBe('50%');
+    expect(screen.getByText(/more was refunded in that category/)).toBeInTheDocument();
+  });
+
+  it('CashFlowChart table and legend show negative net spending instead of zero', async () => {
+    shell(<CashFlowChart currency="USD" data={[{ label: 'Nov', fullLabel: 'November 2026', income: 100_000, spending: 20_000 }, { label: 'Dec', fullLabel: 'December 2026', income: 0, spending: -8_000 }]} />);
+    expect(await screen.findByText(/Net refund \(more refunded/)).toBeInTheDocument();
+    const table = screen.getByRole('table', { hidden: true });
+    expect(within(table).getByText('-$80.00')).toBeInTheDocument();
+    expect(within(table).getByText('net refund')).toBeInTheDocument();
+  });
+
+  it('Analytics reports a category whose refunds exceeded purchases this period', async () => {
+    const db = getDb();
+    const acc = await repo.createAccount(db, { name: 'Card', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 500_000, openingDate: '2020-01-01' });
+    const buy = await repo.addEntry(db, { type: 'expense', accountId: acc, amountMinor: 10_000, date: addDays(today, -70), categoryId: 'sys-shopping' });
+    await repo.addEntry(db, { type: 'refund', accountId: acc, amountMinor: 10_000, date: today, categoryId: 'sys-shopping', refundOfId: typeof buy === 'string' ? buy : (buy as { id: string }).id });
+    shell(<Analytics />);
+    expect(await screen.findByText('Net refund', { selector: 'span' })).toBeInTheDocument();
+  }, 20_000);
+});
+
+describe('archived accounts in reports', () => {
+  it('still offers a currency whose only account is archived', async () => {
+    const db = getDb();
+    await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
+    const eur = await repo.createAccount(db, { name: 'Euro', accountType: 'checking', currencyCode: 'EUR', openingBalanceMinor: 50_000, openingDate: '2020-01-01' });
+    await repo.addEntry(db, { type: 'expense', accountId: eur, amountMinor: 4_000, date: today, categoryId: 'sys-dining' });
+    await repo.setAccountArchived(db, eur, true);
+    shell(<Analytics />);
+    expect(await screen.findByRole('radio', { name: 'EUR' })).toBeInTheDocument();
+  }, 20_000);
+});
+
+describe('What if: savings you already have', () => {
+  it('lets you enter existing savings, labels them as typed in, and shortens the goal time', async () => {
+    const db = getDb();
+    const acc = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 0, openingDate: '2020-01-01' });
+    for (let i = 1; i <= 3; i += 1) {
+      const d = addDays(today, -35 * i);
+      await repo.addEntry(db, { type: 'income', accountId: acc, amountMinor: 200_000, date: d, categoryId: 'sys-salary' });
+      await repo.addEntry(db, { type: 'expense', accountId: acc, amountMinor: 100_000, date: d, categoryId: 'sys-dining' });
+    }
+    const user = userEvent.setup();
+    shell(<Analytics />);
+    const goal = await screen.findByLabelText('A savings goal to reach (optional)');
+    await waitFor(() => expect(goal).toBeInTheDocument());
+    await user.click(goal);
+    await user.paste('2000');
+    const before = screen.getByText(/Goal reached in/).textContent;
+    await user.selectOptions(screen.getByLabelText('Savings you already have'), 'manual');
+    const amt = await screen.findByLabelText('Amount already saved');
+    await user.click(amt);
+    await user.paste('1000');
+    expect(await screen.findByText(/you entered \(not from your records\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Goal reached in/).textContent).not.toBe(before);
+  }, 30_000);
+});
+
+describe('Settings name save', () => {
+  it('lets you retry after a failed save, and saves only once for a Save tap that also blurs', async () => {
+    const user = userEvent.setup();
+    shell(<><NameCard /><Toaster /></>);
+    const input = await screen.findByLabelText('Your name');
+    const spy = vi.spyOn(repo, 'updateSettings').mockRejectedValue(new Error('disk full'));
+    await user.click(input);
+    await user.paste('Sai');
+    await user.click(screen.getByRole('button', { name: 'Save' })); // blur + submit
+    await waitFor(() => expect(spy.mock.calls.length).toBeGreaterThan(0));
+    expect((await screen.findAllByText(/Couldn’t save your name: disk full\. Tap Save to try again/)).length).toBeGreaterThan(0);
+    expect(spy).toHaveBeenCalled(); // the tap that failed does not mark the name as saved
+    spy.mockRestore();
+    const real = vi.spyOn(repo, 'updateSettings');
+    await user.click(screen.getByRole('button', { name: 'Save' })); // same name, no edit needed
+    expect((await screen.findAllByText(/Saved. Hi, Sai!/)).length).toBe(1);
+    expect(real.mock.calls.map((c) => c[1])).toEqual([{ ownerName: 'Sai' }]);
+    await user.click(screen.getByRole('button', { name: 'Save' })); // now saved: tapping again writes nothing
+    await user.tab();
+    expect(real).toHaveBeenCalledTimes(1);
+  }, 30_000);
+});

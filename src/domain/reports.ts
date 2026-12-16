@@ -141,6 +141,16 @@ export function cashFlowSeries(state: ReportState, periods: Period[], currency: 
   });
 }
 
+/**
+ * Currencies to offer in reports, base currency first. Pass every account,
+ * archived ones included: reports add up all recorded entries, and an
+ * archived account's history must stay reachable in its own currency.
+ * (New-entry pickers use active accounts only; this is not used for those.)
+ */
+export function reportCurrencies(accounts: readonly Account[], base: string): string[] {
+  return currenciesInUse(accounts, base);
+}
+
 /** Currencies that appear on accounts, base currency first. */
 export function currenciesInUse(accounts: readonly Account[], base: string): string[] {
   const set = new Set(accounts.map((a) => a.currencyCode));

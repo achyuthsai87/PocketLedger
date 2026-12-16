@@ -149,7 +149,38 @@ export function savingsRateHistory(state: Pick<LedgerState, 'accounts' | 'entrie
   return out;
 }
 
-/** Average rate over completed months that had income. Null when there are none. */
+export interface SavingsRateSummary {
+  /** Completed months counted (the running month never is). */
+  months: number;
+  incomeMinor: number;
+  keptMinor: number;
+  /** Total kept ÷ total income over those months: a big-income month counts for more. Null when there was no income at all. */
+  weightedRate: number | null;
+  /** Plain average of each month's own rate, over the months that had income. Null when none did. */
+  averageOfMonthlyRates: number | null;
+  /** How many of the counted months had no income (so no rate of their own). */
+  monthsWithoutIncome: number;
+}
+
+/**
+ * Two honest summaries of completed months. The weighted rate is the one to
+ * read as "how much of what I earned did I keep"; a month with no income adds
+ * its spending to the total kept but has no rate of its own, so it is left
+ * out of the plain average only.
+ */
+export function savingsRateSummary(points: readonly SavingsRatePoint[]): SavingsRateSummary {
+  const done = points.filter((p) => !p.partial);
+  const income = done.reduce((s, p) => s + p.incomeMinor, 0);
+  const kept = done.reduce((s, p) => s + p.keptMinor, 0);
+  return {
+    months: done.length, incomeMinor: income, keptMinor: kept,
+    weightedRate: income > 0 ? kept / income : null,
+    averageOfMonthlyRates: averageRate(points),
+    monthsWithoutIncome: done.filter((p) => p.incomeMinor <= 0).length,
+  };
+}
+
+/** Plain average of the monthly rates over completed months that had income. Null when there are none. */
 export function averageRate(points: readonly SavingsRatePoint[]): number | null {
   const done = points.filter((p) => !p.partial && p.rate !== null);
   if (!done.length) return null;

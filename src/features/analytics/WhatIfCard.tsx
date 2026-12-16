@@ -4,6 +4,7 @@ import { Card, Field } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { parseMoneyInput } from '@/domain/money';
 import { baseline, whatIf } from '@/domain/whatIf';
+import { goalSaved } from '@/domain/goals';
 
 const HORIZONS = [3, 6, 12, 24];
 
@@ -17,13 +18,20 @@ export function WhatIfCard({ currency }: { currency: string }) {
   const [income, setIncome] = useState('');
   const [target, setTarget] = useState('');
   const [months, setMonths] = useState(12);
+  const [startMode, setStartMode] = useState<'none' | 'manual' | string>('none'); // 'none', 'manual', or a goal id
+  const [startText, setStartText] = useState('');
+  const goals = L.plans.goals.filter((g) => !g.isArchived && g.currencyCode === currency);
   if (base.months === 0) return null;
   const top = base.categories.slice(0, 5);
   const inc = parseMoneyInput(income, currency);
   const tgt = parseMoneyInput(target, currency);
+  const startGoal = goals.find((g) => g.id === startMode);
+  const startManual = parseMoneyInput(startText, currency);
+  const startingMinor = startGoal ? goalSaved(startGoal.id, L.plans.contributions) : startMode === 'manual' && startManual.ok ? Math.max(startManual.minor, 0) : 0;
+  const startLabel = startGoal ? `${m(startingMinor)} already saved toward “${startGoal.name}” (from your recorded contributions)` : startMode === 'manual' && startManual.ok && startingMinor > 0 ? `${m(startingMinor)} you entered (not from your records)` : null;
   const r = whatIf({
     baseline: base, cuts: Object.entries(cuts).map(([categoryId, percent]) => ({ categoryId, percent })),
-    incomeChangeMinor: inc.ok ? inc.minor : 0, months, targetMinor: tgt.ok ? tgt.minor : null, startingMinor: 0,
+    incomeChangeMinor: inc.ok ? inc.minor : 0, months, targetMinor: tgt.ok ? tgt.minor : null, startingMinor,
   });
   const name = (id: string) => L.categoriesById.get(id)?.name ?? 'Category';
   return (
@@ -38,6 +46,14 @@ export function WhatIfCard({ currency }: { currency: string }) {
         ))}
         <MoneyField label="Change in monthly income (use − for less)" value={income} onChange={setIncome} currency={currency} />
         <MoneyField label="A savings goal to reach (optional)" value={target} onChange={setTarget} currency={currency} />
+        <Field label="Savings you already have" htmlFor="wi-start" hint="Counts toward the goal above. Only used here; nothing is recorded.">
+          <select id="wi-start" className="input" value={startMode} onChange={(e) => setStartMode(e.target.value)}>
+            <option value="none">Start from zero</option>
+            <option value="manual">An amount I enter</option>
+            {goals.map((g) => <option key={g.id} value={g.id}>Saved so far for {g.name}</option>)}
+          </select>
+        </Field>
+        {startMode === 'manual' && <MoneyField label="Amount already saved" value={startText} onChange={setStartText} currency={currency} />}
         <Field label="Look ahead" htmlFor="wi-months">
           <select id="wi-months" className="input" value={months} onChange={(e) => setMonths(Number(e.target.value))}>{HORIZONS.map((h) => <option key={h} value={h}>{h} months</option>)}</select>
         </Field>
@@ -45,6 +61,7 @@ export function WhatIfCard({ currency }: { currency: string }) {
       <div className="tnum mt-3 border-t border-line pt-3" aria-live="polite">
         <p className="text-[15px]">Kept each month: {m(r.monthlyKeptBeforeMinor)} → <strong>{r.monthlyKeptAfterMinor < 0 ? `−${m(-r.monthlyKeptAfterMinor)}` : m(r.monthlyKeptAfterMinor)}</strong></p>
         <p className="text-[15px]">Over {months} months that is {r.extraOverPeriodMinor < 0 ? `${m(-r.extraOverPeriodMinor)} less` : `${m(r.extraOverPeriodMinor)} more`} than today’s habits.</p>
+        {startLabel && <p className="muted text-[13px]">Starting with {startLabel}.</p>}
         {r.monthsToTarget !== null && <p className="text-[15px]">Goal reached in {r.monthsToTarget === 0 ? '0 months' : `${r.monthsToTarget} months`}{r.monthsToTargetBefore === null ? ' (never at today’s pace)' : r.monthsToTargetBefore !== r.monthsToTarget ? ` instead of ${r.monthsToTargetBefore}` : ''}.</p>}
         {r.monthsToTarget === null && tgt.ok && tgt.minor > 0 && <p className="text-[15px]">At this pace the goal isn’t reached.</p>}
       </div>

@@ -150,3 +150,18 @@ describe('monthly report', () => {
     expect(reportableMonths(b.state, 'USD', TODAY, PREFS).map((p) => p.start)).toEqual(['2026-11-01', '2026-10-01', '2026-09-01']);
   });
 });
+
+describe('what-if with savings you already have', () => {
+  it('shortens the time to a goal, and a start at or past the goal means it is already reached', () => {
+    const { b } = history();
+    const base = baseline(b.state, 'USD', TODAY, PREFS);
+    const args = { baseline: base, cuts: [], incomeChangeMinor: 0, months: 12, targetMinor: 600_000 };
+    const none = whatIf({ ...args, startingMinor: 0 });
+    const some = whatIf({ ...args, startingMinor: 300_000 });
+    expect(none.monthsToTarget).toBe(10);
+    expect(some.monthsToTarget).toBe(5);
+    expect(some.monthsToTarget!).toBeLessThan(none.monthsToTarget!);
+    expect(some.savedAfterMinor - none.savedAfterMinor).toBe(300_000);
+    expect(whatIf({ ...args, startingMinor: 600_000 }).monthsToTarget).toBe(0);
+  });
+});
