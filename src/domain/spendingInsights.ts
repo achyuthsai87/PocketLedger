@@ -49,13 +49,13 @@ interface Spend { entryId: string; date: ISODate; amountMinor: number; merchant:
  * a later-month refund is not retroactively applied to the earlier month's
  * purchase. Monthly category comparisons already use refund-date net totals.
  */
-function expenseEntries(state: Pick<LedgerState, 'categories' | 'entries' | 'postings'>, currency: string): Spend[] {
+function expenseEntries(state: Pick<LedgerState, 'categories' | 'entries' | 'postings'>, currency: string, asOf: ISODate): Spend[] {
   const expenseCats = new Set(state.categories.filter((c) => c.type === 'expense').map((c) => c.id));
   const lines = linesByEntry(state.postings);
   const entries = new Map(state.entries.map((e) => [e.id, e]));
   const refunds = new Map<string, number>();
   for (const e of state.entries) {
-    if (e.kind !== 'refund' || !e.refundOfId || !isCounted(e)) continue;
+    if (e.kind !== 'refund' || !e.refundOfId || !isCounted(e) || e.date > asOf) continue;
     const purchase = entries.get(e.refundOfId);
     if (!purchase || purchase.kind !== 'expense' || !isCounted(purchase)) continue;
     // Compare calendar months rather than day counts. Later refunds belong to
@@ -116,7 +116,7 @@ export function spendingInsights(
     }
   }
 
-  const all = expenseEntries(state, currency);
+  const all = expenseEntries(state, currency, today);
   const monthSpend = all.filter((s) => s.date >= month.start && s.date <= today);
   const monthTotal = monthSpend.reduce((s, x) => s + x.amountMinor, 0);
   if (monthSpend.length >= 3) {
