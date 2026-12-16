@@ -1,6 +1,6 @@
 import { comparisonWindow, throughToday } from './analytics';
 import { lastMonths, periodContaining, type ISODate, type Period, type PeriodPrefs } from './dates';
-import { budgetProgress } from './budgets';
+import { budgetProgress, spendingByCategory } from './budgets';
 import { categoryTotals, periodSummary, type PeriodSummary } from './reports';
 import type { Budget, LedgerState } from './types';
 
@@ -23,6 +23,22 @@ export interface MonthlyReport {
   feesMinor: number;
 }
 
+export function monthlyBudgetSummary(
+  state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'categories'>,
+  budgets: readonly Budget[], period: Period, currency: string,
+) {
+  const amounts = spendingByCategory(state, period, currency);
+  const rows = budgets.flatMap(b => {
+    if (b.currencyCode !== currency || b.period !== 'monthly') return [];
+    const progress = budgetProgress(b, state, period, amounts);
+    return progress ? [progress] : [];
+  });
+  const over = rows.filter(p => p.status === 'over').length;
+  const near = rows.filter(p => p.status === 'near').length;
+  const urgent = rows.filter(p => p.status !== 'ok').sort((a, b) => a.remainingMinor - b.remainingMinor)[0];
+  return { over, near, total: rows.length, urgent };
+}
+
 export function monthlyReport(
   state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'categories'>, budgets: readonly Budget[],
   month: ISODate, today: ISODate, currency: string, prefs: PeriodPrefs,
@@ -35,14 +51,7 @@ export function monthlyReport(
   const before = new Map(categoryTotals(state, prev, currency, 'expense').map((r) => [r.categoryId, r.amountMinor]));
   const sysId = (k: string) => state.categories.find((c) => c.systemKey === k)?.id;
   const topCategories = now.filter(c => c.amountMinor > 0).slice(0, 5).map((r) => ({ categoryId: r.categoryId, amountMinor: r.amountMinor, previousMinor: before.get(r.categoryId) ?? 0, changeMinor: r.amountMinor - (before.get(r.categoryId) ?? 0) }));
-  let over = 0, near = 0, total = 0;
-  for (const b of budgets) {
-    if (b.currencyCode !== currency || b.period !== 'monthly') continue;
-    const p = budgetProgress(b, state, period);
-    if (!p) continue;
-    total++;
-    if (p.status === 'over') over++; else if (p.status === 'near') near++;
-  }
+  const { total, over, near } = monthlyBudgetSummary(state, budgets, period, currency);
   const money = (id?: string) => now.find((r) => r.categoryId === id)?.amountMinor ?? 0;
   return {
     currency, period, partial, summary, previous,

@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { periodInsights, throughToday } from '@/domain/analytics';
-import { budgetProgress, spendingByCategory } from '@/domain/budgets';
+import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { possibleDuplicates } from '@/domain/leaks';
 import { PeriodStory } from './PeriodStory';
 import { useMemo, useState } from 'react';
@@ -16,7 +16,6 @@ import { SavingsRateCard } from './SavingsRateCard';
 import { LeaksCard } from './LeaksCard';
 import { InvestmentsCard } from './InvestmentsCard';
 import { WhatIfCard } from './WhatIfCard';
-import { MonthlyReportCard } from './MonthlyReportCard';
 import { reportCurrencies, cashFlowSeries } from '@/domain/reports';
 
 export function Analytics() {
@@ -37,15 +36,11 @@ export function Analytics() {
   const duplicate = useMemo(() => possibleDuplicates(L.state, base, L.today)
     .find(d => d.firstDate >= period.start && d.secondDate <= period.end), [L.state, base, L.today, period]);
   const windowPeriod = report.current;
-  const budget = useMemo(() => {
-    if (period.kind !== 'month' || period.start > L.today || period.end < L.today) return null;
-    const amounts = spendingByCategory(L.state, windowPeriod, base);
-    return L.plans.budgets.flatMap(b => {
-      if (b.currencyCode !== base || b.period !== 'monthly') return [];
-      const progress = budgetProgress(b, L.state, windowPeriod, amounts);
-      return progress && progress.status !== 'ok' ? [progress] : [];
-    }).sort((a, b) => a.remainingMinor - b.remainingMinor)[0];
+  const budgets = useMemo(() => {
+    if (period.kind !== 'month' || period.start > L.today) return null;
+    return monthlyBudgetSummary(L.state, L.plans.budgets, windowPeriod, base);
   }, [L.today, L.state, L.plans.budgets, base, period, windowPeriod]);
+  const budget = period.end >= L.today ? budgets?.urgent : null;
   const m = (value: number) => fmt.money(value, base);
   const flow = useMemo(() => cashFlowSeries(L.state, lastMonths(12, L.today, L.prefs).map(p => throughToday(p, L.today)), base).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), income: p.income, spending: p.spending,
@@ -62,41 +57,40 @@ export function Analytics() {
         <Segmented label="Currency" value={base} onChange={setPicked} options={currencies.map((c) => ({ value: c, label: c }))} />
       )}
       <Segmented label="Analytics view" value={view} onChange={setView} options={[{ value: 'overview', label: 'Overview' }, { value: 'insights', label: 'Insights' }]} />
-      <Card>
-        <PeriodPicker period={period} onChange={setPeriod} />
-        {report.current.end < period.end && period.start <= L.today && <p className="muted mt-2 text-xs">Through {fmt.date(L.today)}</p>}
-        <PeriodStory key={base + period.start + period.end} report={report} detailed={detailed} />
-        {!detailed && !!s.entryCount && (
-          <>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <Stat label="Income" value={m(s.income)} />
-              <Stat label="Net spending" value={m(s.spending)} />
-              {s.savingsRate !== null && s.spending >= 0 && <Stat label="Savings rate" value={fmt.pct(s.savingsRate, 1)} />}
-              {s.spending < 0 && <Stat label="Net cash flow" value={m(s.netCashFlow)} />}
-              {!!s.debtRepayments && <Stat label="Debt principal repaid" value={m(s.debtRepayments)} />}
-              {!!s.movedToSavings && <Stat label={s.movedToSavings > 0 ? 'Moved to savings' : 'Moved from savings'} value={m(Math.abs(s.movedToSavings))} />}
-            </div>
-            {!!(s.interest || s.fees) && <p className="mt-3 text-sm">{[s.interest && m(s.interest) + ' interest', s.fees && m(s.fees) + ' fees'].filter(Boolean).join(' and ')} before refunds. <Link to="/debt" className="underline">Review debts</Link></p>}
-            {!!(spend.length || income.length || report.moves.length) && <button className="mt-2 min-h-10 text-sm font-semibold underline" onClick={() => setView('insights')}>See what drove this</button>}
-          </>
-        )}
-      </Card>
-      {budget && (
-        <Card title={budget.budget.categoryId ? L.categoriesById.get(budget.budget.categoryId)?.name : 'Overall budget'} action={<Link to="/budget" className="text-sm underline">Review budget</Link>}>
-          <p>{m(Math.abs(budget.remainingMinor))} {budget.remainingMinor < 0 ? 'over the limit' : 'left'} through {fmt.date(period.end)}. You’ve spent {m(budget.spentMinor)} of {m(budget.amountMinor)}.</p>
-        </Card>
-      )}
       {detailed ? (
-        <>
-          {flow.some(p => p.income || p.spending) && <h2 className="h2 px-1">Recent activity · {fmt.date(L.today)}</h2>}
+        <div className="flex flex-col gap-4">
           <LeaksCard currency={base} />
           <InsightsCard currency={base} />
-          <MonthlyReportCard key={base} currency={base} />
           <SavingsRateCard currency={base} />
           <WhatIfCard key={base} currency={base} />
-        </>
+          <p className="muted hidden px-1 text-sm only:block">No patterns to review yet. Check Overview for individual transactions.</p>
+        </div>
       ) : (
         <>
+          <Card>
+            {period.kind === 'month' && <h2 className="h2 mb-2">Monthly report</h2>}
+            <PeriodPicker period={period} onChange={setPeriod} />
+            {report.current.end < period.end && period.start <= L.today && <p className="muted mt-2 text-xs">Through {fmt.date(L.today)}</p>}
+            <PeriodStory key={base + period.start + period.end} report={report} budgets={budgets} />
+            {!!s.entryCount && (
+              <>
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <Stat label="Income" value={m(s.income)} />
+                  <Stat label="Net spending" value={m(s.spending)} />
+                  {s.savingsRate !== null && s.spending >= 0 && <Stat label="Savings rate" value={fmt.pct(s.savingsRate, 1)} />}
+                  {s.spending < 0 && <Stat label="Net cash flow" value={m(s.netCashFlow)} />}
+                  {!!s.debtRepayments && <Stat label="Debt principal repaid" value={m(s.debtRepayments)} />}
+                  {!!s.movedToSavings && <Stat label={s.movedToSavings > 0 ? 'Moved to savings' : 'Moved from savings'} value={m(Math.abs(s.movedToSavings))} />}
+                </div>
+                {!!(s.interest || s.fees) && <p className="mt-3 text-sm">{[s.interest && m(s.interest) + ' interest', s.fees && m(s.fees) + ' fees'].filter(Boolean).join(' and ')} before refunds. <Link to="/debt" className="underline">Review debts</Link></p>}
+              </>
+            )}
+          </Card>
+          {budget && (
+            <Card title={budget.budget.categoryId ? L.categoriesById.get(budget.budget.categoryId)?.name : 'Overall budget'} action={<Link to="/budget" className="text-sm underline">Review budget</Link>}>
+              <p>{m(Math.abs(budget.remainingMinor))} {budget.remainingMinor < 0 ? 'over the limit' : 'left'} through {fmt.date(period.end)}. You’ve spent {m(budget.spentMinor)} of {m(budget.amountMinor)}.</p>
+            </Card>
+          )}
           {duplicate && <button className="card text-left text-sm" onClick={() => setView('insights')}><strong>Possible double charge</strong> · {duplicate.merchant} · {m(duplicate.amountMinor)} twice {duplicate.firstDate === duplicate.secondDate ? `on ${fmt.date(duplicate.firstDate, 'short')}` : `on ${fmt.date(duplicate.firstDate, 'short')} and ${fmt.date(duplicate.secondDate, 'short')}`}. <span className="underline">Check both</span></button>}
           {spend.length > 0 && <Card title="Spending by category"><CategoryBars rows={spend} currency={base} emptyText="" /></Card>}
           {income.length > 0 && <Card title="Income by category"><CategoryBars rows={income} currency={base} emptyText="" negativeLabel="Net reversal" /></Card>}

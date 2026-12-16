@@ -14,10 +14,21 @@ test('Copy starts a new entry from an old one, and the new insight cards fit on 
 
   await page.goto('/#/analytics');
   await expect(page.getByText('Income exceeded spending by $1,779.20.')).toBeVisible();
-  await page.getByRole('radio', { name: 'Insights', exact: true }).click();
+  await expect(page.getByText('Monthly report')).toHaveCount(1);
+  await page.getByRole('button', { name: 'See what drove this' }).click();
+  await expect(page.getByRole('radio', { name: 'Overview' })).toHaveAttribute('aria-checked', 'true');
   await page.locator('summary').filter({ hasText: 'Groceries' }).first().click();
   await expect(page.getByRole('button', { name: /View entry.*85\.40/ })).toHaveCount(2);
-  await expect(page.getByText('Monthly report')).toBeVisible();
+  await page.getByRole('button', { name: /View entry.*85\.40/ }).first().click();
+  await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
+  await page.goBack();
+  await closed(page);
+  await expect(page.getByRole('button', { name: 'Hide breakdown' })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide breakdown' }).click();
+  await expect(page.getByRole('button', { name: /View entry.*85\.40/ })).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Insights', exact: true }).click();
+  await expect(page.getByText('Monthly report')).toHaveCount(0);
+  await expect(page.getByText('Income exceeded spending by $1,779.20.')).toHaveCount(0);
   for (const path of ['/#/analytics', '/#/recurring']) {
     await page.goto(path);
     await page.waitForTimeout(400);

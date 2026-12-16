@@ -51,6 +51,25 @@ const TABS = [
 
 function SheetHost() {
   const { sheet, closeSheet } = useUI();
+  // A transaction opens over the current route. Keep its data out of the URL
+  // and history, and give Back one step to dismiss the sheet.
+  const transactionOpen = sheet?.kind === 'tx';
+  const close = useRef(closeSheet);
+  useLayoutEffect(() => { close.current = closeSheet; }, [closeSheet]);
+  useEffect(() => {
+    if (!transactionOpen) return;
+    const marker = 'pocketLedgerDetail';
+    if (!history.state?.[marker]) {
+      history.pushState({ ...history.state, [marker]: true }, '');
+    }
+    const dismiss = () => close.current();
+    window.addEventListener('popstate', dismiss, { once: true });
+    return () => {
+      window.removeEventListener('popstate', dismiss);
+      // A manual close, Edit or Copy also consumes this extra step.
+      if (history.state?.[marker]) history.back();
+    };
+  }, [transactionOpen]);
   const [shown, setShown] = useState<SheetSpec | null>(sheet);
   // Adopt a newly opened sheet during render; clear it only after the exit animation.
   if (sheet && sheet !== shown) setShown(sheet);
@@ -176,7 +195,7 @@ function Shell() {
             <p className="px-3 pb-4 pt-2 text-lg font-bold tracking-tight">PocketLedger</p>
             <AddButton className="mb-4 h-12 w-full rounded-2xl" />
             {TABS.map((t) => (
-              <NavLink key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-chip text-ink' : 'text-ink2 hover:bg-chip'}`}>
+              <NavLink replace key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-chip text-ink' : 'text-ink2 hover:bg-chip'}`}>
                 <t.icon className="size-5" aria-hidden />{t.label}
               </NavLink>
             ))}
@@ -215,7 +234,7 @@ function Shell() {
           <AddButton className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] right-4 z-30 size-14 lg:hidden" />
           <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
             {TABS.map((t) => (
-              <NavLink key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-ink' : 'text-ink2'}`}>
+              <NavLink replace key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-ink' : 'text-ink2'}`}>
                 {({ isActive }) => (<><t.icon className="size-6" strokeWidth={isActive ? 2.4 : 1.9} aria-hidden /><span>{t.label}</span></>)}
               </NavLink>
             ))}
