@@ -4,6 +4,7 @@ import { budgetPeriod, budgetProgress, daysLeft } from './budgets';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
 import { dueOccurrences, upcomingOccurrences } from './recurring';
+import { isEssentialCategory } from './planning';
 import { ACCOUNT_TYPES, type Account, type Budget, type Goal, type GoalContribution, type LedgerState, type RecurringRule } from './types';
 
 /**
@@ -19,7 +20,8 @@ import { ACCOUNT_TYPES, type Account, type Budget, type Goal, type GoalContribut
  *     card and loan payments due    (through the end of this month)
  *     recurring bills               (expenses paid from a spendable account)
  *     planned savings               (recurring transfers out to a non-spendable account)
- *     room left in budgets          (net of bills already counted above)
+ *     essentials still to buy       (room left in essential-category budgets, net of bills above;
+ *                                    room in other budgets is shown, not held back)
  *
  * Never counted: expected income (not guaranteed), pending money coming in,
  * transfers between spendable accounts, expenses charged to a card (the
@@ -36,7 +38,7 @@ export const RESERVE_LABEL: Record<ReserveKey, string> = {
   payments: 'Card and loan payments',
   bills: 'Recurring bills',
   savings: 'Planned savings',
-  budgets: 'Left in your budgets',
+  budgets: 'Essentials still to be bought (budgets)',
 };
 
 export interface ReserveLine {
@@ -78,6 +80,10 @@ export interface SafeToSpend {
   /** Money that may arrive but isn't counted. */
   expectedIncomeMinor: number;
   pendingInMinor: number;
+  /** Room left in budgets for non-essential categories. Not held back; a suggested amount for extras. */
+  discretionaryBudgetMinor: number;
+  /** What is free if you also keep to those extras budgets (the old, more cautious figure). Can be negative. */
+  cautiousRestMinor: number;
   limitations: string[];
 }
 
@@ -119,7 +125,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const spendableMinor = spendable.reduce((s, a) => s + (balances.get(a.id) ?? 0), 0);
   const empty = (): SafeToSpend => ({
     currency, asOf: today, period, daysLeft: daysLeft(period, today), status: 'none', spendableMinor: 0, lines: [], reservedMinor: 0,
-    restOfMonthMinor: 0, perDayMinor: 0, shortfallMinor: 0, commitments: [], expectedIncomeMinor: 0, pendingInMinor: 0,
+    restOfMonthMinor: 0, perDayMinor: 0, shortfallMinor: 0, commitments: [], expectedIncomeMinor: 0, pendingInMinor: 0, discretionaryBudgetMinor: 0, cautiousRestMinor: 0,
     limitations: [`You have no checking or cash account in ${currency}, so there is no spendable money to measure.`],
   });
   if (!spendable.length) return empty();
@@ -171,6 +177,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const window = [...dueOccurrences(rules, today), ...upcomingOccurrences(rules, today, Math.max(diffDays(today, period.end), 0))]
     .filter((o) => o.date <= period.end);
   const billByCategory = new Map<string, number>();
+  const billItems: { categoryId: string; date: ISODate; amountMinor: number }[] = [];
   let billsTotal = 0;
   let expectedIncomeMinor = 0;
   for (const { rule, date } of window) {
@@ -184,6 +191,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
       add('bills', rule.name, rule.amountMinor, date);
       commitments.push({ kind: 'bill', label: rule.name, date, amountMinor: rule.amountMinor, overdue, estimated: false, accountId: rule.accountId });
       billsTotal += rule.amountMinor;
+      if (rule.categoryId) billItems.push({ categoryId: rule.categoryId, date, amountMinor: rule.amountMinor });
       if (rule.categoryId) billByCategory.set(rule.categoryId, (billByCategory.get(rule.categoryId) ?? 0) + rule.amountMinor);
     } else {
       const to = rule.toAccountId ? state.accounts.find((a) => a.id === rule.toAccountId) : undefined;
@@ -200,30 +208,55 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
     }
   }
 
-  // Room left in budgets, without counting a bill twice.
-  const monthly = input.budgets.filter((b) => b.period === 'monthly' && b.currencyCode === currency);
-  const byCategory = monthly.filter((b) => b.categoryId);
-  const overall = monthly.filter((b) => !b.categoryId);
+  // Budgets. Room left in a budget is not money you owe, so only the part that
+  // will almost certainly be spent (essential categories) is held back. Room in
+  // other budgets is shown separately as a suggested amount for extras.
+  const endsInDays = (end: ISODate) => diffDays(today, end) + 1;
+  const monthLeftDays = Math.max(endsInDays(period.end), 1);
+  const categoryOf = (id: string | null) => state.categories.find((c) => c.id === id);
+  const catName = (id: string | null) => categoryOf(id)?.name ?? 'Category';
   const progressOf = (b: Budget) => budgetProgress(b, state, budgetPeriod(b, today, input.prefs));
-  const catName = (id: string | null) => state.categories.find((c) => c.id === id)?.name ?? 'Category';
+  let discretionaryBudgetMinor = 0;
+  const monthly = input.budgets.filter((b) => b.period === 'monthly' && b.currencyCode === currency);
+  // A custom-date budget counts while it is running, and only the share of what is left that falls in this month.
+  const custom = input.budgets.filter((b) => b.period === 'custom' && b.currencyCode === currency && b.startDate && b.endDate && b.startDate <= today && b.endDate >= today);
+  const byCategory = [...monthly.filter((b) => b.categoryId), ...custom.filter((b) => b.categoryId)];
+  const overall = monthly.filter((b) => !b.categoryId);
+  const overallCustom = custom.filter((b) => !b.categoryId);
+  const roomFor = (b: Budget): number => {
+    const p = progressOf(b);
+    if (!p) return 0;
+    if (b.period === 'monthly') return Math.max(p.remainingMinor - (billByCategory.get(b.categoryId as string) ?? 0), 0);
+    // Custom dates: take off the bills already held back that fall inside this budget's dates (they are all
+    // inside this month already), then count only this month's share of what is left.
+    const start = b.startDate as ISODate, end = b.endDate as ISODate;
+    const billsInside = billItems.filter((x) => x.categoryId === b.categoryId && x.date >= start && x.date <= end).reduce((t, x) => t + x.amountMinor, 0);
+    const room = Math.max(p.remainingMinor - billsInside, 0);
+    const budgetLeft = Math.max(endsInDays(end), 1);
+    return budgetLeft > monthLeftDays ? Math.floor((room * monthLeftDays) / budgetLeft) : room;
+  };
   if (byCategory.length) {
     for (const b of byCategory) {
-      const p = progressOf(b);
-      if (!p) continue;
-      const room = Math.max(p.remainingMinor - (billByCategory.get(b.categoryId as string) ?? 0), 0);
-      if (room > 0) add('budgets', catName(b.categoryId), room);
+      const room = roomFor(b);
+      if (room <= 0) continue;
+      const c = categoryOf(b.categoryId);
+      if (c && isEssentialCategory(c)) add('budgets', catName(b.categoryId), room);
+      else discretionaryBudgetMinor += room;
     }
     if (overall.length) limitations.push('A budget for all spending is shown on the Budget tab but isn’t used here, because your category budgets already cover it.');
   } else if (overall[0]) {
+    // One budget for everything can't be split into needs and extras, so all of its room is held back.
     const p = progressOf(overall[0]);
     if (p) {
       const room = Math.max(p.remainingMinor - billsTotal, 0);
       if (room > 0) add('budgets', 'All spending', room);
     }
+    limitations.push('Your budget covers all spending at once, so the whole of what is left in it is held back. Budgets by category let essentials be held back and extras be left free.');
   } else {
     limitations.push('You have no monthly budgets, so nothing is held back for everyday spending. Add budgets to make this figure more cautious.');
   }
-  if (input.budgets.some((b) => b.period === 'custom' && b.currencyCode === currency)) limitations.push('Budgets with custom dates aren’t included.');
+  if (overallCustom.length && (byCategory.length || overall.length)) limitations.push('A custom-date budget for all spending isn’t included.');
+  else if (overallCustom.length) limitations.push('A custom-date budget for all spending isn’t included. Use a budget by category, or a monthly one.');
 
   if (expectedIncomeMinor) limitations.push('Expected income isn’t counted, because it isn’t guaranteed.');
   if (pendingInMinor) limitations.push('Pending money coming in isn’t counted until it clears.');
@@ -240,6 +273,6 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
     currency, asOf: today, period, daysLeft: left, status: restOfMonthMinor < 0 ? 'short' : 'ok',
     spendableMinor, lines: ordered, reservedMinor, restOfMonthMinor,
     perDayMinor: restOfMonthMinor > 0 && left > 0 ? Math.floor(restOfMonthMinor / left) : 0,
-    shortfallMinor: Math.max(-restOfMonthMinor, 0), commitments, expectedIncomeMinor, pendingInMinor, limitations,
+    shortfallMinor: Math.max(-restOfMonthMinor, 0), commitments, expectedIncomeMinor, pendingInMinor, discretionaryBudgetMinor, cautiousRestMinor: restOfMonthMinor - discretionaryBudgetMinor, limitations,
   };
 }

@@ -26,6 +26,12 @@ export function SafeToSpendCard() {
           : `Left until ${fmt.date(r.period.end, 'short')}, after what’s already planned. About ${m(r.perDayMinor)} a day for ${r.daysLeft} ${r.daysLeft === 1 ? 'day' : 'days'}.`}
       </p>
 
+      {!short && r.discretionaryBudgetMinor > 0 && (
+        <p className="muted mt-2 text-[13px]">
+          Your budgets for extras have {m(r.discretionaryBudgetMinor)} left. That isn’t held back, so you can spend it; if you also want to keep to those budgets, {r.cautiousRestMinor > 0 ? `plan on ${m(r.cautiousRestMinor)}` : 'you’d have nothing left'}.
+        </p>
+      )}
+
       {coming.length > 0 && (
         <div className="mt-3 border-t border-line pt-3">
           <p className="muted mb-1 text-[13px]">Coming up</p>
@@ -62,6 +68,7 @@ export function SafeToSpendCard() {
             </div>
           ))}
           <div className="flex justify-between gap-3 border-t border-line pt-1.5 font-semibold"><dt>= Safe to spend</dt><dd>{short ? `−${m(r.shortfallMinor)}` : m(r.restOfMonthMinor)}</dd></div>
+          {r.discretionaryBudgetMinor > 0 && <div className="muted flex justify-between gap-3 text-[13px]"><dt>Left in budgets for extras (not held back)</dt><dd>{m(r.discretionaryBudgetMinor)}</dd></div>}
         </dl>
         <ul className="muted mt-3 list-disc space-y-1 pl-5 text-[13px]">
           <li>Each obligation is subtracted once. Transfers between your own accounts are not spending, and a card is only counted when it is paid.</li>

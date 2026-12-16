@@ -1,16 +1,19 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.16.2.
+Kept up to date as work continues. Last updated for v0.17.1.
 
 ## Open
 
-1. **Safe to spend still uses budgets as expected spending.** Generous budgets lower it. Categories now have an essential flag (0.14.0, used by the emergency fund), but safe to spend doesn't use it yet.
-2. **Budget pace is a straight line.** A large bill early in the month can make a budget look on pace to go over. It is labeled an estimate and is withheld in the first days.
-3. **Minimums that are a share of the balance.** Payoff and payment scenarios treat the minimum as a fixed amount, so long minimum-only projections are approximate.
-4. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
-5. **Custom-date budgets** are left out of safe to spend.
-6. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
-7. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+1. **Budget pace is a straight line.** A large bill early in the month can make a budget look on pace to go over. It is labeled an estimate and is withheld in the first days.
+2. **Minimums that are a share of the balance.** Payoff and payment scenarios treat the minimum as a fixed amount, so long minimum-only projections are approximate.
+3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
+4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
+5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.17.1
+
+- Safe to spend no longer holds back every budget. It holds back room left in essential-category budgets (the essential flag in Settings, with the built-in defaults), and shows room in other budgets separately as a suggested amount for extras, along with the stricter figure if you keep to them. A single all-spending budget can't be split, so all of its room is still held back and the card says so.
+- Custom-date budgets that are running are included, scaled to the share of what is left that falls in this month.
 
 ## Fixed in 0.16.1
 

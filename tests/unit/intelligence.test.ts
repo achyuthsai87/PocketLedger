@@ -147,9 +147,54 @@ describe('safe to spend', () => {
     const rent = rule({ accountId: chk.id, name: 'Rent', amountMinor: 120_000, startDate: '2026-12-15' });
     const only = run(b, { budgets: [budget(null, 200_000)], recurring: [rent] });
     expect(line(only, 'budgets')).toBe(80_000);
-    const both = run(b, { budgets: [budget(null, 200_000), budget('sys-dining', 30_000)], recurring: [rent] });
+    const both = run(b, { budgets: [budget(null, 200_000), budget('sys-groceries', 30_000)], recurring: [rent] });
     expect(line(both, 'budgets')).toBe(30_000);
     expect(both.limitations.join(' ')).toMatch(/all spending.*category budgets already cover it/);
+  });
+
+  it('holds back only essential budgets; room in extras budgets is shown but left free', () => {
+    const { b } = setup();
+    const r = run(b, { budgets: [budget('sys-groceries', 50_000), budget('sys-dining', 40_000), budget('sys-shopping', 25_000)] });
+    expect(line(r, 'budgets')).toBe(50_000); // groceries is essential
+    expect(r.discretionaryBudgetMinor).toBe(65_000);
+    expect(r.restOfMonthMinor).toBe(300_000 - 50_000);
+    expect(r.cautiousRestMinor).toBe(300_000 - 50_000 - 65_000); // the old, stricter figure
+  });
+
+  it('honours the category flag over the built-in default, both ways', () => {
+    const { b } = setup();
+    b.state.categories = b.state.categories.map((c) => c.id === 'sys-dining' ? { ...c, isEssential: true } : c.id === 'sys-groceries' ? { ...c, isEssential: false } : c);
+    const r = run(b, { budgets: [budget('sys-groceries', 50_000), budget('sys-dining', 40_000)] });
+    expect(line(r, 'budgets')).toBe(40_000);
+    expect(r.discretionaryBudgetMinor).toBe(50_000);
+  });
+
+  it('includes a running custom-date budget, scaled to the share of it that falls in this month', () => {
+    const { b } = setup();
+    // 2026-12-10 to 2027-01-30 is 52 days left, 22 of them in December: 100,000 x 22/52, rounded down.
+    const r = run(b, { budgets: [budget('sys-groceries', 100_000, { period: 'custom', startDate: '2026-12-01', endDate: '2027-01-30' })] });
+    expect(line(r, 'budgets')).toBe(Math.floor((100_000 * 22) / 52));
+    expect(r.limitations.join(' ')).not.toMatch(/custom dates/);
+    // One that ends this month counts in full; one that hasn't started or has ended doesn't count.
+    const ends = run(b, { budgets: [budget('sys-groceries', 100_000, { period: 'custom', startDate: '2026-12-01', endDate: '2026-12-20' }), budget('sys-groceries', 90_000, { period: 'custom', startDate: '2027-01-01', endDate: '2027-01-31' })] });
+    expect(line(ends, 'budgets')).toBe(100_000);
+  });
+
+  it('a custom-date essential budget does not reserve a recurring bill that is already held back', () => {
+    const { b, chk } = setup();
+    const rent = rule({ accountId: chk.id, name: 'Rent', categoryId: 'sys-housing', amountMinor: 120_000, startDate: '2026-12-15' });
+    // Runs past this month: 52 days left, 22 in December. 400,000 left, minus the 120,000 rent, then December's 22/52 share.
+    const long = run(b, { recurring: [rent], budgets: [budget('sys-housing', 400_000, { period: 'custom', startDate: '2026-12-01', endDate: '2027-01-30' })] });
+    expect(line(long, 'bills')).toBe(120_000);
+    expect(line(long, 'budgets')).toBe(Math.floor((280_000 * 22) / 52));
+    // Ends this month: no proration, bill subtracted once.
+    const short = run(b, { recurring: [rent], budgets: [budget('sys-housing', 400_000, { period: 'custom', startDate: '2026-12-01', endDate: '2026-12-31' })] });
+    expect(line(short, 'budgets')).toBe(280_000);
+    // A bill outside the budget's dates, or in another category, is not subtracted.
+    const outside = run(b, { recurring: [rent], budgets: [budget('sys-housing', 400_000, { period: 'custom', startDate: '2026-12-01', endDate: '2026-12-14' })] });
+    expect(line(outside, 'budgets')).toBe(400_000);
+    const other = run(b, { recurring: [rule({ accountId: chk.id, name: 'Phone', categoryId: 'sys-utilities', amountMinor: 6_000, startDate: '2026-12-15' })], budgets: [budget('sys-housing', 400_000, { period: 'custom', startDate: '2026-12-01', endDate: '2026-12-31' })] });
+    expect(line(other, 'budgets')).toBe(400_000);
   });
 
   it('shows a shortfall instead of a misleading positive amount', () => {
