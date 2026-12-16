@@ -1,3 +1,4 @@
+import { throughToday } from './analytics';
 import { addDays, lastMonths, periodContaining, type ISODate, type PeriodPrefs } from './dates';
 import { goalProgress, goalSaved } from './goals';
 import { balancesByAccount } from './ledger';
@@ -142,7 +143,7 @@ export function savingsRateHistory(state: Pick<LedgerState, 'accounts' | 'entrie
   const current = periodContaining('month', today, prefs);
   const out: SavingsRatePoint[] = [];
   for (const p of lastMonths(count, today, prefs)) {
-    const s = periodSummary(state, p, currency);
+    const s = periodSummary(state, throughToday(p, today), currency);
     if (!s.entryCount && p.start < current.start && !out.length) continue; // skip empty months before the data starts
     out.push({
       period: { start: p.start, end: p.end }, incomeMinor: s.income, spendingMinor: s.spending, keptMinor: s.netCashFlow,

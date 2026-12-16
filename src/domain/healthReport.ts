@@ -1,5 +1,6 @@
-import { lastMonths, periodContaining, shiftPeriod, type ISODate, type Period, type PeriodPrefs } from './dates';
-import { budgetPeriod, budgetProgress } from './budgets';
+import { comparisonWindow, throughToday } from './analytics';
+import { lastMonths, periodContaining, type ISODate, type Period, type PeriodPrefs } from './dates';
+import { budgetProgress } from './budgets';
 import { categoryTotals, periodSummary, type PeriodSummary } from './reports';
 import type { Budget, LedgerState } from './types';
 
@@ -26,30 +27,31 @@ export function monthlyReport(
   state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'categories'>, budgets: readonly Budget[],
   month: ISODate, today: ISODate, currency: string, prefs: PeriodPrefs,
 ): MonthlyReport {
-  const period = periodContaining('month', month, prefs);
-  const prev = shiftPeriod(period, -1, prefs);
+  const full = periodContaining('month', month, prefs);
+  const { current: period, previous: prev, comparable, partial, days } = comparisonWindow(full, today, prefs);
   const summary = periodSummary(state, period, currency);
   const previous = periodSummary(state, prev, currency);
   const now = categoryTotals(state, period, currency, 'expense');
   const before = new Map(categoryTotals(state, prev, currency, 'expense').map((r) => [r.categoryId, r.amountMinor]));
   const sysId = (k: string) => state.categories.find((c) => c.systemKey === k)?.id;
-  const topCategories = now.slice(0, 5).map((r) => ({ categoryId: r.categoryId, amountMinor: r.amountMinor, previousMinor: before.get(r.categoryId) ?? 0, changeMinor: r.amountMinor - (before.get(r.categoryId) ?? 0) }));
+  const topCategories = now.filter(c => c.amountMinor > 0).slice(0, 5).map((r) => ({ categoryId: r.categoryId, amountMinor: r.amountMinor, previousMinor: before.get(r.categoryId) ?? 0, changeMinor: r.amountMinor - (before.get(r.categoryId) ?? 0) }));
   let over = 0, near = 0, total = 0;
   for (const b of budgets) {
     if (b.currencyCode !== currency || b.period !== 'monthly') continue;
-    const p = budgetProgress(b, state, budgetPeriod(b, period.start, prefs));
+    const p = budgetProgress(b, state, period);
     if (!p) continue;
     total++;
     if (p.status === 'over') over++; else if (p.status === 'near') near++;
   }
   const money = (id?: string) => now.find((r) => r.categoryId === id)?.amountMinor ?? 0;
   return {
-    currency, period, partial: today >= period.start && today <= period.end, summary, previous, hasPrevious: previous.entryCount > 0,
+    currency, period, partial, summary, previous,
+    hasPrevious: comparable && (!partial || days >= 7) && !!(previous.income || previous.grossSpending || previous.refunds),
     topCategories, budgets: { total, over, near }, interestMinor: money(sysId('interest')), feesMinor: money(sysId('fees')),
   };
 }
 
 /** Months that can be reported on: those with any recorded activity, newest first, at most 12. */
 export function reportableMonths(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'categories'>, currency: string, today: ISODate, prefs: PeriodPrefs): Period[] {
-  return lastMonths(12, today, prefs).filter((p) => periodSummary(state, p, currency).entryCount > 0).reverse();
+  return lastMonths(12, today, prefs).filter((p) => periodSummary(state, throughToday(p, today), currency).entryCount > 0).reverse();
 }

@@ -38,15 +38,16 @@ describe('Subscriptions', () => {
 });
 
 describe('Analytics insight cards', () => {
-  it('shows the monthly report, leaks and what-if once there is a month of history, without writing anything', async () => {
+  it('shows the monthly report and what-if but omits empty alerts once there is a month of history, without writing anything', async () => {
     const db = getDb();
     const start = addDays(today, -40);
     await repo.addEntry(db, { type: 'income', accountId: checking, amountMinor: 300_000, date: start, categoryId: 'sys-salary' });
     await repo.addEntry(db, { type: 'expense', accountId: checking, amountMinor: 20_000, date: addDays(start, 1), categoryId: 'sys-dining', merchant: 'Cafe' });
     const before = (await db.entries.count()) + (await db.postings.count());
     shell(<Analytics />);
+    await userEvent.setup().click(await screen.findByRole('radio', { name: 'Insights' }));
     expect(await screen.findByText('Monthly report')).toBeInTheDocument();
-    expect(screen.getByText('Money leaks to check')).toBeInTheDocument();
+    expect(screen.queryByText('Charges to review')).toBeNull();
     expect(screen.getByText('What if…')).toBeInTheDocument();
     expect((await db.entries.count()) + (await db.postings.count())).toBe(before);
   }, 20_000);

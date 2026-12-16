@@ -13,12 +13,13 @@ export function InvestmentsCard({ currency }: { currency: string }) {
   const m = (n: number) => fmt.money(n, currency);
   const alloc = useMemo(() => allocationByClass(L.holdings, L.state.accounts, currency), [L.holdings, L.state.accounts, currency]);
   const sip = useMemo(() => sipSummary(L.holdings, L.state.accounts, currency, L.today), [L.holdings, L.state.accounts, currency, L.today]);
+  const largest = alloc.slices[0];
   if (!alloc.slices.length && !sip.rows.length) return null;
   return (
     <Card title="Investments">
       {alloc.slices.length > 0 && (
         <>
-          <p className="muted text-sm">Holdings are worth {m(alloc.totalMinor)} in total, as you last updated them.</p>
+          <p className="muted text-sm">{m(alloc.totalMinor)} at last update. {largest && alloc.slices.length > 1 && (largest.assetClass ? `${ASSET_CLASS_LABEL[largest.assetClass]} is the largest share at ${fmt.pct(largest.share, 0)}.` : `${fmt.pct(largest.share, 0)} has no asset type yet.`)}</p>
           <ul className="mt-2 space-y-2">
             {alloc.slices.map((s) => (
               <li key={s.assetClass ?? 'none'} className="tnum text-[15px]">

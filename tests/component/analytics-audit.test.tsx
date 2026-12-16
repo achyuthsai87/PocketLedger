@@ -71,6 +71,12 @@ describe('What if: savings you already have', () => {
     }
     const user = userEvent.setup();
     shell(<Analytics />);
+    await user.click(await screen.findByRole('radio', { name: 'Insights' }));
+    await user.click(await screen.findByText('What if…'));
+    const change = screen.getByLabelText(/Change in monthly income/);
+    await user.type(change, '-100');
+    expect(screen.getByText(/less than at your current pace/)).toHaveTextContent('$1,200.00 less');
+    await user.clear(change);
     const goal = await screen.findByLabelText('A savings goal to reach (optional)');
     await waitFor(() => expect(goal).toBeInTheDocument());
     await user.click(goal);

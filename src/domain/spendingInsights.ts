@@ -63,7 +63,9 @@ export function spendingInsights(
     const before = spendingByCategory(state, prevSame, currency);
     const prevTotal = [...before.values()].filter((v) => v > 0).reduce((s, v) => s + v, 0);
     const material = prevTotal * MATERIAL_SHARE;
-    for (const id of new Set([...now.keys(), ...before.keys()])) {
+    const equalDays = diffDays(prevSame.start, prevSame.end) + 1 === elapsedDays;
+    const ids = equalDays && before.size ? new Set([...now.keys(), ...before.keys()]) : [];
+    for (const id of ids) {
       const cur = now.get(id) ?? 0, old = before.get(id) ?? 0;
       const diff = cur - old;
       if (Math.abs(diff) < material || Math.abs(diff) === 0) continue;
