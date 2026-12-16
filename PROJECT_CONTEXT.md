@@ -13,7 +13,8 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-Last verified production baseline before this change was v0.18.5 on 7b784ac, deployed by [run 49805067681](https://github.com/achyuthsai87/PocketLedger/actions/runs/49805067681). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
+Last verified production baseline before this change was v0.18.6 on 13b1069, deployed by [run 49811334310](https://github.com/achyuthsai87/PocketLedger/actions/runs/49811334310). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
+- GitHub Actions use Node 24-compatible releases for checks and Pages. The app build and test runtime remains Node 22.
 - #40 and #41 added and corrected opening reminders, minimum estimates and statement-linked pending reservations. See architecture decision 35.
 - v0.18.2 brings both Safe to Spend fixes together. See decision 36 for date boundaries, loan schedules, cash reservations and how overlapping budgets are interpreted. No stored financial records change.
 - v0.18.3 corrects rolling purchase totals, the 90-day baseline, net refund comparisons and suggestions. Reports retain refund dates. See decision 37. Next focus on analytics clarity and everyday usability.
