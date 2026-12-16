@@ -335,7 +335,7 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
       let count = 0;
       let totalMinor = 0;
       for (const e of state.entries) {
-        if (!isCounted(e) || e.date <= windowStart) continue;
+        if (!isCounted(e) || e.date > today || e.date <= windowStart) continue;
         const pay = paymentTo(a.id, e, lines.get(e.id) ?? []);
         if (!pay) continue;
         count += 1;
@@ -344,8 +344,17 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
       // With a known installment, only whole installments' worth of money moves the schedule on.
       const paid = installment ? Math.floor(totalMinor / installment) : count;
       const partial = installment ? totalMinor - paid * installment : 0;
-      const due = stepFrequency(d.nextPaymentDate, freq, paid, anchorDay);
-      if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: installment ? installment - partial : null, source: 'loan', label: 'installment', status: reminderStatus(today, due, leadDays) });
+      // Include every installment in range. Anchor each date to the original
+      // schedule so a short month never moves the following month's due day.
+      let outstanding = -(balances.get(a.id) ?? 0);
+      for (let n = paid; outstanding > 0; n++) {
+        const due = stepFrequency(d.nextPaymentDate, freq, n, anchorDay);
+        if (due > horizon) break;
+        const amountMinor = installment === null ? null : Math.min(outstanding, installment - (n === paid ? partial : 0));
+        out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor, source: 'loan', label: 'installment', status: reminderStatus(today, due, leadDays) });
+        if (amountMinor === null) break; // Cannot project a payoff without an installment.
+        outstanding -= amountMinor;
+      }
     }
   }
   return out.sort((x, y) => (x.dueDate < y.dueDate ? -1 : x.dueDate > y.dueDate ? 1 : 0));
