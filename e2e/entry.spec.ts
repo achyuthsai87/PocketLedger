@@ -4,7 +4,28 @@ import { exploreSample, openAdd } from './helpers';
 test('entry keeps the draft through category, account and date selection on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 790 });
   await exploreSample(page);
+  // Sample the opening frames before the keyboard changes the visible height.
+  await page.evaluate(() => {
+    const samples: boolean[] = [];
+    const sample = () => {
+      const sheet = document.querySelector('[data-entry="form"]');
+      if (sheet) {
+        const host = sheet.parentElement!;
+        const bg = getComputedStyle(document.body).backgroundColor;
+        const scrim = getComputedStyle(host.firstElementChild!);
+        samples.push(getComputedStyle(host).backgroundColor === bg &&
+          scrim.backgroundColor === 'rgba(0, 0, 0, 0)');
+        if (samples.length === 5) {
+          host.dataset.stableOpening = String(samples.every(Boolean));
+          return;
+        }
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
   await openAdd(page);
+  await expect(page.locator('[data-stable-opening]')).toHaveAttribute('data-stable-opening', 'true');
   const dialog = page.getByRole('dialog');
   const button = (name: RegExp) => dialog.getByRole('button', { name });
   await dialog.getByLabel('Amount', { exact: true }).pressSequentially('2480');
