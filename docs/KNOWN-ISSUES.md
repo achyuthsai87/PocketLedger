@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.17.1.
+Kept up to date as work continues. Last updated for v0.17.2.
 
 ## Open
 
@@ -9,6 +9,10 @@ Kept up to date as work continues. Last updated for v0.17.1.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.17.2
+
+- The emergency fund no longer counts a month with no essential spending (for example, only dining recorded) as a zero month. It averages only months where essential spending was recorded, so the target is no longer too low.
 
 ## Fixed in 0.17.1
 

@@ -69,9 +69,12 @@ export function emergencyFund(
   let sum = 0, used = 0;
   for (const p of months) {
     const rows = categoryTotals(state, p, currency, 'expense');
-    if (!rows.length) continue; // a month with nothing recorded says nothing about the cost of living
+    const essentialThatMonth = rows.reduce((t, r) => t + (essential.has(r.categoryId) ? r.amountMinor : 0), 0);
+    // A month with no essential spending recorded (nothing at all, or only dining and the like) says
+    // nothing about the cost of living; counting it as zero would pull the average down.
+    if (essentialThatMonth <= 0) continue;
     used++;
-    for (const r of rows) if (essential.has(r.categoryId)) sum += r.amountMinor;
+    sum += essentialThatMonth;
   }
   const monthly = used ? Math.max(Math.round(sum / used), 0) : 0;
   const covered = monthly > 0 ? Math.floor((savings / monthly) * 10) / 10 : null;
