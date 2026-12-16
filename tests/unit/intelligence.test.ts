@@ -386,6 +386,24 @@ describe('spending insights', () => {
     expect(r.insights.find((i) => i.kind === 'large_expense')).toMatchObject({ entryId: purchase.id, currentMinor: 120_000 });
   });
 
+  it('nets refunds across calendar months within a configured reporting month', () => {
+    const { b, chk } = setup();
+    const purchase = b.entry({ type: 'expense', accountId: chk.id, amountMinor: 120_000, date: '2026-11-28', categoryId: 'sys-shopping' });
+    for (const date of ['2026-11-26', '2026-11-27', '2026-11-29']) b.entry({ type: 'expense', accountId: chk.id, amountMinor: 10_000, date, categoryId: 'sys-groceries' });
+    b.entry({ type: 'refund', accountId: chk.id, amountMinor: 120_000, date: '2026-12-02', categoryId: 'sys-shopping', refundOfId: purchase.id });
+    const r = spendingInsights(b.state, [], TODAY, 'USD', { ...PREFS, monthStartDay: 25 });
+    expect(r.insights.some((i) => i.kind === 'large_expense' && i.entryId === purchase.id)).toBe(false);
+  });
+
+  it('excludes fully refunded purchases from repeated small purchase counts', () => {
+    const { b, chk, spend } = history();
+    for (let d = 1; d <= 5; d++) {
+      const p = spend(450, `2026-12-0${d}`, 'sys-dining', 'Corner Cafe');
+      if (d === 5) b.entry({ type: 'refund', accountId: chk.id, amountMinor: 450, date: '2026-12-06', categoryId: 'sys-dining', refundOfId: p.id });
+    }
+    expect(spendingInsights(b.state, [], TODAY, 'USD', PREFS).insights.some((i) => i.kind === 'small_repeats' && i.merchant === 'Corner Cafe')).toBe(false);
+  });
+
   it('flags a category over budget three complete months in a row', () => {
     const { b, spend } = history();
     for (const m of ['09', '10', '11']) spend(40_000, `2026-${m}-10`, 'sys-entertainment');
