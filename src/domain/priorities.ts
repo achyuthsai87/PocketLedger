@@ -1,6 +1,6 @@
 import type { ISODate } from './dates';
 import { diffDays } from './dates';
-import { projectBudget, type BudgetProgress } from './budgets';
+import { projectBudget, type BudgetProgress, type ProjectionContext } from './budgets';
 import type { GoalProgress } from './goals';
 import type { SafeToSpend } from './safeToSpend';
 import type { Insight } from './spendingInsights';
@@ -34,6 +34,8 @@ export interface PriorityInput {
   /** Contributions made to each goal in the current month, by goal id. */
   contributedThisMonth: ReadonlyMap<string, number>;
   insights: readonly Insight[];
+  /** What the budget forecast needs: the ledger and the recurring rules. */
+  projection: ProjectionContext;
   leadDays: number;
   money: (minor: number, currency: string) => string;
   categoryName: (id: string) => string;
@@ -63,8 +65,8 @@ export function priorities(i: PriorityInput): Priority[] {
       out.push({ id: `over-${b.budget.id}`, kind: 'budget_over', urgency: 60, amountMinor: -b.remainingMinor, title: `${b.name} is over budget`, detail: `${m(-b.remainingMinor)} over its ${m(b.amountMinor)} limit.`, href: '/budget' });
       continue;
     }
-    const proj = projectBudget(b, i.today);
-    if (proj?.willExceed) out.push({ id: `proj-${b.budget.id}`, kind: 'budget_projected', urgency: 50, amountMinor: proj.exceedByMinor, title: `${b.name} is on pace to go over`, detail: `At the current pace it ends near ${m(proj.projectedMinor)} against a ${m(b.amountMinor)} budget (an estimate).`, href: '/budget' });
+    const proj = projectBudget(b, i.today, i.projection);
+    if (proj?.willExceed) out.push({ id: `proj-${b.budget.id}`, kind: 'budget_projected', urgency: 50, amountMinor: proj.exceedByMinor, title: `${b.name} is on pace to go over`, detail: `Counting bills still due and your everyday pace, it ends near ${m(proj.projectedMinor)} against a ${m(b.amountMinor)} budget (an estimate).`, href: '/budget' });
     else if (b.status === 'near') out.push({ id: `near-${b.budget.id}`, kind: 'budget_near', urgency: 40, amountMinor: Math.max(b.remainingMinor, 0), title: `${b.name} is close to its limit`, detail: `${m(Math.max(b.remainingMinor, 0))} left of ${m(b.amountMinor)}.`, href: '/budget' });
   }
 

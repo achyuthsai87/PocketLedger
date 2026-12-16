@@ -1,14 +1,18 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.17.2.
+Kept up to date as work continues. Last updated for v0.17.3.
 
 ## Open
 
-1. **Budget pace is a straight line.** A large bill early in the month can make a budget look on pace to go over. It is labeled an estimate and is withheld in the first days.
+1. **Budget forecasts can't spot every fixed bill.** Bills confirmed from Recurring count once, and a single purchase of 30% of the budget or more counts as a one-off. A smaller bill typed in by hand looks like everyday spending and is carried at its pace. Forecasts are labeled estimates and withheld in the first days.
 2. **Minimums that are a share of the balance.** Payoff and payment scenarios treat the minimum as a fixed amount, so long minimum-only projections are approximate.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.17.3
+
+- Budget forecasts no longer stretch a bill or large purchase across the month. They separate recurring bills (confirmed and still due, each counted once), one-off purchases (counted as they were) and everyday spending (carried at its own pace). A $800 rent paid on the 5th of a $2,000 budget now projects $800, not $4,960.
 
 ## Fixed in 0.17.2
 

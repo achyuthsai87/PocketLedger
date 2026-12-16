@@ -68,7 +68,7 @@ function Budgets() {
                       </span>
                     </div>
                     <div className="mt-2"><ProgressBar value={p.ratio} tone={p.status === 'over' ? 'bad' : p.status === 'near' ? 'warn' : 'good'} label={`${name(p)} used`} /></div>
-                    <p className="muted mt-1 text-[13px]">{daysLeft(p.period, L.today)} days left{(() => { const pr = projectBudget(p, L.today); return pr ? ` · on pace to end near ${fmt.money(pr.projectedMinor, p.budget.currencyCode)}${pr.willExceed ? ', over the limit' : ''} (estimate)` : ''; })()}</p>
+                    <p className="muted mt-1 text-[13px]">{daysLeft(p.period, L.today)} days left{(() => { const pr = projectBudget(p, L.today, { state: L.state, recurring: L.recurring }); return pr ? ` · expected to end near ${fmt.money(pr.projectedMinor, p.budget.currencyCode)}${pr.willExceed ? ', over the limit' : ''} (estimate)` : ''; })()}</p>
                   </button>
                 </li>
               ))}

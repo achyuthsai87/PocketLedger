@@ -2,7 +2,8 @@ import { customPeriod, diffDays, isISODate, periodContaining, shiftPeriod, type 
 import { entriesById, isCounted } from './journal';
 import { isMinor, isSupportedCurrency } from './money';
 import { periodSummary } from './reports';
-import type { Budget, BudgetPeriod, Category, LedgerState } from './types';
+import { occurrencesThrough } from './recurring';
+import type { Budget, BudgetPeriod, Category, LedgerState, RecurringRule } from './types';
 
 /**
  * Budgets are read against the journal, never written into it.
@@ -163,24 +164,88 @@ export function withAmountFrom(amounts: readonly { effectiveFrom: ISODate; amoun
 /* ------------------------------------------------------------------ */
 
 export interface BudgetProjection {
-  /** Spending so far plus the daily pace so far over the days left. An estimate, not a promise. */
+  /** Where the period is expected to end: bills already paid and still to come, one-off purchases as they were, and everyday spending at its own pace. An estimate, not a promise. */
   projectedMinor: number;
   willExceed: boolean;
   /** How much over the limit the projection ends up; 0 when it doesn't. */
   exceedByMinor: number;
+  /** The parts, so the screen can say what the estimate is made of. They add up to `projectedMinor`. */
+  parts: {
+    /** Recurring bills confirmed so far plus the ones still due in the period. Counted once each, not extrapolated. */
+    billsMinor: number;
+    /** Large single purchases so far, counted as they were. */
+    oneOffMinor: number;
+    /** Everyday spending so far, and what that pace adds up to over the whole period. */
+    everydaySoFarMinor: number;
+    everydayProjectedMinor: number;
+  };
+}
+
+/** A single purchase this share of the budget (or more) is treated as a one-off, not as a pace. */
+export const ONE_OFF_SHARE = 0.3;
+
+export interface ProjectionContext {
+  state: ReportState;
+  recurring: readonly RecurringRule[];
 }
 
 /**
- * A straight-line estimate of where this period will end. Returns null when
- * it would mislead: the period hasn't started or has ended, fewer than 5 days
- * (and under 15% of the period) have passed, or nothing net was spent yet.
+ * Where a period will probably end. Spending is split first, because only
+ * everyday spending repeats day after day:
+ * - bills: entries confirmed from a recurring rule, plus unconfirmed dates of
+ *   expense rules still due inside the period. Each counts once.
+ * - one-offs: a single other purchase of 30% of the budget or more.
+ * - everyday: everything else (refunds reduce it); its daily pace so far is
+ *   carried over the whole period.
+ * Returns null when it would mislead: the period hasn't started or has ended,
+ * nothing net was spent or is due, or fewer than 5 days (and under 15% of the
+ * period) have passed while everyday spending is what would be extrapolated.
+ * A bill you typed in by hand rather than confirming from Recurring can't be
+ * told apart from everyday spending unless it is large enough to be a one-off.
  */
-export function projectBudget(p: BudgetProgress, today: ISODate): BudgetProjection | null {
-  if (today < p.period.start || today > p.period.end || p.spentMinor <= 0) return null;
+export function projectBudget(p: BudgetProgress, today: ISODate, ctx: ProjectionContext): BudgetProjection | null {
+  if (today < p.period.start || today > p.period.end) return null;
+  const { state, recurring } = ctx;
+  const b = p.budget;
+  const expense = new Set(state.categories.filter((c) => c.type === 'expense').map((c) => c.id));
+  const matches = (categoryId: string | null | undefined) => (b.categoryId === null ? !!categoryId && expense.has(categoryId) : categoryId === b.categoryId);
+
+  // Entries that came from a recurring rule.
+  const fromRule = new Set<string>();
+  for (const r of recurring) for (const h of r.handled) if (h.entryId) fromRule.add(h.entryId);
+
+  const entries = entriesById(state.entries);
+  const net = new Map<string, number>();
+  for (const l of state.postings) {
+    if (l.ledgerKind !== 'category' || l.currencyCode !== b.currencyCode || !expense.has(l.ledgerId) || !matches(l.ledgerId)) continue;
+    const e = entries.get(l.entryId);
+    if (!e || !isCounted(e) || e.date < p.period.start || e.date > p.period.end) continue;
+    net.set(l.entryId, (net.get(l.entryId) ?? 0) + l.amountMinor);
+  }
+  let billsSoFar = 0, oneOff = 0, everyday = 0;
+  for (const [id, amount] of net) {
+    if (fromRule.has(id)) billsSoFar += amount;
+    else if (amount > 0 && amount >= p.amountMinor * ONE_OFF_SHARE) oneOff += amount;
+    else everyday += amount;
+  }
+
+  // Bills still due in the period that haven't been confirmed or skipped.
+  const accountCurrency = new Map(state.accounts.map((a) => [a.id, a.currencyCode]));
+  let billsDue = 0;
+  for (const r of recurring) {
+    if (r.isPaused || r.kind !== 'expense' || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
+    const handled = new Set(r.handled.map((h) => h.date));
+    for (const d of occurrencesThrough(r, p.period.end)) if (d >= p.period.start && !handled.has(d)) billsDue += r.amountMinor;
+  }
+
+  const bills = billsSoFar + billsDue;
+  const everydaySoFar = Math.max(everyday, 0);
+  if (bills + oneOff + everydaySoFar <= 0) return null;
   const total = diffDays(p.period.start, p.period.end) + 1;
   const elapsed = diffDays(p.period.start, today) + 1;
-  if (elapsed < 5 && elapsed / total < 0.15) return null;
-  const projectedMinor = Math.round((p.spentMinor / elapsed) * total);
+  if (everydaySoFar > 0 && elapsed < 5 && elapsed / total < 0.15) return null;
+  const everydayProjected = Math.round((everydaySoFar / elapsed) * total);
+  const projectedMinor = bills + oneOff + everydayProjected;
   const exceedByMinor = Math.max(projectedMinor - p.amountMinor, 0);
-  return { projectedMinor, willExceed: exceedByMinor > 0, exceedByMinor };
+  return { projectedMinor, willExceed: exceedByMinor > 0, exceedByMinor, parts: { billsMinor: bills, oneOffMinor: oneOff, everydaySoFarMinor: everydaySoFar, everydayProjectedMinor: everydayProjected } };
 }
