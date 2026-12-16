@@ -63,7 +63,7 @@ jobs:
       # Even a warm browser cache needs the runner's system libraries.
       - run: npx playwright install --with-deps ${{ matrix.engine }}
       - run: npm run build
-      - run: npm run test:e2e -- --project=${{ matrix.project }}
+      - run: npm run test:e2e -- --project=${{ matrix.project }} --workers=4
 
   # Preserve the existing required check name across both projects.
   browser-tests:
