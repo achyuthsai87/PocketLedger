@@ -196,7 +196,11 @@ export function Sheet({ open: openProp, onClose, title, children, footer }: { op
     const prev = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
-    const t = window.setTimeout(() => ref.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true }), 60);
+    const t = window.setTimeout(() => {
+      const sheet = ref.current;
+      if (!sheet || sheet.contains(document.activeElement)) return;
+      sheet.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
+    }, 60);
     return () => {
       document.removeEventListener('keydown', onKey);
       window.clearTimeout(t);

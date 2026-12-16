@@ -38,7 +38,9 @@ export function SubscriptionsCard({ onOpen }: { onOpen: (id: string) => void }) 
             {found.map((c) => (
               <li key={c.merchant} className="tnum flex min-h-11 items-center justify-between gap-3 py-1.5 text-[15px]">
                 <span className="min-w-0"><span className="block truncate">{c.merchant}</span><span className="muted block text-[13px]">{c.count} charges of about {m(c.amountMinor)} · last {fmt.date(c.lastDate, 'short')}</span></span>
-                <span>≈ {m(c.yearlyMinor)}/yr</span>
+                {c.yearlyMinor === null
+                  ? <span className="text-right text-[13px]">{m(c.netTotalMinor)} total after refunds</span>
+                  : <span>≈ {m(c.yearlyMinor)}/yr</span>}
               </li>
             ))}
           </ul>

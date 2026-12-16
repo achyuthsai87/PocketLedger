@@ -42,7 +42,7 @@ export function LeaksCard({ currency }: { currency: string }) {
           {leaks.subscriptions.length > 0 && (
             <li>
               <p className="font-semibold">Repeating charges with no recurring bill</p>
-              <p className="muted tnum text-[14px]">{leaks.subscriptions.slice(0, 4).map((s) => `${s.merchant} (${m(s.amountMinor)})`).join(', ')}{leaks.subscriptions.length > 4 ? ` and ${leaks.subscriptions.length - 4} more` : ''}. See Bills &amp; recurring.</p>
+              <p className="muted tnum text-[14px]">{leaks.subscriptions.slice(0, 4).map((s) => `${s.merchant} (${s.yearlyMinor === null ? `${m(s.netTotalMinor)} total after refunds` : m(s.amountMinor)})`).join(', ')}{leaks.subscriptions.length > 4 ? ` and ${leaks.subscriptions.length - 4} more` : ''}. See Bills &amp; recurring.</p>
             </li>
           )}
           {repeats.length > 0 && (

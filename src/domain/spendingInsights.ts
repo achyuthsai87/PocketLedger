@@ -1,6 +1,6 @@
 import { addDays, customPeriod, diffDays, lastMonths, periodContaining, shiftPeriod, type ISODate, type PeriodPrefs } from './dates';
 import { budgetHistory, spendingByCategory } from './budgets';
-import { isCounted, linesByEntry } from './journal';
+import { expenseCharges } from './purchases';
 import type { Budget, LedgerState } from './types';
 
 /**
@@ -23,7 +23,7 @@ export interface Insight {
   /** Amount this period (or the single purchase, or the repeats' total). */
   currentMinor: number;
   previousMinor?: number;
-  /** Change as a fraction of the earlier amount (0.25 = 25% more); null when it started from zero. */
+  /** Change as a fraction of the earlier amount (0.25 = 25% more); null for net refunds or a zero baseline. */
   change?: number | null;
   count?: number;
   months?: number;
@@ -40,40 +40,6 @@ export interface InsightsResult {
 export const MIN_DAYS_FOR_COMPARISON = 7;
 const CHANGE_MIN = 0.2;
 const MATERIAL_SHARE = 0.05;
-
-interface Spend { entryId: string; date: ISODate; amountMinor: number; merchant: string }
-
-/**
- * Purchase insights use the amount actually kept after linked refunds.
- * A refund in the same configured reporting month reduces that month's purchase insight;
- * a later-month refund is not retroactively applied to the earlier month's
- * purchase. Monthly category comparisons already use refund-date net totals.
- */
-function expenseEntries(state: Pick<LedgerState, 'categories' | 'entries' | 'postings'>, currency: string, asOf: ISODate, prefs: PeriodPrefs): Spend[] {
-  const expenseCats = new Set(state.categories.filter((c) => c.type === 'expense').map((c) => c.id));
-  const lines = linesByEntry(state.postings);
-  const entries = new Map(state.entries.map((e) => [e.id, e]));
-  const refunds = new Map<string, number>();
-  for (const e of state.entries) {
-    if (e.kind !== 'refund' || !e.refundOfId || !isCounted(e) || e.date > asOf) continue;
-    const purchase = entries.get(e.refundOfId);
-    if (!purchase || purchase.kind !== 'expense' || !isCounted(purchase)) continue;
-    // Respect the user's configured month start.
-    if (periodContaining('month', e.date, prefs).start !== periodContaining('month', purchase.date, prefs).start) continue;
-    const refunded = (lines.get(e.id) ?? []).reduce((total, l) =>
-      total + (l.ledgerKind === 'category' && l.currencyCode === currency && expenseCats.has(l.ledgerId) && l.amountMinor < 0 ? -l.amountMinor : 0), 0);
-    if (refunded) refunds.set(purchase.id, (refunds.get(purchase.id) ?? 0) + refunded);
-  }
-  const out: Spend[] = [];
-  for (const e of state.entries) {
-    if (e.kind !== 'expense' || !isCounted(e)) continue;
-    let amount = 0;
-    for (const l of lines.get(e.id) ?? []) if (l.ledgerKind === 'category' && l.currencyCode === currency && expenseCats.has(l.ledgerId) && l.amountMinor > 0) amount += l.amountMinor;
-    const net = Math.max(amount - (refunds.get(e.id) ?? 0), 0);
-    if (net > 0) out.push({ entryId: e.id, date: e.date, amountMinor: net, merchant: (e.merchant ?? '').trim() });
-  }
-  return out;
-}
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -103,7 +69,7 @@ export function spendingInsights(
       if (Math.abs(diff) < material || Math.abs(diff) === 0) continue;
       if (old > 0 && Math.abs(diff) / old < CHANGE_MIN) continue;
       if (old <= 0 && diff <= 0) continue;
-      insights.push({ kind: diff > 0 ? 'increase' : 'decrease', currency, categoryId: id, currentMinor: cur, previousMinor: old, change: old > 0 ? diff / old : null });
+      insights.push({ kind: diff > 0 ? 'increase' : 'decrease', currency, categoryId: id, currentMinor: cur, previousMinor: old, change: old > 0 && cur >= 0 ? diff / old : null });
     }
 
     // Three falls in a row, using complete months only.
@@ -115,7 +81,12 @@ export function spendingInsights(
     }
   }
 
-  const all = expenseEntries(state, currency, today, prefs);
+  // Only purchases in the current month enter the monthly ranking. As of
+  // today their refunds cannot lie in a later month. Rolling windows are
+  // independent of the reporting calendar.
+  const all = expenseCharges(state, currency, today)
+    .filter(c => c.netMinor > 0)
+    .map(c => ({ ...c, amountMinor: c.netMinor }));
   const monthSpend = all.filter((s) => s.date >= month.start && s.date <= today);
   const monthTotal = monthSpend.reduce((s, x) => s + x.amountMinor, 0);
   if (monthSpend.length >= 3) {
@@ -155,6 +126,12 @@ export interface DescribeCtx { money: (minor: number, currency: string) => strin
 export function describeInsight(i: Insight, c: DescribeCtx): string {
   const cat = i.categoryId ? c.categoryName(i.categoryId) : '';
   const pct = i.change != null ? `${Math.round(Math.abs(i.change) * 100)}%` : '';
+  if ((i.kind === 'increase' || i.kind === 'decrease') && (i.currentMinor < 0 || (i.previousMinor ?? 0) < 0)) {
+    const amount = (n: number) => n < 0
+      ? `refunds exceeded purchases by ${c.money(-n, i.currency)}`
+      : `net spending was ${c.money(n, i.currency)}`;
+    return `For ${cat} so far this month, ${amount(i.currentMinor)}. Over the same days last month, ${amount(i.previousMinor ?? 0)}.`;
+  }
   switch (i.kind) {
     case 'increase': return i.change == null ? `You’ve spent ${c.money(i.currentMinor, i.currency)} on ${cat} so far this month, and nothing in the same days last month.` : `You’ve spent ${pct} more on ${cat} than in the same days last month (${c.money(i.currentMinor, i.currency)} vs ${c.money(i.previousMinor ?? 0, i.currency)}).`;
     case 'decrease': return `You’ve spent ${pct} less on ${cat} than in the same days last month (${c.money(i.currentMinor, i.currency)} vs ${c.money(i.previousMinor ?? 0, i.currency)}).`;
