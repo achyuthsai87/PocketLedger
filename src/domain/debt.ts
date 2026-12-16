@@ -219,7 +219,7 @@ export interface UpcomingPayment {
   accountId: string;
   currency: string;
   dueDate: ISODate;
-  /** Remaining minimum (or statement remainder once the minimum is met). Null when unknown. */
+  /** Remaining minimum (or statement remainder once the minimum is met). Null when unknown; 0 when the usual minimum was already paid this cycle (estimates only). */
   amountMinor: number | null;
   /** statement: from a recorded statement; loan: from the loan schedule; estimate: from the card's usual due day. */
   source: 'statement' | 'loan' | 'estimate';
@@ -280,7 +280,16 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
         const { y, m } = parts(today);
         let due = makeDate(y, m, Math.min(d.paymentDueDay, daysInMonth(y, m)));
         if (due < today) due = addMonths(due, 1, d.paymentDueDay);
-        if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: d.minimumPaymentMinor != null ? Math.min(d.minimumPaymentMinor, owed) : null, source: 'estimate', label: 'minimum', status: reminderStatus(today, due, leadDays) });
+        // Money already paid toward the card since the previous due date counts toward this minimum.
+        const since = addMonths(due, -1, d.paymentDueDay);
+        let paidSince = 0;
+        for (const e of state.entries) {
+          if (!isCounted(e) || e.date <= since || e.date > today) continue;
+          const pay = paymentTo(a.id, e, lines.get(e.id) ?? []);
+          if (pay) paidSince += pay.amountMinor;
+        }
+        const minLeft = d.minimumPaymentMinor != null ? Math.min(Math.max(d.minimumPaymentMinor - paidSince, 0), owed) : null;
+        if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: minLeft, source: 'estimate', label: 'minimum', status: reminderStatus(today, due, leadDays) });
       }
     } else if (d.nextPaymentDate) {
       const freq = d.paymentFrequency ?? 'monthly';

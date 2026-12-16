@@ -23,6 +23,7 @@ import { Onboarding } from '@/features/onboarding/Onboarding';
 import { EntrySheet } from '@/features/transactions/EntrySheet';
 import { TxDetail } from '@/features/transactions/TxDetail';
 import { UpdatePrompt } from './UpdatePrompt';
+import { ReminderPopup } from './ReminderPopup';
 import { UpdateProvider } from './updates';
 import { SyncProvider } from './sync';
 import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from './splash';
@@ -222,6 +223,7 @@ function Shell() {
         </>
       )}
       <UpdatePrompt />
+      {!needsOnboarding && <ReminderPopup />}
       <SheetHost />
       <ConfirmHost />
       <Toaster />
