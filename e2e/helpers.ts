@@ -63,3 +63,21 @@ export async function expectHome(page: Page, v: { cash: string; owed: string; wo
   await expect(stat(page, 'Savings rate')).toHaveText(v.rate);
 }
 
+
+// Navigation appears after the first account. The sample loader sets onboarded
+// only after writing the final statement and payment.
+export async function exploreSample(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await expect.poll(() => page.evaluate(() => new Promise<boolean>((resolve, reject) => {
+    const open = indexedDB.open('pocketledger');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const settings = db.transaction('settings').objectStore('settings').get('app');
+      settings.onsuccess = () => resolve(settings.result?.onboarded === true);
+      settings.onerror = () => reject(settings.error);
+      db.close();
+    };
+  })), { timeout: 30_000 }).toBe(true);
+}

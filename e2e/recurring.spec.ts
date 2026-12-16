@@ -1,9 +1,9 @@
+import { exploreSample } from './helpers';
 import { expect, test } from '@playwright/test';
 
 /** Recurring rules and the payoff planner, end to end. */
 test('a bill due today shows on Home, records once, and survives a reload', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await exploreSample(page);
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
   await nav.getByRole('link', { name: 'More' }).click();
   await page.getByRole('link', { name: /Bills & recurring/ }).click();
@@ -33,8 +33,7 @@ test('a bill due today shows on Home, records once, and survives a reload', asyn
 });
 
 test('the payoff planner estimates from a card’s recorded rate and minimum', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await exploreSample(page);
   await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'More' }).click();
   await page.getByRole('link', { name: /Debt payoff planner/ }).click();
   await expect(page).toHaveURL(/#\/planner$/);
