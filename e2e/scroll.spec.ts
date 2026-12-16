@@ -81,3 +81,19 @@ test('a screen opened by tapping into it starts at the top; the Back arrow retur
   await expect.poll(top).toBe(0);
 });
 
+test('primary tabs share one history entry and nested sections still go back', async ({ page }) => {
+  await exploreSample(page);
+  const nav = page.getByRole('navigation', { name: 'Main' }).last();
+  const length = () => page.evaluate(() => history.length);
+  const initial = await length();
+  for (const tab of ['Transactions', 'Analytics', 'Budget', 'Home', 'More']) {
+    const link = nav.getByRole('link', { name: tab });
+    await link.click();
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    expect(await length()).toBe(initial);
+  }
+  await page.locator('#main a[href="#/accounts"]').first().click();
+  await expect(page).toHaveURL(/#\/accounts$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/more$/);
+});

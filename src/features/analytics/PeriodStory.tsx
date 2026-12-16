@@ -25,7 +25,8 @@ function Evidence({ id, period, currency }: { id: string; period: Period; curren
   );
 }
 
-export function PeriodStory({ report, detailed }: { report: Report; detailed: boolean }) {
+export function PeriodStory({ report, budgets }: { report: Report; budgets: { total: number; over: number; near: number } | null }) {
+  const [showDrivers, setShowDrivers] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
   const L = useLedger();
   const fmt = useFmt();
@@ -55,11 +56,18 @@ export function PeriodStory({ report, detailed }: { report: Report; detailed: bo
       <p className="text-xl font-semibold leading-tight">{headline}</p>
       {before && moves.length > 1 && <p>Net cash flow {delta === 0 ? 'matched the previous period' : `was ${m(Math.abs(delta))} ${delta > 0 ? 'higher' : 'lower'}`}{delta !== 0 ? ' than in the previous period' : ''}.</p>}
       {before && <p className="muted text-xs">{fmt.date(current.start)} – {fmt.date(current.end)} vs {fmt.date(previous.start)} – {fmt.date(previous.end)}</p>}
-      {!detailed && note && <p className="font-medium">{note}</p>}
+      {note && <p className="font-medium">{note}</p>}
       {s.refunds > 0 && <p>{m(s.grossSpending)} charged − {m(s.refunds)} refunded = {m(s.spending)} net spending.</p>}
-      {detailed && breakdown.length > 0 && (
+      {breakdown.length > 0 && (
+        <button type="button" className="min-h-11 font-semibold underline" aria-expanded={showDrivers} onClick={() => { setExpanded([]); setShowDrivers(v => !v); }}>
+          {showDrivers ? 'Hide breakdown' : 'See what drove this'}
+        </button>
+      )}
+      {showDrivers && breakdown.length > 0 && (
         <div className="divide-y divide-line">
           <h2 className="h2 py-2">{moves.length ? 'What changed' : 'Behind the totals'}</h2>
+          {before && <p className="py-2">Income {m(before.income)} → {m(s.income)} · Net spending {m(before.spending)} → {m(s.spending)}</p>}
+          {budgets && budgets.total > 0 && <p className="py-2">Monthly budgets · {budgets.over} over, {budgets.near} near the limit, {budgets.total - budgets.over - budgets.near} on track</p>}
           {breakdown.map(row => (
             <details key={row.id} className="py-2" onToggle={event => {
               const open = event.currentTarget.open;
