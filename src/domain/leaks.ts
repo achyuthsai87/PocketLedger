@@ -1,6 +1,7 @@
 import { addDays, diffDays, lastMonths, type ISODate, type PeriodPrefs } from './dates';
 import { categoryTotals } from './reports';
-import { expenseCharges, subscriptionCandidates, type SubscriptionCandidate } from './subscriptions';
+import { expenseCharges } from './purchases';
+import { subscriptionCandidates, type SubscriptionCandidate } from './subscriptions';
 import type { LedgerState, RecurringRule } from './types';
 
 /**
@@ -26,7 +27,8 @@ export const DUPLICATE_WINDOW_DAYS = 60;
 export function possibleDuplicates(state: Pick<LedgerState, 'categories' | 'entries' | 'postings'>, currency: string, today: ISODate): PossibleDuplicate[] {
   const since = addDays(today, -DUPLICATE_WINDOW_DAYS);
   const by = new Map<string, ReturnType<typeof expenseCharges>>();
-  for (const c of expenseCharges(state, currency)) {
+  for (const c of expenseCharges(state, currency, today)) {
+    if (!c.netMinor) continue;
     const m = c.merchant.trim().toLowerCase();
     if (!m || c.date < since || c.date > today) continue;
     const key = `${m}|${c.amountMinor}`;

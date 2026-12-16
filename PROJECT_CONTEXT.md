@@ -13,16 +13,16 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-Last verified production baseline before this change was v0.18.1 on 4260c7f, deployed by [run 49773195305](https://github.com/achyuthsai87/PocketLedger/actions/runs/49773195305). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
+Last verified production baseline before this change was v0.18.2 on de53b4e, deployed by [run 49781484501](https://github.com/achyuthsai87/PocketLedger/actions/runs/49781484501). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
 - #40 and #41 added and corrected opening reminders, minimum estimates and statement-linked pending reservations. See architecture decision 35.
 - v0.18.2 brings both Safe to Spend fixes together. See decision 36 for date boundaries, loan schedules, cash reservations and how overlapping budgets are interpreted. No stored financial records change.
-- Next audit rolling insights and cross-period refunds. Keep historical reports tied to their original reporting periods.
+- v0.18.3 corrects rolling purchase totals, the 90-day baseline, net refund comparisons and suggestions. Reports retain refund dates. See decision 37. Next focus on analytics clarity and everyday usability.
 
 Recent work:
 - #32: analytics/refund visibility, currency selection, savings scenario, settings retry, weighted savings rate and reliability improvements.
 - #33 v0.17.1: Safe to Spend reserves essential budget room, separates discretionary room, prorates active custom budgets and avoids overlapping recurring bill reservations. All-spending budgets remain conservative.
 - #34 v0.17.2: emergency-fund estimate averages completed months with recorded essential spending rather than treating missing data as zero.
-- #35: same-reporting-month linked refunds reduce purchase-based insights, including custom month boundaries. Later-period refunds do not rewrite historical purchase insights. Rolling-window refund treatment is a follow-up audit candidate.
+- #35: same-reporting-month linked refunds reduce purchase-based insights, including custom month boundaries. Later-period refunds do not rewrite historical purchase insights. Rolling windows are covered in decision 37.
 - #36: reconciliation component test waits for Dexie live-query UI refresh after database commit. No production calculation change.
 - #37 v0.17.3: budget forecast counts confirmed and still-due recurring bills once, large one-off purchases (>=30% of budget) once, and extrapolates only everyday net spending. Early-period everyday forecasts withheld. Budget UI and alerts share logic. Smaller manually entered fixed bills can still be misclassified; threshold is a documented heuristic. Do not spend time perfecting this before higher-priority fixes.
 
@@ -30,7 +30,7 @@ Recent work:
 Current phase: fix existing issues, not feature expansion or AI.
 1. Initial audit completed in v0.18.1. Recheck credit-card minimum-payment estimates, due-date reminders, linked/partial payments, statement vs current balance, zero balances, due-day boundaries and duplicate Safe to Spend reservations. Known limitations: fixed minimums in long projections, monthly APR/12 rather than issuer daily balance. Distinguish actual statement values from estimates. Reproduce problems before changing code.
 2. Safe to Spend audit completed for v0.18.2. Keep unlinked recurring bills and pending purchases separate unless there is evidence they are the same payment.
-3. Audit rolling spending insights and refunds across reporting periods; preserve reporting policy and distinguish historical reports from rolling behavioral insights.
+3. Cross-period refund audit completed for v0.18.3. Only explicitly linked posted refunds through the analysis date can change purchase-level insights.
 4. Improve analytics and everyday usability after correctness. Home answers what matters now; Analytics explains why; individual screens enable action. Show useful conclusions first, details on demand. Keep navigation familiar.
 5. Polish visual consistency: premium, restrained, soft lavender/pastel and white surfaces, subtle texture, elegant typography, rounded cards, delicate navigation, readable pastel charts, meaningful motion and reduced-motion support. References: Budget App by InnerGrow (https://apps.apple.com/us/app/budget-app-spending-tracker/id1525179720), Apple Wallet/Health, Things 3. Inspiration, not a pixel-for-pixel clone. Preserve accessibility and existing launch logo animation. Avoid redesigning unrelated screens during bug fixes.
 
@@ -44,6 +44,6 @@ Current phase: fix existing issues, not feature expansion or AI.
 
 ## Assistant working agreement
 Read latest repository and relevant code/tests/docs. Use direct GitHub tools when available rather than repeatedly handing work back to the owner. Identify reproducible issue, explain impact, make smallest coherent change on a separate branch, add regression tests, update relevant documentation. Do not rewrite architecture, remove features, change financial semantics silently, bypass failing checks or commit user data.
-Run npm run verify and npm run test:e2e when environment supports them; use relevant time-zone tests (Denver/Auckland) for calendar logic. Check GitHub checks and browser-tests on exact latest PR head. If merge authorized, require both successful and mergeable, merge with expected head SHA, then verify resulting main GitHub Pages deployment. If failed, inspect logs and report actionable cause; distinguish local tests, CI, deployment and actual device testing. Never claim manual device testing without doing it.
+Run npm run verify and npm run test:e2e when environment supports them; use relevant time-zone tests (America/Denver and Asia/Kolkata) for calendar logic. Check GitHub checks and browser-tests on exact latest PR head. If merge authorized, require both successful and mergeable, merge with expected head SHA, then verify resulting main GitHub Pages deployment. If failed, inspect logs and report actionable cause; distinguish local tests, CI, deployment and actual device testing. Never claim manual device testing without doing it.
 Do not assume prior merge permission applies to unrelated PRs. If ongoing monitoring is requested and available, set up a verified automation and notify on terminal success or actionable failure; stop after completion. Otherwise state monitoring limitation, do not promise background work. Owner prefers proactive completion updates, not repeated requests to check status.
 Keep this document current after meaningful decisions; avoid duplicating detailed architecture and known-issue docs. If documentation conflicts with code, investigate and report rather than blindly follow stale text. Ask only when a material decision or permission is missing.

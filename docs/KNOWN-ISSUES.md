@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.18.2.
+Kept up to date as work continues. Last updated for v0.18.3.
 
 ## Open
 
@@ -9,6 +9,11 @@ Kept up to date as work continues. Last updated for v0.18.2.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.18.3
+
+- Cross-month linked refunds now reduce rolling merchant totals and the 90-day purchase baseline. Net refund comparisons show amounts without misleading percentages.
+- Fully reversed charges no longer trigger duplicate warnings or an annual estimate for a fully refunded subscription pattern. Partially refunded patterns show observed net cost.
 
 ## Fixed in 0.18.2
 
