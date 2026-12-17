@@ -108,7 +108,7 @@ test('primary tabs share one history entry and nested sections still go back', a
   await expect(page).toHaveURL(/#\/more$/);
 });
 
-test('Edit consumes the transaction detail step without moving the list', async ({ page }) => {
+test('Edit reuses the transaction detail step without moving the list', async ({ page }) => {
   await setUpLedger(page);
   await page.setViewportSize({ width: 390, height: 420 });
   await page.goto('/#/transactions');
@@ -123,11 +123,15 @@ test('Edit consumes the transaction detail step without moving the list', async 
   const before = await top();
   const key = await page.evaluate(() => history.state?.key);
   await row.click();
-  await expect.poll(() => page.evaluate(() => history.state?.pocketLedgerDetail)).toBe(true);
+  await expect.poll(() => page.evaluate(() => history.state?.pocketLedgerLayer)).toBe(1);
   const length = await page.evaluate(() => history.length);
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => history.state?.pocketLedgerDetail)).toBeUndefined();
+  expect(await page.evaluate(() => history.state?.pocketLedgerLayer)).toBe(1);
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/transactions$/);
+  expect(await page.evaluate(() => history.state?.pocketLedgerLayer)).toBeUndefined();
   expect(await page.evaluate(() => history.state?.key)).toBe(key);
   expect(await page.evaluate(() => history.length)).toBe(length);
   await expect.poll(top).toBe(before);

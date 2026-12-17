@@ -29,7 +29,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] 1 · FEED-01–03. See write-feedback, notices and recurring component tests. Inject failed writes, rapid taps, partial disconnect and Undo failures. Announce errors and deduplicate feedback.
 - [x] 2 · NAV-01/06. See e2e/scroll.spec.ts for repeated Back, direct links and transaction Edit history.
 - [x] 3 · NAV-03, SHEET-02–04. See modal-layer, entry-sheet and budget component tests plus sheet and update browser tests.
-- [ ] 4 · NAV-02. Close picker, then top sheet, then route across all sheet types.
+- [x] 4 · NAV-02. See back-dismiss, back, holdings and scroll tests for picker, draft, confirmation, sheet and route order.
 - [ ] 5 · NAV-04/05. Restore matching filters, sections and scroll. Re-tap to top.
 - [ ] 6 · LIFE-01–04. Test stale draft rejection, foreground reminders, midnight and sync timing in Denver and Kolkata.
 - [ ] 7 · PERF-01–03. Benchmark 5k and 20k synthetic entries, zero idle redraws, 5k search under 50ms and save under 200ms.

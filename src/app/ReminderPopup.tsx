@@ -1,3 +1,4 @@
+import { useBackDismiss } from './backDismiss';
 import { useModalLayer } from './modalLayer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing } from 'lucide-react';
@@ -50,6 +51,7 @@ export function ReminderPopup() {
     setItems([]);
   };
   useModalLayer(panel, open, close);
+  useBackDismiss(open, close);
 
   return (
     <AnimatePresence>

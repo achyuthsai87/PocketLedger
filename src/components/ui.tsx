@@ -1,3 +1,4 @@
+import { useBackDismiss } from '@/app/backDismiss';
 import { createPortal } from 'react-dom';
 import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
@@ -192,6 +193,8 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
     onClose();
   };
   useModalLayer(ref, open, requestClose, dirty, busy);
+  useBackDismiss(open, requestClose, dirty || busy);
+  useBackDismiss(open && entry === 'picker', requestClose, busy);
   const [view, setView] = useState<{ top: number; height: number } | null>(null);
   // While a sheet is open the page behind it stays put. On iPhone the keyboard doesn't shrink the page, so Safari
   // scrolls it to reveal the field: follow the visible area instead and keep the sheet inside it.
@@ -256,6 +259,7 @@ function ConfirmDialog({ c }: { c: NonNullable<ReturnType<typeof useUI>['confirm
   const { resolveConfirm } = useUI();
   const ref = useRef<HTMLDivElement>(null);
   useModalLayer(ref, true, () => resolveConfirm(false));
+  useBackDismiss(true, () => resolveConfirm(false));
   const [typed, setTyped] = useState('');
   return (
     <div data-overlay className="fixed inset-0 z-[90] grid place-items-center p-6" role="presentation">

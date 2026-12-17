@@ -15,6 +15,12 @@ test('an investment account lists holdings with gain, and they survive a reload'
   await page.getByRole('link', { name: /Brokerage/ }).first().click();
 
   await expect(page.getByText('No holdings yet')).toBeVisible();
+  const accountUrl = page.url();
+  await page.getByRole('button', { name: 'Add holding' }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(accountUrl);
   await page.getByRole('button', { name: 'Add holding' }).first().click();
   await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
   await page.getByLabel('Name', { exact: true }).fill('Index fund');

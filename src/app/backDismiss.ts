@@ -1,0 +1,86 @@
+import { useLayoutEffect, useRef } from 'react';
+
+type Layer = { close: () => void; guarded: boolean };
+const stack: Layer[] = [];
+let active = false;
+let expected: number | null = null;
+let route = '';
+let depth = 0;
+
+// Only depth is stored. Keep the router's existing key, state and URL intact.
+function marker() {
+  const value = history.state?.pocketLedgerLayer;
+  return Number.isSafeInteger(value) && value > 0 ? value as number : 0;
+}
+
+// Run after the entire React commit. A detail replaced by Edit or Copy in
+// that commit inherits its slot without an asynchronous Back racing the form.
+function reconcile() {
+  if (!active || expected !== null) return;
+  if (!depth || route !== location.href) {
+    route = location.href;
+    depth = marker();
+  }
+  if (depth > stack.length) {
+    // Serialize programmatic traversals. A new picker may open before this POP.
+    expected = stack.length;
+    history.go(expected - depth);
+    return;
+  }
+  while (depth < stack.length) {
+    history.pushState({ ...history.state, pocketLedgerLayer: depth + 1 }, '');
+    depth++;
+  }
+}
+
+function onPop(event: PopStateEvent) {
+  const next = marker();
+  if (route !== location.href || (!depth && !next)) {
+    // An actual route change belongs to HashRouter.
+    expected = null;
+    depth = 0;
+    return;
+  }
+  // A same-route layer traversal must not re-run router scroll restoration.
+  event.stopImmediatePropagation();
+  const previous = depth;
+  depth = next;
+  const programmatic = expected === next;
+  expected = null;
+  if (programmatic || next >= previous || !stack.length) {
+    reconcile();
+    return;
+  }
+  const top = stack[stack.length - 1]!;
+  // A pending write or a discard decision keeps the form open. Restore its
+  // slot immediately, before a confirmation gets its own Back step.
+  if (top.guarded) reconcile();
+  top.close();
+}
+
+export function useBackHistory() {
+  useLayoutEffect(() => {
+    active = true;
+    window.addEventListener('popstate', onPop, true);
+    queueMicrotask(reconcile);
+    return () => {
+      active = false;
+      window.removeEventListener('popstate', onPop, true);
+    };
+  }, []);
+}
+
+export function useBackDismiss(open: boolean, close: () => void, guarded = false) {
+  const layer = useRef<Layer>({ close, guarded });
+  useLayoutEffect(() => { Object.assign(layer.current, { close, guarded }); });
+  useLayoutEffect(() => {
+    if (!open) return;
+    const item = layer.current;
+    stack.push(item);
+    queueMicrotask(reconcile);
+    return () => {
+      stack.splice(stack.indexOf(item), 1);
+      queueMicrotask(reconcile);
+    };
+  }, [open]);
+}
