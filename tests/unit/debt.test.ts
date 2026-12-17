@@ -56,6 +56,17 @@ describe('credit utilization', () => {
     expect(validateAccountInput({ ...base, debt: { last4: '4242424242424242' } }).last4).toMatch(/last 4/);
     expect(validateAccountInput({ ...base, debt: { last4: '4242' } }).last4).toBeUndefined();
   });
+
+  it('lets a card start in credit, but not a loan', () => {
+    const card = { name: 'Visa', accountType: 'credit_card' as const, currencyCode: 'USD', openingBalanceMinor: 4_500, openingDate: '2026-01-01' };
+    expect(validateAccountInput(card).openingBalanceMinor).toBeUndefined();
+    expect(validateAccountInput({ ...card, name: 'Car', accountType: 'auto_loan' }).openingBalanceMinor).toMatch(/what you owe/);
+    const b = new Book();
+    const visa = b.account('Visa', 'credit_card', 4_500);
+    const s = cardSnapshot(visa, accountBalance(visa, b.state) ?? 0, '2026-06-01');
+    expect(s.owedMinor).toBe(-4_500); // negative: in credit
+    expect(s.utilization).toBe(s.limitMinor ? 0 : null);
+  });
 });
 
 describe('statements and payments', () => {

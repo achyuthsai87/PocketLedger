@@ -4,7 +4,44 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { createHash } from 'node:crypto';
+import type { Plugin } from 'vite';
 import pkg from './package.json' with { type: 'json' };
+
+/**
+ * A Content-Security-Policy for the built app: its own files, the inline startup scripts in
+ * index.html by their exact hash, and the user's own Apps Script (which redirects to
+ * script.googleusercontent.com). Nothing else can run or be contacted. Built only, because the
+ * dev server injects scripts of its own.
+ */
+function contentSecurityPolicy(): Plugin {
+  return {
+    name: 'pocketledger-csp',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+          .map((m) => `'sha256-${createHash('sha256').update(m[1] ?? '').digest('base64')}'`);
+        const policy = [
+          "default-src 'self'",
+          `script-src 'self' ${hashes.join(' ')}`,
+          // Animations and layout set style attributes at runtime.
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data: blob:",
+          "font-src 'self' data:",
+          "connect-src 'self' https://script.google.com https://script.googleusercontent.com",
+          "worker-src 'self'",
+          "manifest-src 'self'",
+          "object-src 'none'",
+          "base-uri 'none'",
+          "form-action 'none'",
+        ].join('; ');
+        return html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`);
+      },
+    },
+  };
+}
 
 // base './' keeps every asset path relative, so the same build works on
 // GitHub Pages under any repository name and in a local preview.
@@ -16,6 +53,7 @@ export default defineConfig({
   // Recharts is split into its own lazily loaded chunk; the app shell stays under this limit.
   build: { chunkSizeWarningLimit: 700 },
   plugins: [
+    contentSecurityPolicy(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -40,7 +78,7 @@ export default defineConfig({
       workbox: {
         // Only the app's own files are cached. Financial data lives in
         // IndexedDB and is never stored in, or served from, this cache.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ttf}'],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
         runtimeCaching: [],

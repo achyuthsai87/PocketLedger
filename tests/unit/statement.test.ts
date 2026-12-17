@@ -3,6 +3,11 @@ import { Book } from '../helpers';
 import { customPeriod } from '@/domain/dates';
 import { buildStatement } from '@/domain/statement';
 import { pdfMoney, pdfText, statementPdf } from '@/features/backup/statementPdf';
+import regularData from '@/assets/fonts/NotoSans-400Regular.ttf?inline';
+import boldData from '@/assets/fonts/NotoSans-700Bold.ttf?inline';
+
+const bytes64 = (dataUrl: string) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer;
+const diskFonts = async () => ({ regular: bytes64(regularData), bold: bytes64(boldData) });
 
 function setup() {
   const b = new Book();
@@ -49,5 +54,14 @@ describe('PDF statement', () => {
     expect(pdfText('Café → 東京 🍣')).toBe('Café -> ?? ?');
     expect(pdfMoney(12345650, 'INR', 'en-IN')).toMatch(/^INR\s?1,23,456\.50$/);
     expect(pdfMoney(123456, 'EUR', 'de-DE')).toBe('1.234,56 €');
+  });
+
+  it('embeds Noto Sans so rupees, Polish and Cyrillic print as written', async () => {
+    expect(pdfText('Łódź Щука 東京', 'noto')).toBe('Łódź Щука ??');
+    expect(pdfMoney(12345650, 'INR', 'en-IN', 'noto')).toBe('₹1,23,456.50');
+    const bytes = await statementPdf(buildStatement(setup().b.state, may, 'USD'), { locale: 'en-US', periodLabel: 'May 2026', generatedOn: 'Jun 1, 2026', date: (d) => d }, diskFonts);
+    const raw = new TextDecoder('latin1').decode(bytes);
+    expect(raw).toMatch(/\/FontFile2/);
+    expect(raw).toMatch(/NotoSans/);
   });
 });

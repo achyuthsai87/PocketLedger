@@ -121,7 +121,8 @@ export function validateAccountInput(input: AccountInput, opts: { hasEntries?: b
   validateAccountFields(e, input);
   if (!e.currencyCode && opts.hasEntries && opts.current && opts.current.currencyCode !== input.currencyCode) e.currencyCode = 'The currency can’t change once an account has entries.';
   if (!isMinor(input.openingBalanceMinor)) e.openingBalanceMinor = 'Enter a valid opening balance.';
-  else if (ACCOUNT_TYPES[input.accountType]?.liability && input.openingBalanceMinor > 0) e.openingBalanceMinor = 'Enter what you owe as a positive amount.';
+  // Only a card can start in credit (an overpayment the issuer owes back); a loan can't.
+  else if (ACCOUNT_TYPES[input.accountType]?.liability && input.accountType !== 'credit_card' && input.openingBalanceMinor > 0) e.openingBalanceMinor = 'Enter what you owe as a positive amount.';
   return e;
 }
 

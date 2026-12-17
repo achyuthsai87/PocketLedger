@@ -158,15 +158,24 @@ export function useFmt(): Fmt {
       weekdayName: { weekday: 'long' },
       weekdayShort: { weekday: 'short' },
     };
+    // Building an Intl formatter is slow; long lists format hundreds of dates. One per style.
+    const dateFormats = new Map<string, Intl.DateTimeFormat>();
+    const dateFormat = (style: keyof typeof styles) => {
+      let f = dateFormats.get(style);
+      if (!f) dateFormats.set(style, (f = new Intl.DateTimeFormat(loc, { ...styles[style], timeZone: 'UTC' })));
+      return f;
+    };
+    let timeFormat: Intl.DateTimeFormat | null = null;
     return {
       money: (minor, currency = settings.baseCurrency, opts) => formatMoney(minor, currency, loc, opts),
-      date: (iso, style = 'medium') => new Intl.DateTimeFormat(loc, { ...styles[style], timeZone: 'UTC' }).format(dateOf(iso)),
+      date: (iso, style = 'medium') => dateFormat(style).format(dateOf(iso)),
       pct: (x, digits = 0) => (x === null || !Number.isFinite(x) ? 'N/A' : new Intl.NumberFormat(loc, { style: 'percent', maximumFractionDigits: digits }).format(x)),
       time: (ts) => {
         const d = new Date(ts);
         if (Number.isNaN(d.getTime())) return '';
         try {
-          return new Intl.DateTimeFormat(loc, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone }).format(d);
+          timeFormat ??= new Intl.DateTimeFormat(loc, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone });
+          return timeFormat.format(d);
         } catch {
           return d.toLocaleString(loc);
         }

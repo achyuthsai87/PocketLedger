@@ -1,5 +1,5 @@
 import { linesByEntry, transferParts } from './journal';
-import { addDays, diffDays, periodContaining, shiftPeriod, type ISODate, type Period } from './dates';
+import { addDays, addMonths, diffDays, periodContaining, shiftPeriod, type ISODate, type Period } from './dates';
 import { currencyExponent } from './money';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
@@ -177,6 +177,23 @@ function simulate(start: number, events: readonly ForecastEvent[], from: ISODate
   return points;
 }
 
+/** The first date on or after `from` that falls on `day` of its month (short months use their last day). */
+function nextDay(from: ISODate, day: number): ISODate {
+  const here = addMonths(from, 0, day);
+  return here >= from ? here : addMonths(from, 1, day);
+}
+
+/**
+ * When a charge on a card is paid from the bank: the cycle closes on the close day on or after
+ * the charge, and the payment is due on the next due day after that. Null when either day is unknown.
+ */
+export function cardPaymentDate(card: Account, chargeDate: ISODate): ISODate | null {
+  const close = card.debt?.statementCloseDay;
+  const due = card.debt?.paymentDueDay;
+  if (!close || !due) return null;
+  return nextDay(addDays(nextDay(chargeDate, close), 1), due);
+}
+
 const lowestOf = (points: readonly ForecastPoint[]): ForecastPoint => points.reduce((m, p) => (p.balanceMinor < m.balanceMinor ? p : m), points[0]!);
 
 export function cashForecast(input: SafeToSpendInput): CashForecast {
@@ -206,10 +223,26 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
       events.push({ date, label: it.label, kind: l.key === 'pending' ? 'pending' : 'recorded', amountMinor: -it.amountMinor, estimated: false, overdue: false });
     }
   }
+  // Posted entries dated after Safe to spend's period (it only looks to its own period's end).
+  const lines = linesByEntry(state.postings);
+  for (const e of state.entries) {
+    if (e.deletedAt || e.status !== 'posted' || e.date <= sts.period.end || e.date <= today || e.date > to) continue;
+    let out = 0;
+    let incoming = 0;
+    for (const p of lines.get(e.id) ?? []) {
+      if (p.ledgerKind !== 'account' || !spendableIds.has(p.ledgerId) || p.currencyCode !== currency) continue;
+      if (p.amountMinor < 0) out -= p.amountMinor; else incoming += p.amountMinor;
+    }
+    // Like Safe to spend: only money leaving counts. Recorded future pay could double a payday estimate.
+    const leaving = out - incoming;
+    if (leaving <= 0) continue;
+    events.push({ date: e.date, label: e.description || e.merchant || 'Recorded outflow', kind: 'recorded', amountMinor: -leaving, estimated: false, overdue: false });
+  }
   // Recurring rules: overdue ones are due today.
   const rules = input.recurring.filter((r) => !r.isPaused);
   const byId = new Map(state.accounts.map((a) => [a.id, a]));
   const ruleIncome: ISODate[] = [];
+  const cardCharges: { card: Account; date: ISODate; rule: (typeof rules)[number] }[] = [];
   for (const o of [...dueOccurrences(rules, today), ...upcomingOccurrences(rules, today, diffDays(today, to))]) {
     const { rule } = o;
     const from = byId.get(rule.accountId);
@@ -223,6 +256,7 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
       events.push({ ...common, kind: nearPayday ? 'pay' : 'income', amountMinor: rule.amountMinor });
     } else if (rule.kind === 'expense') {
       if (spendableIds.has(rule.accountId)) events.push({ ...common, kind: 'bill', amountMinor: -rule.amountMinor });
+      else if (from.accountType === 'credit_card') cardCharges.push({ card: from, date: o.date, rule });
     } else {
       const dest = rule.toAccountId ? byId.get(rule.toAccountId) : undefined;
       if (!dest || dest.currencyCode !== currency || spendableIds.has(rule.accountId) === spendableIds.has(dest.id)) continue;
@@ -241,6 +275,19 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
     const until = sts.commitments.reduce<ISODate>((m, c) => (c.date > m ? c.date : m), sts.period.end);
     if (until < to) cardPaymentsUntil = until;
   }
+  // A bill charged to a card leaves the bank when that card's bill is paid. Charges already on a
+  // recorded statement are in its payment above; later ones are added on their own due date.
+  const lastClose = new Map<string, ISODate>();
+  for (const s of state.statements) if (s.statementDate > (lastClose.get(s.accountId) ?? '')) lastClose.set(s.accountId, s.statementDate);
+  const unplaced = new Set<string>();
+  for (const c of cardCharges) {
+    if (c.date <= (lastClose.get(c.card.id) ?? '')) continue;
+    const due = cardPaymentDate(c.card, c.date < today ? today : c.date);
+    if (!due) { unplaced.add(c.card.name); continue; }
+    if (due > to) continue;
+    events.push({ date: due, label: `${c.rule.name} (paid with ${c.card.name})`, kind: 'card', amountMinor: -c.rule.amountMinor, estimated: true, overdue: false, frequency: c.rule.frequency, recurringRuleId: c.rule.id });
+  }
+  if (unplaced.size) limitations.push(`Bills charged to ${[...unplaced].sort().join(', ')} aren’t counted because the card’s statement and due days aren’t set. Add them in the card’s details.`);
   // Paydays without a recurring income rule: estimated from recent pay, low end counted.
   const pay = schedule ? estimatePay(state, currency, schedule, today) : null;
   for (const d of paydays) {

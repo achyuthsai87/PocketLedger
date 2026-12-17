@@ -154,3 +154,27 @@ describe('spending by day', () => {
     expect(spendingByDay(new Book().state, 'USD', TODAY, DEFAULT_PERIOD_PREFS).previous).toEqual([]);
   });
 });
+
+describe('forecast gaps closed in the audit', () => {
+  it('counts money already recorded for a date after the Safe to spend period', () => {
+    const { b, chk } = setup();
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 45_000, date: '2027-01-05', categoryId: 'sys-groceries', description: 'Booked flight' });
+    const f = run(b);
+    expect(f.events).toContainEqual(expect.objectContaining({ date: '2027-01-05', kind: 'recorded', amountMinor: -45_000 }));
+  });
+
+  it('puts a bill charged to a card on that card’s next due date', () => {
+    const { b } = setup();
+    const visa = b.account('Visa', 'credit_card', 0, { debt: { statementCloseDay: 25, paymentDueDay: 18 } });
+    const f = run(b, { recurring: [rule({ accountId: visa.id, name: 'Streaming', amountMinor: 1_599, startDate: '2026-12-14' })] });
+    expect(f.events).toContainEqual(expect.objectContaining({ date: '2027-01-18', kind: 'card', amountMinor: -1_599, estimated: true, label: 'Streaming (paid with Visa)' }));
+  });
+
+  it('says so when a card has no statement or due day to place its bills', () => {
+    const { b } = setup();
+    const visa = b.account('Visa', 'credit_card', 0);
+    const f = run(b, { recurring: [rule({ accountId: visa.id, name: 'Streaming', amountMinor: 1_599 })] });
+    expect(f.events.some((e) => e.label.startsWith('Streaming'))).toBe(false);
+    expect(f.limitations.join(' ')).toMatch(/charged to Visa/);
+  });
+});
