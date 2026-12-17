@@ -67,11 +67,11 @@ test('Update now switches to the new version', async ({ page }) => {
 
     // One button: Check for updates turns into Update now when a new version is found.
     await page.getByRole('button', { name: 'Check for updates' }).click({ timeout: 10_000 });
-    await expect(page.getByRole('button', { name: 'Update now' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: 'Update now', exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
     await expect(page.getByText('A new version is downloaded and ready.')).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'A new version of PocketLedger is ready.' })).toBeVisible();
-    await page.getByRole('button', { name: 'Update now' }).click();
+    await page.getByRole('button', { name: 'Update now', exact: true }).click();
     await expect(page.getByText('PocketLedger version 2.0.0-new')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('A new version of PocketLedger is ready.')).toHaveCount(0);
     await page.getByRole('button', { name: 'Check for updates' }).click({ timeout: 10_000 });

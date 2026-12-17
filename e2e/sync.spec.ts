@@ -121,8 +121,9 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   await page.getByLabel('Repeat backup password').fill('a long backup password');
   await page.getByLabel(/I’ve saved this password/).check();
   await page.getByRole('button', { name: 'Turn on daily backups' }).click();
-  await expect(page.getByText('Backup saved to Google Drive')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('Backup completed').first()).toBeVisible();
+  // The status line stays; the "Backup saved" notice goes after a few seconds, and on a busy runner the encryption
+  // can hold the page up long enough for it to come and go between checks. So wait for what stays.
+  await expect(page.getByText('Backup completed').first()).toBeVisible({ timeout: 30_000 });
   const files = script.drive.live(/^PocketLedger_/).map((f) => f.name);
   expect(files.filter((n) => /^PocketLedger_\d{4}-\d{2}-\d{2}\.json$/.test(n))).toHaveLength(1);
   expect(files).toContain('PocketLedger_latest.json');
