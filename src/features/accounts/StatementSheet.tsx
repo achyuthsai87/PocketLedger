@@ -171,7 +171,7 @@ export function AdjustSheet({ accountId, onClose }: { accountId: string; onClose
                 <li key={p.entry.id}>
                   <label className="flex min-h-12 items-center justify-between gap-3 py-1">
                     <span className="min-w-0"><span className="block truncate text-[15px]">{p.entry.description || p.entry.merchant || p.entry.payer || 'Pending entry'}</span><span className="muted block text-[13px]">{fmt.date(p.entry.date)}</span></span>
-                    <span className="flex items-center gap-3"><span className="tnum">{shown(p.amountMinor)}</span><input type="checkbox" className="size-5" checked={cleared.has(p.entry.id)} onChange={() => toggle(p.entry.id)} aria-label={`Already cleared at my bank: ${p.entry.description || p.entry.merchant || p.entry.payer || 'pending entry'}`} /></span>
+                    <span className="flex items-center gap-3"><span className="tnum">{shown(p.amountMinor)}</span><input type="checkbox" checked={cleared.has(p.entry.id)} onChange={() => toggle(p.entry.id)} aria-label={`Already cleared at my bank: ${p.entry.description || p.entry.merchant || p.entry.payer || 'pending entry'}`} /></span>
                   </label>
                 </li>
               ))}

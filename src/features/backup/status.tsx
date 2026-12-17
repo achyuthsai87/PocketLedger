@@ -41,7 +41,7 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
   const sync = async () => {
     try {
       const r = await s.syncNow();
-      if (r.held) toast('Sync is paused: see Backup & Sync.', { tone: 'error' });
+      if (r.held) toast('Sync is paused: see Backup & sync.', { tone: 'error' });
       else toast(r.conflicts ? `Synced. ${r.conflicts} record${r.conflicts === 1 ? '' : 's'} need your choice.` : 'Synced');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Sync failed. Your data here is safe.', { tone: 'error' });
@@ -71,7 +71,7 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
         <CloudOff className="mt-0.5 size-5 flex-none text-ink2" aria-hidden />
         <div className="flex-1">
           <p className="text-sm">Google Sheets sync and Drive backups are off. Your data is only on this device.</p>
-          {showLink && <Link to="/backup" className="btn mt-3">Set up Backup & Sync</Link>}
+          {showLink && <Link to="/backup" className="btn mt-3">Set up Backup & sync</Link>}
         </div>
       </div>
     );
@@ -92,8 +92,8 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
         {s.syncStatus === 'failed' && s.sync?.lastError && <p role="alert" className="mt-1 text-[13px] text-bad">{s.sync.lastError} The sheet is out of date until this works; your data here is safe.</p>}
         {s.syncStatus === 'waiting' && <p className="muted mt-1 text-[13px]">You’re offline. Changes are saved here and will sync when you’re back online.</p>}
         {s.syncStatus === 'paused' && <p className="muted mt-1 text-[13px]">Sync is paused on this device. Everything still saves here; daily Drive backups continue.</p>}
-        {s.syncStatus === 'secret' && <p className="mt-1 text-[13px] text-warn">Enter your secret on this device (Backup & Sync) to continue syncing. Your data here is safe.</p>}
-        {s.syncStatus === 'conflict' && <p className="mt-1 text-[13px] text-warn">A record changed on two devices. Both versions are kept: choose one in Backup & Sync.</p>}
+        {s.syncStatus === 'secret' && <p className="mt-1 text-[13px] text-warn">Enter your secret on this device (Backup & sync) to continue syncing. Your data here is safe.</p>}
+        {s.syncStatus === 'conflict' && <p className="mt-1 text-[13px] text-warn">A record changed on two devices. Both versions are kept: choose one in Backup & sync.</p>}
         {s.syncStatus === 'setup' ? (
           <>
             <p className="muted mt-1 text-[13px]">The first sync with your sheet didn’t finish (nothing here was changed).</p>
@@ -111,7 +111,7 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
           <StatusBadge tone={bl.tone}>{bl.text}</StatusBadge>
         </div>
         {s.backupStatus === 'off' ? (
-          <p className="muted mt-1 text-[13px]">Turn on encrypted daily backups in Backup & Sync.</p>
+          <p className="muted mt-1 text-[13px]">Turn on encrypted daily backups in Backup & sync.</p>
         ) : (
           <>
             <p className="muted mt-1 text-[13px]">
@@ -125,7 +125,7 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
           </>
         )}
       </div>
-      {showLink && <Link to="/backup" className="btn btn-ghost justify-start">Open Backup & Sync</Link>}
+      {showLink && <Link to="/backup" className="btn btn-ghost justify-start">Open Backup & sync</Link>}
     </div>
   );
 }

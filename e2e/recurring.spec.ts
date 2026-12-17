@@ -7,7 +7,7 @@ test('a bill due today shows on Home, records once, and survives a reload', asyn
   await (await openYou(page)).getByRole('link', { name: /Bills & recurring/ }).click();
   await expect(page).toHaveURL(/#\/recurring$/);
 
-  await page.getByRole('button', { name: 'New recurring' }).first().click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByLabel('Name')).toBeFocused();
   await page.getByLabel('Name').fill('Gym');
   await page.getByLabel('Amount', { exact: true }).fill('45');

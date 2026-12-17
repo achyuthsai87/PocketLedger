@@ -37,7 +37,7 @@ describe('Bills & recurring', () => {
   it('creates a rule from the sheet, and it shows as due without recording anything', async () => {
     const user = userEvent.setup();
     renderScreen();
-    await user.click((await screen.findAllByRole('button', { name: 'New recurring' }))[0]!);
+    await user.click(await screen.findByRole('button', { name: 'Add' }));
     const name = screen.getByLabelText('Name');
     await waitFor(() => expect(name).toHaveFocus());
     await user.type(name, 'Rent');

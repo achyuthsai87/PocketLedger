@@ -84,7 +84,7 @@ export function Settings() {
         </div>
       </Card>
       <SectionTitle title="Your data" />
-      <Card title="Backup & Sync"><SyncStatusPanel showLink /></Card>
+      <Card title="Backup & sync"><SyncStatusPanel showLink /></Card>
       <FileBackupCard />
       <UpdatesCard />
     </Page>
@@ -276,7 +276,7 @@ export function About() {
       <Card title="Privacy">
         <ul className="muted flex list-disc flex-col gap-1.5 pl-5 text-sm">
           <li>No account, login, analytics, ads or trackers.</li>
-          <li>Your financial records are stored in this browser’s database on this device. They leave it only if you connect your own Google Sheet in Backup & Sync, and then they go only to your own Apps Script, Sheet and Drive. The Sheet copy is readable in your Google account; Drive backups are encrypted on this device first.</li>
+          <li>Your financial records are stored in this browser’s database on this device. They leave it only if you connect your own Google Sheet in Backup & sync, and then they go only to your own Apps Script, Sheet and Drive. The Sheet copy is readable in your Google account; Drive backups are encrypted on this device first.</li>
           <li>Card numbers, CVVs, PINs and bank passwords are never requested or stored; cards keep at most the last four digits.</li>
           <li>Browser storage is not an audited encrypted vault, and it can be cleared by the browser, by you, or when a device is lost. Keep backups; a password-protected backup is available.</li>
         </ul>

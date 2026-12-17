@@ -99,6 +99,11 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
   );
 }
 
+/** The "Add" link at the top right of a list screen, the same on every screen (as in the mockups). */
+export function HeaderAdd({ onClick, label = 'Add' }: { onClick: () => void; label?: string }) {
+  return <button type="button" className="-mr-2 min-h-11 px-2 text-[17px] font-semibold text-accent" onClick={onClick}>{label}</button>;
+}
+
 /** A section title above a card or list, with an optional note or link on the right. */
 export function SectionTitle({ title, aside }: { title: ReactNode; aside?: ReactNode }) {
   return (
@@ -133,11 +138,13 @@ export function ListLink({ to, icon, label, detail, sub }: { to: string; icon: R
   return (
     <Link to={to} className="flex min-h-[60px] items-center gap-3.5 border-t border-line py-2 first:border-t-0 active:opacity-70">
       <IconTile>{icon}</IconTile>
-      <span className="min-w-0 flex-1">
-        <span className="block [font:var(--type-row)]">{label}</span>
+      {/* The name stays on one line; a long detail wraps instead (amounts are never cut short). */}
+      <span className={sub ? 'min-w-0 flex-1' : 'flex-none'}>
+        <span className="block whitespace-nowrap [font:var(--type-row)]">{label}</span>
         {sub && <span className="muted block text-[14px]">{sub}</span>}
       </span>
-      {detail && <span className="muted text-right text-[14px]">{detail}</span>}
+      {!sub && <span className="min-w-0 flex-1" aria-hidden />}
+      {detail && <span className="muted min-w-0 text-right text-[14px] leading-tight">{detail}</span>}
       <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
     </Link>
   );

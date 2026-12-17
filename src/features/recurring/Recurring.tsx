@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { ArrowLeftRight, CalendarClock, Plus } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Card, EmptyState, IconTile, Page, SectionTitle, StatusBadge } from '@/components/ui';
+import { Card, EmptyState, HeaderAdd, IconTile, Page, SectionTitle, StatusBadge } from '@/components/ui';
 import { DateTile } from '@/components/DateTile';
 import { HeroAmount } from '@/components/HeroAmount';
 import { categoryIcon } from '@/features/transactions/EntryPickers';
@@ -39,7 +39,7 @@ export function Recurring() {
   const monthly = L.recurring.filter((r) => !r.isPaused && r.kind === 'expense' && (L.accountsById.get(r.accountId)?.currencyCode ?? L.base) === L.base).reduce((s, r) => s + monthlyEquivalent(r.amountMinor, r.frequency), 0);
 
   return (
-    <Page title="Bills & recurring" back="/more" action={add}>
+    <Page title="Bills & recurring" back="/more" action={<HeaderAdd onClick={() => setEditing('new')} />}>
       {L.recurring.length === 0 && coming.length === 0 ? (
         <Card><EmptyState icon={<CalendarClock className="size-6" aria-hidden />} title="Nothing recurring yet" action={add}>Add rent, subscriptions or your paycheck. When one comes due you confirm it and it becomes a normal transaction. Nothing is recorded on its own.</EmptyState></Card>
       ) : null}
