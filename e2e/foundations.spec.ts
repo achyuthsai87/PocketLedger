@@ -10,7 +10,15 @@ test('narrow pages keep scrolling inside the transaction filter strip', async ({
   await page.getByRole('link', { name: 'Activity', exact: true }).click();
   const strip = page.getByRole('radiogroup', { name: 'Type' });
   await expect(strip).toBeVisible();
-  // The chips and the filter button scroll together inside one strip; the page itself never moves sideways.
-  expect(await strip.locator('..').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  const filters = page.getByRole('button', { name: 'Filters' });
+  await expect(filters).toBeInViewport({ ratio: 1 });
+  const left = await filters.evaluate(el => el.getBoundingClientRect().left);
+  // Only the type chips scroll. The separate Filters button must remain reachable.
+  await strip.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await expect.poll(() => strip.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  // Scroll offsets round to whole pixels while chip widths can be fractional.
+  await expect(strip.getByRole('radio').last()).toBeInViewport({ ratio: 0.99 });
+  await expect(filters).toBeInViewport({ ratio: 1 });
+  expect(await filters.evaluate(el => el.getBoundingClientRect().left)).toBe(left);
   expect(await main.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
 });
