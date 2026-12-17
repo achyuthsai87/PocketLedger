@@ -351,3 +351,28 @@ test('hiding with a queued change sends it before the normal debounce', async ({
   });
   await expect.poll(() => rows(script, 'Transactions').length, { timeout: 8000 }).toBe(9);
 });
+
+test('Home warns when a sync fails, and Try again clears it once the sheet answers', async ({ page }) => {
+  const script = loadAppsScriptFrom(CODE, SECRET);
+  await google(page, script);
+  let down = false;
+  // Registered last, so it runs first: while "down", Google answers with a server error.
+  await page.route('https://script.google.com/**', (route) => (down ? route.fulfill({ status: 500, body: 'Internal error' }) : route.fallback()));
+  await setUpLedger(page);
+  await connect(page);
+  await expect(page.getByRole('status').getByText('Connected. Your records are now in the sheet.')).toBeVisible();
+
+  down = true;
+  await page.goto('/#/');
+  await entry(page, { mode: 'Expense', amount: '12.30', account: 'Checking', category: 'Dining out', submit: 'Save expense' });
+  const banner = page.getByRole('status').filter({ hasText: 'Google Sheet copy isn’t up to date' });
+  await expect(banner).toBeVisible({ timeout: 40_000 });
+  await expect(banner).toContainText('The last sync didn’t finish.');
+  await expect(banner).toContainText('Everything you record is still saved on this device');
+
+  down = false;
+  await banner.getByRole('button', { name: 'Try again' }).click();
+  await expect(banner).toBeHidden({ timeout: 20_000 });
+  await expect.poll(() => rows(script, 'Transactions').some((r) => r.Amount === 12.3), { timeout: 20_000 }).toBe(true);
+  await expect(banner).toBeHidden();
+});

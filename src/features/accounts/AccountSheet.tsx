@@ -37,8 +37,9 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
     currencyCode: cur0,
     institution: existing?.institutionLabel ?? '',
     openingDate: existing?.openingDate ?? L.today,
-    opening: existing ? toInputString(liability0 ? -opening0 : Math.abs(opening0), cur0) : '',
-    openingNegative: !!existing && !liability0 && opening0 < 0,
+    opening: existing ? toInputString(Math.abs(opening0), cur0) : '',
+    // Assets: overdrawn. Cards: in credit (the issuer owes you).
+    openingNegative: !!existing && (liability0 ? opening0 > 0 : opening0 < 0),
     last4: d0.last4 ?? '',
     limit: money0(existing ? creditLimitOn(existing, L.today) : null),
     limitDate: L.today,
@@ -76,7 +77,7 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
       return r.minor;
     };
     const opening = money('opening', f.opening) ?? 0;
-    const signedOpening = meta.liability ? -opening : f.openingNegative ? -opening : opening;
+    const signedOpening = meta.liability ? (isCard && f.openingNegative ? opening : -opening) : f.openingNegative ? -opening : opening;
     let aprBp: number | null = null;
     if (f.apr.trim()) {
       aprBp = parsePercentToBasisPoints(f.apr);
@@ -156,7 +157,7 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
       footer={<button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : existing ? 'Save changes' : 'Add account'}</button>}>
       <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); void save(); }} noValidate>
         <Field label="Type" htmlFor="acc-type">
-          <select id="acc-type" className="input" value={f.accountType} disabled={hasEntries && meta.liability !== ACCOUNT_TYPES[f.accountType].liability} onChange={(ev) => set('accountType', ev.target.value)}>
+          <select id="acc-type" className="input" value={f.accountType} disabled={hasEntries && meta.liability !== ACCOUNT_TYPES[f.accountType].liability} onChange={(ev) => { set('accountType', ev.target.value); set('openingNegative', false); }}>
             {TYPE_GROUPS.map(([g, types]) => <optgroup key={g} label={g}>{types.map((t) => <option key={t} value={t} disabled={hasEntries && !!existing && ACCOUNT_TYPES[t].liability !== liability0}>{ACCOUNT_TYPES[t].label}</option>)}</optgroup>)}
           </select>
         </Field>
@@ -169,11 +170,14 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
         </Field>)}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <MoneyField label={meta.liability ? (isLoan ? 'Current outstanding principal' : 'Current outstanding balance') : 'Opening balance'} value={f.opening} onChange={(v) => set('opening', v)} currency={f.currencyCode} error={errors.opening}
-            hint={meta.liability ? 'What you owe on the date below.' : 'What the account held on the date below.'} />
+            hint={isCard && f.openingNegative ? 'What the bank owes you on the date below.' : meta.liability ? 'What you owe on the date below.' : 'What the account held on the date below.'} />
           {txt('openingDate', 'As of', { type: 'date', hint: 'Entries before this date belong in the opening balance.' })}
         </div>
         {!meta.liability && (
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.openingNegative} onChange={(ev) => set('openingNegative', ev.target.checked)} className="size-5" />The opening balance was overdrawn (negative)</label>
+        )}
+        {isCard && (
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.openingNegative} onChange={(ev) => set('openingNegative', ev.target.checked)} className="size-5" />The card was in credit (you overpaid, so the bank owes you)</label>
         )}
 
         {isCard && (

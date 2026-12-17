@@ -1,18 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { Book, NOW } from '../helpers';
 import { DEFAULT_PERIOD_PREFS } from '@/domain/dates';
-import { averageRate, beforeYouBuy, purchaseSources, emergencyFund, isEssentialCategory, paymentCalendar, savingsBuckets, savingsRateHistory, sinkingFunds } from '@/domain/planning';
+import { averageRate, beforeYouBuy, purchaseSources, emergencyFund, isEssentialCategory, savingsBuckets, savingsRateHistory, sinkingFunds } from '@/domain/planning';
 import type { SafeToSpendInput } from '@/domain/safeToSpend';
-import type { Goal, GoalContribution, RecurringRule } from '@/domain/types';
+import type { Goal, GoalContribution } from '@/domain/types';
 
 const PREFS = DEFAULT_PERIOD_PREFS;
 const TODAY = '2026-12-10';
 let n = 0;
 const goal = (o: Partial<Goal> = {}): Goal => ({ id: `g${++n}`, name: 'Trip', targetMinor: 120_000, currencyCode: 'USD', isArchived: false, createdAt: NOW, updatedAt: NOW, ...o });
 const contrib = (goalId: string, amountMinor: number, date = '2026-12-02'): GoalContribution => ({ id: `c${++n}`, goalId, date, amountMinor, createdAt: NOW });
-const rule = (o: Partial<RecurringRule> & Pick<RecurringRule, 'accountId'>): RecurringRule => ({
-  id: `r${++n}`, name: 'Rule', kind: 'expense', amountMinor: 10_000, frequency: 'monthly', startDate: '2026-12-20', isPaused: false, handled: [], createdAt: NOW, updatedAt: NOW, ...o,
-});
 
 /** Three completed months (Sep–Nov): rent 100000 + groceries 40000 + dining 20000 each month. */
 function history() {
@@ -143,36 +140,6 @@ describe('savings rate history', () => {
   });
 });
 
-describe('payment calendar', () => {
-  it('groups bills by day, totals money out and in, and flags overdue ones', () => {
-    const { b, chk } = history();
-    const rules = [
-      rule({ accountId: chk.id, name: 'Phone', amountMinor: 6_000, startDate: '2026-12-15' }),
-      rule({ accountId: chk.id, name: 'Gym', amountMinor: 3_000, startDate: '2026-12-15' }),
-      rule({ accountId: chk.id, name: 'Paycheck', kind: 'income', amountMinor: 250_000, startDate: '2026-12-31' }),
-      rule({ accountId: chk.id, name: 'Old bill', amountMinor: 1_000, startDate: '2026-12-08', endDate: '2026-12-08' }),
-      rule({ accountId: chk.id, name: 'Paused', amountMinor: 99_000, startDate: '2026-12-16', isPaused: true }),
-    ];
-    const r = paymentCalendar(input(b, { recurring: rules }), 30);
-    expect(r.days.map((d) => d.date)).toEqual(['2026-12-08', '2026-12-15', '2026-12-31']);
-    expect(r.days[0]!.items[0]).toMatchObject({ label: 'Old bill', overdue: true });
-    expect(r.days.find((d) => d.date === '2026-12-15')).toMatchObject({ outMinor: 9_000 });
-    expect(r.inMinor).toBe(250_000);
-    expect(r.outMinor).toBe(1_000 + 9_000); // the paused rule is left out, and the Jan 15 repeats fall past 30 days
-  });
-
-  it('counts an unknown amount separately instead of as zero', () => {
-    const b = new Book();
-    b.account('Checking', 'checking', 100_000);
-    b.account('Visa', 'credit_card', 0, { debt: { aprBp: 2400, minimumPaymentMinor: null, paymentDueDay: 20 } });
-    b.entry({ type: 'expense', accountId: b.state.accounts[1]!.id, amountMinor: 50_000, date: '2026-12-01', categoryId: 'sys-shopping' });
-    const r = paymentCalendar(input(b), 30);
-    expect(r.days).toHaveLength(1);
-    expect(r.days[0]!.items[0]).toMatchObject({ label: 'Visa (minimum)', amountMinor: null, estimated: true, date: '2026-12-20' });
-    expect(r.unknownCount).toBe(1);
-    expect(r.outMinor).toBe(0); // unknown is not counted as zero owed, it is reported as unknown
-  });
-});
 
 describe('before you buy', () => {
   it('reduces safe-to-spend when paid from checking, with a tight band under a quarter', () => {
@@ -262,14 +229,6 @@ describe('savings rate summary', () => {
   });
 });
 
-it('keeps a minimum on the calendar when a recurring transfer starts outside the window', () => {
-  const b = new Book();
-  const bank = b.account('Checking', 'checking', 100_000);
-  const card = b.account('Visa', 'credit_card', -50_000);
-  b.statement({ accountId: card.id, statementDate: '2026-11-30', dueDate: TODAY, statementBalanceMinor: 50_000, minimumPaymentMinor: 2_500 });
-  const recurring = [rule({ kind: 'transfer', accountId: bank.id, toAccountId: card.id, startDate: '2027-02-01' })];
-  expect(paymentCalendar(input(b, { recurring }), 30).outMinor).toBe(2_500);
-});
 
 describe('Before you buy funding choices', () => {
   it('keeps the chosen wallet separate from checking and excludes unavailable accounts', () => {

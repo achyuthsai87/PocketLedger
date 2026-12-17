@@ -79,15 +79,18 @@ function Resume({ onboarded }: { onboarded: boolean }) {
 function SheetHost() {
   const { sheet, closeSheet } = useUI();
   const [shown, setShown] = useState<SheetSpec | null>(sheet);
+  // Every opening is a new sheet, even with the same settings: reopening Add while the last one is
+  // still sliding away must start empty, not bring back what was just discarded.
+  const [opening, setOpening] = useState(0);
   // Adopt a newly opened sheet during render; clear it only after the exit animation.
-  if (sheet && sheet !== shown) setShown(sheet);
+  if (sheet && sheet !== shown) { setShown(sheet); setOpening((n) => n + 1); }
   useEffect(() => {
     if (sheet) return;
     const t = window.setTimeout(() => setShown(null), 320);
     return () => window.clearTimeout(t);
   }, [sheet]);
   if (!shown) return null;
-  const key = JSON.stringify(shown);
+  const key = `${opening}:${JSON.stringify(shown)}`;
   const body = (() => {
     switch (shown.kind) {
       case 'entry': return <EntrySheet key={key} restored={shown.restored} init={shown.init} editId={shown.editId} onClose={closeSheet} />;

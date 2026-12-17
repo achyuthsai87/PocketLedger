@@ -77,3 +77,16 @@ test('Back respects picker, draft, confirmation, sheet and route order', async (
   await page.goBack();
   await expect(page).toHaveURL(/\/(#\/)?$/); // Back from a screen opened from You returns to Home
 });
+
+test('Add reopened straight after Discard starts empty', async ({ page }) => {
+  await exploreSample(page);
+  await openAdd(page);
+  const amount = page.getByRole('dialog').getByLabel('Amount', { exact: true });
+  await amount.pressSequentially('1250');
+  await expect.poll(() => depth(page)).toBe(1);
+  await page.goBack();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Discard', exact: true }).click();
+  // Reopen while the discarded sheet is still sliding away.
+  await openAdd(page);
+  await expect(page.getByRole('dialog').getByLabel('Amount', { exact: true })).toHaveValue('');
+});

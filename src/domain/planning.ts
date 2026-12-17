@@ -1,12 +1,11 @@
 import { creditLimitOn } from './debt';
 import { throughToday } from './analytics';
-import { addDays, lastMonths, periodContaining, type ISODate, type PeriodPrefs } from './dates';
+import { lastMonths, periodContaining, type ISODate, type PeriodPrefs } from './dates';
 import { goalProgress, goalSaved } from './goals';
 import { balancesByAccount } from './ledger';
-import { dueOccurrences, upcomingOccurrences } from './recurring';
 import { categoryTotals, periodSummary } from './reports';
 import { safeToSpend, type SafeToSpendInput } from './safeToSpend';
-import type { Account, Category, Goal, GoalContribution, LedgerState, RecurringRule } from './types';
+import type { Account, Category, Goal, GoalContribution, LedgerState } from './types';
 
 /**
  * Planning aids. Everything here reads recorded data and returns numbers;
@@ -190,60 +189,6 @@ export function averageRate(points: readonly SavingsRatePoint[]): number | null 
   const done = points.filter((p) => !p.partial && p.rate !== null);
   if (!done.length) return null;
   return done.reduce((s, p) => s + (p.rate as number), 0) / done.length;
-}
-
-/* ------------------------------------------------------------------ */
-/* Payment calendar                                                    */
-/* ------------------------------------------------------------------ */
-
-export interface CalendarItem {
-  date: ISODate;
-  label: string;
-  /** Always positive; `direction` says which way the money goes. */
-  amountMinor: number | null;
-  direction: 'out' | 'in' | 'move';
-  overdue: boolean;
-  estimated: boolean;
-}
-
-export interface CalendarDay { date: ISODate; items: CalendarItem[]; outMinor: number }
-
-/**
- * Overdue and upcoming payments from bills and recurring rules, plus card
- * and loan payments that are due. Card and loan dates only reach the end of
- * the current budgeting month (that is as far as they can be worked out
- * from recorded statements), so they are marked as such.
- */
-export function paymentCalendar(input: SafeToSpendInput, days: number): { days: CalendarDay[]; outMinor: number; inMinor: number; unknownCount: number } {
-  const { recurring, today, currency, state } = input;
-  const accounts = new Map(state.accounts.map((a) => [a.id, a]));
-  const items: CalendarItem[] = [];
-  const inCurrency = (r: RecurringRule) => accounts.get(r.accountId)?.currencyCode === currency;
-  const add = (r: RecurringRule, date: ISODate, overdue: boolean) => {
-    if (!inCurrency(r)) return;
-    items.push({ date, label: r.name, amountMinor: r.amountMinor, direction: r.kind === 'expense' ? 'out' : r.kind === 'income' ? 'in' : 'move', overdue, estimated: false });
-  };
-  for (const o of dueOccurrences(recurring, today)) add(o.rule, o.date, o.date < today);
-  for (const o of upcomingOccurrences(recurring, today, days)) add(o.rule, o.date, false);
-
-  const horizon = addDays(today, days);
-  for (const c of safeToSpend(input).commitments) {
-    if ((c.kind !== 'card' && c.kind !== 'loan') || c.recurringRuleId || c.date > horizon) continue;
-    items.push({ date: c.date, label: c.label, amountMinor: c.amountMinor, direction: 'out', overdue: c.overdue, estimated: c.estimated });
-  }
-
-  const byDate = new Map<ISODate, CalendarItem[]>();
-  for (const it of items) byDate.set(it.date, [...(byDate.get(it.date) ?? []), it]);
-  const outDays: CalendarDay[] = [...byDate.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, list]) => ({
-    date, items: list.sort((a, b) => a.label.localeCompare(b.label)),
-    outMinor: list.reduce((s, i) => s + (i.direction === 'out' ? i.amountMinor ?? 0 : 0), 0),
-  }));
-  return {
-    days: outDays,
-    outMinor: items.reduce((s, i) => s + (i.direction === 'out' ? i.amountMinor ?? 0 : 0), 0),
-    inMinor: items.reduce((s, i) => s + (i.direction === 'in' ? i.amountMinor ?? 0 : 0), 0),
-    unknownCount: items.filter((i) => i.amountMinor === null).length,
-  };
 }
 
 /* ------------------------------------------------------------------ */
