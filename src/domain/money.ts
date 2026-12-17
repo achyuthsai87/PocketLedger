@@ -85,12 +85,22 @@ function separators(locale?: string): { decimal: string; group: string } {
  * digits). Rejects more decimals than the currency allows instead of
  * silently rounding.
  */
+// Indian grouping: the last three digits, then pairs (1,23,456), as en-IN formats them.
+const LAKH = /^\d{1,2}(,\d{2})*,\d{3}$/;
+
 export function parseMoneyInput(input: string, currency: string, locale?: string): ParseMoneyResult {
   const exp = currencyExponent(currency);
-  let s = String(input ?? '').trim().replace(/[\s\u00a0\u202f']/g, '');
+  // Spaces and both apostrophes (Swiss 1’234.50) are only ever digit grouping.
+  let s = String(input ?? '').trim().replace(/[\s\u00a0\u202f'\u2019]/g, '');
   if (!s) return { ok: false, error: 'empty' };
   if (s.includes('-') || s.includes('−')) return { ok: false, error: 'negative' };
-  s = s.replace(/[^\d.,]/g, (ch) => (/[\p{Sc}A-Za-z]/u.test(ch) ? '' : ch));
+  // A currency sign or code may lead or trail the number ($5, CHF 5, 5 EUR), but a letter inside
+  // it ("1e3", or the letter O typed for a zero) makes the amount invalid rather than vanishing.
+  // A trailing code needs two or more letters, so "10O" is refused, not read as 10.
+  const m = /^([\p{Sc}A-Za-z]*)([\d.,]*)([\p{Sc}A-Za-z]*)$/u.exec(s);
+  const [, , number = '', suffix = ''] = m ?? [];
+  if (!m || (/[A-Za-z]/.test(suffix) && suffix.replace(/[^A-Za-z]/g, '').length < 2)) return { ok: false, error: 'invalid' };
+  s = number;
   if (!/^[\d.,]+$/.test(s) || !/\d/.test(s)) return { ok: false, error: 'invalid' };
 
   const { decimal } = separators(locale);
@@ -117,10 +127,10 @@ export function parseMoneyInput(input: string, currency: string, locale?: string
   }
   const groupSep = decimalSep === '.' ? ',' : decimalSep === ',' ? '.' : null;
   if (groupSep) {
-    if (!/^\d{1,3}([.,]\d{3})*$|^\d*$/.test(whole)) return { ok: false, error: 'invalid' };
+    if (!/^\d{1,3}([.,]\d{3})*$|^\d*$/.test(whole) && !(groupSep === ',' && LAKH.test(whole))) return { ok: false, error: 'invalid' };
     whole = whole.split(groupSep).join('');
   } else if (!decimalSep) {
-    if (!/^\d{1,3}([.,]\d{3})*$|^\d+$/.test(whole)) return { ok: false, error: 'invalid' };
+    if (!/^\d{1,3}([.,]\d{3})*$|^\d+$/.test(whole) && !LAKH.test(whole)) return { ok: false, error: 'invalid' };
     whole = whole.replace(/[.,]/g, '');
   }
   if (/[.,]/.test(whole)) return { ok: false, error: 'invalid' };

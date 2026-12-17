@@ -33,6 +33,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [ ] H10 · Define forecasts, goal pace, notification read state, migration, old backups, sync compatibility and recovery before changing storage.
 
 ## Reliability and release
+- [x] Audit · v0.31.1, decision 60 · Strict amount parsing (no dropped letters), lakh grouping, Swiss apostrophe, ledger recomputed per day not per minute. Open audit items: date formatter reuse, card-charged bills and future entries in the forecast, card opening balance in credit, back.spec.ts:42 flake, unused paymentCalendar, CSP.
 - [x] 1 · FEED-01–03. See write-feedback, notices and recurring component tests. Inject failed writes, rapid taps, partial disconnect and Undo failures. Announce errors and deduplicate feedback.
 - [x] 2 · NAV-01/06. See e2e/scroll.spec.ts for repeated Back, direct links and transaction Edit history.
 - [x] 3 · NAV-03, SHEET-02–04. See modal-layer, entry-sheet and budget component tests plus sheet and update browser tests.
