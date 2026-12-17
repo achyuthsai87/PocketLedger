@@ -1,3 +1,4 @@
+import { clearDraft, recoverDraft } from './draft';
 import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBudgetTab } from './sessionState';
 import { useBackHistory } from './backDismiss';
 import { PreviousRoute, usePreviousRoute } from './routeHistory';
@@ -52,6 +53,28 @@ const TABS = [
   { to: '/more', label: 'More', icon: Menu },
 ] as const;
 
+function Resume({ onboarded }: { onboarded: boolean }) {
+  const { state } = useLedger();
+  const { openSheet, sheet, toast } = useUI();
+  const [ready, setReady] = useState(false);
+  const checked = useRef(false);
+  useLayoutEffect(() => {
+    if (checked.current) return;
+    checked.current = true;
+    if (onboarded && document.documentElement.dataset.launch === 'resume') {
+      const result = recoverDraft(state);
+      if (result && 'draft' in result) {
+        openSheet({ kind: 'entry', restored: result.draft, editId: result.draft.editId });
+      } else if (result) {
+        clearDraft();
+        toast(result.notice);
+      }
+    } else clearDraft();
+    setReady(true);
+  }, [onboarded, openSheet, state, toast]);
+  return ready && onboarded ? <ReminderPopup blocked={!!sheet} /> : null;
+}
+
 function SheetHost() {
   const { sheet, closeSheet } = useUI();
   const [shown, setShown] = useState<SheetSpec | null>(sheet);
@@ -66,7 +89,7 @@ function SheetHost() {
   const key = JSON.stringify(shown);
   const body = (() => {
     switch (shown.kind) {
-      case 'entry': return <EntrySheet key={key} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
+      case 'entry': return <EntrySheet key={key} restored={shown.restored} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
       case 'tx': return <TxDetail key={key} id={shown.id} onClose={closeSheet} />;
       case 'account': return <AccountSheet key={key} id={shown.id} presetType={shown.presetType} onClose={closeSheet} />;
       case 'statement': return <StatementSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
@@ -252,7 +275,7 @@ function Shell() {
         </>
       )}
       <UpdatePrompt />
-      {!needsOnboarding && <ReminderPopup />}
+      <Resume onboarded={!needsOnboarding} />
       <SheetHost />
       <ConfirmHost />
       <Toaster />

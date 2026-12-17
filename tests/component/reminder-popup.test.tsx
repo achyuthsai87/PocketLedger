@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { UIProvider } from '@/app/ui';
@@ -58,4 +58,35 @@ describe('reminder pop-up', () => {
     await new Promise((r) => setTimeout(r, 150));
     expect(screen.queryByRole('dialog')).toBeNull();
   }, 20_000);
+});
+
+it('shows a newly overdue bill on foreground and respects acknowledgement for that day', async () => {
+  await seed(10);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const user = userEvent.setup();
+    shell();
+    await screen.findByText('app');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    vi.setSystemTime(new Date(Date.now() + 11 * 86_400_000));
+    const foreground = () => act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    foreground();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Overdue');
+    await user.click(screen.getByRole('button', { name: 'Got it' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    foreground();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+it('defers the opening reminder until a restored draft closes', async () => {
+  await seed(0);
+  const screenWith = (blocked: boolean) => <MemoryRouter><UIProvider><LedgerProvider fallback={null}>
+    <ReminderPopup blocked={blocked} /><p>ready</p>
+  </LedgerProvider></UIProvider></MemoryRouter>;
+  const { rerender } = render(screenWith(true));
+  await screen.findByText('ready');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  rerender(screenWith(false));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Phone');
 });
