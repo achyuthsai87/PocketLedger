@@ -69,6 +69,8 @@ test('Back respects picker, draft, confirmation, sheet and route order', async (
   }
   await closed(page);
   await openAdd(page);
+  // The sheet adds its history step just after it appears; Back before that would leave the screen instead.
+  await expect.poll(() => depth(page)).toBe(1);
   await page.goBack();
   await closed(page);
   await expect(page).toHaveURL(url);
