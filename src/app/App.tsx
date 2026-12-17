@@ -1,3 +1,4 @@
+import { useBackHistory } from './backDismiss';
 import { PreviousRoute, usePreviousRoute } from './routeHistory';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
@@ -52,25 +53,6 @@ const TABS = [
 
 function SheetHost() {
   const { sheet, closeSheet } = useUI();
-  // A transaction opens over the current route. Keep its data out of the URL
-  // and history, and give Back one step to dismiss the sheet.
-  const transactionOpen = sheet?.kind === 'tx';
-  const close = useRef(closeSheet);
-  useLayoutEffect(() => { close.current = closeSheet; }, [closeSheet]);
-  useEffect(() => {
-    if (!transactionOpen) return;
-    const marker = 'pocketLedgerDetail';
-    if (!history.state?.[marker]) {
-      history.pushState({ ...history.state, [marker]: true }, '');
-    }
-    const dismiss = () => close.current();
-    window.addEventListener('popstate', dismiss, { once: true });
-    return () => {
-      window.removeEventListener('popstate', dismiss);
-      // A manual close, Edit or Copy also consumes this extra step.
-      if (history.state?.[marker]) history.back();
-    };
-  }, [transactionOpen]);
   const [shown, setShown] = useState<SheetSpec | null>(sheet);
   // Adopt a newly opened sheet during render; clear it only after the exit animation.
   if (sheet && sheet !== shown) setShown(sheet);
@@ -125,6 +107,7 @@ function AddButton({ className = '' }: { className?: string }) {
 }
 
 function Shell() {
+  useBackHistory();
   const previousRoute = usePreviousRoute();
   const L = useLedger();
   const loc = useLocation();

@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.20.3.
+Kept up to date as work continues. Last updated for v0.20.4.
 
 ## Open
 
@@ -10,9 +10,13 @@ Kept up to date as work continues. Last updated for v0.20.3.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
 
+## Fixed in 0.20.4
+
+- Browser Back dismisses the top picker, confirmation or sheet before navigating. Test edge swipes on a physical iPhone in Safari and standalone mode. A browser retains Forward slots after Back. Reopening to the same depth reuses them.
+
 ## Fixed in 0.20.3
 
-- Close, backdrop and Escape protect changed forms. Updates wait for modal work. Test physical iPhone VoiceOver, keyboard focus restoration and native gestures separately. Browser Back for all sheets and recovery after OS eviction remain open.
+- Close, backdrop and Escape protect changed forms. Updates wait for modal work. Test physical iPhone VoiceOver, keyboard focus restoration and native gestures separately. Recovery after OS eviction remains open.
 
 ## Fixed in 0.20.2
 
