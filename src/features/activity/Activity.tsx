@@ -111,9 +111,9 @@ export function Activity() {
         <Search className="pointer-events-none absolute left-5 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
         <input type="search" className="input min-h-12 rounded-full border-transparent pl-12 text-[17px]" placeholder="Search merchant, amount or note" value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
-      <div className="-mx-[var(--gutter)] -mt-3 flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1">
-        <div className="flex flex-none gap-2" role="radiogroup" aria-label="Type">
-          {TYPE_OPTIONS.map((o) => <button key={o.value} type="button" role="radio" aria-checked={type === o.value} className="chip flex-none" onClick={() => setType(o.value)}>{o.label}</button>)}
+      <div className="-mt-3 flex items-center gap-2 pb-1">
+        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 [scrollbar-width:none]" role="radiogroup" aria-label="Type">
+          {TYPE_OPTIONS.map((o) => <button key={o.value} type="button" role="radio" aria-checked={type === o.value} className="chip shrink-0" onClick={() => setType(o.value)}>{o.label}</button>)}
         </div>
         <button type="button" className="chip relative flex-none px-3" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)}>
           <SlidersHorizontal className="size-[18px]" aria-hidden /><span className="sr-only">Filters{activeFilters ? `, ${activeFilters} on` : ''}</span>

@@ -91,7 +91,7 @@ function SheetHost() {
   const body = (() => {
     switch (shown.kind) {
       case 'entry': return <EntrySheet key={key} restored={shown.restored} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
-      case 'tx': return <TxDetail key={key} id={shown.id} onClose={closeSheet} />;
+      case 'tx': return <TxDetail actions={shown.actions} key={key} id={shown.id} onClose={closeSheet} />;
       case 'account': return <AccountSheet key={key} id={shown.id} presetType={shown.presetType} onClose={closeSheet} />;
       case 'statement': return <StatementSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
       case 'holding': return <HoldingSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
@@ -111,7 +111,7 @@ function ThemeSync() {
       const dark = settings.theme === 'dark' || (settings.theme === 'system' && !!mq?.matches);
       root.dataset.theme = dark ? 'dark' : 'light';
       root.dataset.motion = settings.reducedMotion === 'reduce' ? 'reduce' : 'system';
-      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#131118' : '#f5f4f8'));
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#131118' : '#f3f2f6'));
     };
     rememberLookForLaunch(settings.theme, settings.reducedMotion);
     apply();
@@ -135,8 +135,8 @@ function AddButton({ className = '' }: { className?: string }) {
 function TabLink({ tab: t, onTap }: { tab: (typeof TABS)[number]; onTap: (event: MouseEvent<HTMLAnchorElement>, to: string) => void }) {
   return (
     <NavLink replace onClick={event => onTap(event, t.to)} to={t.to} end={'end' in t}
-      className={({ isActive }) => `flex min-h-[60px] flex-col items-center justify-center gap-1 text-[12px] font-semibold ${isActive ? 'text-accent' : 'text-ink2'}`}>
-      {({ isActive }) => (<><t.icon className="size-[22px]" strokeWidth={isActive ? 2.2 : 1.8} aria-hidden /><span>{t.label}</span></>)}
+      className="dock-tab">
+      {({ isActive }) => (<><t.icon className="size-6" strokeWidth={isActive ? 2.2 : 1.8} aria-hidden /><span>{t.label}</span></>)}
     </NavLink>
   );
 }
@@ -291,9 +291,9 @@ function Shell() {
       </div>
       {!needsOnboarding && (
         <>
-          <nav aria-label="Main" className="fixed inset-x-3.5 bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid h-[76px] max-w-[420px] grid-cols-5 items-center rounded-[38px] bg-card/95 px-1.5 shadow-[var(--tab-shadow)] backdrop-blur lg:hidden">
+          <nav aria-label="Main" className="dock fixed inset-x-3.5 bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid h-[70px] max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">
             {TABS.slice(0, 2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
-            <AddButton className="mx-auto size-14" />
+            <AddButton className="relative mx-auto size-[52px]" />
             {TABS.slice(2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
           </nav>
         </>

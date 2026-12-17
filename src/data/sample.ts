@@ -9,6 +9,11 @@ import * as repo from './repo';
  * validated use cases as real ones.
  */
 export async function loadSampleData(db: PocketLedgerDB, today: ISODate, currency: string): Promise<void> {
+  // Publish the entire example ledger at once so observers never see partial balances.
+  await db.transaction('rw', db.tables, () => writeSample(db, today, currency));
+}
+
+async function writeSample(db: PocketLedgerDB, today: ISODate, currency: string) {
   const start = addMonths(makeDate(parts(today).y, parts(today).m, 1), -2);
   const s = { isSample: true };
   const chk = await repo.createAccount(db, { name: 'Sample Checking', accountType: 'checking', currencyCode: currency, openingBalanceMinor: 245_000, openingDate: start, institutionLabel: 'Example Bank' }, s);
