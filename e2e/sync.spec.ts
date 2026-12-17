@@ -150,7 +150,7 @@ test('a second device loads the sheet; a record changed on both asks which to ke
   await b.getByLabel('Name for this device').fill('Laptop');
   await b.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(b.getByText('Connected. Review the sheet’s data below before downloading it.')).toBeVisible();
-  await b.getByRole('button', { name: 'Review the sheet’s data' }).click();
+  await b.getByRole('button', { name: 'Review the sheet’s data', exact: true }).click();
   await expect(b.getByText(/including 1 credit card/)).toBeVisible();
   await b.getByRole('button', { name: 'Download to this device' }).click();
   await b.getByRole('alertdialog').getByRole('button', { name: 'Download', exact: true }).click();
@@ -227,7 +227,7 @@ test('changing the secret on one device: the other asks for the new one and carr
   await connect(a);
   await expect(a.getByText('Connected. Your records are now in the sheet.')).toBeVisible();
   await connect(b);
-  await b.getByRole('button', { name: 'Review the sheet’s data' }).click();
+  await b.getByRole('button', { name: 'Review the sheet’s data', exact: true }).click();
   await b.getByRole('button', { name: 'Download to this device' }).click();
   await b.getByRole('alertdialog').getByRole('button', { name: 'Download', exact: true }).click();
   await expect(b.getByRole('status').getByText('This device now matches the sheet')).toBeVisible();
