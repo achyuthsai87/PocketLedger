@@ -1,9 +1,10 @@
+import { useAnalyticsView, useSessionState } from '@/app/sessionState';
 import { Link } from 'react-router';
 import { periodInsights, throughToday } from '@/domain/analytics';
 import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { possibleDuplicates } from '@/domain/leaks';
 import { PeriodStory } from './PeriodStory';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, Page, Segmented, Stat } from '@/components/ui';
 import { CashFlowChart, TrendChart } from '@/components/LazyChart';
@@ -21,11 +22,11 @@ import { reportCurrencies, cashFlowSeries } from '@/domain/reports';
 export function Analytics() {
   const L = useLedger();
   const fmt = useFmt();
-  const { period, setPeriod } = usePeriod('month');
-  const [picked, setPicked] = useState<string | null>(null);
+  const { period, setPeriod } = usePeriod('analytics');
+  const [picked, setPicked] = useSessionState<string>('analytics.currency', '');
   const currencies = useMemo(() => reportCurrencies(L.state.accounts, L.base), [L.state.accounts, L.base]);
   const base = picked && currencies.includes(picked) ? picked : L.base;
-  const [view, setView] = useState<'overview' | 'insights'>('overview');
+  const [view, setView] = useAnalyticsView();
   const detailed = view === 'insights';
   const report = useMemo(() => periodInsights(L.state, period, L.today, base, L.prefs), [L.state, period, L.today, base, L.prefs]);
   const s = report.summary;

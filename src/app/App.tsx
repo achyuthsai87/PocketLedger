@@ -1,6 +1,7 @@
+import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBudgetTab } from './sessionState';
 import { useBackHistory } from './backDismiss';
 import { PreviousRoute, usePreviousRoute } from './routeHistory';
-import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
 import { HashRouter, NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { MotionConfig } from 'motion/react';
@@ -117,28 +118,48 @@ function Shell() {
   // screen is restored from the saved place.
   const navType = useNavigationType();
   const memory = useRef(new ScrollMemory());
+  const [budgetTab] = useBudgetTab();
+  const [analyticsView] = useAnalyticsView();
+  const scrollKey = loc.pathname === '/budget' ? '/budget#' + budgetTab
+    : loc.pathname === '/analytics' ? '/analytics#' + analyticsView : loc.pathname;
+  const stopRestore = useRef<(() => void) | null>(null);
+  useEffect(() => onSessionReset(() => {
+    stopRestore.current?.();
+    memory.current = new ScrollMemory();
+  }), []);
+  function tapTab(event: MouseEvent<HTMLAnchorElement>, to: string) {
+    if (loc.pathname !== to || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    stopRestore.current?.();
+    memory.current.record(scrollKey, 0);
+    const reduce = L.settings.reducedMotion === 'reduce' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById('main')?.scrollTo({ top: 0, behavior: reduce ? 'instant' : 'smooth' });
+  }
   const firstScreen = useRef(true);
   // Stop recording the moment a different screen is in the page (before the browser can deliver the
   // scroll event that follows the content swap), so that event is never mistaken for the person scrolling.
-  useLayoutEffect(() => { memory.current.unsettle(); }, [loc.pathname]);
+  useLayoutEffect(() => { memory.current.unsettle(); }, [scrollKey]);
   useEffect(() => {
     const main = document.getElementById('main');
     if (!main) return;
-    const onScroll = () => memory.current.record(pathOfHash(location.hash), main.scrollTop);
+    const onScroll = () => {
+      if (pathOfHash(location.hash) === loc.pathname) memory.current.record(scrollKey, main.scrollTop);
+    };
     main.addEventListener('scroll', onScroll, { passive: true });
     return () => main.removeEventListener('scroll', onScroll);
-  }, []);
+  }, [loc.pathname, scrollKey]);
   useEffect(() => {
     const main = document.getElementById('main');
-    const path = loc.pathname;
+    const path = scrollKey;
     const resumed = firstScreen.current ? scrollToRestore() : 0;
     firstScreen.current = false;
-    const target = resumed || (shouldRestore(path, navType, isBackState(loc.state)) ? memory.current.get(path) : 0);
+    const target = resumed || (shouldRestore(loc.pathname, navType, isBackState(loc.state)) ? memory.current.get(path, savedOffset(path)) : 0);
     let frame = 0;
     let tries = 0;
     let cancelled = false;
     const stop = () => { cancelled = true; memory.current.settle(path); }; // the person took over: just follow their scrolling
     // The screen may still be filling in (lazy code, charts, data): wait up to ~2s for it to be tall enough.
+    stopRestore.current = stop;
     const apply = () => {
       if (cancelled || !main) return;
       const room = main.scrollHeight - main.clientHeight;
@@ -158,10 +179,14 @@ function Shell() {
       main?.scrollTo?.(0, 0);
       memory.current.settle(path);
     }
-    return () => { cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
-  }, [loc.pathname, loc.state, navType]);
+    return () => { stopRestore.current = null; cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
+  }, [loc.pathname, loc.state, navType, scrollKey]);
   useEffect(() => {
-    const save = () => rememberPlace(document.getElementById('main')?.scrollTop ?? 0);
+    const save = () => {
+      rememberPlace(document.getElementById('main')?.scrollTop ?? 0);
+      // Flush only tab positions on hide, never write storage on every scroll event.
+      rememberPositions(memory.current.tabPositions());
+    };
     const onHide = () => { if (document.visibilityState === 'hidden') save(); };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', save);
@@ -180,7 +205,7 @@ function Shell() {
             <p className="px-3 pb-4 pt-2 text-lg font-bold tracking-tight">PocketLedger</p>
             <AddButton className="mb-4 h-12 w-full rounded-2xl" />
             {TABS.map((t) => (
-              <NavLink replace key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-chip text-ink' : 'text-ink2 hover:bg-chip'}`}>
+              <NavLink replace onClick={event => tapTab(event, t.to)} key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-chip text-ink' : 'text-ink2 hover:bg-chip'}`}>
                 <t.icon className="size-5" aria-hidden />{t.label}
               </NavLink>
             ))}
@@ -219,7 +244,7 @@ function Shell() {
           <AddButton className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] right-4 z-30 size-14 lg:hidden" />
           <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
             {TABS.map((t) => (
-              <NavLink replace key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-accent font-bold' : 'text-ink2'}`}>
+              <NavLink replace onClick={event => tapTab(event, t.to)} key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-accent font-bold' : 'text-ink2'}`}>
                 {({ isActive }) => (<><t.icon className="size-6" strokeWidth={isActive ? 2.4 : 1.9} aria-hidden /><span>{t.label}</span></>)}
               </NavLink>
             ))}

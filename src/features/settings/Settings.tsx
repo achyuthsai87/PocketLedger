@@ -1,3 +1,4 @@
+import { clearSessionState } from '@/app/sessionState';
 import { useAction } from '@/app/useAction';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -269,6 +270,7 @@ export function About() {
         <button type="button" className="btn btn-danger mt-3" disabled={action.busy} onClick={() => void action.run(async () => {
           if (await confirm({ title: 'Erase everything?', message: 'This can’t be undone. Export a backup first if you might need this data.', confirmLabel: 'Erase all data', danger: true, requireText: 'DELETE' })) {
             await repo.clearAllData(getDb());
+            clearSessionState();
             try {
               await clearUpgradeSnapshot();
             } catch {

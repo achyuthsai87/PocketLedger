@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useSessionState } from '@/app/sessionState';
+import { useMemo } from 'react';
 import { Search, SlidersHorizontal, SearchX } from 'lucide-react';
 import { useLedger } from '@/app/ledger';
 import { Card, EmptyState, Page } from '@/components/ui';
@@ -26,15 +27,17 @@ function matchesType(i: ActivityItem, t: TypeFilter): boolean {
 
 export function Activity() {
   const L = useLedger();
-  const [q, setQ] = useState('');
-  const [type, setType] = useState<TypeFilter>('all');
-  const [showFilters, setShowFilters] = useState(false);
-  const [accountId, setAccountId] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [min, setMin] = useState('');
-  const [max, setMax] = useState('');
+  const [q, setQ] = useSessionState<string>('activity.q', '');
+  const [type, setType] = useSessionState<TypeFilter>('activity.type', 'all', TYPE_OPTIONS.map(o => o.value));
+  const [showFilters, setShowFilters] = useSessionState<boolean>('activity.showFilters', false);
+  const [savedAccountId, setAccountId] = useSessionState<string>('activity.accountId', '');
+  const [savedCategoryId, setCategoryId] = useSessionState<string>('activity.categoryId', '');
+  const [from, setFrom] = useSessionState<string>('activity.from', '');
+  const [to, setTo] = useSessionState<string>('activity.to', '');
+  const [min, setMin] = useSessionState<string>('activity.min', '');
+  const [max, setMax] = useSessionState<string>('activity.max', '');
+  const accountId = L.accountsById.has(savedAccountId) ? savedAccountId : '';
+  const categoryId = L.categoriesById.has(savedCategoryId) ? savedCategoryId : '';
   const all = useMemo(() => buildItems(L, { accountId: accountId || undefined }), [L, accountId]);
   const parse = (s: string, cur: string) => {
     const r = parseMoneyInput(s, cur, L.settings.locale);

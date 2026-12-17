@@ -1,3 +1,4 @@
+import { useBudgetTab, useSessionState } from '@/app/sessionState';
 import { useState } from 'react';
 import { PiggyBank, Plus, Target } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -8,11 +9,9 @@ import { BudgetSheet } from './BudgetSheet';
 import { GoalSheet } from './GoalSheet';
 import { Plan } from './Plan';
 
-type Tab = 'budgets' | 'goals' | 'plan';
-
 /** Monthly budgets and savings goals. Both are read against the journal and never write to it. */
 export function Budget() {
-  const [tab, setTab] = useState<Tab>('budgets');
+  const [tab, setTab] = useBudgetTab();
   return (
     <Page title="Budget">
       <Segmented label="Budget section" value={tab} onChange={setTab} options={[{ value: 'budgets', label: 'Budgets' }, { value: 'goals', label: 'Goals' }, { value: 'plan', label: 'Plan' }]} />
@@ -114,7 +113,7 @@ function Goals() {
   const L = useLedger();
   const fmt = useFmt();
   const [open, setOpen] = useState<string | 'new' | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
+  const [showArchived, setShowArchived] = useSessionState<boolean>('budget.archived', false);
   const all = L.plans.goals.map((g) => goalProgress(g, L.plans.contributions, L.today));
   const active = all.filter((p) => !p.goal.isArchived);
   const archived = all.filter((p) => p.goal.isArchived);

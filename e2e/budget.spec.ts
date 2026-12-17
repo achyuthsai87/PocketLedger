@@ -23,7 +23,9 @@ test('create a budget and a goal; they survive a reload and nothing scrolls side
   await expect(page.getByRole('button', { name: 'Open goal: Holiday' })).toContainText('of $1,200.00');
 
   await page.reload();
-  await nav.getByRole('link', { name: 'Budget' }).click();
+  await expect(page.getByRole('radio', { name: 'Goals' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'Open goal: Holiday' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Budgets' }).click();
   await expect(page.getByRole('button', { name: 'Edit budget: Groceries' })).toBeVisible();
   await page.getByRole('radio', { name: 'Goals' }).click();
   await expect(page.getByRole('button', { name: 'Open goal: Holiday' })).toBeVisible();

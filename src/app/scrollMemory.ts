@@ -33,8 +33,12 @@ export class ScrollMemory {
     this.map.set(path, Math.max(0, Math.round(y)));
   }
 
-  get(path: string): number {
-    return this.map.get(path) ?? 0;
+  tabPositions() {
+    return [...this.map].filter(([key]) => TAB_PATHS.includes(key.split('#')[0]!));
+  }
+
+  get(path: string, fallback = 0): number {
+    return this.map.get(path) ?? fallback;
   }
 
   /** Called once the new screen is in place and its position has been applied. */
