@@ -19,6 +19,7 @@ import { Activity } from '@/features/activity/Activity';
 import { Analytics } from '@/features/analytics/Analytics';
 import { Budget } from '@/features/budget/Budget';
 import { More, YouSheet } from '@/features/more/More';
+import { Notifications } from '@/features/notifications/Notifications';
 import { Accounts, CreditCards } from '@/features/accounts/Accounts';
 import { AccountDetail } from '@/features/accounts/AccountDetail';
 import { AccountSheet } from '@/features/accounts/AccountSheet';
@@ -281,6 +282,7 @@ function Shell() {
               <Route path="/deleted" element={<Deleted />} />
               <Route path="/books" element={<Books />} />
               <Route path="/about" element={<About />} />
+              <Route path="/notifications" element={<Notifications />} />
               <Route path="*" element={<Home />} />
             </Routes></PreviousRoute.Provider>
             </Suspense>

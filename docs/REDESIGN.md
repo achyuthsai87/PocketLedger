@@ -6,7 +6,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] 0A · #54, v0.20.0 · Shared light and dark tokens, type, spacing, controls and launch handoff. Review 320–430px layouts and both themes.
 - [x] 0B shell · v0.21.0, decision 50 · Home, Activity, central Add, Analytics and Budget. Avatar opens You. Old routes, scroll memory and Back order covered by the browser suites.
 - [x] 0C · v0.21.0 · Safe to Spend runway, cash and month-spending tiles, payments before month end and recent entries. Same-day items share one runway marker; overdue items sit at Today. Month-end labels kept until payday logic exists. Spending sparkline deferred: it needs a daily series in the domain layer.
-- [ ] 0D · Inline heads-up, one actionable alert at a time, persistent unresolved obligations, no interruptions over drafts. Distinguish scheduled, partial, reversed and completed payments. No unsupported snooze promises.
+- [x] 0D · v0.22.0, decision 51 · Floating alert one at a time for late, due today and estimates to check; heads-up inline; bell and Notifications keep unresolved items until the journal resolves them; deferred over any open layer. Remaining amounts cover partial payments and reversals reopen reminders. No snooze. See reminder-popup component tests.
 - [ ] 0E · Activity, search, filters, entry and details. Preserve cents, paise, splits, refunds, payment links and pending states.
 - [ ] 0E · Analytics explains changes inline. Insights adds evidence and actions. Remove repetitive charts. Use progress and forecasts appropriately across Budget, Goals and Plan.
 - [ ] 0E · Accounts, cards, bills, payoff, You, backup, settings, categories, recovery and onboarding. Retain access to all existing functions.

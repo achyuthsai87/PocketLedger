@@ -16,6 +16,7 @@ import { TxList } from '@/features/transactions/TxList';
 import { buildItems } from '@/features/transactions/items';
 import { financialOverview } from '@/domain/overview';
 import { SafeToSpendCard, useSafeToSpend } from './SafeToSpendCard';
+import { NotificationBell } from '@/features/notifications/Notifications';
 import { PrioritiesCard } from './PrioritiesCard';
 
 export const REMINDER_LABEL: Record<ReminderStatus, string> = { overdue: 'Overdue', due_today: 'Due today', due_soon: 'Due soon', upcoming: 'Upcoming' };
@@ -91,6 +92,7 @@ export function Home() {
         <p className="muted text-[15px]">{fmt.date(L.today, 'dayLong')}</p>
         <h1 className="page-title">{name ? `Hi, ${name}` : 'Home'}</h1>
       </div>
+      <NotificationBell />
       <Avatar />
     </header>
   );
@@ -105,7 +107,9 @@ export function Home() {
   }
 
   const month = periodContaining('month', L.today, L.prefs);
-  const monthName = L.prefs.monthStartDay === 1 ? `${new Intl.DateTimeFormat(L.settings.locale, { month: 'long', timeZone: 'UTC' }).format(new Date(month.start + 'T12:00:00Z'))} spending` : 'Spending this month';
+  const fullMonth = new Intl.DateTimeFormat(L.settings.locale, { month: 'long', timeZone: 'UTC' }).format(new Date(month.start + 'T12:00:00Z'));
+  // A long month name would be cut off in the tile, so it gets the short form.
+  const monthName = L.prefs.monthStartDay === 1 ? `${fullMonth.length > 5 ? fmt.date(month.start, 'monthShort') : fullMonth} spending` : 'Spending this month';
   const change = o.lastMonthSameDays.entryCount > 0 ? o.month.spending - o.lastMonthSameDays.spending : null;
   const prev = periodContaining('month', addDays(month.start, -1), L.prefs);
   const lastStart = { start: prev.start, end: [addDays(prev.start, o.elapsedDays - 1), prev.end].sort()[0]! };

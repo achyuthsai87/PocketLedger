@@ -50,9 +50,9 @@ test('Update now switches to the new version', async ({ page }) => {
     server = await serve();
     // A sample payment can be due on either launch. Acknowledge only the
     // reminder dialog, just as a person would before tapping Settings.
-    const reminder = page.getByRole('dialog', { name: /payments? needs? a look/i });
+    const reminder = page.getByRole('dialog', { name: 'Payment reminder' });
     await page.addLocatorHandler(reminder, async () => {
-      await reminder.getByRole('button', { name: 'Got it', exact: true }).click();
+      await reminder.getByRole('button', { name: 'Close', exact: true }).click();
     });
     await exploreSample(page);
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });

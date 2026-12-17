@@ -65,6 +65,8 @@ test('no field is small enough to make an iPhone zoom in when you tap it', async
   let checked = 0;
   for (const path of ['/#/', '/#/transactions', '/#/budget', '/#/settings', '/#/backup', '/#/categories', '/#/accounts']) {
     await page.goto(path);
+    // Settings and Backup load on demand: count their fields only once the screen's title is in.
+    await page.locator('#main h1').first().waitFor();
     await page.waitForTimeout(300);
     checked += await page.locator('input, select, textarea').count();
     expect(await tooSmall(), path).toEqual([]);

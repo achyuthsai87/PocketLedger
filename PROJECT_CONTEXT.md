@@ -15,6 +15,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 ## Current baseline (verify on every new session)
 Last verified production baseline before this change was v0.20.4 on 24075f0, deployed by [run 49970404226](https://github.com/achyuthsai87/PocketLedger/actions/runs/49970404226). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
 - GitHub Actions use Node 24-compatible releases for checks and Pages. The app build and test runtime remains Node 22.
+- v0.22.0 adds in-app alerts (0D): floating alert, bell and Notifications. See decision 51. Next: 0E screens.
 - v0.21.0 starts the visual redesign: new tab bar, You sheet and Home (0B, 0C). See decision 50 and the owner decisions in docs/REDESIGN.md. Next: 0D alerts, then 0E screens.
 - v0.20.6 covers Batch 6 (LIFE-01–04). See decision 49. Next benchmark performance on synthetic data. Currency setup remains pending.
 - v0.20.5 covers Batch 5 (NAV-04 and NAV-05). See decision 48.

@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { UIProvider } from '@/app/ui';
 import { LedgerProvider } from '@/app/ledger';
 import { ReminderPopup } from '@/app/ReminderPopup';
+import { Notifications, NotificationBell } from '@/features/notifications/Notifications';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { saveRule } from '@/data/recurring';
@@ -23,7 +24,7 @@ async function seed(dueIn: number) {
 }
 
 describe('reminder pop-up', () => {
-  it('shows what is due, closes with Got it, and does not come back when the app is opened again the same day', async () => {
+  it('shows what is due, closes with Close, and does not come back when the app is opened again the same day', async () => {
     await seed(0);
     const user = userEvent.setup();
     const first = shell();
@@ -31,7 +32,7 @@ describe('reminder pop-up', () => {
     expect(dialog).toHaveTextContent('Phone');
     expect(dialog).toHaveTextContent('Due today');
     expect(dialog).toHaveTextContent('$60.00');
-    await user.click(screen.getByRole('button', { name: 'Got it' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     first.unmount();
     shell();
@@ -41,7 +42,7 @@ describe('reminder pop-up', () => {
   }, 20_000);
 
   it('closes with Escape, and shows nothing when nothing is near', async () => {
-    await seed(1);
+    await seed(0);
     localStorage.setItem('pl-reminders-seen', JSON.stringify({ day: today, ids: ['earlier'] }));
     const user = userEvent.setup();
     shell();
@@ -72,7 +73,7 @@ it('shows a newly overdue bill on foreground and respects acknowledgement for th
     const foreground = () => act(() => { document.dispatchEvent(new Event('visibilitychange')); });
     foreground();
     expect(await screen.findByRole('dialog')).toHaveTextContent('Overdue');
-    await user.click(screen.getByRole('button', { name: 'Got it' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     foreground();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -89,4 +90,46 @@ it('defers the opening reminder until a restored draft closes', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
   rerender(screenWith(false));
   expect(await screen.findByRole('dialog')).toHaveTextContent('Phone');
+});
+
+describe('attention ladder', () => {
+  it('floats only what must move today, one at a time, and keeps it in Notifications after closing', async () => {
+    const db = getDb();
+    const chk = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
+    for (const [name, dueIn, amountMinor] of [['Gym', 0, 4_500], ['Rent', -2, 50_000], ['Phone', 2, 6_000]] as const) {
+      await saveRule(db, { name, kind: 'expense', accountId: chk, amountMinor, categoryId: 'sys-utilities', frequency: 'monthly', startDate: addDays(today, dueIn) }, { today });
+    }
+    const user = userEvent.setup();
+    const view = render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><ReminderPopup /><NotificationBell /><p>app</p></LedgerProvider></UIProvider></MemoryRouter>);
+    const dialog = await screen.findByRole('dialog', { name: 'Payment reminder' });
+    expect(dialog).toHaveTextContent('Overdue · 1 of 2'); // late first
+    expect(dialog).toHaveTextContent('Rent');
+    expect(dialog).not.toHaveTextContent('Phone'); // due soon is a heads-up, never a floating alert
+    await user.click(screen.getByRole('button', { name: 'Next reminder' }));
+    expect(dialog).toHaveTextContent('Due today · 2 of 2');
+    expect(dialog).toHaveTextContent('Gym');
+    expect(screen.queryByRole('button', { name: 'Next reminder' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Red while money must move, whatever has been read.
+    expect(screen.getByRole('link', { name: 'Notifications: 2 need action' })).toBeInTheDocument();
+    view.unmount();
+
+    render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Notifications /></LedgerProvider></UIProvider></MemoryRouter>);
+    await screen.findByText('Needs action');
+    expect(screen.getAllByRole('button', { name: 'Review bill' })).toHaveLength(2);
+    expect(screen.getByText('Reminders')).toBeInTheDocument();
+    expect(screen.getByText('2 need action · 1 unread')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Mark reminders read' }));
+    expect(await screen.findByText('2 need action')).toBeInTheDocument();
+    expect(screen.getByText(/· read/)).toBeInTheDocument();
+  }, 20_000);
+
+  it('shows a violet count for unread heads-up reminders and none when all is clear', async () => {
+    await seed(2);
+    render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><ReminderPopup /><NotificationBell /><p>app</p></LedgerProvider></UIProvider></MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'Notifications: 1 unread' })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }, 20_000);
 });

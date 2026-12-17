@@ -25,6 +25,16 @@ export interface OpeningReminder {
   estimated: boolean;
   /** Days until due; negative when late. */
   daysUntil: number;
+  /** What the reminder is about, so the alert can offer the matching action. */
+  source: { kind: 'payment'; accountId: string; statementId?: string } | { kind: 'review'; accountId: string } | { kind: 'bill'; ruleId: string };
+}
+
+/**
+ * The attention ladder. Late, due today and estimates to check are money that must move: they float over Home once a
+ * day and stay in Notifications until resolved. Due soon is a heads-up, shown inline and in Notifications only.
+ */
+export function needsAction(r: OpeningReminder): boolean {
+  return r.tone !== 'soon';
 }
 
 type Input = {
@@ -45,14 +55,14 @@ export function openingReminders({ state, recurring, today, leadDays }: Input): 
     if (days > leadDays || !paymentRequired(p)) continue;
     const name = accounts.get(p.accountId)?.name ?? 'Account';
     const what = p.label === 'installment' ? 'payment' : 'minimum payment';
-    out.push({ id: `pay:${p.statementId ?? p.accountId}:${p.dueDate}:${p.label}`, tone: toneOf(days), title: `${name} ${what}`, dueDate: p.dueDate, amountMinor: p.amountMinor, currency: p.currency, estimated: p.source === 'estimate', daysUntil: days });
+    out.push({ id: `pay:${p.statementId ?? p.accountId}:${p.dueDate}:${p.label}`, tone: toneOf(days), title: `${name} ${what}`, dueDate: p.dueDate, amountMinor: p.amountMinor, currency: p.currency, estimated: p.source === 'estimate', daysUntil: days, source: { kind: 'payment', accountId: p.accountId, statementId: p.statementId } });
   }
 
   for (const card of state.accounts) {
     const review = recentEstimateReview(card, state, today, leadDays);
     if (!review) continue;
     out.push({ id: `review:${card.id}:${review.dueDate}`, tone: 'review', title: `${card.name} minimum payment`,
-      ...review, currency: card.currencyCode, estimated: true, daysUntil: diffDays(today, review.dueDate) });
+      ...review, currency: card.currencyCode, estimated: true, daysUntil: diffDays(today, review.dueDate), source: { kind: 'review', accountId: card.id } });
   }
 
   const rules = recurring.filter((r) => r.kind === 'expense');
@@ -68,7 +78,7 @@ export function openingReminders({ state, recurring, today, leadDays }: Input): 
 }
 
 function recurringItem(rule: RecurringRule, date: ISODate, days: number, accounts: Map<string, { currencyCode: string }>): OpeningReminder {
-  return { id: `rec:${rule.id}:${date}`, tone: toneOf(days), title: rule.name, dueDate: date, amountMinor: rule.amountMinor, currency: accounts.get(rule.accountId)?.currencyCode ?? 'USD', estimated: false, daysUntil: days };
+  return { id: `rec:${rule.id}:${date}`, tone: toneOf(days), title: rule.name, dueDate: date, amountMinor: rule.amountMinor, currency: accounts.get(rule.accountId)?.currencyCode ?? 'USD', estimated: false, daysUntil: days, source: { kind: 'bill', ruleId: rule.id } };
 }
 
 /** The reminders not yet dismissed today. `seen` is what was dismissed, with the day it was dismissed. */

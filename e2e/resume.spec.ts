@@ -25,7 +25,7 @@ test('resume restores only the draft, then discard and save both clear it', asyn
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(amount).toHaveCount(0);
   expect(await draft()).toBeNull();
-  const gotIt = page.getByRole('button', { name: 'Got it', exact: true });
+  const gotIt = page.getByRole('dialog', { name: 'Payment reminder' }).getByRole('button', { name: 'Close', exact: true });
   await page.addLocatorHandler(gotIt, () => gotIt.click());
   await openAdd(page);
   await amount.pressSequentially('2580');
