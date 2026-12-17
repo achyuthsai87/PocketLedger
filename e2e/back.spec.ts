@@ -73,5 +73,5 @@ test('Back respects picker, draft, confirmation, sheet and route order', async (
   await closed(page);
   await expect(page).toHaveURL(url);
   await page.goBack();
-  await expect(page).toHaveURL(/#\/more$/);
+  await expect(page).toHaveURL(/\/(#\/)?$/); // Back from a screen opened from You returns to Home
 });

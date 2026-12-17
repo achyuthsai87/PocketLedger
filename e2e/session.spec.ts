@@ -72,7 +72,7 @@ test('Analytics remembers Insights and its report period independently of Home',
   await radio(page, 'Week').click();
   await radio(page, 'Insights').click();
   await tab(page, 'Home').click();
-  await expect(radio(page, 'Month')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('heading', { name: 'Safe to spend' })).toBeVisible();
   await tab(page, 'Analytics').click();
   await expect(radio(page, 'Insights')).toHaveAttribute('aria-checked', 'true');
   await radio(page, 'Overview').click();

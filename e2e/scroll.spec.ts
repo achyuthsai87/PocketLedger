@@ -83,7 +83,7 @@ test('a screen opened by tapping into it starts at the top; the Back arrow retur
     expect(await length()).toBe(initial + 1);
   }
   await page.goBack();
-  await expect(page).toHaveURL(/#\/$/);
+  await expect(page).toHaveURL(/\/(#\/)?$/);
   await (await openYou(page)).locator('a[href="#/accounts"]').click();
   await expect(page).toHaveURL(/#\/accounts$/);
   await expect.poll(top).toBe(0);

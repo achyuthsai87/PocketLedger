@@ -4,13 +4,20 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 
 ## Visual work
 - [x] 0A · #54, v0.20.0 · Shared light and dark tokens, type, spacing, controls and launch handoff. Review 320–430px layouts and both themes.
-- [ ] 0B shell · Home, Activity, central Add, Analytics and Budget. Avatar opens You. Preserve old routes and scroll. Check clearance and direct shortcuts.
-- [ ] 0C · Safe to Spend, timeline, cash, comparable spending, payments and recent entries. Group crowded dates without hiding urgent items. Keep month-end labels until payday logic exists.
+- [x] 0B shell · v0.21.0, decision 50 · Home, Activity, central Add, Analytics and Budget. Avatar opens You. Old routes, scroll memory and Back order covered by the browser suites.
+- [x] 0C · v0.21.0 · Safe to Spend runway, cash and month-spending tiles, payments before month end and recent entries. Same-day items share one runway marker; overdue items sit at Today. Month-end labels kept until payday logic exists. Spending sparkline deferred: it needs a daily series in the domain layer.
 - [ ] 0D · Inline heads-up, one actionable alert at a time, persistent unresolved obligations, no interruptions over drafts. Distinguish scheduled, partial, reversed and completed payments. No unsupported snooze promises.
 - [ ] 0E · Activity, search, filters, entry and details. Preserve cents, paise, splits, refunds, payment links and pending states.
 - [ ] 0E · Analytics explains changes inline. Insights adds evidence and actions. Remove repetitive charts. Use progress and forecasts appropriately across Budget, Goals and Plan.
 - [ ] 0E · Accounts, cards, bills, payoff, You, backup, settings, categories, recovery and onboarding. Retain access to all existing functions.
 - [ ] 0F · Review all 36 designs in both themes, including empty, offline, failed sync and large text. Vary screen hierarchy, avoid repeated hero cards, test long amounts and accessible colour contrast.
+
+## Owner decisions · design review (2026-12-17)
+- Build specs board wins over the design-system board (dark colours, 60pt hero, 24 radius, 74–78 rows).
+- Fix inconsistencies while building rather than copying them. See decision 50.
+- Keep the native number input for amounts; restyle around it.
+- Mockup copy (names, versions, sample amounts) is illustrative. The greeting uses the synced Settings name.
+- Reminders are in-app only. Face ID lock: explore. Hide amounts in app switcher and Wi-Fi-only backup: dropped. Cushion: with payday (H8).
 
 ## Owner requirement · currency setup
 - [ ] Start with no mode and no currency selected. Never infer either from locale, timezone or location. Require an explicit choice before continuing personal setup.

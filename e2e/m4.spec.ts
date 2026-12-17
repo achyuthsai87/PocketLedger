@@ -43,9 +43,9 @@ test('a month that starts on the 15th ends on the 14th: the safe-to-spend card f
   await page.goto('/#/settings');
   await page.getByLabel('Months start on day').selectOption('15');
   await page.goto('/#/');
-  await expect(page.getByText(/Left until \w+ 14\b/)).toBeVisible();
+  await expect(page.getByText(/Month end \w+ 14\b/)).toBeVisible();
   await page.goto('/#/settings');
   await page.getByLabel('Months start on day').selectOption('1');
   await page.goto('/#/');
-  await expect(page.getByText(/Left until \w+ (28|29|30|31)\b/)).toBeVisible();
+  await expect(page.getByText(/Month end \w+ (28|29|30|31)\b/)).toBeVisible();
 });
