@@ -19,6 +19,7 @@ import { financialOverview } from '@/domain/overview';
 import { SafeToSpendCard, useSafeToSpend } from './SafeToSpendCard';
 import { NotificationBell } from '@/features/notifications/Notifications';
 import { PrioritiesCard } from './PrioritiesCard';
+import { SyncNotice } from './SyncNotice';
 
 export const REMINDER_LABEL: Record<ReminderStatus, string> = { overdue: 'Overdue', due_today: 'Due today', due_soon: 'Due soon', upcoming: 'Upcoming' };
 export const REMINDER_TONE: Record<ReminderStatus, 'bad' | 'warn' | 'neutral'> = { overdue: 'bad', due_today: 'warn', due_soon: 'warn', upcoming: 'neutral' };
@@ -110,21 +111,22 @@ export function Home() {
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
       {header}
       <div className="flex flex-col gap-[var(--section-gap)]">
+        <SyncNotice />
         <SampleBanner />
         <SafeToSpendCard r={r} />
         <div className="-mt-2 grid grid-cols-2 gap-3">
           <Link to="/accounts" className="card flex flex-col p-[18px] active:opacity-80" aria-label={`Available cash ${fmt.money(cashMinor, base)}. Open accounts.`}>
             <span className="truncate text-[14px] font-semibold">Available cash</span>
-            <HeroAmount text={fmt.money(cashMinor, base)} currency={base} className="mt-1 !text-[28px] [&_.cents]:!text-[18px] [&_.cents]:!text-ink2" />
+            <HeroAmount text={fmt.money(cashMinor, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
             <dl className="tnum mt-2 space-y-0.5 text-[14px]">
-              <div className="flex justify-between gap-2"><dt className="muted">Checking</dt><dd>{fmt.money(o.checkingMinor, base)}</dd></div>
-              <div className="flex justify-between gap-2"><dt className="muted">Cash</dt><dd>{fmt.money(o.cashOnHandMinor, base)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Checking</dt><dd>{fmt.money(o.checkingMinor, base)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Cash</dt><dd>{fmt.money(o.cashOnHandMinor, base)}</dd></div>
             </dl>
             <span className="muted mt-auto border-t border-line pt-2 text-[13px]">Excludes savings</span>
           </Link>
           <Link to="/analytics" className="card flex flex-col p-[18px] active:opacity-80" aria-label={`${monthName} ${fmt.money(o.month.spending, base)}. Open analytics.`}>
             <span className="truncate text-[14px] font-semibold">{monthName}</span>
-            <HeroAmount text={fmt.money(o.month.spending, base)} currency={base} className="mt-1 !text-[28px] [&_.cents]:!text-[18px] [&_.cents]:!text-ink2" />
+            <HeroAmount text={fmt.money(o.month.spending, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
             {o.month.refunds > 0 && <span className="muted mt-1 text-[13px]">after {fmt.money(o.month.refunds, base)} in refunds</span>}
             <span className="mt-auto border-t border-line pt-2 text-[13px]">
               {change === null ? <span className="muted">Nothing last month to compare</span> : <>

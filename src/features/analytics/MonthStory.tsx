@@ -36,7 +36,7 @@ function HeroStat({ label, value, tone }: { label: string; value: string; tone?:
   return (
     <div className="min-w-0">
       <p className="text-[12px] text-hero-muted">{label}</p>
-      <p className={`tnum truncate text-[17px] font-bold ${tone === 'good' ? 'text-[#6ad3a4]' : tone === 'bad' ? 'text-[#ff8a80]' : ''}`}>{value}</p>
+      <p className={`tnum text-[17px] leading-tight [overflow-wrap:anywhere] font-bold ${tone === 'good' ? 'text-[#6ad3a4]' : tone === 'bad' ? 'text-[#ff8a80]' : ''}`}>{value}</p>
     </div>
   );
 }
@@ -81,7 +81,7 @@ function FlowChart({ flow, label }: { flow: MoneyFlow; label: (id: string | null
         {bands.map((b, i) => (
           <li key={b.key} className="absolute left-0 right-0 flex -translate-y-1/2 gap-1 text-[12px] leading-tight" style={{ top: tops[i] }}>
             {b.key === 'kept'
-              ? <span><span className="tnum block text-[18px] font-bold text-[#6ad3a4]">{fmt.money(b.amount, cur)}</span><span className="text-hero-muted">kept</span></span>
+              ? <span className="min-w-0"><span className="tnum block text-[18px] font-bold leading-tight [overflow-wrap:anywhere] text-[#6ad3a4]">{fmt.money(b.amount, cur)}</span><span className="text-hero-muted">kept</span></span>
               : <><span className="min-w-0 truncate">{b.name}</span><span className="tnum flex-none font-bold">{fmt.money(b.amount, cur, { whole: true })}</span></>}
           </li>
         ))}
@@ -232,7 +232,7 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub?:
   return (
     <div className="card min-w-0 !p-4">
       <p className="muted text-[12px]">{label}</p>
-      <p className={`tnum truncate text-[24px] font-extrabold ${tone === 'good' ? 'text-good' : ''}`}>{value}</p>
+      <p className={`tnum text-[24px] leading-tight [overflow-wrap:anywhere] font-extrabold ${tone === 'good' ? 'text-good' : ''}`}>{value}</p>
       {sub && <p className="muted truncate text-[12px]">{sub}</p>}
     </div>
   );

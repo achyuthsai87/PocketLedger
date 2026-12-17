@@ -131,13 +131,11 @@ export function CreditCards() {
               return (
                 <section key={cur} className="hero" aria-labelledby="cards-hero">
                   <div className="relative z-[1]">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p id="cards-hero" className="text-[13px] font-semibold text-hero-muted">Owed on cards{byCur.size > 1 ? ` · ${cur}` : ''}</p>
-                        <HeroAmount text={fmt.money(Math.max(o.owedMinor, 0), cur)} currency={cur} />
-                      </div>
-                      {level && <span className={`hero-chip mt-1 ${level === 'very_high' ? 'bad' : level === 'high' ? 'warn' : 'good'}`}>{UTILIZATION_LABEL[level]}</span>}
+                    <div className="flex items-center justify-between gap-3">
+                      <p id="cards-hero" className="text-[13px] font-semibold text-hero-muted">Owed on cards{byCur.size > 1 ? ` · ${cur}` : ''}</p>
+                      {level && <span className={`hero-chip ${level === 'very_high' ? 'bad' : level === 'high' ? 'warn' : 'good'}`}>{UTILIZATION_LABEL[level]}</span>}
                     </div>
+                    <HeroAmount text={fmt.money(Math.max(o.owedMinor, 0), cur)} currency={cur} className="mt-1" />
                     <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Overall credit utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={o.utilization === null ? undefined : Math.round(Math.min(o.utilization, 1) * 100)}>
                       <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff8a80]' : level === 'high' ? 'bg-[#f2b867]' : 'bg-hero-muted'}`} style={{ width: `${Math.min(o.utilization ?? 0, 1) * 100}%` }} />
                     </div>

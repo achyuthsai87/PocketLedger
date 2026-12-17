@@ -46,6 +46,11 @@ export function useSync(): SyncCtx {
   return v;
 }
 
+/** The same as useSync, or null where no SyncProvider is mounted (screens rendered on their own in tests). */
+export function useSyncIfAvailable(): SyncCtx | null {
+  return useContext(Ctx);
+}
+
 function useOnline(): boolean {
   const [online, setOnline] = useState(() => !isOffline());
   useEffect(() => {

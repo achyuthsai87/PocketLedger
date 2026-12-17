@@ -35,7 +35,7 @@ function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: str
   return (
     <section className={`hero ${over ? 'short' : ''}`} aria-labelledby="budget-hero">
       <div className="relative z-[1]">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-3">
           <div className="min-w-0">
             <p id="budget-hero" className="text-[13px] font-semibold text-hero-muted">{over ? `Over budget in ${month}` : `Left to spend in ${month}`}</p>
             <HeroAmount text={m(Math.abs(totals.remainingMinor))} currency={totals.currency} />

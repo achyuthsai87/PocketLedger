@@ -78,8 +78,8 @@
   .hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .07; background-image: radial-gradient(rgba(255,255,255,.9) .6px, transparent .6px); background-size: 3px 3px; }
   .hero.short { background: var(--hero-short); outline: 1.5px solid #ff8a80; outline-offset: -1.5px; }
   [data-theme=dark] .hero { box-shadow: none; }
-  .hero-amount { font: var(--type-hero); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-  .hero-amount .cents { font: var(--type-cents); color: var(--hero-muted); letter-spacing: -.02em; }
+  .hero-amount { font: var(--type-hero); font-size: calc(var(--hero-size, 60px) * var(--fit, 1)); letter-spacing: -.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hero-amount .cents { font: var(--type-cents); font-size: calc(var(--cents-size, 32px) * var(--fit, 1)); color: var(--hero-muted); letter-spacing: -.02em; }
   .hero-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,.12); color: #fff; white-space: nowrap; }
   .hero-chip::before { content: ''; width: 8px; height: 8px; border-radius: 99px; background: currentColor; }
   .hero-chip.good::before { background: #6ad3a4; } .hero-chip.warn::before { background: #f2b867; }
