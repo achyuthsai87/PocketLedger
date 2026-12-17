@@ -188,7 +188,7 @@ it('keeps a draft after a scrim tap, cancels only the top dialog, then discards 
   await user.click(screen.getByText('Keep editing'));
   expect(amount).toHaveValue('12.50');
   expect(sheet.parentElement).not.toHaveAttribute('inert');
-  await user.click(screen.getByRole('button', { name: 'Close' }));
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(close).not.toHaveBeenCalled();

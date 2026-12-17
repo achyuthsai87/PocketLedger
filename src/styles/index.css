@@ -22,6 +22,8 @@
   --bad: #b3261e; --bad-t: #fdecec; --good: #197653; --good-t: #e4f5e8; --warn: #995300; --warn-t: #fff3d6;
   --hero: linear-gradient(160deg, #352a47, #4c3d63);
   --btn: #302640; --btn-ink: #ffffff; --focus: #7355bd; --scrim: rgba(0,0,0,.32);
+  --accent-t: #ede7fa; --chip-line: #e0dde9; --hero-ink: #ffffff; --hero-muted: #d8cdf3; --hero-track: rgba(255,255,255,.18);
+  --tab-shadow: 0 8px 24px rgba(33,29,41,.10), 0 1px 2px rgba(33,29,41,.04);
 }
 [data-theme=dark] {
   color-scheme: dark;
@@ -31,6 +33,8 @@
   --bad: #ff8a80; --bad-t: #3a1717; --good: #6ad3a4; --good-t: #13311a; --warn: #e8b163; --warn-t: #3a2c0d;
   --hero: linear-gradient(160deg, #41345a, #2e2640);
   --btn: #d8cdf3; --btn-ink: #211d29; --focus: #b7a2f0; --scrim: rgba(0,0,0,.6);
+  --accent-t: #2a2347; --chip-line: #2c2833; --hero-track: rgba(255,255,255,.16);
+  --tab-shadow: 0 0 0 1px #2c2833;
 }
 
 @theme inline {
@@ -42,7 +46,8 @@
   --color-warn: var(--warn); --color-warn-t: var(--warn-t); --color-btn: var(--btn); --color-btn-ink: var(--btn-ink);
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --radius-card: 24px;
-  --color-accent: var(--focus);
+  --color-accent: var(--focus); --color-accent-t: var(--accent-t); --color-chip-line: var(--chip-line);
+  --color-hero-muted: var(--hero-muted);
 }
 
 @layer base {
@@ -67,19 +72,31 @@
 
 @layer components {
   .page-title { font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -.03em; overflow-wrap: anywhere; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); padding: var(--card-pad); }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 15px; font-weight: 600; font-size: 15px; background: var(--chip); color: var(--ink); transition: transform .12s, opacity .15s; }
+  .card { background: var(--card); border-radius: var(--radius-card); padding: var(--card-pad); }
+  /* The plum answer card: one per screen at most. A soft gradient and a fine grain tie it to the pearl ground. */
+  .hero { position: relative; overflow: hidden; background: var(--hero); color: #fff; border-radius: var(--radius-hero); padding: 26px 24px 24px; box-shadow: 0 8px 24px rgba(48,38,64,.18); }
+  .hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .07; background-image: radial-gradient(rgba(255,255,255,.9) .6px, transparent .6px); background-size: 3px 3px; }
+  .hero.short { background: var(--hero-short); outline: 1.5px solid #ff8a80; outline-offset: -1.5px; }
+  [data-theme=dark] .hero { box-shadow: none; }
+  .hero-amount { font: var(--type-hero); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .hero-amount .cents { font: var(--type-cents); color: var(--hero-muted); letter-spacing: -.02em; }
+  .hero-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,.12); color: #fff; white-space: nowrap; }
+  .hero-chip::before { content: ''; width: 8px; height: 8px; border-radius: 99px; background: currentColor; }
+  .hero-chip.good::before { background: #6ad3a4; } .hero-chip.warn::before { background: #f2b867; }
+  .hero-chip.bad { background: #ff8a80; color: #4a1c30; } .hero-chip.bad::before { background: #4a1c30; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 15px; font-weight: 600; font-size: 16px; background: var(--chip); color: var(--ink); transition: transform .12s, opacity .15s; }
   .btn:active { transform: scale(.97); }
   .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
   .btn-primary { min-height: 52px; border-radius: 16px; background: var(--btn); color: var(--btn-ink); }
   .btn-danger { min-height: 52px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--bad) 25%, transparent); background: var(--card); color: var(--bad); }
   .btn-ghost { min-height: 44px; background: transparent; }
-  .input { width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .input { width: 100%; min-height: 46px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   .input:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
   .input[aria-invalid=true] { border-color: var(--bad); }
   select.input { appearance: none; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.8'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
-  .label { display: block; font-size: 13px; color: var(--ink2); margin: 0 0 6px 2px; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--chip); font-size: 15px; transition: background .15s, color .15s; }
+  .label { display: block; font-size: 13px; font-weight: 600; color: var(--ink2); margin: 0 0 6px 2px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--chip-line); font-size: 15px; font-weight: 600; white-space: nowrap; transition: background .15s, color .15s; }
+  .chip[aria-pressed=true] { border-color: transparent; }
   .chip[aria-pressed=true] { background: var(--btn); color: var(--btn-ink); }
   .h2 { font-size: 21px; line-height: 1.3; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere; }
   .muted { color: var(--ink2); }

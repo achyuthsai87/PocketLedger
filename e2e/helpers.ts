@@ -57,17 +57,26 @@ export async function setUpLedger(page: Page) {
   await entry(page, { mode: 'Transfer', amount: '200', account: 'Checking', to: 'Visa', submit: 'Record payment' });
 }
 
+/** Home's money figures now live where they are explained: account totals on Accounts, the month on Analytics. */
 export async function expectHome(page: Page, v: { cash: string; owed: string; worth: string; income: string; spending: string; flow: string; rate: string }) {
-  await page.goto('/#/');
-  await expect(page.getByText('Cash and bank').locator('+ p')).toHaveText(v.cash);
+  await page.goto('/#/accounts');
+  await expect(stat(page, 'Cash and bank')).toHaveText(v.cash);
   await expect(stat(page, 'Card balances owed')).toHaveText(v.owed);
   await expect(stat(page, 'Net worth')).toHaveText(v.worth);
+  await page.goto('/#/analytics');
   await expect(stat(page, 'Income')).toHaveText(v.income);
-  await expect(stat(page, 'Spending')).toHaveText(v.spending);
+  await expect(stat(page, 'Net spending')).toHaveText(v.spending);
   await expect(stat(page, 'Net cash flow')).toHaveText(v.flow);
   await expect(stat(page, 'Savings rate')).toHaveText(v.rate);
 }
 
+/** The avatar on a main tab opens You; its links replace the old More tab. */
+export async function openYou(page: Page) {
+  await page.locator('#main [data-avatar]').first().click();
+  const sheet = page.getByRole('dialog', { name: 'You' });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
 
 // Navigation appears after the first account. The sample loader sets onboarded
 // only after writing the final statement and payment.

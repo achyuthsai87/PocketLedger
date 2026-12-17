@@ -53,7 +53,7 @@ export function Analytics() {
   const completed = flow.slice(0, -1).filter(p => p.income || p.spending);
   const deficits = completed.filter(p => p.spending > p.income);
   return (
-    <Page title="Analytics">
+    <Page title="Analytics" avatar>
       {currencies.length > 1 && (
         <Segmented label="Currency" value={base} onChange={setPicked} options={currencies.map((c) => ({ value: c, label: c }))} />
       )}
@@ -79,7 +79,7 @@ export function Analytics() {
                   <Stat label="Income" value={m(s.income)} />
                   <Stat label="Net spending" value={m(s.spending)} />
                   {s.savingsRate !== null && s.spending >= 0 && <Stat label="Savings rate" value={fmt.pct(s.savingsRate, 1)} />}
-                  {s.spending < 0 && <Stat label="Net cash flow" value={m(s.netCashFlow)} />}
+                  <Stat label="Net cash flow" value={fmt.money(s.netCashFlow, base, { signDisplay: 'exceptZero' })} tone={s.netCashFlow < 0 ? 'bad' : undefined} />
                   {!!s.debtRepayments && <Stat label="Debt principal repaid" value={m(s.debtRepayments)} />}
                   {!!s.movedToSavings && <Stat label={s.movedToSavings > 0 ? 'Moved to savings' : 'Moved from savings'} value={m(Math.abs(s.movedToSavings))} />}
                 </div>

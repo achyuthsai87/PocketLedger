@@ -7,9 +7,9 @@ test('everyday finances reconcile, survive reload, and never double-count', asyn
   const external: string[] = [];
   page.on('request', (r) => { if (!r.url().startsWith(ORIGIN) || r.method() !== 'GET') external.push(`${r.method()} ${r.url()}`); });
   await setUpLedger(page);
-  const expected = { cash: '$3,214.60', owed: '$50.00', worth: '$3,164.60', income: '$2,000.00', spending: '$135.40', flow: '+$1,864.60', rate: '93%' };
+  const expected = { cash: '$3,214.60', owed: '$50.00', worth: '$3,164.60', income: '$2,000.00', spending: '$135.40', flow: '+$1,864.60', rate: '93.2%' };
   await expectHome(page, expected);
-  await expect(stat(page, 'Debt repaid')).toHaveText('$200.00');
+  await expect(stat(page, 'Debt principal repaid')).toHaveText('$200.00');
   await page.reload();
   await expectHome(page, expected);
   expect(external, 'no request may leave the app or send data').toEqual([]);
@@ -23,7 +23,7 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
   await page.getByLabel('Amount', { exact: true }).fill('20.00');
   await page.getByRole('button', { name: 'Save refund' }).click();
   await closed(page);
-  await expectHome(page, { cash: '$3,234.60', owed: '$50.00', worth: '$3,184.60', income: '$2,000.00', spending: '$115.40', flow: '+$1,884.60', rate: '94%' });
+  await expectHome(page, { cash: '$3,234.60', owed: '$50.00', worth: '$3,184.60', income: '$2,000.00', spending: '$115.40', flow: '+$1,884.60', rate: '94.2%' });
 
   await page.goto('/#/transactions');
   await page.getByRole('button', { name: /Checking → Savings/ }).click();
@@ -45,7 +45,7 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
   await page.goto('/#/accounts');
   await expect(page.getByRole('link', { name: /Savings/ }).getByText('$500.00')).toBeVisible();
   await expect(page.getByRole('link', { name: /Checking/ }).getByText('$2,734.60')).toBeVisible();
-  await expectHome(page, { cash: '$3,234.60', owed: '$50.00', worth: '$3,184.60', income: '$2,000.00', spending: '$115.40', flow: '+$1,884.60', rate: '94%' });
+  await expectHome(page, { cash: '$3,234.60', owed: '$50.00', worth: '$3,184.60', income: '$2,000.00', spending: '$115.40', flow: '+$1,884.60', rate: '94.2%' });
 });
 
 test('an encrypted backup restores into a clean installation with identical totals', async ({ page }) => {
@@ -78,7 +78,7 @@ test('an encrypted backup restores into a clean installation with identical tota
   await page.getByLabel('Type REPLACE to confirm').fill('REPLACE');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click();
   await expect(page.getByText('Backup restored')).toBeVisible();
-  await expectHome(page, { cash: '$3,214.60', owed: '$50.00', worth: '$3,164.60', income: '$2,000.00', spending: '$135.40', flow: '+$1,864.60', rate: '93%' });
+  await expectHome(page, { cash: '$3,214.60', owed: '$50.00', worth: '$3,164.60', income: '$2,000.00', spending: '$135.40', flow: '+$1,864.60', rate: '93.2%' });
 });
 
 test('every transaction is recorded as equal debits and credits, and the books check proves the totals', async ({ page }) => {
@@ -187,7 +187,7 @@ test('works offline after the first load, and records made offline persist', asy
   await addAccount(page, { type: 'cash', name: 'Wallet', amount: '40' });
   await entry(page, { mode: 'Expense', amount: '4.50', account: 'Wallet', category: 'Dining out', submit: 'Save expense' });
   await page.reload();
-  await expect(page.getByText('Cash and bank').locator('+ p')).toHaveText('$35.50');
+  await expect(page.getByRole('link', { name: /^Available cash \$35\.50\./ })).toBeVisible();
   if (browserName === 'chromium') await context.setOffline(false);
 });
 

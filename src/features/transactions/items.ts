@@ -89,3 +89,13 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
   }
   return items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.entry.createdAt.localeCompare(a.entry.createdAt)));
 }
+
+/**
+ * A day's net for the Activity date heading: money in minus money out, posted entries only.
+ * Transfers and adjustments are left out, and a day with more than one currency gets no total.
+ */
+export function dayNet(list: readonly ActivityItem[]): { amountMinor: number; currency: string } | null {
+  const counted = list.filter((it) => !it.pending && (it.kind === 'income' || it.kind === 'expense' || it.kind === 'refund'));
+  if (!counted.length || new Set(counted.map((it) => it.currency)).size > 1) return null;
+  return { amountMinor: counted.reduce((sum, it) => sum + (it.sign === '+' ? it.amountMinor : -it.amountMinor), 0), currency: counted[0]!.currency };
+}

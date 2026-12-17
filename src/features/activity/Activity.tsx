@@ -62,19 +62,20 @@ export function Activity() {
   const activeFilters = [accountId, categoryId, from, to, min, max].filter(Boolean).length;
 
   return (
-    <Page title="Transactions" action={
-      <button type="button" className="btn btn-ghost relative px-3" aria-expanded={showFilters} aria-controls="filters" onClick={() => setShowFilters((v) => !v)}>
-        <SlidersHorizontal className="size-5" aria-hidden /><span className="sr-only">Filters</span>
-        {activeFilters > 0 && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-btn text-[11px] text-btn-ink">{activeFilters}</span>}
-      </button>
-    }>
+    <Page title="Activity" avatar>
       <label className="relative block">
         <span className="sr-only">Search transactions</span>
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink2" aria-hidden />
-        <input type="search" className="input pl-9" placeholder="Search merchant, note, category or amount" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Search className="pointer-events-none absolute left-5 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
+        <input type="search" className="input min-h-12 rounded-full border-transparent pl-12 text-[17px]" placeholder="Search merchant, amount or note" value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
-      <div className="-mx-[var(--gutter)] flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1" role="radiogroup" aria-label="Type">
-        {TYPE_OPTIONS.map((o) => <button key={o.value} type="button" role="radio" aria-checked={type === o.value} className="chip flex-none" aria-pressed={type === o.value} onClick={() => setType(o.value)}>{o.label}</button>)}
+      <div className="-mx-[var(--gutter)] -mt-3 flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1">
+        <div className="flex flex-none gap-2" role="radiogroup" aria-label="Type">
+          {TYPE_OPTIONS.map((o) => <button key={o.value} type="button" role="radio" aria-checked={type === o.value} className="chip flex-none" aria-pressed={type === o.value} onClick={() => setType(o.value)}>{o.label}</button>)}
+        </div>
+        <button type="button" className="chip relative flex-none px-3" aria-pressed={showFilters} aria-expanded={showFilters} aria-controls="filters" onClick={() => setShowFilters((v) => !v)}>
+          <SlidersHorizontal className="size-[18px]" aria-hidden /><span className="sr-only">Filters</span>
+          {activeFilters > 0 && <span className="grid size-5 place-items-center rounded-full bg-accent text-[11px] text-white">{activeFilters}</span>}
+        </button>
       </div>
       {showFilters && (
         <Card>
@@ -99,7 +100,7 @@ export function Activity() {
           {activeFilters > 0 && <button type="button" className="btn btn-ghost mt-2 -ml-2" onClick={() => { setAccountId(''); setCategoryId(''); setFrom(''); setTo(''); setMin(''); setMax(''); }}>Clear filters</button>}
         </Card>
       )}
-      <p className="muted px-1 text-[13px]" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
+      <p className="muted -mb-4 -mt-3 px-1 text-[13px]" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
       {items.length ? <TxList items={items} /> : (
         <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}>{all.length ? 'Try a different search or clear the filters.' : 'Tap + to record your first income, expense or transfer.'}</EmptyState></Card>
       )}

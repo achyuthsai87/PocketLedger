@@ -21,7 +21,7 @@ test('resume restores only the draft, then discard and save both clear it', asyn
   await expect(amount).toHaveValue('12.50');
   await expect(page.getByRole('dialog')).toHaveCount(1);
   expect(await count()).toBe(before);
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(amount).toHaveCount(0);
   expect(await draft()).toBeNull();

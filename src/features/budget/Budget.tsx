@@ -13,7 +13,7 @@ import { Plan } from './Plan';
 export function Budget() {
   const [tab, setTab] = useBudgetTab();
   return (
-    <Page title="Budget">
+    <Page title="Budget" avatar>
       <Segmented label="Budget section" value={tab} onChange={setTab} options={[{ value: 'budgets', label: 'Budgets' }, { value: 'goals', label: 'Goals' }, { value: 'plan', label: 'Plan' }]} />
       {tab === 'budgets' ? <Budgets /> : tab === 'goals' ? <Goals /> : <Plan />}
     </Page>

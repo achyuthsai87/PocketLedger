@@ -23,7 +23,7 @@ test('Goals keeps its own position and a repeat tab tap resets it without naviga
   });
   const before = await top();
   expect(before).toBeGreaterThan(40);
-  await tab(page, 'Transactions').click();
+  await tab(page, 'Activity').click();
   await expect(page.getByRole('searchbox')).toBeVisible();
   await tab(page, 'Budget').click();
   await expect(radio(page, 'Goals')).toHaveAttribute('aria-checked', 'true');
@@ -46,14 +46,14 @@ test('Goals keeps its own position and a repeat tab tap resets it without naviga
 
 test('search and filters survive a tab switch and reload, but stay out of URLs and new sessions', async ({ page }) => {
   await exploreSample(page);
-  await tab(page, 'Transactions').click();
+  await tab(page, 'Activity').click();
   const search = page.getByRole('searchbox');
   await search.fill('sample');
   await radio(page, 'Spending').click();
   await page.getByRole('button', { name: /^Filters/ }).click();
   await page.getByLabel('Minimum amount').fill('12.50');
   await tab(page, 'Home').click();
-  await tab(page, 'Transactions').click();
+  await tab(page, 'Activity').click();
   await expect(search).toHaveValue('sample');
   await expect(page).toHaveURL(/#\/transactions$/);
   await page.reload();

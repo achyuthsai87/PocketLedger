@@ -119,7 +119,7 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
 
 export interface Fmt {
   money: (minor: number, currency?: string, opts?: FormatOptions) => string;
-  date: (iso: ISODate, style?: 'short' | 'medium' | 'long' | 'month' | 'monthShort' | 'weekday') => string;
+  date: (iso: ISODate, style?: 'short' | 'medium' | 'long' | 'month' | 'monthShort' | 'weekday' | 'dayLong' | 'day') => string;
   pct: (x: number | null, digits?: number) => string;
   time: (isoTimestamp: string) => string;
 }
@@ -140,6 +140,8 @@ export function useFmt(): Fmt {
       month: { month: 'long', year: 'numeric' },
       monthShort: { month: 'short' },
       weekday: { weekday: 'short', month: 'short', day: 'numeric' },
+      dayLong: { weekday: 'long', month: 'long', day: 'numeric' },
+      day: { day: 'numeric' },
     };
     return {
       money: (minor, currency = settings.baseCurrency, opts) => formatMoney(minor, currency, loc, opts),

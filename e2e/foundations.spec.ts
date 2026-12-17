@@ -8,7 +8,7 @@ test('narrow pages keep scrolling inside the transaction filter strip', async ({
   const recent = main.locator('section').filter({ has: page.getByRole('heading', { name: 'Recent' }) });
   await expect(recent).toBeVisible();
   await expect.poll(() => recent.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
-  await page.getByRole('link', { name: 'Transactions', exact: true }).click();
+  await page.getByRole('link', { name: 'Activity', exact: true }).click();
   const strip = page.getByRole('radiogroup', { name: 'Type' });
   await expect(strip).toBeVisible();
   expect(await strip.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);

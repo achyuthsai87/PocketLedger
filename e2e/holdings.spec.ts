@@ -1,12 +1,10 @@
-import { exploreSample } from './helpers';
+import { exploreSample, openYou } from './helpers';
 import { expect, test } from '@playwright/test';
 
 /** Investment holdings, end to end: add, see gain, survive a reload, never touch the balance by themselves. */
 test('an investment account lists holdings with gain, and they survive a reload', async ({ page }) => {
   await exploreSample(page);
-  const nav = page.getByRole('navigation', { name: 'Main' }).last();
-  await nav.getByRole('link', { name: 'More' }).click();
-  await page.getByRole('link', { name: /^Accounts/ }).first().click();
+  await (await openYou(page)).getByRole('link', { name: /^Accounts/ }).click();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByLabel('Account name').fill('Brokerage');
   await page.locator('#acc-type').selectOption({ label: 'Investment' });

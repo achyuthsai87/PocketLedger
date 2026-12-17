@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { CreditCard, Landmark, Plus } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Card, EmptyState, Page, ProgressBar } from '@/components/ui';
+import { Card, EmptyState, Page, ProgressBar, Stat } from '@/components/ui';
 import { cardSnapshot, overallUtilization } from '@/domain/debt';
 import { ACCOUNT_TYPES, type Account, type AccountClass } from '@/domain/types';
 import { utilizationTone } from './AccountDetail';
@@ -35,6 +35,28 @@ function AccountRow({ a }: { a: Account }) {
   );
 }
 
+/** What used to sit at the top of Home: every account's money in one place, per currency, never converted. */
+function Totals() {
+  const L = useLedger();
+  const fmt = useFmt();
+  const t = L.totals.get(L.base);
+  const others = [...L.totals.values()].filter((x) => x.currency !== L.base);
+  if (!t) return null;
+  return (
+    <Card>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+        <Stat label="Cash and bank" value={fmt.money(t.cash, L.base)} sub="Checking, savings and cash" />
+        <Stat label="Card balances owed" value={fmt.money(t.creditCardDebt, L.base)} />
+        <Stat label="Net worth" value={fmt.money(t.netWorth, L.base)} sub="Assets minus debts" />
+        {t.liabilities !== t.creditCardDebt && <Stat label="All debts" value={fmt.money(t.liabilities, L.base)} />}
+      </div>
+      {others.map((o) => (
+        <p key={o.currency} className="muted mt-3 text-[13px]">Also in {o.currency}: cash {fmt.money(o.cash, o.currency)} · net worth {fmt.money(o.netWorth, o.currency)} (not converted)</p>
+      ))}
+    </Card>
+  );
+}
+
 export function Accounts() {
   const L = useLedger();
   const { openSheet } = useUI();
@@ -42,7 +64,8 @@ export function Accounts() {
   const list = L.state.accounts.filter((a) => showArchived || !a.isArchived).sort((a, b) => a.sortOrder - b.sortOrder);
   const archivedCount = L.state.accounts.filter((a) => a.isArchived).length;
   return (
-    <Page title="Accounts" back="/more" action={<button type="button" className="btn btn-primary" onClick={() => openSheet({ kind: 'account' })}><Plus className="size-4" aria-hidden />Add</button>}>
+    <Page title="Accounts" back="/more" action={<button type="button" className="-mr-2 min-h-11 px-2 text-[17px] font-semibold text-accent" onClick={() => openSheet({ kind: 'account' })}>Add</button>}>
+      {list.length > 0 && <Totals />}
       {!list.length && <Card><EmptyState icon={<Landmark className="size-6" aria-hidden />} title="No accounts yet">Add checking, savings, cash, credit cards and loans. Balances come from what you record.</EmptyState></Card>}
       {GROUPS.map((g) => {
         const rows = list.filter((a) => g.classes.includes(ACCOUNT_TYPES[a.accountType].cls));

@@ -74,7 +74,7 @@ test('Update now switches to the new version', async ({ page }) => {
     await page.getByRole('button', { name: 'Add a transaction' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByText('Update available', { exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText('Update available', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Update now', exact: true }).click();
