@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, PartyPopper } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
-import { Card, EmptyState, Field, Page, Segmented, Stat } from '@/components/ui';
+import { Card, EmptyState, Field, Page, SectionTitle, Segmented } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { addMonths } from '@/domain/dates';
 import { formatBasisPoints, parseMoneyInput, parsePercentToBasisPoints, toInputString } from '@/domain/money';
@@ -95,6 +95,78 @@ export function Planner() {
         </Field>
       )}
 
+      <Card title="Your plan">
+        <div className="space-y-4">
+          <MoneyField label="Extra each month (on top of the minimums)" value={extra} onChange={setExtra} currency={currency} error={parsed.extra === null ? 'Enter an amount like 150.' : undefined} />
+          <Segmented label="Strategy" value={strategy} onChange={setStrategy} options={[{ value: 'avalanche', label: 'Avalanche' }, { value: 'snowball', label: 'Snowball' }, { value: 'custom', label: 'My order' }]} />
+          <p className="muted text-[13px]">{STRATEGY_LABEL[strategy]}. {strategy === 'avalanche' ? 'Usually costs the least interest.' : strategy === 'snowball' ? 'Clears debts fastest, which can help you keep going.' : 'Extra money goes to the first debt below until it’s gone.'}</p>
+          {strategy === 'custom' && (
+            <ol className="divide-y divide-line rounded-2xl border border-line" aria-label="Payoff order">
+              {ordered.map((id, i) => (
+                <li key={id} className="flex items-center justify-between px-3 py-2">
+                  <span>{i + 1}. {name(id)}</span>
+                  <span className="flex">
+                    <button type="button" className="btn btn-ghost" aria-label={`Move ${name(id)} up`} disabled={i === 0} onClick={() => move(id, -1)}><ArrowUp className="size-4" aria-hidden /></button>
+                    <button type="button" className="btn btn-ghost" aria-label={`Move ${name(id)} down`} disabled={i === ordered.length - 1} onClick={() => move(id, 1)}><ArrowDown className="size-4" aria-hidden /></button>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </Card>
+
+      {!ready && <p className="muted px-1 text-sm" role="status">Fill in each included debt’s rate and minimum to see the plan.</p>}
+
+      {plan && cmp && (plan.monthsToFree === null ? (
+        <section className="hero short" aria-labelledby="payoff-hero">
+          <div className="relative z-[1]">
+            <p id="payoff-hero" className="text-[13px] font-semibold text-hero-muted">Estimate</p>
+            <p role="alert" className="mt-1 text-[17px] font-semibold">With these payments {plan.stuck.length ? `${plan.stuck.map(name).join(', ')} would never be cleared: the monthly payment doesn’t cover its interest.` : `the debts aren’t cleared within ${MAX_MONTHS / 12} years.`} Raise the extra amount or the minimum.</p>
+          </div>
+        </section>
+      ) : (
+        <>
+          <section className="hero" aria-labelledby="payoff-hero">
+            <div className="relative z-[1]">
+              <p id="payoff-hero" className="text-[13px] font-semibold text-hero-muted">Debt-free in</p>
+              <p className="hero-amount tnum">{plan.monthsToFree} month{plan.monthsToFree === 1 ? '' : 's'}</p>
+              <p className="mt-1 text-[14px] text-hero-muted">around {fmt.date(plan.debtFreeDate as string, 'month')}</p>
+              <div className="mt-4 rounded-[16px] bg-white/10 px-4 py-1">
+                <HeroStat label="Interest you’d pay" value={fmt.money(plan.totalInterestMinor, currency)} />
+                <HeroStat label="Monthly payment" value={fmt.money(plan.months[0]?.paidMinor ?? 0, currency)} />
+                {cmp.interestSavedMinor !== null && ((parsed.extra ?? 0) > 0 || cmp.monthsSaved !== 0 || cmp.interestSavedMinor !== 0) && <HeroStat good label="Interest saved vs minimums only" value={fmt.money(cmp.interestSavedMinor, currency)} sub={`${cmp.monthsSaved} month${cmp.monthsSaved === 1 ? '' : 's'} sooner`} />}
+                {cmp.minimumsOnly.monthsToFree === null && <HeroStat label="Minimums only" value="Over 50 years or unpaid" />}
+              </div>
+            </div>
+          </section>
+          <SectionTitle title="Order debts are cleared" />
+          <div className="card px-4 py-2">
+            <ol className="divide-y divide-line">
+              {plan.payoffs.map((p, i) => (
+                <li key={p.debtId} className="flex min-h-14 items-center gap-3 py-2 text-[15px]">
+                  <span className="grid size-8 flex-none place-items-center rounded-full bg-accent-t text-[14px] font-bold text-accent" aria-hidden>{i + 1}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{name(p.debtId)}</span><span className="muted block text-[13px]">Cleared {fmt.date(p.date, 'month')} · month {p.month}</span></span>
+                </li>
+              ))}
+            </ol>
+            <button type="button" className="btn btn-ghost -ml-2 mt-1" aria-expanded={showMonths} onClick={() => setShowMonths((v) => !v)}>{showMonths ? 'Hide' : 'Show'} month by month</button>
+            {showMonths && (
+              <div className="overflow-x-auto pb-2">
+                <table className="tnum w-full text-left text-[13px]">
+                  <caption className="sr-only">Month by month estimate</caption>
+                  <thead><tr className="muted"><th scope="col" className="py-1 pr-2">Month</th><th scope="col" className="pr-2">Paid</th><th scope="col" className="pr-2">Interest</th><th scope="col">Left</th></tr></thead>
+                  <tbody>
+                    {plan.months.map((m) => (
+                      <tr key={m.month} className="border-t border-line"><th scope="row" className="py-1 pr-2 font-normal">{fmt.date(addMonths(L.today, m.month - 1), 'month')}</th><td className="pr-2">{fmt.money(m.paidMinor, currency)}</td><td className="pr-2">{fmt.money(m.interestMinor, currency)}</td><td>{fmt.money(m.balanceMinor, currency)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      ))}
       <Card title="Debts to include">
         <ul className="divide-y divide-line">
           {rows.map((r) => (
@@ -119,70 +191,18 @@ export function Planner() {
         <p className="muted text-[12px]">Changing a rate or minimum here only tries it out. Your account isn’t changed.</p>
       </Card>
 
-      <Card title="Your plan">
-        <div className="space-y-4">
-          <MoneyField label="Extra each month (on top of the minimums)" value={extra} onChange={setExtra} currency={currency} error={parsed.extra === null ? 'Enter an amount like 150.' : undefined} />
-          <Segmented label="Strategy" value={strategy} onChange={setStrategy} options={[{ value: 'avalanche', label: 'Avalanche' }, { value: 'snowball', label: 'Snowball' }, { value: 'custom', label: 'My order' }]} />
-          <p className="muted text-[13px]">{STRATEGY_LABEL[strategy]}. {strategy === 'avalanche' ? 'Usually costs the least interest.' : strategy === 'snowball' ? 'Clears debts fastest, which can help you keep going.' : 'Extra money goes to the first debt below until it’s gone.'}</p>
-          {strategy === 'custom' && (
-            <ol className="divide-y divide-line rounded-2xl border border-line" aria-label="Payoff order">
-              {ordered.map((id, i) => (
-                <li key={id} className="flex items-center justify-between px-3 py-2">
-                  <span>{i + 1}. {name(id)}</span>
-                  <span className="flex">
-                    <button type="button" className="btn btn-ghost" aria-label={`Move ${name(id)} up`} disabled={i === 0} onClick={() => move(id, -1)}><ArrowUp className="size-4" aria-hidden /></button>
-                    <button type="button" className="btn btn-ghost" aria-label={`Move ${name(id)} down`} disabled={i === ordered.length - 1} onClick={() => move(id, 1)}><ArrowDown className="size-4" aria-hidden /></button>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-      </Card>
-
-      {!ready && <p className="muted px-1 text-sm" role="status">Fill in each included debt’s rate and minimum to see the plan.</p>}
-
-      {plan && cmp && (
-        <Card title="Estimate">
-          {plan.monthsToFree === null ? (
-            <p role="alert" className="text-bad">With these payments {plan.stuck.length ? `${plan.stuck.map(name).join(', ')} would never be cleared: the monthly payment doesn’t cover its interest.` : `the debts aren’t cleared within ${MAX_MONTHS / 12} years.`} Raise the extra amount or the minimum.</p>
-          ) : (
-            <>
-              <p className="muted text-sm">Debt-free in</p>
-              <p className="tnum text-[32px] font-bold leading-tight">{plan.monthsToFree} month{plan.monthsToFree === 1 ? '' : 's'}</p>
-              <p className="muted text-sm">around {fmt.date(plan.debtFreeDate as string, 'month')}</p>
-              <div className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3">
-                <Stat label="Interest you’d pay" value={fmt.money(plan.totalInterestMinor, currency)} />
-                <Stat label="Monthly payment" value={fmt.money(plan.months[0]?.paidMinor ?? 0, currency)} />
-                {cmp.interestSavedMinor !== null && ((parsed.extra ?? 0) > 0 || cmp.monthsSaved !== 0 || cmp.interestSavedMinor !== 0) && <Stat tone="good" label="Interest saved vs minimums only" value={fmt.money(cmp.interestSavedMinor, currency)} sub={`${cmp.monthsSaved} month${cmp.monthsSaved === 1 ? '' : 's'} sooner`} />}
-                {cmp.minimumsOnly.monthsToFree === null && <Stat label="Minimums only" value="Over 50 years or unpaid" />}
-              </div>
-              <h3 className="label mt-4">Order debts are cleared</h3>
-              <ol className="divide-y divide-line">
-                {plan.payoffs.map((p) => (
-                  <li key={p.debtId} className="flex justify-between py-2 text-[15px]"><span>{name(p.debtId)}</span><span className="muted">{fmt.date(p.date, 'month')} · month {p.month}</span></li>
-                ))}
-              </ol>
-              <button type="button" className="btn btn-ghost -ml-2 mt-3" aria-expanded={showMonths} onClick={() => setShowMonths((v) => !v)}>{showMonths ? 'Hide' : 'Show'} month by month</button>
-              {showMonths && (
-                <div className="overflow-x-auto">
-                  <table className="tnum w-full text-left text-[13px]">
-                    <caption className="sr-only">Month by month estimate</caption>
-                    <thead><tr className="muted"><th scope="col" className="py-1 pr-2">Month</th><th scope="col" className="pr-2">Paid</th><th scope="col" className="pr-2">Interest</th><th scope="col">Left</th></tr></thead>
-                    <tbody>
-                      {plan.months.map((m) => (
-                        <tr key={m.month} className="border-t border-line"><th scope="row" className="py-1 pr-2 font-normal">{fmt.date(addMonths(L.today, m.month - 1), 'month')}</th><td className="pr-2">{fmt.money(m.paidMinor, currency)}</td><td className="pr-2">{fmt.money(m.interestMinor, currency)}</td><td>{fmt.money(m.balanceMinor, currency)}</td></tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </>
-          )}
-        </Card>
-      )}
       {plan && plan.monthsToFree !== null && <PlannerExtras debts={parsed.list} extraMinor={parsed.extra ?? 0} currency={currency} plan={plan} />}
       <p className="muted px-1 text-[12px]">Rates shown as typed ({rows.filter((r) => r.included && r.apr).map((r) => `${r.name} ${formatBasisPoints(parsePercentToBasisPoints(r.apr) ?? 0)}`).join(', ') || 'none yet'}).</p>
     </Page>
+  );
+}
+
+function HeroStat({ label, value, sub, good }: { label: string; value: string; sub?: string; good?: boolean }) {
+  return (
+    <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 border-t border-white/15 py-2.5 first:border-t-0">
+      <p className="min-w-0 text-[14px] text-hero-muted">{label}</p>
+      <p className={`tnum whitespace-nowrap text-[16px] font-bold ${good ? 'text-[#6ad3a4]' : ''}`}>{value}</p>
+      {sub && <p className="col-span-2 text-[12px] text-hero-muted opacity-80">{sub}</p>}
+    </div>
   );
 }

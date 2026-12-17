@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { AlertTriangle, History, ShieldCheck, Upload } from 'lucide-react';
 import { useFmt } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Card, Field, Page, StatusBadge } from '@/components/ui';
+import { Card, Field, Page, SectionTitle, StatusBadge } from '@/components/ui';
 import { getDb, requestPersistentStorage } from '@/data/db';
 import { readBackup, type BackupFile } from '@/data/backup';
 import { getSafetySnapshot, undoFromSafetySnapshot } from '@/data/safety';
@@ -24,16 +24,20 @@ export default function BackupSync() {
       <SecretCard />
       <HoldCard />
       <ConflictsCard />
+      <SectionTitle title="Where it goes" />
       <ConnectionCard />
       <DriveCard />
       <DriveBackupsCard />
+      <SectionTitle title="Copies you can take" />
       <FileBackupCard />
       <FileRestoreCard />
       <SafetyCopyCard />
       <RecoveryCard />
-      <SyncHistoryCard />
+      <SectionTitle title="Checks" />
       <WhereCard />
+      <SyncHistoryCard />
       <HistoryCard />
+      <p className="muted px-1 text-[13px]">Every change is saved on this device first. Backups and the Google Sheet are copies, so you can always get your records back.</p>
     </Page>
   );
 }
