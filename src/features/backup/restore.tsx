@@ -37,7 +37,7 @@ export function useRestore() {
     try {
       await restoreWithSafetyCopy(getDb(), backup, reason);
       await holdAfterRestore(getDb());
-      toast('Backup restored. You can undo it in Backup & Sync.');
+      toast('Backup restored. You can undo it in Backup & sync.');
       return true;
     } catch (e) {
       toast(e instanceof Error ? e.message : 'The restore failed. Nothing was changed.', { tone: 'error' });

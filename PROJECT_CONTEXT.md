@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.33.2 (decision 64): design-audit quality fixes (one "Add" header link, no cut-off names or amounts, themed checkboxes and radios, grey disabled buttons, "Backup & sync").
 - v0.33.1 (decision 63): no screen flicker. Pages, Home and Activity day groups no longer fade in from transparent; split screens are preloaded after start so none shows "Loading…" on first open.
 Verified main at a8cd555 (v0.32.0) before starting v0.33.0.
 - v0.33.0 (decision 62) closes every remaining audit item: reopened Add starts empty after Discard (was the back.spec flake), forecast counts card-charged bills and later recorded outflows, cards can open in credit, cached date formatters, CSP, Unicode PDF font, failed-sync banner test, unused payment calendar removed.

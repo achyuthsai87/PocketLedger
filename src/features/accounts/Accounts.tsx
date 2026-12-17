@@ -5,7 +5,7 @@ import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { HeroAmount } from '@/components/HeroAmount';
 import { HeroStat } from '@/components/HeroStat';
-import { Card, EmptyState, IconTile, Page, ProgressBar, SectionTitle } from '@/components/ui';
+import { Card, EmptyState, HeaderAdd, IconTile, Page, ProgressBar, SectionTitle } from '@/components/ui';
 import { cardSnapshot, overallUtilization, utilizationLevel, UTILIZATION_LABEL } from '@/domain/debt';
 import { financialOverview } from '@/domain/overview';
 import { ACCOUNT_TYPES, type Account, type AccountClass, type AccountType } from '@/domain/types';
@@ -29,10 +29,10 @@ function AccountRow({ a, tone }: { a: Account; tone: 'accent' | 'good' | 'warn' 
     <Link to={`/accounts/${a.id}`} className="flex min-h-[64px] items-center gap-3.5 border-t border-line py-2 first:border-t-0 active:opacity-70">
       <IconTile tone={a.isArchived ? 'neutral' : tone}>{createElement(accountIcon(a), { className: 'size-5', 'aria-hidden': true })}</IconTile>
       <span className="min-w-0 flex-1">
-        <span className="block truncate [font:var(--type-row)]">{a.name}{a.isSample ? <span className="ml-2 rounded-md bg-warn-t px-1.5 py-0.5 text-[11px] font-semibold text-warn">Sample</span> : null}</span>
-        <span className="muted block truncate text-[13px]">{ACCOUNT_TYPES[a.accountType].label}{a.institutionLabel ? ` · ${a.institutionLabel}` : ''}{a.debt?.last4 ? ` · •••• ${a.debt.last4}` : ''}{a.isArchived ? ' · Archived' : ''}</span>
+        <span className="line-clamp-2 break-words [font:var(--type-row)]">{a.name}</span>
+        <span className="muted block truncate text-[13px]">{a.isSample ? <span className="mr-1.5 rounded-md bg-warn-t px-1.5 py-0.5 text-[11px] font-semibold text-warn">Sample</span> : null}{ACCOUNT_TYPES[a.accountType].label}{a.institutionLabel ? ` · ${a.institutionLabel}` : ''}{a.debt?.last4 ? ` · •••• ${a.debt.last4}` : ''}{a.isArchived ? ' · Archived' : ''}</span>
       </span>
-      <span className="text-right">
+      <span className="flex-none text-right">
         <span className="tnum block font-semibold">{fmt.money(liability ? Math.abs(bal) : bal, a.currencyCode)}</span>
         {liability && <span className="muted block text-[12px]">{bal <= 0 ? 'owed' : 'in credit'}</span>}
       </span>
@@ -79,7 +79,7 @@ export function Accounts() {
   const list = L.state.accounts.filter((a) => showArchived || !a.isArchived).sort((a, b) => a.sortOrder - b.sortOrder);
   const archivedCount = L.state.accounts.filter((a) => a.isArchived).length;
   return (
-    <Page title="Accounts" back="/more" action={<button type="button" className="-mr-2 min-h-11 px-2 text-[17px] font-semibold text-accent" onClick={() => openSheet({ kind: 'account' })}>Add</button>}>
+    <Page title="Accounts" back="/more" action={<HeaderAdd onClick={() => openSheet({ kind: 'account' })} />}>
       {list.length > 0 && <AccountsHero />}
       {!list.length && <Card><EmptyState icon={<Landmark className="size-6" aria-hidden />} title="No accounts yet">Add checking, savings, cash, credit cards and loans. Balances come from what you record.</EmptyState></Card>}
       {GROUPS.map((g) => {
@@ -109,7 +109,7 @@ export function CreditCards() {
   const currencies = [...byCur.keys()].sort((a, b) => (a === L.base ? -1 : b === L.base ? 1 : a.localeCompare(b)));
   const addCard = () => openSheet({ kind: 'account', presetType: 'credit_card' });
   return (
-    <Page title="Credit cards" back="/more" action={<button type="button" className="btn btn-primary" onClick={addCard}><Plus className="size-4" aria-hidden />Add card</button>}>
+    <Page title="Credit cards" back="/more" action={<HeaderAdd onClick={addCard} />}>
       {!cards.length ? (
         <Card><EmptyState icon={<CreditCard className="size-6" aria-hidden />} title="No credit cards yet">Add a card to track what you owe, your statement, minimum payment, due date, available credit and utilization.</EmptyState></Card>
       ) : (
@@ -159,7 +159,7 @@ export function CreditCards() {
                     <Link to={`/accounts/${c.id}`} className="flex items-center gap-3.5 py-3 active:opacity-70">
                       <IconTile tone={lv === 'very_high' ? 'bad' : lv === 'high' ? 'warn' : 'accent'}><CreditCard className="size-5" aria-hidden /></IconTile>
                       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                        <span className="row"><span className="truncate [font:var(--type-row)]">{c.name}{c.debt?.last4 ? ` · •••• ${c.debt.last4}` : ''}</span><span className="tnum font-semibold">{fmt.money(Math.max(s.owedMinor, 0), c.currencyCode)}</span></span>
+                        <span className="row items-start"><span className="line-clamp-2 break-words [font:var(--type-row)]">{c.name}{c.debt?.last4 ? ` · •••• ${c.debt.last4}` : ''}</span><span className="tnum flex-none font-semibold">{fmt.money(Math.max(s.owedMinor, 0), c.currencyCode)}</span></span>
                         <ProgressBar value={s.utilization} tone={utilizationTone(s.utilization)} label={`${c.name} utilization`} />
                         <span className="muted row text-[13px]"><span>{s.utilization === null ? 'No limit set' : <>{fmt.pct(s.utilization)} used{lv === 'high' || lv === 'very_high' ? <> · <strong className={lv === 'very_high' ? 'text-bad' : 'text-warn'}>{UTILIZATION_LABEL[lv]}</strong></> : null}</>}</span><span>{s.availableMinor === null ? '' : `${fmt.money(s.availableMinor, c.currencyCode)} available`}</span></span>
                       </span>

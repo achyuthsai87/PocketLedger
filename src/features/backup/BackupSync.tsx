@@ -17,10 +17,10 @@ import { SyncStatusPanel } from './status';
 
 const DEST: Record<string, string> = { 'json-encrypted': 'Encrypted file', json: 'File', 'google-sheets': 'Google Sheets', 'google-drive': 'Google Drive' };
 
-/** The full Backup & Sync screen (loaded on demand). */
+/** The full Backup & sync screen (loaded on demand). */
 export default function BackupSync() {
   return (
-    <Page title="Backup & Sync" back="/more">
+    <Page title="Backup & sync" back="/more">
       <Card title="Status"><SyncStatusPanel /></Card>
       <SecretCard />
       <HoldCard />

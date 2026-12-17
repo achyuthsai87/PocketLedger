@@ -35,8 +35,8 @@ test('Back closes route-owned budget, goal and rule sheets in place', async ({ p
   await backFrom(page, 'New goal');
   await expect(page.getByRole('radio', { name: 'Goals' })).toHaveAttribute('aria-checked', 'true');
   await page.goto('/#/recurring');
-  await expect(page.getByRole('button', { name: 'New recurring' }).first()).toBeVisible();
-  await backFrom(page, 'New recurring');
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
+  await backFrom(page, 'Add');
 });
 
 test('Back respects picker, draft, confirmation, sheet and route order', async ({ page }) => {

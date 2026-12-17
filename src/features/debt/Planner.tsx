@@ -174,7 +174,7 @@ export function Planner() {
             <li key={r.id} className="space-y-2 py-3">
               <label className="flex items-center justify-between gap-3">
                 <span className="min-w-0"><span className="block truncate font-semibold">{r.name}</span><span className="muted tnum text-[13px]">Owed {fmt.money(-(L.balances.get(r.id) ?? 0), currency)}</span></span>
-                <input type="checkbox" className="size-5" checked={r.included} onChange={(e) => setRow(r.id, { included: e.target.checked })} aria-label={`Include ${r.name}`} />
+                <input type="checkbox" checked={r.included} onChange={(e) => setRow(r.id, { included: e.target.checked })} aria-label={`Include ${r.name}`} />
               </label>
               {r.included && (
                 <div className="grid grid-cols-2 gap-3">

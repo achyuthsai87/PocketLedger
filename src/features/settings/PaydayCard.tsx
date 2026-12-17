@@ -61,7 +61,7 @@ export function PaydayCard() {
         <div className="flex flex-col divide-y divide-line">
           {ORDER.map((f) => (
             <label key={f} className="flex min-h-14 cursor-pointer items-center gap-3 py-2">
-              <input type="radio" name="pay-frequency" className="size-5 accent-[var(--accent)]" checked={draft.frequency === f} onChange={() => pick(f)} />
+              <input type="radio" name="pay-frequency" className="shrink-0" checked={draft.frequency === f} onChange={() => pick(f)} />
               <span><span className="block font-semibold">{PAY_FREQUENCY_LABEL[f]}</span><span className="muted block text-[13px]">{HINT[f]}</span></span>
             </label>
           ))}

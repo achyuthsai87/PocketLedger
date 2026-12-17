@@ -31,7 +31,7 @@ export function CurrencySetup({ initial, onStart, disabled }: {
       <div className="divide-y divide-line rounded-[20px] bg-card px-4">
         {modes.map(([key, name, hint]) => (
           <label key={key} className="flex cursor-pointer items-center gap-3 py-3">
-            <input type="radio" className="size-5 shrink-0 accent-accent" name="tracking" value={key} checked={key === mode} onChange={() => setMode(key)} />
+            <input type="radio" className="shrink-0" name="tracking" value={key} checked={key === mode} onChange={() => setMode(key)} />
             <span><span className="block font-medium">{name}</span><span className="muted block text-[13px]">{hint}</span></span>
           </label>
         ))}
