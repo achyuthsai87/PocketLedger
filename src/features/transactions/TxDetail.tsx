@@ -1,11 +1,13 @@
 import { Check, CheckCircle2, Copy, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Sheet, TxIcon, kindLabel } from '@/components/ui';
+import { Sheet, StatusBadge, TxIcon, kindLabel } from '@/components/ui';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { accountLine, categoryLines, LINE_CLASS_LABEL, ledgerName, lineClass, sumsByCurrency, transferParts } from '@/domain/journal';
 import { toInputString } from '@/domain/money';
+import { periodContaining } from '@/domain/dates';
+import { merchantSummary } from '@/domain/purchases';
 import { impliedRate, refundableRemaining } from '@/domain/validation';
 import type { Posting } from '@/domain/types';
 import { buildItems } from './items';
@@ -18,8 +20,8 @@ function HowRecorded({ lines }: { lines: Posting[] }) {
   const totals = [...sumsByCurrency(lines.map((l) => ({ amountMinor: Math.max(l.amountMinor, 0), currencyCode: l.currencyCode }))).entries()];
   const balanced = [...sumsByCurrency(lines).values()].every((v) => v === 0);
   return (
-    <details className="mt-3 rounded-2xl border border-line">
-      <summary className="cursor-pointer px-3 py-2.5 text-[15px] font-medium">How it’s recorded</summary>
+    <details className="mt-3 rounded-[20px] bg-card">
+      <summary className="cursor-pointer px-4 py-3 text-[15px] font-medium">How it’s recorded</summary>
       <div className="px-3 pb-3">
         <p className="muted text-[13px]">Each transaction is written down twice: where the money went (debit) and where it came from (credit). Both sides always add up to the same amount.</p>
         <table className="tnum mt-2 w-full text-[14px]">
@@ -123,34 +125,55 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const canCopy = (entry.kind === 'expense' || entry.kind === 'income') && !!acct && cats.length <= 1 && !entry.refundOfId && !entry.deletedAt;
   const copy = () => openSheet({ kind: 'entry', init: { mode: entry.kind as 'expense' | 'income', accountId: acct?.ledgerId, categoryId: cats[0]?.ledgerId, amount: acct ? toInputString(Math.abs(acct.amountMinor), acct.currencyCode) : undefined, merchant: entry.merchant ?? undefined, payer: entry.payer ?? undefined, notes: entry.notes ?? undefined } });
   const canRefund = entry.kind === 'expense' && !!acct && refundableRemaining(entry, L.state) > 0;
+  const month = periodContaining('month', entry.date, L.prefs);
+  const atMerchant = entry.kind === 'expense' && entry.merchant && acct
+    ? merchantSummary(L.state, entry.merchant, acct.currencyCode, month.start, month.end)
+    : null;
+  const where = acct ? acc(acct.ledgerId) : entry.kind === 'transfer' ? 'Transfer' : '';
   return (
     <Sheet open onClose={onClose} title={item ? kindLabel(item.kind) : 'Entry'}
       footer={
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-primary flex-1" onClick={() => openSheet({ kind: 'entry', editId: entry.id })}><Pencil className="size-4" aria-hidden />Edit</button>
-          {entry.status === 'pending' && !entry.deletedAt && <button type="button" className="btn flex-1" onClick={() => void markCleared()}><Check className="size-4" aria-hidden />Mark as cleared</button>}
-          {canCopy && <button type="button" className="btn flex-1" onClick={copy}><Copy className="size-4" aria-hidden />Copy</button>}
-          {canRefund && acct && <button type="button" className="btn flex-1" onClick={() => openSheet({ kind: 'entry', init: { mode: 'refund', accountId: acct.ledgerId, categoryId: cats[0]?.ledgerId, refundOfId: entry.id } })}><Undo2 className="size-4" aria-hidden />Record refund</button>}
-          <button type="button" className="btn btn-danger" onClick={() => void remove()} aria-label="Delete entry"><Trash2 className="size-4" aria-hidden /></button>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-primary flex-1" onClick={() => openSheet({ kind: 'entry', editId: entry.id })}><Pencil className="size-4" aria-hidden />Edit</button>
+            {entry.status === 'pending' && !entry.deletedAt && <button type="button" className="btn flex-1" onClick={() => void markCleared()}><Check className="size-4" aria-hidden />Mark as cleared</button>}
+            {canCopy && <button type="button" className="btn flex-1" onClick={copy}><Copy className="size-4" aria-hidden />Copy</button>}
+            {canRefund && acct && <button type="button" className="btn flex-1" onClick={() => openSheet({ kind: 'entry', init: { mode: 'refund', accountId: acct.ledgerId, categoryId: cats[0]?.ledgerId, refundOfId: entry.id } })}><Undo2 className="size-4" aria-hidden />Record refund</button>}
+          </div>
+          <button type="button" className="btn btn-danger w-full" onClick={() => void remove()}><Trash2 className="size-4" aria-hidden />Delete transaction</button>
+          <p className="muted text-center text-xs">You can restore it from Recently deleted.</p>
         </div>
       }>
       {item && (
-        <div className="mb-4 flex items-center gap-3">
+        <div className="mb-5 flex flex-col items-center gap-1.5 text-center">
           <TxIcon kind={item.kind} pending={item.pending} />
-          <div className="min-w-0">
-            <p className="truncate font-semibold">{item.title}</p>
-            <p className="tnum text-2xl font-bold">{item.sign}{fmt.money(item.amountMinor, item.currency)}</p>
-          </div>
+          <p className="mt-1 max-w-full truncate text-[17px] font-semibold">{item.title}</p>
+          <p className="tnum text-[40px] leading-tight font-extrabold tracking-tight">{item.sign}{fmt.money(item.amountMinor, item.currency)}</p>
+          <p className="muted text-sm">{fmt.date(entry.date, 'short')}{where && ` · ${where}`}</p>
+          <StatusBadge tone={entry.status === 'pending' ? 'warn' : 'good'}>{entry.status === 'pending' ? 'Pending' : 'Posted'}</StatusBadge>
         </div>
       )}
-      <dl className="divide-y divide-line rounded-2xl border border-line">
+      <dl className="divide-y divide-line rounded-[20px] bg-card">
         {rows.map(([k, v]) => (
-          <div key={k + v} className="flex justify-between gap-4 px-3 py-2.5 text-[15px]">
+          <div key={k + v} className="flex justify-between gap-4 px-4 py-3 text-[15px]">
             <dt className="muted">{k}</dt>
-            <dd className="tnum text-right">{v}</dd>
+            <dd className="tnum text-right font-medium">{v}</dd>
           </div>
         ))}
       </dl>
+      {atMerchant && acct && (
+        <section className="mt-5" aria-labelledby="at-merchant">
+          <div className="row mb-2 px-1">
+            <h3 id="at-merchant" className="text-[17px] font-bold">At {entry.merchant}</h3>
+            <span className="muted text-[13px]">{fmt.date(month.start, 'short')} – {fmt.date(month.end, 'short')}</span>
+          </div>
+          <dl className="tnum grid grid-cols-3 rounded-[20px] bg-card px-2 py-3 text-center">
+            <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">{atMerchant.count === 1 ? 'visit' : 'visits'}</dt><dd className="truncate text-[18px] font-bold">{atMerchant.count}</dd></div>
+            <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">total</dt><dd className="truncate text-[18px] font-bold">{fmt.money(atMerchant.totalMinor, acct.currencyCode)}</dd></div>
+            <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">each</dt><dd className="truncate text-[18px] font-bold">{fmt.money(atMerchant.averageMinor, acct.currencyCode)}</dd></div>
+          </dl>
+        </section>
+      )}
       <HowRecorded lines={lines} />
     </Sheet>
   );

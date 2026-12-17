@@ -37,7 +37,7 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
 
   await page.goto('/#/transactions');
   await page.getByRole('button', { name: /Checking → Savings/ }).click();
-  await page.getByRole('button', { name: 'Delete entry' }).click();
+  await page.getByRole('button', { name: 'Delete transaction' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   // Deletion commits asynchronously, then closing the detail sheet pops its history entry.
   await closed(page);

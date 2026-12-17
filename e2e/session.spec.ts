@@ -52,6 +52,7 @@ test('search and filters survive a tab switch and reload, but stay out of URLs a
   await radio(page, 'Spending').click();
   await page.getByRole('button', { name: /^Filters/ }).click();
   await page.getByLabel('Minimum amount').fill('12.50');
+  await page.getByRole('button', { name: /^Show \d+ transactions?$/ }).click();
   await tab(page, 'Home').click();
   await tab(page, 'Activity').click();
   await expect(search).toHaveValue('sample');
@@ -59,6 +60,7 @@ test('search and filters survive a tab switch and reload, but stay out of URLs a
   await page.reload();
   await expect(search).toHaveValue('sample');
   await expect(radio(page, 'Spending')).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: /^Filters, 1 on$/ }).click();
   await expect(page.getByLabel('Minimum amount')).toHaveValue('12.50');
   const fresh = await page.context().newPage();
   await fresh.goto('/#/transactions');
