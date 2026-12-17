@@ -1,0 +1,150 @@
+import { addDays, dayOfWeek, diffDays, inPeriod, lastMonths, type ISODate, type Period, type PeriodPrefs } from './dates';
+import { expenseCharges, type Charge } from './purchases';
+import { cashFlowSeries, type CategoryAmount, type PeriodSummary, type ReportState } from './reports';
+import type { LedgerState } from './types';
+
+// Stories for the Analytics overview. Every figure is posted spending in one
+// currency, from purchases net of refunds linked to them (dated on the
+// purchase). Averages are rounded to the nearest minor unit.
+
+type Books = Pick<LedgerState, 'categories' | 'entries' | 'postings'>;
+
+const round = (n: number) => Math.round(n);
+
+/** Where income went: what was kept, the largest categories, and the rest. */
+export interface MoneyFlow { incomeMinor: number; keptMinor: number; /** Kept out of every 100 that came in, rounded to a whole number. */ keptPerHundred: number; parts: { categoryId: string | null; amountMinor: number }[] }
+
+/**
+ * Splits a period's income into money kept and spending by category. Only for
+ * periods where income covered net spending and no category shows a net refund;
+ * otherwise the shares wouldn't add up to the income.
+ */
+export function moneyFlow(summary: PeriodSummary, spending: readonly CategoryAmount[], top = 4): MoneyFlow | null {
+  if (summary.income <= 0 || summary.spending < 0 || summary.spending > summary.income) return null;
+  if (spending.some((c) => c.amountMinor < 0)) return null;
+  const rows = spending.filter((c) => c.amountMinor > 0);
+  const shown = rows.slice(0, rows.length > top + 1 ? top : top + 1);
+  const rest = rows.slice(shown.length).reduce((s, c) => s + c.amountMinor, 0);
+  const parts: MoneyFlow['parts'] = shown.map((c) => ({ categoryId: c.categoryId, amountMinor: c.amountMinor }));
+  if (rest > 0) parts.push({ categoryId: null, amountMinor: rest });
+  const keptMinor = summary.income - summary.spending;
+  return { incomeMinor: summary.income, keptMinor, keptPerHundred: Math.round((keptMinor * 100) / summary.income), parts };
+}
+
+export interface WeekdayPattern {
+  /** Average spending per weekday, Sunday first. */
+  averages: number[];
+  /** The weekday with the highest average. */
+  top: number;
+  /** Average across the other six days. */
+  othersMinor: number;
+  weeks: number;
+  /** Purchases left out as one-offs: each over a quarter of the window's spending. */
+  leftOut: number;
+}
+
+/** A single purchase above this share of the window is a bill or one-off, not a habit. */
+export const ONE_OFF_WINDOW_SHARE = 0.25;
+
+/**
+ * Average spending by day of the week over the last `weeks` weeks ending today.
+ * Null until there are that many weeks of purchases, or when nothing was spent.
+ */
+export function weekdayPattern(state: Books, currency: string, today: ISODate, weeks = 8): WeekdayPattern | null {
+  const charges = expenseCharges(state, currency, today);
+  const start = addDays(today, -(weeks * 7) + 1);
+  const first = charges.reduce<ISODate | null>((min, c) => (min === null || c.date < min ? c.date : min), null);
+  if (!first || first > start) return null;
+  const inWindow = charges.filter((c) => c.date >= start && c.netMinor > 0);
+  const windowTotal = inWindow.reduce((s, c) => s + c.netMinor, 0);
+  const habits = inWindow.filter((c) => c.netMinor <= windowTotal * ONE_OFF_WINDOW_SHARE);
+  const sums = [0, 0, 0, 0, 0, 0, 0];
+  for (const c of habits) sums[dayOfWeek(c.date)]! += c.netMinor;
+  if (sums.every((s) => s <= 0)) return null;
+  const averages = sums.map((s) => round(s / weeks));
+  const top = averages.indexOf(Math.max(...averages));
+  const othersMinor = round((sums.reduce((a, b) => a + b, 0) - sums[top]!) / (weeks * 6));
+  return { averages, top, othersMinor, weeks, leftOut: inWindow.length - habits.length };
+}
+
+export interface Regular { merchant: string; count: number; totalMinor: number; averageMinor: number }
+
+/** Merchants visited at least twice in the period, most visits first. */
+export function regulars(state: Books, currency: string, period: Period, limit = 4): Regular[] {
+  const by = new Map<string, { merchant: string; count: number; totalMinor: number }>();
+  for (const c of expenseCharges(state, currency, period.end)) {
+    if (!c.merchant || !inPeriod(c.date, period)) continue;
+    const key = c.merchant.toLocaleLowerCase();
+    const row = by.get(key) ?? { merchant: c.merchant, count: 0, totalMinor: 0 };
+    row.count += 1;
+    row.totalMinor += c.netMinor;
+    by.set(key, row);
+  }
+  return [...by.values()].filter((r) => r.count >= 2)
+    .sort((a, b) => b.count - a.count || b.totalMinor - a.totalMinor || a.merchant.localeCompare(b.merchant))
+    .slice(0, limit)
+    .map((r) => ({ ...r, averageMinor: round(r.totalMinor / r.count) }));
+}
+
+export interface PeriodRecords {
+  days: number;
+  biggestDay: { date: ISODate; amountMinor: number } | null;
+  averageDayMinor: number;
+  noSpendDays: ISODate[];
+  largest: Charge | null;
+}
+
+/** Day-level records for a period, counting days up to its end (pass a period cut at today). */
+export function periodRecords(state: Books, currency: string, period: Period): PeriodRecords {
+  const daily = new Map<ISODate, number>();
+  let largest: Charge | null = null;
+  for (const c of expenseCharges(state, currency, period.end)) {
+    if (!inPeriod(c.date, period) || c.netMinor <= 0) continue;
+    daily.set(c.date, (daily.get(c.date) ?? 0) + c.netMinor);
+    if (!largest || c.netMinor > largest.netMinor) largest = c;
+  }
+  const days = diffDays(period.start, period.end) + 1;
+  let biggestDay: PeriodRecords['biggestDay'] = null;
+  let total = 0;
+  const noSpendDays: ISODate[] = [];
+  for (let i = 0; i < days; i++) {
+    const d = addDays(period.start, i);
+    const amount = daily.get(d) ?? 0;
+    total += amount;
+    if (!amount) noSpendDays.push(d);
+    else if (!biggestDay || amount > biggestDay.amountMinor) biggestDay = { date: d, amountMinor: amount };
+  }
+  return { days, biggestDay, averageDayMinor: days > 0 ? round(total / days) : 0, noSpendDays, largest };
+}
+
+export interface SpendingPace {
+  months: { period: Period; spending: number }[];
+  /** Spending in the current month so far. */
+  soFarMinor: number;
+  /** Average spending by the same day in completed months with spending. Null with none. */
+  typicalSoFarMinor: number | null;
+  /** Average of completed months with spending. Null with none. */
+  averageMinor: number | null;
+}
+
+/**
+ * Net spending for the last 12 months, and this month so far against the same
+ * number of days into earlier months. Comparing like days keeps rent and other
+ * bills from being stretched across the month the way a daily pace would.
+ */
+export function spendingPace(state: ReportState, currency: string, today: ISODate, prefs: PeriodPrefs): SpendingPace {
+  const periods = lastMonths(12, today, prefs);
+  const current = periods[periods.length - 1]!;
+  const cut = periods.map((p) => (p.end > today ? { ...p, end: today } : p));
+  const series = cashFlowSeries(state, cut, currency);
+  const months = series.map((s, i) => ({ period: periods[i]!, spending: s.spending }));
+  const done = months.slice(0, -1).filter((m) => m.spending > 0);
+  const averageMinor = done.length ? round(done.reduce((s, m) => s + m.spending, 0) / done.length) : null;
+  const elapsed = diffDays(current.start, today);
+  const early = cashFlowSeries(state, done.map((m) => {
+    const end = addDays(m.period.start, elapsed);
+    return { ...m.period, end: end > m.period.end ? m.period.end : end };
+  }), currency);
+  const typicalSoFarMinor = early.length ? round(early.reduce((s, p) => s + p.spending, 0) / early.length) : null;
+  return { months, soFarMinor: months[months.length - 1]!.spending, typicalSoFarMinor, averageMinor };
+}

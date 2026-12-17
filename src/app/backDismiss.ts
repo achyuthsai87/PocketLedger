@@ -84,3 +84,30 @@ export function useBackDismiss(open: boolean, close: () => void, guarded = false
     };
   }, [open]);
 }
+
+/** True once no layer traversal is in flight and history holds no more layer slots than open layers. */
+export function layersSettled() {
+  return expected === null && marker() <= stack.length;
+}
+
+/**
+ * Run `fn` once the history slots of closed layers are gone, so a route pushed from inside a sheet
+ * lands after the page the sheet was opened on and Back returns there.
+ */
+export function afterLayersSettle(fn: () => void, frames = 40) {
+  const tick = (left: number) => {
+    if (layersSettled() || left <= 0) fn();
+    else requestAnimationFrame(() => tick(left - 1));
+  };
+  // Give React a commit to remove the closed layer first.
+  requestAnimationFrame(() => tick(frames));
+}
+
+let reopenYou = false;
+/** "< You" on a screen opened from the You sheet goes back and shows the sheet again. */
+export function requestYouSheet() { reopenYou = true; }
+export function takeYouSheetRequest() {
+  const r = reopenYou;
+  reopenYou = false;
+  return r;
+}

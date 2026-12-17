@@ -21,11 +21,11 @@ test('resume restores only the draft, then discard and save both clear it', asyn
   await expect(amount).toHaveValue('12.50');
   await expect(page.getByRole('dialog')).toHaveCount(1);
   expect(await count()).toBe(before);
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(amount).toHaveCount(0);
   expect(await draft()).toBeNull();
-  const gotIt = page.getByRole('button', { name: 'Got it', exact: true });
+  const gotIt = page.getByRole('dialog', { name: 'Payment reminder' }).getByRole('button', { name: 'Close', exact: true });
   await page.addLocatorHandler(gotIt, () => gotIt.click());
   await openAdd(page);
   await amount.pressSequentially('2580');

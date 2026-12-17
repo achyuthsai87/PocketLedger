@@ -33,7 +33,7 @@ it('locks background controls and restores focus after a reverted edit closes cl
   expect(anyDirty()).toBe(false);
   field.focus();
   await user.tab();
-  expect(screen.getByLabelText('Close')).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   await user.tab({ shift: true });
   expect(field).toHaveFocus();
   await user.keyboard('{Escape}');
@@ -46,7 +46,7 @@ it('ignores Escape, Close and scrim taps during a write', async () => {
   render(<UIProvider><Form busy /></UIProvider>);
   await user.click(screen.getByText('Open'));
   await user.keyboard('{Escape}');
-  await user.click(screen.getByLabelText('Close'));
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
   await user.click(screen.getByRole('dialog').previousElementSibling!);
   expect(anyBusy()).toBe(true);
   expect(screen.queryByRole('alertdialog')).toBeNull();

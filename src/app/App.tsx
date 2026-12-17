@@ -1,6 +1,7 @@
 import { clearDraft, recoverDraft } from './draft';
 import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBudgetTab } from './sessionState';
-import { useBackHistory } from './backDismiss';
+import { takeYouSheetRequest, useBackHistory } from './backDismiss';
+import { AvatarName } from './avatarName';
 import { PreviousRoute, usePreviousRoute } from './routeHistory';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
@@ -8,7 +9,7 @@ import { HashRouter, NavLink, Route, Routes, useLocation, useNavigationType } fr
 import { MotionConfig } from 'motion/react';
 import { downloadBackup } from '@/features/backup/actions';
 import { todayIn } from '@/domain/dates';
-import { ChartColumn, House, List, Menu, PiggyBank, Plus } from 'lucide-react';
+import { ArrowLeftRight, ChartNoAxesColumn, ChartPie, House, Plus } from 'lucide-react';
 import { LedgerProvider, useLedger } from './ledger';
 import { UIProvider, useUI, type SheetSpec } from './ui';
 import { ConfirmHost, Toaster } from '@/components/ui';
@@ -17,7 +18,8 @@ import { Home } from '@/features/home/Home';
 import { Activity } from '@/features/activity/Activity';
 import { Analytics } from '@/features/analytics/Analytics';
 import { Budget } from '@/features/budget/Budget';
-import { More } from '@/features/more/More';
+import { More, YouSheet } from '@/features/more/More';
+import { Notifications } from '@/features/notifications/Notifications';
 import { Accounts, CreditCards } from '@/features/accounts/Accounts';
 import { AccountDetail } from '@/features/accounts/AccountDetail';
 import { AccountSheet } from '@/features/accounts/AccountSheet';
@@ -47,10 +49,9 @@ const Loading = () => <p className="muted p-4" role="status">Loading…</p>;
 
 const TABS = [
   { to: '/', label: 'Home', icon: House, end: true },
-  { to: '/transactions', label: 'Transactions', icon: List },
-  { to: '/analytics', label: 'Analytics', icon: ChartColumn },
-  { to: '/budget', label: 'Budget', icon: PiggyBank },
-  { to: '/more', label: 'More', icon: Menu },
+  { to: '/transactions', label: 'Activity', icon: ArrowLeftRight },
+  { to: '/analytics', label: 'Analytics', icon: ChartNoAxesColumn },
+  { to: '/budget', label: 'Budget', icon: ChartPie },
 ] as const;
 
 function Resume({ onboarded }: { onboarded: boolean }) {
@@ -95,6 +96,7 @@ function SheetHost() {
       case 'statement': return <StatementSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
       case 'holding': return <HoldingSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
       case 'adjust': return <AdjustSheet key={key} accountId={shown.accountId} onClose={closeSheet} />;
+      case 'you': return <YouSheet key={key} onClose={closeSheet} />;
     }
   })();
   return <SheetOpen.Provider value={!!sheet}>{body}</SheetOpen.Provider>;
@@ -123,10 +125,19 @@ function AddButton({ className = '' }: { className?: string }) {
   const { openSheet } = useUI();
   const { state } = useLedger();
   return (
-    <button data-add type="button" className={`grid place-items-center rounded-full bg-btn text-btn-ink shadow-lg transition-transform active:scale-95 ${className}`}
+    <button data-add type="button" className={`grid place-items-center rounded-full bg-btn text-btn-ink transition-transform active:scale-95 ${className}`}
       onClick={() => openSheet(state.accounts.some((a) => !a.isArchived) ? { kind: 'entry' } : { kind: 'account' })} aria-label="Add a transaction">
       <Plus className="size-7" aria-hidden />
     </button>
+  );
+}
+
+function TabLink({ tab: t, onTap }: { tab: (typeof TABS)[number]; onTap: (event: MouseEvent<HTMLAnchorElement>, to: string) => void }) {
+  return (
+    <NavLink replace onClick={event => onTap(event, t.to)} to={t.to} end={'end' in t}
+      className={({ isActive }) => `flex min-h-[60px] flex-col items-center justify-center gap-1 text-[12px] font-semibold ${isActive ? 'text-accent' : 'text-ink2'}`}>
+      {({ isActive }) => (<><t.icon className="size-[22px]" strokeWidth={isActive ? 2.2 : 1.8} aria-hidden /><span>{t.label}</span></>)}
+    </NavLink>
   );
 }
 
@@ -136,6 +147,17 @@ function Shell() {
   const L = useLedger();
   const loc = useLocation();
   useEffect(() => { void requestPersistentStorage(); }, []);
+  const { openSheet, closeSheet, sheet } = useUI();
+  const youOpen = sheet?.kind === 'you';
+  const youRoute = useRef(loc.key);
+  useEffect(() => {
+    if (takeYouSheetRequest()) openSheet({ kind: 'you' });
+  }, [loc.key, openSheet]);
+  // The You sheet belongs to the screen it was opened on: leaving that screen closes it.
+  useEffect(() => {
+    if (youOpen && youRoute.current !== loc.key) closeSheet();
+    youRoute.current = loc.key;
+  }, [loc.key, youOpen, closeSheet]);
   // Each screen remembers how far down you were. Coming back to it (a tab, a list, or Back) puts you
   // there; opening an account's page fresh starts at the top. After iOS reloads the app, the same
   // screen is restored from the saved place.
@@ -221,6 +243,7 @@ function Shell() {
   const needsOnboarding = !L.settings.onboarded && L.state.accounts.length === 0 && loc.pathname !== '/backup';
   return (
     <MotionConfig reducedMotion={L.settings.reducedMotion === 'reduce' ? 'always' : 'user'}>
+      <AvatarName.Provider value={L.settings.ownerName ?? ''}>
       <ThemeSync />
       <div className="flex h-full">
         {!needsOnboarding && (
@@ -228,10 +251,13 @@ function Shell() {
             <p className="px-3 pb-4 pt-2 text-lg font-bold tracking-tight">PocketLedger</p>
             <AddButton className="mb-4 h-12 w-full rounded-2xl" />
             {TABS.map((t) => (
-              <NavLink replace onClick={event => tapTab(event, t.to)} key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-chip text-ink' : 'text-ink2 hover:bg-chip'}`}>
+              <NavLink replace onClick={event => tapTab(event, t.to)} key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-accent-t text-accent' : 'text-ink2 hover:bg-chip'}`}>
                 <t.icon className="size-5" aria-hidden />{t.label}
               </NavLink>
             ))}
+            <NavLink replace to="/more" className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-accent-t text-accent' : 'text-ink2 hover:bg-chip'}`}>
+              <span className="grid size-5 place-items-center rounded-full bg-btn text-[11px] font-semibold text-btn-ink" aria-hidden>{(L.settings.ownerName?.trim().charAt(0) || '·').toUpperCase()}</span>You
+            </NavLink>
           </nav>
         )}
         <main id="main" className="h-full flex-1 overflow-y-auto pt-[env(safe-area-inset-top)]">
@@ -256,6 +282,7 @@ function Shell() {
               <Route path="/deleted" element={<Deleted />} />
               <Route path="/books" element={<Books />} />
               <Route path="/about" element={<About />} />
+              <Route path="/notifications" element={<Notifications />} />
               <Route path="*" element={<Home />} />
             </Routes></PreviousRoute.Provider>
             </Suspense>
@@ -264,13 +291,10 @@ function Shell() {
       </div>
       {!needsOnboarding && (
         <>
-          <AddButton className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] right-4 z-30 size-14 lg:hidden" />
-          <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-            {TABS.map((t) => (
-              <NavLink replace onClick={event => tapTab(event, t.to)} key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-accent font-bold' : 'text-ink2'}`}>
-                {({ isActive }) => (<><t.icon className="size-6" strokeWidth={isActive ? 2.4 : 1.9} aria-hidden /><span>{t.label}</span></>)}
-              </NavLink>
-            ))}
+          <nav aria-label="Main" className="fixed inset-x-3.5 bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid h-[76px] max-w-[420px] grid-cols-5 items-center rounded-[38px] bg-card/95 px-1.5 shadow-[var(--tab-shadow)] backdrop-blur lg:hidden">
+            {TABS.slice(0, 2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
+            <AddButton className="mx-auto size-14" />
+            {TABS.slice(2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
           </nav>
         </>
       )}
@@ -279,6 +303,7 @@ function Shell() {
       <SheetHost />
       <ConfirmHost />
       <Toaster />
+      </AvatarName.Provider>
     </MotionConfig>
   );
 }

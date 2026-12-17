@@ -1,0 +1,331 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useSessionState } from '@/app/sessionState';
+import { useFmt, useLedger } from '@/app/ledger';
+import { Segmented } from '@/components/ui';
+import { CashFlowChart, TrendChart } from '@/components/LazyChart';
+import { addDays, dayOfWeek, lastMonths } from '@/domain/dates';
+import { currencyExponent } from '@/domain/money';
+import { moneyFlow, periodRecords, regulars, spendingPace, weekdayPattern, type MoneyFlow } from '@/domain/monthStory';
+import { cashFlowSeries } from '@/domain/reports';
+import { wealthHistory } from '@/domain/history';
+import { throughToday, type periodInsights } from '@/domain/analytics';
+import { Drivers, periodHeadline } from './PeriodStory';
+
+type Report = ReturnType<typeof periodInsights>;
+type Budgets = { total: number; over: number; near: number } | null;
+
+const FLOW_COLORS = ['#e58fb0', '#7fc8a9', '#8fb8f0', '#f2b867', '#a996e6'];
+
+/** A small heading over a story card: eyebrow, then the sentence it proves. */
+function Story({ eyebrow, title, aside, children }: { eyebrow: string; title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
+  return (
+    <section className="card">
+      <div className="flex items-start justify-between gap-3">
+        <p className="muted text-[13px] font-semibold">{eyebrow}</p>
+        {aside}
+      </div>
+      <h2 className="mt-1 text-[20px] font-bold leading-snug">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** A labelled figure on the plum card. The label sits directly before the value. */
+function HeroStat({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[12px] text-hero-muted">{label}</p>
+      <p className={`tnum text-[17px] leading-tight [overflow-wrap:anywhere] font-bold ${tone === 'good' ? 'text-[#6ad3a4]' : tone === 'bad' ? 'text-[#ff8a80]' : ''}`}>{value}</p>
+    </div>
+  );
+}
+
+/** Income on the left splitting into what was kept and the largest categories. */
+function FlowChart({ flow, label }: { flow: MoneyFlow; label: (id: string | null) => string }) {
+  const fmt = useFmt();
+  const L = useLedger();
+  const cur = L.base;
+  const H = 210, GAP = 6, W = 100;
+  const items = [{ key: 'kept', name: 'Kept', amount: flow.keptMinor, color: '#6ad3a4' },
+    ...flow.parts.map((p, i) => ({ key: p.categoryId ?? 'rest', name: label(p.categoryId), amount: p.amountMinor, color: FLOW_COLORS[i % FLOW_COLORS.length]! }))]
+    .filter((i) => i.amount > 0);
+  const usable = H - GAP * (items.length - 1);
+  let left = 0, right = 0;
+  const bands = items.map((it) => {
+    const h = Math.max(2, (it.amount / flow.incomeMinor) * usable);
+    const lh = (it.amount / flow.incomeMinor) * H;
+    const b = { ...it, l0: left, l1: left + lh, r0: right, r1: right + h };
+    left += lh; right += h + GAP;
+    return b;
+  });
+  // Labels sit beside their band, pushed apart so they never overlap.
+  const tops: number[] = [];
+  for (const b of bands) {
+    const mid = (b.r0 + b.r1) / 2;
+    tops.push(Math.max(mid, (tops[tops.length - 1] ?? -99) + (b.key === 'kept' ? 34 : 17)));
+  }
+  const describe = bands.map((b) => `${b.name} ${fmt.money(b.amount, cur)}`).join(', ');
+  return (
+    <div className="relative mt-4" style={{ height: Math.max(H, (tops[tops.length - 1] ?? 0) + 12) }}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute left-0 top-0 h-[210px] w-[52%]" role="img" aria-label={`Income of ${fmt.money(flow.incomeMinor, cur)} went to: ${describe}`}>
+        <rect x="0" y="0" width="3" height={H} rx="1.5" fill="#fff" />
+        {bands.map((b) => (
+          <g key={b.key}>
+            <path d={`M3 ${b.l0} C50 ${b.l0} 50 ${b.r0} 96 ${b.r0} L96 ${b.r1} C50 ${b.r1} 50 ${b.l1} 3 ${b.l1} Z`} fill={b.color} opacity={b.key === 'kept' ? 0.35 : 0.55} />
+            <rect x="96" y={b.r0} width="4" height={b.r1 - b.r0} rx="1.5" fill={b.color} />
+          </g>
+        ))}
+      </svg>
+      <ul aria-hidden className="absolute inset-y-0 left-[55%] right-0">
+        {bands.map((b, i) => (
+          <li key={b.key} className="absolute left-0 right-0 flex -translate-y-1/2 gap-1 text-[12px] leading-tight" style={{ top: tops[i] }}>
+            {b.key === 'kept'
+              ? <span className="min-w-0"><span className="tnum block text-[18px] font-bold leading-tight [overflow-wrap:anywhere] text-[#6ad3a4]">{fmt.money(b.amount, cur)}</span><span className="text-hero-muted">kept</span></span>
+              : <><span className="min-w-0 truncate">{b.name}</span><span className="tnum flex-none font-bold">{fmt.money(b.amount, cur, { whole: true })}</span></>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function FlowHero({ report, title }: { report: Report; title: ReactNode }) {
+  const L = useLedger();
+  const fmt = useFmt();
+  const { summary: s, before } = report;
+  const cur = s.currency;
+  const m = (n: number) => fmt.money(n, cur);
+  const flow = useMemo(() => moneyFlow(s, report.spending), [s, report.spending]);
+  const hundred = 100 * 10 ** currencyExponent(cur);
+  const name = (id: string | null) => (id ? L.categoriesById.get(id)?.name ?? 'Uncategorized' : 'Everything else');
+  return (
+    <section className="hero" aria-labelledby="flow-title">
+      <div className="relative z-[1]">
+        <p className="text-[13px] font-semibold text-hero-muted">{title}</p>
+        <h2 id="flow-title" className="mt-1 text-[21px] font-bold leading-snug">
+          {flow
+            ? <>Of every {fmt.money(hundred, cur, { whole: true })} that came in, you kept <span className="text-[#6ad3a4]">{fmt.money(flow.keptPerHundred * 10 ** currencyExponent(cur), cur, { whole: true })}</span>.</>
+            : periodHeadline(report, L.today, m)}
+        </h2>
+        {flow && <p className="mt-1 text-[14px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
+        {flow && <FlowChart flow={flow} label={name} />}
+        {!!s.entryCount && (
+          <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/15 pt-4">
+            <HeroStat label="Income" value={m(s.income)} />
+            <HeroStat label="Net spending" value={m(s.spending)} />
+            {s.savingsRate !== null && s.spending >= 0 && <HeroStat label="Savings rate" value={fmt.pct(s.savingsRate, 1)} />}
+            <HeroStat label="Net cash flow" value={fmt.money(s.netCashFlow, cur, { signDisplay: 'exceptZero' })} tone={s.netCashFlow < 0 ? 'bad' : undefined} />
+            {!!s.debtRepayments && <HeroStat label="Debt principal repaid" value={m(s.debtRepayments)} />}
+            {!!s.movedToSavings && <HeroStat label={s.movedToSavings > 0 ? 'Moved to savings' : 'Moved from savings'} value={m(Math.abs(s.movedToSavings))} />}
+          </div>
+        )}
+        {before && <p className="mt-3 text-[12px] text-hero-muted">Same point last period: {m(before.income)} in, {m(before.spending)} out, {fmt.money(before.netCashFlow, cur, { signDisplay: 'exceptZero' })} net.</p>}
+      </div>
+    </section>
+  );
+}
+
+/** Spending changes by category against the same point last period, with the entries behind them. */
+export function ChangesCard({ report, budgets }: { report: Report; budgets: Budgets }) {
+  const L = useLedger();
+  const fmt = useFmt();
+  const [open, setOpen] = useState(false);
+  const { summary: s, before, moves, previous } = report;
+  const cur = s.currency;
+  const spendMoves = moves.filter((r) => r.kind === 'expense').slice(0, 6);
+  const hasRows = moves.length > 0 || report.spending.length > 0 || report.income.length > 0;
+  if (!hasRows) return null;
+  const delta = before ? s.spending - before.spending : 0;
+  const since = report.current.start.slice(8) === '01' || L.prefs.monthStartDay !== 1 ? fmt.date(previous.start, 'monthName') : 'the previous period';
+  const max = Math.max(1, ...spendMoves.map((r) => Math.abs(r.delta)));
+  const title = !before ? 'Behind the totals'
+    : delta === 0 ? `Spending matched ${since}.`
+    : `${fmt.money(Math.abs(delta), cur)} ${delta > 0 ? 'more' : 'less'} spent than ${since}.`;
+  return (
+    <Story eyebrow={before ? `What changed since ${since}` : 'By category'} title={title}>
+      {before && spendMoves.length > 0 && (
+        <div className="mt-4">
+          <div className="muted mb-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_64px] text-[11px]"><span /><span className="flex justify-between px-1"><span>Less</span><span>More</span></span><span /></div>
+          <ul>
+            {spendMoves.map((r) => {
+              const w = (Math.abs(r.delta) / max) * 50;
+              return (
+                <li key={r.id} className="grid min-h-8 grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_64px] items-center gap-2 text-[14px]">
+                  <span className="truncate font-medium">{L.categoriesById.get(r.id)?.name ?? 'Uncategorized'}</span>
+                  <span className="relative h-2.5" aria-hidden>
+                    <span className="absolute inset-y-[-6px] left-1/2 w-px bg-line" />
+                    <span className={`absolute inset-y-0 rounded-full ${r.delta > 0 ? 'left-1/2 bg-[var(--warn)]' : 'right-1/2 bg-[var(--good)]'}`} style={{ width: `${w}%`, opacity: 0.4 + 0.6 * (Math.abs(r.delta) / max) }} />
+                  </span>
+                  <span className={`tnum text-right font-semibold ${r.delta > 0 ? 'text-warn' : 'text-good'}`}>{fmt.money(r.delta, cur, { signDisplay: 'exceptZero', whole: true })}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      <button type="button" className="mt-4 flex min-h-11 w-full items-center justify-between rounded-[14px] bg-chip px-4 text-[15px] font-semibold" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? 'Hide the purchases behind it' : 'See the purchases behind it'}<ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+      </button>
+      {open && <div className="mt-2"><Drivers report={report} budgets={budgets} /></div>}
+    </Story>
+  );
+}
+
+/** Average spending by weekday over the last eight weeks. */
+export function WeekCard({ currency }: { currency: string }) {
+  const L = useLedger();
+  const fmt = useFmt();
+  const w = useMemo(() => weekdayPattern(L.state, currency, L.today), [L.state, currency, L.today]);
+  if (!w) return null;
+  // A date for each weekday, Sunday first, to name it in the user's language.
+  const dayDate = (i: number) => addDays(L.today, ((i - dayOfWeek(L.today)) + 7) % 7 - 7);
+  const max = Math.max(1, ...w.averages);
+  const m = (n: number) => fmt.money(n, currency, { whole: true });
+  const order = [0, 1, 2, 3, 4, 5, 6].map((i) => (i + L.prefs.weekStartsOn) % 7);
+  return (
+    <Story eyebrow={`Your week · last ${w.weeks} weeks`}
+      title={<>{fmt.date(dayDate(w.top), 'weekdayName')} is your most expensive day: {m(w.averages[w.top]!)} on average, against {m(w.othersMinor)} on other days.</>}>
+      {w.leftOut > 0 && <p className="muted mt-1 text-[13px]">Leaves out {w.leftOut === 1 ? 'one large payment' : `${w.leftOut} large payments`}, each over a quarter of these weeks’ spending, so bills and one-offs don’t hide your everyday pattern.</p>}
+      <div className="mt-4 grid grid-cols-7 items-end gap-1.5" role="img" aria-label={order.map((i) => `${fmt.date(dayDate(i), 'weekdayShort')} ${m(w.averages[i]!)}`).join(', ')}>
+        {order.map((i) => (
+          <div key={i} className="flex min-w-0 flex-col items-center gap-1" aria-hidden>
+            <span className={`tnum text-[10px] ${i === w.top ? 'font-bold' : 'muted'}`}>{m(w.averages[i]!)}</span>
+            <span className={`w-full rounded-[8px] ${i === w.top ? 'bg-btn' : 'bg-accent-t'}`} style={{ height: `${Math.max(6, (w.averages[i]! / max) * 110)}px` }} />
+            <span className={`text-[11px] ${i === w.top ? 'font-bold' : 'muted'}`}>{fmt.date(dayDate(i), 'weekdayShort')}</span>
+          </div>
+        ))}
+      </div>
+    </Story>
+  );
+}
+
+/** Merchants visited at least twice in the period. */
+export function RegularsCard({ report }: { report: Report }) {
+  const L = useLedger();
+  const fmt = useFmt();
+  const cur = report.summary.currency;
+  const current = report.current;
+  const rows = useMemo(() => regulars(L.state, cur, current), [L.state, cur, current]);
+  const top = rows[0];
+  if (!top) return null;
+  const ongoing = report.current.end >= L.today;
+  return (
+    <Story eyebrow="Your regulars" title={`${top.count} visits to ${top.merchant}${ongoing ? ' so far' : ''}, about ${fmt.money(top.averageMinor, cur)} each.`}>
+      <ul className="mt-3 divide-y divide-line">
+        {rows.map((r) => (
+          <li key={r.merchant} className="flex min-h-[58px] items-center gap-3">
+            <span aria-hidden className="grid size-10 flex-none place-items-center rounded-full bg-accent-t text-[15px] font-bold text-accent">{r.merchant.slice(0, 1).toLocaleUpperCase()}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{r.merchant}</span>
+              <span className="muted block text-[13px]">{r.count} visits · {fmt.money(r.averageMinor, cur)} each</span>
+            </span>
+            <span className="tnum font-semibold">{fmt.money(r.totalMinor, cur)}</span>
+          </li>
+        ))}
+      </ul>
+    </Story>
+  );
+}
+
+function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'good' }) {
+  return (
+    <div className="card min-w-0 !p-4">
+      <p className="muted text-[12px]">{label}</p>
+      <p className={`tnum text-[24px] leading-tight [overflow-wrap:anywhere] font-extrabold ${tone === 'good' ? 'text-good' : ''}`}>{value}</p>
+      {sub && <p className="muted truncate text-[12px]">{sub}</p>}
+    </div>
+  );
+}
+
+/** Day-level records for the period so far. */
+export function RecordsSection({ report, title }: { report: Report; title: string }) {
+  const L = useLedger();
+  const fmt = useFmt();
+  const cur = report.summary.currency;
+  const { current, previous, before } = report;
+  const now = useMemo(() => periodRecords(L.state, cur, current), [L.state, cur, current]);
+  const then = useMemo(() => (before ? periodRecords(L.state, cur, previous) : null), [L.state, cur, before, previous]);
+  if (!now.biggestDay) return null;
+  const m = (n: number) => fmt.money(n, cur);
+  const nos = now.noSpendDays;
+  return (
+    <section aria-labelledby="records-title">
+      <h2 id="records-title" className="muted mb-2 px-1 text-[13px] font-semibold">{title}</h2>
+      <div className="grid grid-cols-2 gap-3">
+        <Tile label="Biggest day" value={m(now.biggestDay.amountMinor)} sub={fmt.date(now.biggestDay.date, 'weekday')} />
+        <Tile label="Average day" value={m(now.averageDayMinor)} sub={then ? `Last period ${m(then.averageDayMinor)}` : `Over ${now.days} days`} />
+        <Tile label="No-spend days" value={String(nos.length)} tone={nos.length ? 'good' : undefined}
+          sub={nos.length === 0 ? 'Every day had spending' : nos.length <= 2 ? nos.map((d) => fmt.date(d, 'short')).join(' and ') : `Latest ${fmt.date(nos[nos.length - 1]!, 'short')}`} />
+        {now.largest && <Tile label="Largest purchase" value={m(now.largest.netMinor)} sub={`${now.largest.merchant || 'No merchant'}, ${fmt.date(now.largest.date, 'short')}`} />}
+      </div>
+    </section>
+  );
+}
+
+type LongMode = 'spending' | 'flow' | 'worth';
+
+/** Twelve months of spending with this month's pace, cash flow, or net worth. */
+export function LongView({ currency }: { currency: string }) {
+  const L = useLedger();
+  const fmt = useFmt();
+  const [mode, setMode] = useSessionState<LongMode>('analytics.long', 'spending', ['spending', 'flow', 'worth']);
+  const pace = useMemo(() => spendingPace(L.state, currency, L.today, L.prefs), [L.state, currency, L.today, L.prefs]);
+  const flow = useMemo(() => cashFlowSeries(L.state, lastMonths(12, L.today, L.prefs).map((p) => throughToday(p, L.today)), currency).map((p) => ({
+    label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), income: p.income, spending: p.spending,
+  })), [L.state, L.today, L.prefs, currency, fmt]);
+  const wealth = useMemo(() => wealthHistory(L.state, lastMonths(12, L.today, L.prefs), currency, L.today).map((p) => ({
+    label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), value: p.netWorth,
+  })), [L.state, L.today, L.prefs, currency, fmt]);
+  const hasWorth = L.state.accounts.some((a) => a.currencyCode === currency);
+  const completed = flow.slice(0, -1).filter((p) => p.income || p.spending);
+  const deficits = completed.filter((p) => p.spending > p.income);
+  const anySpending = pace.months.some((x) => x.spending > 0);
+  if (!anySpending && !completed.length && !hasWorth) return null;
+  const m = (n: number) => fmt.money(n, currency, { whole: true });
+  const month = fmt.date(pace.months[pace.months.length - 1]!.period.start, 'monthName');
+  const max = Math.max(1, ...pace.months.map((x) => x.spending), pace.averageMinor ?? 0);
+  const options = [{ value: 'spending' as const, label: 'Spending' }, { value: 'flow' as const, label: 'Cash flow' }, ...(hasWorth ? [{ value: 'worth' as const, label: 'Net worth' }] : [])];
+  const shown = mode === 'worth' && !hasWorth ? 'spending' : mode;
+  return (
+    <section className="card" aria-label="The long view">
+      <p className="muted mb-2 text-[13px] font-semibold">The long view</p>
+      <Segmented label="Long view" value={shown} onChange={setMode} options={options} />
+      {shown === 'spending' && (
+        <>
+          <h2 className="mt-4 text-[20px] font-bold leading-snug">
+            {pace.typicalSoFarMinor !== null && pace.soFarMinor > 0
+              ? `${m(pace.soFarMinor)} spent in ${month} so far, ${pace.soFarMinor > pace.typicalSoFarMinor ? 'more than' : pace.soFarMinor < pace.typicalSoFarMinor ? 'less than' : 'the same as'} the ${m(pace.typicalSoFarMinor)} you usually spend by this point.`
+              : 'Net spending, month by month.'}
+          </h2>
+          <div className="relative mt-4 grid h-[120px] grid-cols-12 items-end gap-1.5" role="img"
+            aria-label={pace.months.map((x) => `${fmt.date(x.period.start, 'month')} ${m(x.spending)}`).join(', ')}>
+            {pace.averageMinor !== null && <span aria-hidden className="absolute inset-x-0 border-t border-dashed border-ink2/40" style={{ bottom: `${(pace.averageMinor / max) * 100}%` }} />}
+            {pace.months.map((x, i) => {
+              const last = i === pace.months.length - 1;
+              return (
+                <span key={x.period.start} aria-hidden className="relative flex h-full flex-col justify-end">
+                  <span className={`rounded-[6px] ${last ? 'bg-btn' : 'bg-accent-t'}`} style={{ height: `${Math.max(2, (Math.max(0, x.spending) / max) * 100)}%` }} />
+                </span>
+              );
+            })}
+          </div>
+          <div aria-hidden className="muted mt-1.5 grid grid-cols-12 gap-1.5 text-center text-[10px]">
+            {pace.months.map((x, i) => <span key={x.period.start} className={i === pace.months.length - 1 ? 'font-bold text-ink' : ''}>{fmt.date(x.period.start, 'monthShort').slice(0, 1)}</span>)}
+          </div>
+          {pace.averageMinor !== null && <p className="muted mt-3 text-[12px]">The dashed line is your average month, {m(pace.averageMinor)}, over completed months with spending. {month} is still in progress.</p>}
+        </>
+      )}
+      {shown === 'flow' && completed.length > 0 && (
+        <>
+          <h2 className="mt-4 mb-3 text-[17px] font-bold">Last 12 months</h2>
+          <p className="mb-3 text-sm">{deficits.length ? `Spending exceeded income in ${deficits.length} of ${completed.length} completed months with activity.` : 'Income covered spending in every completed month with activity.'}</p>
+          <CashFlowChart data={flow} currency={currency} />
+        </>
+      )}
+      {shown === 'flow' && !completed.length && <p className="muted mt-4 text-sm">Cash flow appears once a month is complete.</p>}
+      {shown === 'worth' && <><h2 className="mt-4 mb-3 text-[17px] font-bold">Net worth, month by month</h2><TrendChart data={wealth} currency={currency} name="Net worth" /></>}
+    </section>
+  );
+}
+

@@ -1,12 +1,14 @@
 import { clearSessionState } from '@/app/sessionState';
 import { useAction } from '@/app/useAction';
-import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Archive, ArchiveRestore, Download, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { useUpdates } from '@/app/updates';
-import { Card, EmptyState, Field, Page, StatusBadge } from '@/components/ui';
+import { Card, EmptyState, Field, IconTile, Page, SectionTitle, Segmented, StatusBadge } from '@/components/ui';
+import { categoryIcon } from '@/features/transactions/EntryPickers';
+import { CushionCard, PaydayCard } from './PaydayCard';
 import { FileBackupCard } from '@/features/backup/FileBackupCard';
 import { SyncStatusPanel } from '@/features/backup/status';
 import { getDb } from '@/data/db';
@@ -40,6 +42,11 @@ export function Settings() {
       toast(e instanceof Error ? e.message : 'Couldn’t save that setting.', { tone: 'error' });
     }
   };
+  const [search] = useSearchParams();
+  const section = search.get('section');
+  useEffect(() => {
+    if (section) document.getElementById(section)?.scrollIntoView({ block: 'start' });
+  }, [section]);
   const tzs = zones();
   const sel = (id: string, label: string, value: string | number, options: [string | number, string][], onChange: (v: string) => void, hint?: string) => (
     <Field label={label} htmlFor={id} hint={hint}>
@@ -51,10 +58,8 @@ export function Settings() {
   return (
     <Page title="Settings" back="/more">
       <NameCard />
-      <Card title="Backup & Sync"><SyncStatusPanel showLink /></Card>
-      <FileBackupCard />
-      <UpdatesCard />
-      <Card title="Money and dates">
+      <SectionTitle title="Money" />
+      <Card>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {sel('base', 'Main currency', s.baseCurrency, SUPPORTED_CURRENCIES.map((c) => [c, c]), (v) => void save({ baseCurrency: v }), 'Totals and reports use this currency. Accounts in other currencies are shown separately.')}
           {sel('locale', 'Number and date format', s.locale, [...new Set([s.locale, ...LOCALES])].map((l) => [l, l]), (v) => void save({ locale: v }))}
@@ -62,16 +67,26 @@ export function Settings() {
             ? sel('tz', 'Time zone', s.timeZone, [...new Set([s.timeZone, ...tzs])].map((z) => [z, z.replace(/_/g, ' ')]), (v) => void save({ timeZone: v }), `Decides what “today” is. This device: ${deviceTimeZone()}.`)
             : <Field label="Time zone" htmlFor="tz"><input id="tz" className="input" defaultValue={s.timeZone} onBlur={(e) => void save({ timeZone: e.target.value })} /></Field>}
           {sel('week', 'Weeks start on', s.weekStartsOn, [[0, 'Sunday'], [1, 'Monday'], [6, 'Saturday']], (v) => void save({ weekStartsOn: Number(v) }))}
-          {sel('month', 'Months start on day', s.monthStartDay, Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)] as [number, string]), (v) => void save({ monthStartDay: Number(v) }), 'Use your payday for pay-cycle months.')}
-          {sel('lead', 'Payment “due soon” warning', s.reminderLeadDays, [1, 2, 3, 5, 7, 10, 14].map((d) => [d, `${d} day${d > 1 ? 's' : ''} before`]), (v) => void save({ reminderLeadDays: Number(v) }), 'Reminders appear in the app when you open it.')}
+          {sel('month', 'Months start on day', s.monthStartDay, Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)] as [number, string]), (v) => void save({ monthStartDay: Number(v) }), 'Reports and budgets use this. Safe to spend follows your payday below.')}
         </div>
       </Card>
-      <Card title="Appearance">
+      <div id="payday" className="scroll-mt-4"><PaydayCard /></div>
+      <CushionCard />
+      <SectionTitle title="Reminders" />
+      <Card>
+        {sel('lead', 'Payment “due soon” warning', s.reminderLeadDays, [1, 2, 3, 5, 7, 10, 14].map((d) => [d, `${d} day${d > 1 ? 's' : ''} before`]), (v) => void save({ reminderLeadDays: Number(v) }), 'Reminders appear in the app when you open it.')}
+      </Card>
+      <SectionTitle title="Look" />
+      <Card>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {sel('theme', 'Theme', s.theme, [['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']], (v) => void save({ theme: v as S['theme'] }))}
           {sel('motion', 'Motion', s.reducedMotion, [['system', 'Match device'], ['reduce', 'Reduce motion']], (v) => void save({ reducedMotion: v as S['reducedMotion'] }))}
         </div>
       </Card>
+      <SectionTitle title="Your data" />
+      <Card title="Backup & Sync"><SyncStatusPanel showLink /></Card>
+      <FileBackupCard />
+      <UpdatesCard />
     </Page>
   );
 }
@@ -159,9 +174,7 @@ export function Categories() {
   };
   return (
     <Page title="Categories" back="/more">
-      <div className="grid grid-cols-2 gap-1 rounded-[14px] bg-chip p-1" role="radiogroup" aria-label="Category type">
-        {(['expense', 'income'] as const).map((t) => <button key={t} type="button" role="radio" aria-checked={type === t} onClick={() => setType(t)} className={`min-h-10 rounded-[10px] font-semibold ${type === t ? 'bg-card shadow-sm' : 'text-ink2'}`}>{t === 'expense' ? 'Spending' : 'Income'}</button>)}
-      </div>
+      <Segmented label="Category type" value={type} onChange={setType} options={[{ value: 'expense', label: 'Spending' }, { value: 'income', label: 'Income' }]} />
       <Card>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void act(async () => { await repo.addCategory(getDb(), name, type); setName(''); }, 'Category added'); }}>
           <label className="sr-only" htmlFor="newcat">New category name</label>
@@ -169,10 +182,13 @@ export function Categories() {
           <button type="submit" className="btn btn-primary" disabled={!name.trim()}><Plus className="size-4" aria-hidden />Add</button>
         </form>
       </Card>
+      <SectionTitle title={type === 'expense' ? 'Spending categories' : 'Income categories'} aside={`${list.filter((c) => !c.isArchived).length} in use`} />
       <Card>
         <ul className="flex flex-col divide-y divide-line">
-          {list.map((c) => (
-            <li key={c.id} className="flex min-h-14 items-center gap-2 py-1">
+          {list.map((c) => {
+            const Icon = categoryIcon(c.iconKey);
+            return (
+            <li key={c.id} className="flex min-h-[60px] items-center gap-3 py-1.5">
               {editing?.id === c.id ? (
                 <form className="flex flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); void act(async () => { await repo.renameCategory(getDb(), c.id, editing.name); setEditing(null); }, 'Renamed'); }}>
                   <input className="input" aria-label="Category name" value={editing.name} maxLength={40} onChange={(e) => setEditing({ id: c.id, name: e.target.value })} autoFocus />
@@ -180,7 +196,8 @@ export function Categories() {
                 </form>
               ) : (
                 <>
-                  <button type="button" className={`flex-1 text-left ${c.isArchived ? 'muted line-through' : ''}`} onClick={() => setEditing({ id: c.id, name: c.name })} aria-label={`Rename ${c.name}`}>{c.name}{c.systemKey ? <span className="muted ml-2 text-[12px]">used for debt reports</span> : null}</button>
+                  <IconTile tone={c.isArchived ? 'neutral' : c.type === 'income' ? 'good' : 'accent'}><Icon className="size-5" aria-hidden /></IconTile>
+                  <button type="button" className={`min-w-0 flex-1 text-left [font:var(--type-row)] ${c.isArchived ? 'muted line-through' : ''}`} onClick={() => setEditing({ id: c.id, name: c.name })} aria-label={`Rename ${c.name}`}><span className="block break-words">{c.name}</span>{c.systemKey ? <span className="muted block text-[12px]">Used for debt reports</span> : null}</button>
                   {c.type === 'expense' && (
                     <button type="button" role="switch" aria-checked={isEssentialCategory(c)} className={`min-h-10 rounded-full border px-3 text-[13px] font-semibold ${isEssentialCategory(c) ? 'border-accent bg-accent/10 text-accent' : 'border-line text-ink2'}`} onClick={() => void act(() => repo.setCategoryEssential(getDb(), c.id, !isEssentialCategory(c)), isEssentialCategory(c) ? `${c.name} is no longer essential` : `${c.name} marked essential`)} aria-label={`${c.name}: essential spending`}>
                       Essential
@@ -192,7 +209,8 @@ export function Categories() {
                 </>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
         <p className="muted mt-2 text-[12px]">Archived categories stay on past entries but aren’t offered for new ones. Tap a name to rename it. “Essential” marks the spending that has to be paid (rent, groceries…); it sets the size of your emergency-fund target.</p>
       </Card>
@@ -220,11 +238,14 @@ export function Deleted() {
   return (
     <Page title="Recently deleted" back="/more">
       {deleted.length ? (
-        <Card>
+        <>
+          <p className="muted px-1 text-[14px]">Deleted entries are left out of every total. Restore one to put it back exactly as it was.</p>
+          <Card>
           <ul className="flex flex-col divide-y divide-line">
             {deleted.map((e) => (
-              <li key={e.id} className="row min-h-14 py-2">
-                <span className="min-w-0">
+              <li key={e.id} className="flex min-h-[64px] items-center gap-3 py-2">
+                <IconTile tone="neutral"><Trash2 className="size-5" aria-hidden /></IconTile>
+                <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{names.get(e.id) ?? 'Entry'}</span>
                   <span className="muted block text-[13px]">{fmt.money(entryAmount(e, lines.get(e.id) ?? []), entryCurrency(e, lines.get(e.id) ?? []))} · {fmt.date(e.date, 'short')} · deleted {fmt.time(e.deletedAt as string)}</span>
                 </span>
@@ -232,13 +253,15 @@ export function Deleted() {
               </li>
             ))}
           </ul>
-          <button type="button" className="btn btn-danger mt-3" disabled={action.busy} onClick={() => void action.run(async () => {
+          </Card>
+          <button type="button" className="btn btn-danger w-full" disabled={action.busy} onClick={() => void action.run(async () => {
             if (await confirm({ title: 'Delete these permanently?', message: 'They can’t be restored afterwards. Everything else is unaffected.', confirmLabel: 'Delete permanently', danger: true })) {
               const n = await repo.purgeDeleted(getDb());
               toast(`${n} ${n === 1 ? 'entry' : 'entries'} permanently deleted`);
             }
           })}><Trash2 className="size-4" aria-hidden />Delete permanently</button>
-        </Card>
+          <p className="muted -mt-2 px-1 text-center text-[13px]">Removes all {deleted.length} for good. Everything else is unaffected.</p>
+        </>
       ) : <Card><EmptyState icon={<Trash2 className="size-6" aria-hidden />} title="Nothing deleted">Deleted entries stay here, out of every total, until you remove them permanently.</EmptyState></Card>}
     </Page>
   );

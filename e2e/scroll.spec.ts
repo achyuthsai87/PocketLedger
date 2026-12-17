@@ -1,5 +1,28 @@
-import { exploreSample, setUpLedger } from './helpers';
-import { expect, test } from '@playwright/test';
+import { exploreSample, openYou, setUpLedger } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * On a very short screen a toast sits over the list, so Playwright would scroll the row it taps out
+ * from under it, and that scroll is (rightly) remembered. Clear toasts before measuring.
+ */
+async function dismissToasts(page: Page) {
+  const toasts = page.getByRole('button', { name: /^Dismiss: / });
+  while (await toasts.count()) await toasts.first().click().catch(() => undefined);
+  await expect(toasts).toHaveCount(0);
+}
+
+/**
+ * Scroll the list so its first account row sits just below the top of the screen. Starting from a
+ * row already on screen, the tap needs no scrolling of its own, so "where you were" stays put.
+ */
+async function scrollToFirstRow(page: Page) {
+  await dismissToasts(page);
+  await page.locator('#main a[href^="#/accounts/"]').first().evaluate((a) => {
+    const main = document.getElementById('main')!;
+    main.scrollTo(0, main.scrollTop + a.getBoundingClientRect().top - main.getBoundingClientRect().top - 40);
+  });
+}
+
 
 /** Leave a screen scrolled down, visit another tab, come back: it stays where it was. */
 test('a screen keeps its scroll position when you leave and return', async ({ page, browserName }) => {
@@ -8,13 +31,13 @@ test('a screen keeps its scroll position when you leave and return', async ({ pa
   await expect(page.getByRole('heading', { name: 'Safe to spend' })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
   const top = () => page.evaluate(() => document.getElementById('main')!.scrollTop);
-  const chart = page.getByRole('img', { name: /^Income and spending by month/ });
-  // Wait for the lazy chart and fonts before measuring. WebKit on the iPhone
+  const recent = page.getByRole('heading', { name: 'Recent', exact: true });
+  // Wait for the list and fonts before measuring. WebKit on the iPhone
   // profile can report 249 for 250 CSS pixels. Chromium must be exact.
   const tolerance = browserName === 'webkit' ? 1 : 0;
-  await chart.waitFor();
+  await recent.waitFor();
   await page.evaluate(async () => { await document.fonts.ready; });
-  for (const [tab, target] of [['More', 400], ['Budget', 250]] as const) {
+  for (const [tab, target] of [['Analytics', 400], ['Budget', 250]] as const) {
     await page.locator('#main').evaluate((main, y) => main.scrollTo(0, y), target);
     await expect.poll(async () => Math.abs(await top() - target)).toBeLessThanOrEqual(tolerance);
     // Let the scroll listener record the change before navigation.
@@ -26,7 +49,7 @@ test('a screen keeps its scroll position when you leave and return', async ({ pa
     await expect.poll(top).toBe(0);
     await nav.getByRole('link', { name: 'Home' }).click();
     await expect(page).toHaveURL(/#\/$/);
-    await chart.waitFor();
+    await recent.waitFor();
     await expect.poll(async () => Math.abs(await top() - before)).toBeLessThanOrEqual(tolerance);
   }
 });
@@ -41,7 +64,7 @@ test('opening an account page starts at the top, and Back returns to the list wh
   await page.waitForTimeout(250); // let the screen finish settling before scrolling it
   const room = await page.evaluate(() => document.getElementById('main')!.scrollHeight - document.getElementById('main')!.clientHeight);
   expect(room).toBeGreaterThan(80);
-  await page.evaluate(() => document.getElementById('main')!.scrollTo(0, 80));
+  await scrollToFirstRow(page);
   await page.waitForTimeout(500); // late layout can nudge the page; note where it settles
   const before = await top();
   expect(before).toBeGreaterThan(40);
@@ -56,15 +79,13 @@ test('opening an account page starts at the top, and Back returns to the list wh
 test('a screen opened by tapping into it starts at the top; the Back arrow returns to where the list was', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 220 });
   await exploreSample(page);
-  const nav = page.getByRole('navigation', { name: 'Main' }).last();
   const top = () => page.evaluate(() => document.getElementById('main')!.scrollTop);
-  await nav.getByRole('link', { name: 'More' }).click();
-  await page.locator('#main a[href="#/accounts"]').first().click();
+  await (await openYou(page)).locator('a[href="#/accounts"]').click();
   await expect(page).toHaveURL(/#\/accounts$/);
   const links = page.locator('#main a[href^="#/accounts/"]');
   await expect(links.first()).toBeVisible();
   await page.waitForTimeout(250);
-  await page.evaluate(() => document.getElementById('main')!.scrollTo(0, 80));
+  await scrollToFirstRow(page);
   await page.waitForTimeout(500);
   const before = await top();
   expect(before).toBeGreaterThan(40);
@@ -78,15 +99,15 @@ test('a screen opened by tapping into it starts at the top; the Back arrow retur
     await links.first().click();
     await expect(page).toHaveURL(/#\/accounts\/.+/);
     await expect.poll(top).toBe(0);
-    if (method === 'arrow') await page.getByRole('button', { name: 'Back', exact: true }).click();
+    if (method === 'arrow') await page.getByRole('button', { name: 'Back to Accounts', exact: true }).click();
     else await page.goBack();
     await expect(page).toHaveURL(/#\/accounts$/);
     await expect.poll(top).toBe(before);
     expect(await length()).toBe(initial + 1);
   }
   await page.goBack();
-  await expect(page).toHaveURL(/#\/more$/);
-  await page.locator('#main a[href="#/accounts"]').first().click();
+  await expect(page).toHaveURL(/\/(#\/)?$/);
+  await (await openYou(page)).locator('a[href="#/accounts"]').click();
   await expect(page).toHaveURL(/#\/accounts$/);
   await expect.poll(top).toBe(0);
 });
@@ -96,16 +117,16 @@ test('primary tabs share one history entry and nested sections still go back', a
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
   const length = () => page.evaluate(() => history.length);
   const initial = await length();
-  for (const tab of ['Transactions', 'Analytics', 'Budget', 'Home', 'More']) {
+  for (const tab of ['Activity', 'Analytics', 'Budget', 'Home']) {
     const link = nav.getByRole('link', { name: tab });
     await link.click();
     await expect(link).toHaveAttribute('aria-current', 'page');
     expect(await length()).toBe(initial);
   }
-  await page.locator('#main a[href="#/accounts"]').first().click();
+  await (await openYou(page)).locator('a[href="#/accounts"]').click();
   await expect(page).toHaveURL(/#\/accounts$/);
   await page.goBack();
-  await expect(page).toHaveURL(/#\/more$/);
+  await expect(page).toHaveURL(/#\/$/);
 });
 
 test('Edit reuses the transaction detail step without moving the list', async ({ page }) => {
@@ -116,6 +137,7 @@ test('Edit reuses the transaction detail step without moving the list', async ({
   await expect(row).toBeVisible();
   await expect(page.locator('#main > div').first()).toHaveCSS('transform', 'none');
   await page.evaluate(async () => { await document.fonts.ready; });
+  await dismissToasts(page);
   await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
   await expect(row).toBeInViewport();
   const top = () => page.locator('#main').evaluate(el => el.scrollTop);
@@ -145,7 +167,7 @@ test('Back from a direct account URL replaces the detail with its list', async (
   await direct.goto('/' + hash);
   await expect(direct).toHaveURL(/#\/accounts\/.+/);
   const length = await direct.evaluate(() => history.length);
-  await direct.getByRole('button', { name: 'Back', exact: true }).click();
+  await direct.getByRole('button', { name: 'Back to Accounts', exact: true }).click();
   await expect(direct).toHaveURL(/#\/accounts$/);
   expect(await direct.evaluate(() => history.length)).toBe(length);
 });

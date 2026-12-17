@@ -27,3 +27,20 @@ export function expenseCharges(state: Pick<LedgerState, 'categories' | 'entries'
   }
   return out;
 }
+
+export interface MerchantSummary { count: number; totalMinor: number; averageMinor: number }
+
+/**
+ * Counted purchases at one merchant between two dates, in one currency.
+ * Totals are net of refunds; the average is rounded to the nearest minor unit.
+ */
+export function merchantSummary(
+  state: Pick<LedgerState, 'categories' | 'entries' | 'postings'>, merchant: string, currency: string, from: ISODate, to: ISODate,
+): MerchantSummary | null {
+  const key = merchant.trim().toLocaleLowerCase();
+  if (!key) return null;
+  const hits = expenseCharges(state, currency, to).filter((c) => c.date >= from && c.merchant.toLocaleLowerCase() === key);
+  if (!hits.length) return null;
+  const totalMinor = hits.reduce((s, c) => s + c.netMinor, 0);
+  return { count: hits.length, totalMinor, averageMinor: Math.round(totalMinor / hits.length) };
+}

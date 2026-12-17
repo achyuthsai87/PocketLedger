@@ -1,12 +1,10 @@
-import { exploreSample } from './helpers';
+import { exploreSample, openYou } from './helpers';
 import { expect, test } from '@playwright/test';
 
 /** Recurring rules and the payoff planner, end to end. */
 test('a bill due today shows on Home, records once, and survives a reload', async ({ page }) => {
   await exploreSample(page);
-  const nav = page.getByRole('navigation', { name: 'Main' }).last();
-  await nav.getByRole('link', { name: 'More' }).click();
-  await page.getByRole('link', { name: /Bills & recurring/ }).click();
+  await (await openYou(page)).getByRole('link', { name: /Bills & recurring/ }).click();
   await expect(page).toHaveURL(/#\/recurring$/);
 
   await page.getByRole('button', { name: 'New recurring' }).first().click();
@@ -35,8 +33,7 @@ test('a bill due today shows on Home, records once, and survives a reload', asyn
 
 test('the payoff planner estimates from a card’s recorded rate and minimum', async ({ page }) => {
   await exploreSample(page);
-  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'More' }).click();
-  await page.getByRole('link', { name: /Debt payoff planner/ }).click();
+  await (await openYou(page)).getByRole('link', { name: /Payoff planner/ }).click();
   await expect(page).toHaveURL(/#\/planner$/);
   await expect(page.getByText(/An estimate, not a promise/)).toBeVisible();
   // Every sample debt either has what's needed, or the planner says what's missing instead of guessing.

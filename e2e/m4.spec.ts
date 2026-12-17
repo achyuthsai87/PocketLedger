@@ -15,7 +15,7 @@ test('Copy starts a new entry from an old one, and the new insight cards fit on 
   await page.goto('/#/analytics');
   await expect(page.getByText('Income exceeded spending by $1,779.20.')).toBeVisible();
   await expect(page.getByText('Monthly report')).toHaveCount(1);
-  await page.getByRole('button', { name: 'See what drove this' }).click();
+  await page.getByRole('button', { name: 'See the purchases behind it' }).click();
   await expect(page.getByRole('radio', { name: 'Overview' })).toHaveAttribute('aria-checked', 'true');
   await page.locator('summary').filter({ hasText: 'Groceries' }).first().click();
   await expect(page.getByRole('button', { name: /View entry.*85\.40/ })).toHaveCount(2);
@@ -23,8 +23,8 @@ test('Copy starts a new entry from an old one, and the new insight cards fit on 
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await page.goBack();
   await closed(page);
-  await expect(page.getByRole('button', { name: 'Hide breakdown' })).toBeVisible();
-  await page.getByRole('button', { name: 'Hide breakdown' }).click();
+  await expect(page.getByRole('button', { name: 'Hide the purchases behind it' })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide the purchases behind it' }).click();
   await expect(page.getByRole('button', { name: /View entry.*85\.40/ })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Insights', exact: true }).click();
   await expect(page.getByText('Monthly report')).toHaveCount(0);
@@ -43,9 +43,9 @@ test('a month that starts on the 15th ends on the 14th: the safe-to-spend card f
   await page.goto('/#/settings');
   await page.getByLabel('Months start on day').selectOption('15');
   await page.goto('/#/');
-  await expect(page.getByText(/Left until \w+ 14\b/)).toBeVisible();
+  await expect(page.getByText(/Month end \w+ 14\b/)).toBeVisible();
   await page.goto('/#/settings');
   await page.getByLabel('Months start on day').selectOption('1');
   await page.goto('/#/');
-  await expect(page.getByText(/Left until \w+ (28|29|30|31)\b/)).toBeVisible();
+  await expect(page.getByText(/Month end \w+ (28|29|30|31)\b/)).toBeVisible();
 });

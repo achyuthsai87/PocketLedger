@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { UIProvider } from '@/app/ui';
@@ -21,6 +22,7 @@ describe('history charts', () => {
   it('Analytics shows a net worth chart with a text description once there are accounts', async () => {
     await repo.createAccount(getDb(), { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
     wrap(<Analytics />);
+    await userEvent.setup().click(await screen.findByRole('radio', { name: 'Net worth' }));
     expect(await screen.findByText('Net worth, month by month')).toBeInTheDocument();
     const chart = await screen.findByRole('img', { name: /Net worth by month: .*\$1,000\.00/ });
     expect(chart).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { UIProvider } from '@/app/ui';
 import { LedgerProvider } from '@/app/ledger';
@@ -18,6 +18,8 @@ beforeEach(async () => {
 });
 afterEach(() => localStorage.clear());
 
+const amount = (card: HTMLElement) => card.querySelector('.hero-amount')?.textContent;
+const working = (card: HTMLElement) => fireEvent.click(within(card).getByRole('button', { name: /How it’s calculated/ }));
 const renderHome = () => render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Home /></LedgerProvider></UIProvider></MemoryRouter>);
 
 describe('Home: safe to spend and priorities', () => {
@@ -28,8 +30,9 @@ describe('Home: safe to spend and priorities', () => {
     await saveRule(db, { name: 'Phone', kind: 'expense', accountId: chk, amountMinor: 6_000, categoryId: 'sys-utilities', frequency: 'monthly', startDate: addDays(today, -1) }, { today });
     renderHome();
     const card = (await screen.findByRole('heading', { name: 'Safe to spend' })).closest('section')!;
-    expect(within(card).getAllByText('$940.00')[0]).toHaveClass('text-[34px]'); // 1,000 checking − 60 bill; savings are not spendable
-    expect(within(card).getByText(/How this was worked out/)).toBeInTheDocument();
+    expect(amount(card)).toBe('$940.00'); // 1,000 checking − 60 bill; savings are not spendable
+    working(card);
+    expect(within(card).getByText('= Safe to spend')).toBeInTheDocument();
     expect(await screen.findByText('Phone is overdue')).toBeInTheDocument();
   });
 
@@ -41,7 +44,8 @@ describe('Home: safe to spend and priorities', () => {
     await saveBudget(db, { categoryId: 'sys-dining', currencyCode: 'USD', period: 'monthly', amountMinor: 20_000 }, opts);
     renderHome();
     const card = (await screen.findByRole('heading', { name: 'Safe to spend' })).closest('section')!;
-    expect(within(card).getAllByText('$700.00')[0]).toHaveClass('text-[34px]'); // 1,000 − 300 groceries; the 200 dining budget is not held back
+    expect(amount(card)).toBe('$700.00'); // 1,000 − 300 groceries; the 200 dining budget is not held back
+    working(card);
     expect(within(card).getByText(/budgets for extras have \$200\.00 left/)).toBeInTheDocument();
     expect(within(card).getByText(/plan on \$500\.00/)).toBeInTheDocument();
   }, 20_000);
@@ -52,14 +56,15 @@ describe('Home: safe to spend and priorities', () => {
     await saveRule(db, { name: 'Rent', kind: 'expense', accountId: chk, amountMinor: 50_000, categoryId: 'sys-housing', frequency: 'monthly', startDate: addDays(today, -1) }, { today });
     renderHome();
     const card = (await screen.findByRole('heading', { name: 'Safe to spend' })).closest('section')!;
-    expect(within(card).getAllByText('−$400.00')[0]).toHaveClass('text-bad');
+    expect(amount(card)).toBe('−$400.00');
+    expect(card).toHaveClass('short');
     expect(within(card).getAllByText('Short').length).toBeGreaterThan(0);
   });
 
   it('shows no safe-to-spend card without a checking or cash account', async () => {
     await repo.createAccount(getDb(), { name: 'Savings', accountType: 'savings', currencyCode: 'USD', openingBalanceMinor: 50_000, openingDate: '2020-01-01' });
     renderHome();
-    await screen.findByText('Cash and bank');
+    await screen.findByText('Available cash');
     expect(screen.queryByRole('heading', { name: 'Safe to spend' })).toBeNull();
   });
 });

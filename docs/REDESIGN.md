@@ -4,13 +4,20 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 
 ## Visual work
 - [x] 0A · #54, v0.20.0 · Shared light and dark tokens, type, spacing, controls and launch handoff. Review 320–430px layouts and both themes.
-- [ ] 0B shell · Home, Activity, central Add, Analytics and Budget. Avatar opens You. Preserve old routes and scroll. Check clearance and direct shortcuts.
-- [ ] 0C · Safe to Spend, timeline, cash, comparable spending, payments and recent entries. Group crowded dates without hiding urgent items. Keep month-end labels until payday logic exists.
-- [ ] 0D · Inline heads-up, one actionable alert at a time, persistent unresolved obligations, no interruptions over drafts. Distinguish scheduled, partial, reversed and completed payments. No unsupported snooze promises.
-- [ ] 0E · Activity, search, filters, entry and details. Preserve cents, paise, splits, refunds, payment links and pending states.
-- [ ] 0E · Analytics explains changes inline. Insights adds evidence and actions. Remove repetitive charts. Use progress and forecasts appropriately across Budget, Goals and Plan.
-- [ ] 0E · Accounts, cards, bills, payoff, You, backup, settings, categories, recovery and onboarding. Retain access to all existing functions.
-- [ ] 0F · Review all 36 designs in both themes, including empty, offline, failed sync and large text. Vary screen hierarchy, avoid repeated hero cards, test long amounts and accessible colour contrast.
+- [x] 0B shell · v0.21.0, decision 50 · Home, Activity, central Add, Analytics and Budget. Avatar opens You. Old routes, scroll memory and Back order covered by the browser suites.
+- [x] 0C · v0.21.0 · Safe to Spend runway, cash and month-spending tiles, payments before month end and recent entries. Same-day items share one runway marker; overdue items sit at Today. Month-end labels kept until payday logic exists. Spending sparkline deferred: it needs a daily series in the domain layer.
+- [x] 0D · v0.22.0, decision 51 · Floating alert one at a time for late, due today and estimates to check; heads-up inline; bell and Notifications keep unresolved items until the journal resolves them; deferred over any open layer. Remaining amounts cover partial payments and reversals reopen reminders. No snooze. See reminder-popup component tests.
+- [x] 0E · v0.23.0, decision 52 · Activity, search, filters, entry and details. Filter sheet with chip groups and a live count, totals strip, label-left entry rows with a centred amount, detail header with status chip and merchant month stats. Cents, paise, splits, refunds, payment links and pending states unchanged. See merchant-summary unit tests.
+- [x] 0E · v0.24.0, decision 53 · Analytics explains changes inline. Insights adds evidence and actions. Remove repetitive charts. Use progress and forecasts appropriately across Budget, Goals and Plan. Plan's payday views wait for payday (H8). See month-story unit tests.
+- [x] 0E · v0.25.0, decision 54 · Accounts, cards, bills, payoff, You, backup, settings, categories, recovery and onboarding. Retain access to all existing functions. Payday-based parts wait for payday (H8).
+- [x] 0F · v0.25.1–0.25.2, decision 55 · Review all 36 designs in both themes, including empty, offline, failed sync and large text. Vary screen hierarchy, avoid repeated hero cards, test long amounts and accessible colour contrast.
+
+## Owner decisions · design review (2026-12-17)
+- Build specs board wins over the design-system board (dark colours, 60pt hero, 24 radius, 74–78 rows).
+- Fix inconsistencies while building rather than copying them. See decision 50.
+- Keep the native number input for amounts; restyle around it.
+- Mockup copy (names, versions, sample amounts) is illustrative. The greeting uses the synced Settings name.
+- Reminders are in-app only. Face ID lock: explore. Hide amounts in app switcher and Wi-Fi-only backup: dropped. Cushion: with payday (H8), built in v0.26.0.
 
 ## Owner requirement · currency setup
 - [ ] Start with no mode and no currency selected. Never infer either from locale, timezone or location. Require an explicit choice before continuing personal setup.
@@ -20,7 +27,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [ ] Support changes in Settings, upgrades and restart without losing history. Test USD-only, INR-only and both modes. Adding INR must never raise USD spending room or vice versa.
 
 ## Financial work · separate from visual changes
-- [ ] H8 · Confirm payday schedules, fallback, delayed income and post-payday obligations. Never count unreceived money as available.
+- [x] H8 · v0.26.0, decision 56 · Confirm payday schedules, fallback, delayed income and post-payday obligations. Never count unreceived money as available.
 - [ ] H9 · Test 90 days through yesterday, 28 covered and 10 active days, gaps, recurring and exceptional charges, refunds, percentile cap and 10% stability band. Validate thresholds by currency and resolve insufficient-history versus unmet-cushion precedence.
 - [ ] H9 · Test goal/transfer overlap first. Hold a zero-default cushion last per currency. Short precedes cushion. Reconcile unique sources across 20 seeds. Emergency goal exception remains open.
 - [ ] H10 · Define forecasts, goal pace, notification read state, migration, old backups, sync compatibility and recovery before changing storage.

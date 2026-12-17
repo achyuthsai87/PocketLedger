@@ -1,17 +1,43 @@
 import { useSessionState } from '@/app/sessionState';
-import { useMemo } from 'react';
-import { Search, SlidersHorizontal, SearchX } from 'lucide-react';
-import { useLedger } from '@/app/ledger';
-import { Card, EmptyState, Page } from '@/components/ui';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Check, Search, SlidersHorizontal, SearchX } from 'lucide-react';
+import { useFmt, useLedger } from '@/app/ledger';
+import { Card, EmptyState, Page, Sheet } from '@/components/ui';
+import { addDays, addMonths, periodContaining } from '@/domain/dates';
 import { parseMoneyInput } from '@/domain/money';
 import { TxList } from '@/features/transactions/TxList';
-import { buildItems, type ActivityItem } from '@/features/transactions/items';
+import { buildItems, listTotals, type ActivityItem } from '@/features/transactions/items';
+
+/** A wrapping group of single-choice chips with a heading. */
+function ChipGroup<T extends string>({ title, value, options, onChange, children }: {
+  title: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; children?: ReactNode;
+}) {
+  return (
+    <fieldset className="mb-5 min-w-0">
+      <legend className="mb-2.5 text-[17px] font-bold">{title}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <button key={o.value} type="button" className="chip" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+            {value === o.value && <Check className="size-4" aria-hidden />}{o.label}
+          </button>
+        ))}
+      </div>
+      {children}
+    </fieldset>
+  );
+}
 
 type TypeFilter = 'all' | 'income' | 'spending' | 'transfers' | 'refunds' | 'pending';
 
 const TYPE_OPTIONS: { value: TypeFilter; label: string }[] = [
   { value: 'all', label: 'All' }, { value: 'income', label: 'Income' }, { value: 'spending', label: 'Spending' },
   { value: 'transfers', label: 'Transfers & payments' }, { value: 'refunds', label: 'Refunds' }, { value: 'pending', label: 'Pending' },
+];
+
+type When = 'any' | 'this' | 'last' | 'three' | 'custom';
+const WHEN_OPTIONS: { value: When; label: string }[] = [
+  { value: 'any', label: 'Any time' }, { value: 'this', label: 'This month' }, { value: 'last', label: 'Last month' },
+  { value: 'three', label: '3 months' }, { value: 'custom', label: 'Custom' },
 ];
 
 function matchesType(i: ActivityItem, t: TypeFilter): boolean {
@@ -29,7 +55,9 @@ export function Activity() {
   const L = useLedger();
   const [q, setQ] = useSessionState<string>('activity.q', '');
   const [type, setType] = useSessionState<TypeFilter>('activity.type', 'all', TYPE_OPTIONS.map(o => o.value));
-  const [showFilters, setShowFilters] = useSessionState<boolean>('activity.showFilters', false);
+  const fmt = useFmt();
+  const [showFilters, setShowFilters] = useState(false);
+  const [customDates, setCustomDates] = useState(false);
   const [savedAccountId, setAccountId] = useSessionState<string>('activity.accountId', '');
   const [savedCategoryId, setCategoryId] = useSessionState<string>('activity.categoryId', '');
   const [from, setFrom] = useSessionState<string>('activity.from', '');
@@ -59,47 +87,79 @@ export function Activity() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, q, type, categoryId, from, to, min, max]);
-  const activeFilters = [accountId, categoryId, from, to, min, max].filter(Boolean).length;
+  const activeFilters = [accountId, categoryId, from || to, min, max].filter(Boolean).length;
+  const totals = listTotals(items);
+  const month = periodContaining('month', L.today, L.prefs);
+  const presets: Record<Exclude<When, 'any' | 'custom'>, [string, string]> = {
+    this: [month.start, month.end],
+    last: [periodContaining('month', addDays(month.start, -1), L.prefs).start, addDays(month.start, -1)],
+    three: [addMonths(month.start, -2), month.end],
+  };
+  const preset = (Object.keys(presets) as (keyof typeof presets)[]).find((k) => presets[k][0] === from && presets[k][1] === to);
+  const when: When = customDates ? 'custom' : !from && !to ? 'any' : preset ?? 'custom';
+  const pickWhen = (w: When) => {
+    setCustomDates(w === 'custom');
+    if (w === 'any') { setFrom(''); setTo(''); }
+    else if (w !== 'custom') { setFrom(presets[w][0]); setTo(presets[w][1]); }
+  };
+  const clear = () => { setAccountId(''); setCategoryId(''); setFrom(''); setTo(''); setMin(''); setMax(''); setCustomDates(false); };
 
   return (
-    <Page title="Transactions" action={
-      <button type="button" className="btn btn-ghost relative px-3" aria-expanded={showFilters} aria-controls="filters" onClick={() => setShowFilters((v) => !v)}>
-        <SlidersHorizontal className="size-5" aria-hidden /><span className="sr-only">Filters</span>
-        {activeFilters > 0 && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-btn text-[11px] text-btn-ink">{activeFilters}</span>}
-      </button>
-    }>
+    <Page title="Activity" avatar>
       <label className="relative block">
         <span className="sr-only">Search transactions</span>
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink2" aria-hidden />
-        <input type="search" className="input pl-9" placeholder="Search merchant, note, category or amount" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Search className="pointer-events-none absolute left-5 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
+        <input type="search" className="input min-h-12 rounded-full border-transparent pl-12 text-[17px]" placeholder="Search merchant, amount or note" value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
-      <div className="-mx-[var(--gutter)] flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1" role="radiogroup" aria-label="Type">
-        {TYPE_OPTIONS.map((o) => <button key={o.value} type="button" role="radio" aria-checked={type === o.value} className="chip flex-none" aria-pressed={type === o.value} onClick={() => setType(o.value)}>{o.label}</button>)}
+      <div className="-mx-[var(--gutter)] -mt-3 flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1">
+        <div className="flex flex-none gap-2" role="radiogroup" aria-label="Type">
+          {TYPE_OPTIONS.map((o) => <button key={o.value} type="button" role="radio" aria-checked={type === o.value} className="chip flex-none" onClick={() => setType(o.value)}>{o.label}</button>)}
+        </div>
+        <button type="button" className="chip relative flex-none px-3" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)}>
+          <SlidersHorizontal className="size-[18px]" aria-hidden /><span className="sr-only">Filters{activeFilters ? `, ${activeFilters} on` : ''}</span>
+          {activeFilters > 0 && <span aria-hidden className="grid size-5 place-items-center rounded-full bg-accent text-[11px] text-white">{activeFilters}</span>}
+        </button>
       </div>
-      {showFilters && (
-        <Card>
-          <div id="filters" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="flex flex-col"><span className="label">Account</span>
-              <select className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                <option value="">All accounts</option>
-                {L.state.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.isArchived ? ' (archived)' : ''}</option>)}
-              </select>
-            </label>
-            <label className="flex flex-col"><span className="label">Category</span>
-              <select className="input" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                <option value="">All categories</option>
-                {L.state.categories.slice().sort((a, b) => a.type.localeCompare(b.type) || a.sortOrder - b.sortOrder).map((c) => <option key={c.id} value={c.id}>{c.name}{c.type === 'income' ? ' (income)' : ''}</option>)}
-              </select>
-            </label>
-            <label className="flex flex-col"><span className="label">From date</span><input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label className="flex flex-col"><span className="label">To date</span><input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-            <label className="flex flex-col"><span className="label">Minimum amount</span><input className="input" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} /></label>
-            <label className="flex flex-col"><span className="label">Maximum amount</span><input className="input" inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} /></label>
+      <Sheet open={showFilters} onClose={() => setShowFilters(false)} title="Filters" done
+        footer={
+          <div className="flex gap-2">
+            {activeFilters > 0 && <button type="button" className="btn" onClick={clear}>Clear filters</button>}
+            <button type="button" className="btn btn-primary flex-1" onClick={() => setShowFilters(false)}>Show {items.length} {items.length === 1 ? 'transaction' : 'transactions'}</button>
           </div>
-          {activeFilters > 0 && <button type="button" className="btn btn-ghost mt-2 -ml-2" onClick={() => { setAccountId(''); setCategoryId(''); setFrom(''); setTo(''); setMin(''); setMax(''); }}>Clear filters</button>}
-        </Card>
+        }>
+        <div id="filters">
+          <ChipGroup title="When" value={when} options={WHEN_OPTIONS} onChange={pickWhen}>
+            {when === 'custom' && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <label className="flex min-w-0 flex-col"><span className="label">From date</span><input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+                <label className="flex min-w-0 flex-col"><span className="label">To date</span><input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+              </div>
+            )}
+          </ChipGroup>
+          <ChipGroup title="Category" value={categoryId} onChange={setCategoryId}
+            options={[{ value: '', label: 'All' }, ...L.state.categories.filter((c) => !c.isArchived || c.id === categoryId).sort((a, b) => a.type.localeCompare(b.type) || a.sortOrder - b.sortOrder).map((c) => ({ value: c.id, label: c.name + (c.type === 'income' ? ' (income)' : '') }))]} />
+          <ChipGroup title="Account" value={accountId} onChange={setAccountId}
+            options={[{ value: '', label: 'All' }, ...L.state.accounts.filter((a) => !a.isArchived || a.id === accountId).sort((a, b) => a.sortOrder - b.sortOrder).map((a) => ({ value: a.id, label: a.name }))]} />
+          <fieldset className="min-w-0">
+            <legend className="mb-2.5 text-[17px] font-bold">Amount</legend>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex min-w-0 flex-col"><span className="label">Minimum amount</span><input className="input" inputMode="decimal" placeholder="Any" value={min} onChange={(e) => setMin(e.target.value)} /></label>
+              <label className="flex min-w-0 flex-col"><span className="label">Maximum amount</span><input className="input" inputMode="decimal" placeholder="Any" value={max} onChange={(e) => setMax(e.target.value)} /></label>
+            </div>
+          </fieldset>
+        </div>
+      </Sheet>
+      {totals && items.length > 0 && (
+        <dl className="hero tnum -mt-2 grid grid-cols-3 gap-2 !rounded-[22px] !px-4 !py-3 text-center" aria-label={q.trim() ? `Totals for “${q.trim()}”` : 'Totals for these entries'}>
+          {([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-[#6ad3a4]'], ['Moved', totals.movedMinor, '']] as const).map(([label, v, cls]) => (
+            <div key={label} className="relative z-[1] flex min-w-0 flex-col-reverse">
+              <dt className="text-[12px] text-hero-muted">{label}</dt>
+              <dd className={`text-[17px] leading-tight [overflow-wrap:anywhere] font-bold ${cls}`}>{fmt.money(v, totals.currency)}</dd>
+            </div>
+          ))}
+        </dl>
       )}
-      <p className="muted px-1 text-[13px]" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
+      <p className="muted -mb-4 -mt-3 px-1 text-[13px]" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
       {items.length ? <TxList items={items} /> : (
         <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}>{all.length ? 'Try a different search or clear the filters.' : 'Tap + to record your first income, expense or transfer.'}</EmptyState></Card>
       )}

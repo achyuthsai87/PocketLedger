@@ -158,7 +158,7 @@ test('a second device loads the sheet; a record changed on both asks which to ke
   await b.getByRole('button', { name: 'Download to this device' }).click();
   await b.getByRole('alertdialog').getByRole('button', { name: 'Download', exact: true }).click();
   await expect(b.getByRole('status').getByText('This device now matches the sheet')).toBeVisible();
-  const totals = { cash: '$3,214.60', owed: '$50.00', worth: '$3,164.60', income: '$2,000.00', spending: '$135.40', flow: '+$1,864.60', rate: '93%' };
+  const totals = { cash: '$3,214.60', owed: '$50.00', worth: '$3,164.60', income: '$2,000.00', spending: '$135.40', flow: '+$1,864.60', rate: '93.2%' };
   await expectHome(b, totals);
 
   // Both devices change the same purchase before syncing.
@@ -185,7 +185,7 @@ test('a second device loads the sheet; a record changed on both asks which to ke
   await expect(b.getByRole('button', { name: 'Bring it back' })).toBeVisible();
   await a.getByRole('button', { name: 'Sync now' }).click();
   await expect(a.getByText('Synced', { exact: true }).first()).toBeVisible();
-  const same = { ...totals, cash: '$3,214.60', owed: '$70.00', worth: '$3,144.60', spending: '$155.40', flow: '+$1,844.60', rate: '92%' };
+  const same = { ...totals, cash: '$3,214.60', owed: '$70.00', worth: '$3,144.60', spending: '$155.40', flow: '+$1,844.60', rate: '92.2%' };
   await expectHome(a, same);
   await expectHome(b, same);
   await ctxA.close();
@@ -330,6 +330,17 @@ test('hiding with a queued change sends it before the normal debounce', async ({
   await setUpLedger(page);
   await connect(page);
   await expect(page.getByRole('status').getByText('Connected. Your records are now in the sheet.')).toBeVisible();
+  // About 2 s after connecting the app runs one catch-up sync. A change saved while that run is
+  // still going gets its own run straight after, which on a slow runner beats the debounce under test.
+  const base = script.calls.length;
+  await expect.poll(() => script.calls.length, { timeout: 8000 }).toBeGreaterThan(base);
+  let seen = -1;
+  await expect.poll(async () => {
+    const settled = script.calls.length === seen;
+    seen = script.calls.length;
+    if (!settled) await page.waitForTimeout(750);
+    return settled;
+  }, { timeout: 10000 }).toBe(true);
   await page.goto('/#/');
   await entry(page, { mode: 'Expense', amount: '12.30', account: 'Checking', category: 'Dining out', submit: 'Save expense' });
   expect(rows(script, 'Transactions')).toHaveLength(8);

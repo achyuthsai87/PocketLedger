@@ -89,3 +89,31 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
   }
   return items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.entry.createdAt.localeCompare(a.entry.createdAt)));
 }
+
+/**
+ * A day's net for the Activity date heading: money in minus money out, posted entries only.
+ * Transfers and adjustments are left out, and a day with more than one currency gets no total.
+ */
+export function dayNet(list: readonly ActivityItem[]): { amountMinor: number; currency: string } | null {
+  const counted = list.filter((it) => !it.pending && (it.kind === 'income' || it.kind === 'expense' || it.kind === 'refund'));
+  if (!counted.length || new Set(counted.map((it) => it.currency)).size > 1) return null;
+  return { amountMinor: counted.reduce((sum, it) => sum + (it.sign === '+' ? it.amountMinor : -it.amountMinor), 0), currency: counted[0]!.currency };
+}
+
+/**
+ * Totals for a list of activity rows, posted rows only: spending net of
+ * refunds, money in, and money moved between accounts. Null when the rows mix
+ * currencies, since those can't be added together.
+ */
+export function listTotals(list: readonly ActivityItem[]): { spentMinor: number; inMinor: number; movedMinor: number; currency: string } | null {
+  const posted = list.filter((it) => !it.pending && it.kind !== 'adjustment');
+  if (!posted.length || new Set(posted.map((it) => it.currency)).size > 1) return null;
+  let spentMinor = 0, inMinor = 0, movedMinor = 0;
+  for (const it of posted) {
+    if (it.kind === 'expense') spentMinor += it.amountMinor;
+    else if (it.kind === 'refund') spentMinor -= it.amountMinor;
+    else if (it.kind === 'income') inMinor += it.amountMinor;
+    else movedMinor += it.amountMinor;
+  }
+  return { spentMinor, inMinor, movedMinor, currency: posted[0]!.currency };
+}

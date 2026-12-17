@@ -41,7 +41,7 @@ test('pinching is stopped from the first moment and after the app loads; one-fin
   // …and zoom is already locked. (The page scale isn't meaningful before the page has laid out, so it's checked once the app is up.)
   expect({ ...(await probe()), scale: 1 }).toEqual(expected);
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
-  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Transactions' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Activity' }).click();
   await expect(page).toHaveURL(/#\/transactions$/);
   expect(await probe()).toEqual(expected);
   await expect(page.locator('#main input').first()).toBeAttached(); // the screen's own fields can appear a moment after the route changes
@@ -65,6 +65,8 @@ test('no field is small enough to make an iPhone zoom in when you tap it', async
   let checked = 0;
   for (const path of ['/#/', '/#/transactions', '/#/budget', '/#/settings', '/#/backup', '/#/categories', '/#/accounts']) {
     await page.goto(path);
+    // Settings and Backup load on demand: count their fields only once the screen's title is in.
+    await page.locator('#main h1').first().waitFor();
     await page.waitForTimeout(300);
     checked += await page.locator('input, select, textarea').count();
     expect(await tooSmall(), path).toEqual([]);

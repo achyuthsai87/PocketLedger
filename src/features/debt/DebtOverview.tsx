@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router';
-import { PartyPopper, Plus } from 'lucide-react';
+import { ChevronRight, PartyPopper, Plus, Route } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Card, EmptyState, Page, ProgressBar, Stat, StatusBadge } from '@/components/ui';
+import { Card, EmptyState, IconTile, ListLink, Page, SectionTitle, StatusBadge } from '@/components/ui';
+import { DateTile } from '@/components/DateTile';
+import { HeroAmount } from '@/components/HeroAmount';
+import { accountIcon } from '@/features/transactions/EntryPickers';
 import { TrendChart } from '@/components/LazyChart';
 import { wealthHistory } from '@/domain/history';
 import { chargesForDebt, paymentRequired, upcomingPayments } from '@/domain/debt';
@@ -18,8 +21,8 @@ export function DebtOverview() {
   const fmt = useFmt();
   const { openSheet } = useUI();
   const base = L.base;
-  const debts = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode === base);
-  const otherCur = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode !== base);
+  const debts = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode === base).sort((a, b) => a.sortOrder - b.sortOrder);
+  const otherCur = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode !== base).sort((a, b) => a.sortOrder - b.sortOrder);
   const month = periodContaining('month', L.today, L.prefs);
   const year = periodContaining('year', L.today);
   const t = L.totals.get(base);
@@ -41,39 +44,77 @@ export function DebtOverview() {
     );
   }
 
+  const owedTone = (cls: string) => (cls === 'credit_card' ? 'warn' : 'accent') as 'warn' | 'accent';
   return (
     <Page title="Debt overview" back="/more">
-      <Card>
-        <p className="muted text-sm">Total outstanding debt</p>
-        <p className="tnum text-[38px] font-bold leading-tight tracking-tight">{fmt.money(totalDebt, base)}</p>
-        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3 sm:grid-cols-3">
-          <Stat label="Credit cards" value={fmt.money(t?.creditCardDebt ?? 0, base)} />
-          <Stat label="Loans" value={fmt.money(t?.loanDebt ?? 0, base)} />
-          {(t?.otherDebt ?? 0) !== 0 && <Stat label="Other debts" value={fmt.money(t?.otherDebt ?? 0, base)} />}
-          <Stat label="Minimums due this month" value={fmt.money(minThisMonth, base)} sub={dueThisMonth.some((r) => r.source === 'estimate') ? 'Includes estimates' : undefined} />
-          <Stat label="Interest this month" value={fmt.money(sMonth.interest, base)} />
-          <Stat label="Interest this year" value={fmt.money(sYear.interest, base)} />
-        </div>
-        {sYear.debtRepayments > 0 && (
-          <div className="mt-4">
-            <div className="row mb-1 text-sm"><span>Repaid this year</span><span className="tnum font-semibold">{fmt.money(sYear.debtRepayments, base)}</span></div>
-            <ProgressBar tone="good" value={sYear.debtRepayments / (sYear.debtRepayments + Math.max(totalDebt, 0))} label="Share of this year’s debt repaid" />
-            <p className="muted mt-1 text-[12px]">Principal repaid this year ÷ (repaid + still owed).</p>
+      <section className="hero" aria-labelledby="debt-hero">
+        <div className="relative z-[1]">
+          <p id="debt-hero" className="text-[13px] font-semibold text-hero-muted">Total outstanding debt</p>
+          <HeroAmount text={fmt.money(totalDebt, base)} currency={base} />
+          {sYear.debtRepayments > 0 && (
+            <>
+              <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Share of this year’s debt repaid" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((sYear.debtRepayments / (sYear.debtRepayments + Math.max(totalDebt, 0))) * 100)}>
+                <div className="h-full rounded-full bg-[#6ad3a4]" style={{ width: `${(sYear.debtRepayments / (sYear.debtRepayments + Math.max(totalDebt, 0))) * 100}%` }} />
+              </div>
+              <div className="mt-2 flex justify-between gap-2 text-[12px] text-hero-muted">
+                <span>Repaid this year <strong className="tnum text-white">{fmt.money(sYear.debtRepayments, base)}</strong></span>
+                <span className="whitespace-nowrap">{Math.round((sYear.debtRepayments / (sYear.debtRepayments + Math.max(totalDebt, 0))) * 100)}% of the way</span>
+              </div>
+            </>
+          )}
+          <div className="mt-4 rounded-[16px] bg-white/10 px-4 py-1">
+            <HeroStat label="Credit cards" value={fmt.money(t?.creditCardDebt ?? 0, base)} />
+            <HeroStat label="Loans" value={fmt.money(t?.loanDebt ?? 0, base)} />
+            {(t?.otherDebt ?? 0) !== 0 && <HeroStat label="Other debts" value={fmt.money(t?.otherDebt ?? 0, base)} />}
+            <HeroStat label="Minimums due this month" value={fmt.money(minThisMonth, base)} sub={dueThisMonth.some((r) => r.source === 'estimate') ? 'Includes estimates' : undefined} />
+            <HeroStat label="Interest this month" value={fmt.money(sMonth.interest, base)} />
+            <HeroStat label="Interest this year" value={fmt.money(sYear.interest, base)} />
           </div>
-        )}
-        {otherCur.length > 0 && <p className="muted mt-3 text-[13px]">{otherCur.length} debt account{otherCur.length > 1 ? 's' : ''} in other currencies {otherCur.length > 1 ? 'are' : 'is'} listed separately and not added to this total.</p>}
-      </Card>
+          {otherCur.length > 0 && <p className="mt-3 text-[12px] text-hero-muted">{otherCur.length} debt account{otherCur.length > 1 ? 's' : ''} in other currencies {otherCur.length > 1 ? 'are' : 'is'} listed separately and not added to this total.</p>}
+        </div>
+      </section>
 
-      {debts.length > 0 && <Card title="Total owed, month by month"><TrendChart data={owedHistory} currency={base} name="Total owed" color="var(--expense)" /><p className="muted mt-2 text-[12px]">Balance at the end of each month from your recorded entries. A drop means you paid more than you charged.</p></Card>}
+      <SectionTitle title="Each debt" />
+      <ul className="card flex flex-col px-4 py-1">
+        {[...debts, ...otherCur].map((a) => {
+          const owed = -(L.balances.get(a.id) ?? 0);
+          const Icon = accountIcon(a);
+          const facts = [
+            ACCOUNT_TYPES[a.accountType].label,
+            a.debt?.aprBp != null ? `${formatBasisPoints(a.debt.aprBp, L.settings.locale)} APR` : null,
+          ].filter(Boolean).join(' · ');
+          const extra = [
+            a.debt?.minimumPaymentMinor != null ? `Minimum ${fmt.money(a.debt.minimumPaymentMinor, a.currencyCode)}` : null,
+            `${fmt.money(chargesForDebt(a, L.state, year).interestMinor, a.currencyCode)} interest this year`,
+          ].filter(Boolean).join(' · ');
+          return (
+            <li key={a.id} className="border-t border-line first:border-t-0">
+              <Link to={`/accounts/${a.id}`} className="flex min-h-[64px] items-center gap-3.5 py-2 active:opacity-70">
+                <IconTile tone={owedTone(ACCOUNT_TYPES[a.accountType].cls)}><Icon className="size-5" aria-hidden /></IconTile>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate [font:var(--type-row)]">{a.name}</span>
+                  <span className="muted block truncate text-[13px]">{facts}</span>
+                  <span className="muted block text-[12px]">{extra}</span>
+                </span>
+                <span className="tnum self-start pt-1 text-right font-semibold">{fmt.money(owed, a.currencyCode)}</span>
+                <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="card px-4 py-1"><ListLink to="/planner" icon={<Route className="size-5" aria-hidden />} label="Payoff planner" sub="Try extra payments and see your debt-free date" /></div>
 
-      <Card title="Upcoming deadlines">
+      <SectionTitle title="Upcoming deadlines" aside="Next 60 days" />
+      <div className="card px-4 py-1">
         {reminders.length ? (
           <ul className="flex flex-col divide-y divide-line">
             {reminders.slice(0, 8).map((r) => (
               <li key={`${r.accountId}-${r.dueDate}-${r.statementId ?? ''}`}>
-                <Link to={`/accounts/${r.accountId}`} className="row min-h-14 py-2">
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{L.accountsById.get(r.accountId)?.name}</span>
+                <Link to={`/accounts/${r.accountId}`} className="flex min-h-[68px] items-center gap-3 py-2 active:opacity-70">
+                  <DateTile date={r.dueDate} tone={r.status === 'overdue' ? 'late' : r.status === 'due_today' ? 'today' : 'plain'} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{L.accountsById.get(r.accountId)?.name}</span>
                     <span className="muted block text-[13px]">{fmt.date(r.dueDate, 'weekday')} · {r.label === 'installment' ? 'installment' : 'minimum due'}{r.source === 'estimate' ? ' · estimated' : ''}</span>
                   </span>
                   <span className="flex flex-col items-end gap-1">
@@ -84,31 +125,21 @@ export function DebtOverview() {
               </li>
             ))}
           </ul>
-        ) : <p className="muted text-sm">No payment dates recorded in the next 60 days. Add statements to cards, or next payment dates to loans.</p>}
-      </Card>
+        ) : <p className="muted py-3 text-sm">No payment dates recorded in the next 60 days. Add statements to cards, or next payment dates to loans.</p>}
+      </div>
 
-      <Card title="Each debt">
-        <div className="-mx-1 overflow-x-auto">
-          <table className="tnum w-full min-w-[420px] text-[15px]">
-            <thead><tr className="muted text-left text-[13px]"><th className="px-1 py-1 font-medium">Debt</th><th className="px-1 py-1 text-right font-medium">Owed</th><th className="px-1 py-1 text-right font-medium">APR</th><th className="px-1 py-1 text-right font-medium">Usual minimum</th><th className="px-1 py-1 text-right font-medium">Interest (yr)</th></tr></thead>
-            <tbody>
-              {[...debts, ...otherCur].map((a) => {
-                const owed = -(L.balances.get(a.id) ?? 0);
-                return (
-                  <tr key={a.id} className="border-t border-line">
-                    <td className="px-1 py-2"><Link to={`/accounts/${a.id}`} className="font-medium underline-offset-2 hover:underline">{a.name}</Link><span className="muted block text-[12px]">{ACCOUNT_TYPES[a.accountType].label}</span></td>
-                    <td className="px-1 text-right">{fmt.money(owed, a.currencyCode)}</td>
-                    <td className="px-1 text-right">{a.debt?.aprBp != null ? formatBasisPoints(a.debt.aprBp, L.settings.locale) : '—'}</td>
-                    <td className="px-1 text-right">{a.debt?.minimumPaymentMinor != null ? fmt.money(a.debt.minimumPaymentMinor, a.currencyCode) : '—'}</td>
-                    <td className="px-1 text-right">{fmt.money(chargesForDebt(a, L.state, year).interestMinor, a.currencyCode)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-      <p className="muted px-1 text-[13px]">Figures here come only from what you’ve recorded. Try different payments in the debt payoff planner under More.</p>
+      {debts.length > 0 && <Card title="Total owed, month by month"><TrendChart data={owedHistory} currency={base} name="Total owed" color="var(--expense)" /><p className="muted mt-2 text-[12px]">Repaid this year is principal repaid ÷ (repaid + still owed). Balance at the end of each month from your recorded entries. A drop means you paid more than you charged.</p></Card>}
+      <p className="muted px-1 text-[13px]">Figures here come only from what you’ve recorded. The payoff planner shows what different payments would do.</p>
     </Page>
+  );
+}
+
+function HeroStat({ label, value, sub, good }: { label: string; value: string; sub?: string; good?: boolean }) {
+  return (
+    <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 border-t border-white/15 py-2.5 first:border-t-0">
+      <p className="min-w-0 text-[14px] text-hero-muted">{label}</p>
+      <p className={`tnum whitespace-nowrap text-[16px] font-bold ${good ? 'text-[#6ad3a4]' : ''}`}>{value}</p>
+      {sub && <p className="col-span-2 text-[12px] text-hero-muted opacity-80">{sub}</p>}
+    </div>
   );
 }

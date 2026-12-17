@@ -29,7 +29,7 @@ test('the Add sheet keeps the page still, stays inside the visible area, and giv
   const actions = await page.evaluate(() => ['html', 'body', '#main', '[role=dialog]', '[role=dialog] input'].map((s) => getComputedStyle(document.querySelector(s)!).touchAction));
   expect(actions).toEqual(['pan-y', 'pan-y', 'pan-y', 'pan-y', 'pan-y']);
 
-  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(main).toHaveCSS('overflow-y', 'auto'); // scrolling works again
 });
@@ -37,7 +37,7 @@ test('the Add sheet keeps the page still, stays inside the visible area, and giv
 test('no scroll bar is drawn on the page or in sheets, but they still scroll', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
-  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Transactions' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Activity' }).click();
   const hidden = (sel: string) => page.evaluate((s) => {
     const el = document.querySelector(s) as HTMLElement;
     return { width: getComputedStyle(el).scrollbarWidth, bar: el.offsetWidth - el.clientWidth, scrolls: el.scrollHeight > el.clientHeight };
@@ -59,7 +59,7 @@ test('a discard prompt keeps focus above a draft and protects the underlying scr
   const amount = page.getByRole('dialog').getByLabel('Amount', { exact: true });
   await amount.fill('12.50');
   await expect(page.locator('#main')).toHaveAttribute('inert', '');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   const alert = page.getByRole('alertdialog');
   const keep = alert.getByRole('button', { name: 'Keep editing' });
   await expect(keep).toBeFocused();

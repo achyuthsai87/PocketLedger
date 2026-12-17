@@ -41,7 +41,7 @@ export const HEADERS: Record<SyncTab, string[]> = {
 };
 
 /** Settings shared between your devices. Theme, motion and similar stay per device. */
-export const SYNCED_SETTINGS = ['ownerName', 'baseCurrency', 'weekStartsOn', 'monthStartDay', 'reminderLeadDays'] as const;
+export const SYNCED_SETTINGS = ['ownerName', 'baseCurrency', 'weekStartsOn', 'monthStartDay', 'reminderLeadDays', 'payday', 'cushions'] as const;
 export type SyncedSettings = Pick<Settings, (typeof SYNCED_SETTINGS)[number]>;
 
 export type Cell = string | number | boolean | null;
@@ -90,6 +90,7 @@ export function revisionFor(base: string | null, device: string, jsonHash: strin
 /* ---------------- records from local data ---------------- */
 
 import { unitsText } from '@/domain/holdings';
+import { PAY_FREQUENCY_LABEL, readCushions, readPaySchedule, type PaySchedule } from '@/domain/payday';
 const num = (minor: number, currency: string) => Number(toDecimalString(minor, currency));
 const KIND: Record<string, string> = { income: 'Income', expense: 'Expense', transfer: 'Transfer', refund: 'Refund', adjustment: 'Adjustment', opening: 'Opening balance' };
 const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -101,6 +102,9 @@ export function syncedSettingsOf(s: Partial<Settings> | null | undefined): Synce
     weekStartsOn: s?.weekStartsOn ?? 0,
     monthStartDay: s?.monthStartDay ?? 1,
     reminderLeadDays: s?.reminderLeadDays ?? 5,
+    // Only when set, so a sheet written before payday existed isn't rewritten for nothing.
+    ...(s?.payday ? { payday: s.payday } : {}),
+    ...(s?.cushions && Object.keys(s.cushions).length ? { cushions: s.cushions } : {}),
   };
 }
 
@@ -266,6 +270,9 @@ export function pickSynced(v: unknown): Partial<SyncedSettings> {
   if (Number.isInteger(o.weekStartsOn) && (o.weekStartsOn as number) >= 0 && (o.weekStartsOn as number) <= 6) out.weekStartsOn = o.weekStartsOn as number;
   if (Number.isInteger(o.monthStartDay) && (o.monthStartDay as number) >= 1 && (o.monthStartDay as number) <= 28) out.monthStartDay = o.monthStartDay as number;
   if (Number.isInteger(o.reminderLeadDays) && (o.reminderLeadDays as number) >= 0 && (o.reminderLeadDays as number) <= 60) out.reminderLeadDays = o.reminderLeadDays as number;
+  // A record without these means none is set (written by a device that has none, or before payday existed).
+  out.payday = readPaySchedule(o.payday);
+  out.cushions = readCushions(o.cushions);
   return out;
 }
 
@@ -286,7 +293,11 @@ export function describeRecord(tab: string, json: string | null): string {
     const amt = main ? `${toDecimalString(Math.abs(main.amountMinor), main.currencyCode)} ${main.currencyCode}` : '';
     return [e.date, KIND[e.kind] ?? e.kind, e.description || e.merchant || e.payer || '', amt, e.deletedAt ? '(in trash)' : ''].filter(Boolean).join(' · ');
   }
-  if (tab === TABS.settings) return Object.entries(pickSynced(v)).map(([k, x]) => `${k}: ${String(x)}`).join(' · ');
+  if (tab === TABS.settings) {
+    return Object.entries(pickSynced(v))
+      .filter(([, x]) => x !== null && !(typeof x === 'object' && !Object.keys(x).length))
+      .map(([k, x]) => `${k}: ${k === 'payday' ? PAY_FREQUENCY_LABEL[(x as PaySchedule).frequency] : typeof x === 'object' ? JSON.stringify(x) : String(x)}`).join(' · ');
+  }
   const name = typeof v.name === 'string' ? v.name : '';
   const extra = typeof v.updatedAt === 'string' ? `updated ${v.updatedAt.slice(0, 16).replace('T', ' ')}` : '';
   return [name, extra].filter(Boolean).join(' · ') || tab;

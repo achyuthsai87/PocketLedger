@@ -1,3 +1,4 @@
+import type { PaySchedule } from './payday';
 import type { ISODate } from './dates';
 
 /**
@@ -209,6 +210,10 @@ export interface Settings {
   onboarded: boolean;
   /** How the app greets you; stored only on this device (and in your backups). */
   ownerName?: string;
+  /** When you're paid; Safe to spend runs to the next payday. Absent or null: to the end of the month. */
+  payday?: PaySchedule | null;
+  /** Money you always keep in checking and cash, per currency, in minor units. Absent means none. */
+  cushions?: Record<string, number>;
 }
 
 export interface LedgerState {

@@ -307,3 +307,64 @@ export function projectBudget(p: BudgetProgress, today: ISODate, ctx: Projection
   const exceedByMinor = Math.max(projectedMinor - p.amountMinor, 0);
   return { projectedMinor, willExceed: exceedByMinor > 0, exceedByMinor, parts: { billsMinor: bills, oneOffMinor: oneOff, everydaySoFarMinor: everydaySoFar, everydayProjectedMinor: everydayProjected } };
 }
+
+/* ------------------------------------------------------------------ */
+/* Month totals                                                        */
+/* ------------------------------------------------------------------ */
+
+export interface BudgetTotals {
+  currency: string;
+  amountMinor: number;
+  spentMinor: number;
+  remainingMinor: number;
+  /** What can be spent each remaining day to land on budget, rounded down. Null when nothing is left. */
+  perDayMinor: number | null;
+  daysLeft: number;
+  /** Share of the period gone by, today included: where spending would be if spread evenly. */
+  elapsedShare: number;
+  /** True when an all-spending budget sets the total; otherwise it is the sum of category budgets. */
+  overall: boolean;
+}
+
+/**
+ * One figure for the month's budgets in a currency: the all-spending budget
+ * when there is one, otherwise the category budgets added up. Monthly budgets only.
+ */
+export function budgetTotals(rows: readonly BudgetProgress[], currency: string, today: ISODate): BudgetTotals | null {
+  const monthly = rows.filter((r) => r.budget.period === 'monthly' && r.budget.currencyCode === currency);
+  const overallRow = monthly.find((r) => !r.budget.categoryId);
+  const use = overallRow ? [overallRow] : monthly;
+  const first = use[0];
+  if (!first) return null;
+  const amountMinor = use.reduce((s, r) => s + r.amountMinor, 0);
+  const spentMinor = use.reduce((s, r) => s + r.spentMinor, 0);
+  const remainingMinor = amountMinor - spentMinor;
+  const left = daysLeft(first.period, today);
+  return {
+    currency, amountMinor, spentMinor, remainingMinor, daysLeft: left,
+    perDayMinor: remainingMinor > 0 && left > 0 ? Math.floor(remainingMinor / left) : null,
+    elapsedShare: elapsedShare(first.period, today),
+    overall: !!overallRow,
+  };
+}
+
+/**
+ * Spending this month in categories with no budget of their own, largest
+ * first. Null when an all-spending budget already covers everything.
+ */
+export function unbudgetedSpending(byCategory: ReadonlyMap<string, number>, budgets: readonly Budget[], currency: string): { totalMinor: number; categories: { categoryId: string; amountMinor: number }[] } | null {
+  const mine = budgets.filter((b) => b.currencyCode === currency && b.period === 'monthly');
+  if (!mine.length || mine.some((b) => !b.categoryId)) return null;
+  const covered = new Set(mine.map((b) => b.categoryId));
+  const categories = [...byCategory].filter(([id, amount]) => !covered.has(id) && amount > 0)
+    .map(([categoryId, amountMinor]) => ({ categoryId, amountMinor }))
+    .sort((a, b) => b.amountMinor - a.amountMinor);
+  const totalMinor = categories.reduce((s, c) => s + c.amountMinor, 0);
+  return totalMinor > 0 ? { totalMinor, categories } : null;
+}
+
+/** Share of a period gone by, today included: where spending sits if spread evenly. */
+export function elapsedShare(period: Period, today: ISODate): number {
+  const total = diffDays(period.start, period.end) + 1;
+  return total > 0 ? Math.min(total, Math.max(0, total - daysLeft(period, today))) / total : 0;
+}

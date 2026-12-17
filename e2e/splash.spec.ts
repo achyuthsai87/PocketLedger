@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { setUpLedger } from './helpers';
+import { setUpLedger, openYou } from './helpers';
 
 /**
  * The launch splash (index.html + src/app/splash.ts). To hold it on screen,
@@ -121,11 +121,10 @@ test('opening the app plays the whole animation, then goes straight to Home; mov
 
   await setUpLedger(page);
   await page.evaluate(() => { window.__splash.events = []; });
-  for (const tab of ['Transactions', 'Analytics', 'Budget', 'More', 'Home']) {
+  for (const tab of ['Activity', 'Analytics', 'Budget', 'Home']) {
     await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: tab }).click();
   }
-  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'More' }).click();
-  await page.getByRole('link', { name: /Settings/ }).click();
+  await (await openYou(page)).getByRole('link', { name: /Settings/ }).click();
   await expect(page.getByLabel('Theme')).toBeVisible();
   expect((await splashLog(page)).events).toEqual([]);
   await expect(page.locator('#splash')).toHaveCount(0);
@@ -135,7 +134,7 @@ test('coming back without closing the app: no splash, the same screen, scrolled 
   await page.addInitScript(watchSplash);
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
-  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Transactions' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Activity' }).click();
   await expect(page).toHaveURL(/#\/transactions$/);
   const main = page.locator('#main');
   // The sample data is saved one entry at a time, and newer entries appear above older ones, so wait

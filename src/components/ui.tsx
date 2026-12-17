@@ -1,42 +1,97 @@
-import { useBackDismiss } from '@/app/backDismiss';
+import { requestYouSheet, useBackDismiss } from '@/app/backDismiss';
 import { createPortal } from 'react-dom';
 import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, Clock, Scale, Undo2, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, UserRound } from 'lucide-react';
 import { PreviousRoute } from '@/app/routeHistory';
 import { Link, useNavigate } from 'react-router';
 import { useAction } from '@/app/useAction';
 import { useUI, type ToastSpec } from '@/app/ui';
 import { SheetOpen } from '@/app/sheetOpen';
+import { AvatarName } from '@/app/avatarName';
 import { BACK_STATE } from '@/app/scrollMemory';
 
 /* ---------- layout ---------- */
+
+const BACK_LABEL: Record<string, string> = {
+  '/': 'Home', '/transactions': 'Activity', '/analytics': 'Analytics', '/budget': 'Budget', '/more': 'You',
+  '/accounts': 'Accounts', '/cards': 'Credit cards', '/debt': 'Debt', '/settings': 'Settings', '/recurring': 'Bills',
+};
+
+const TAB_PATHS = new Set(['/', '/transactions', '/analytics', '/budget']);
 
 function BackButton({ back }: { back: string }) {
   const previous = useContext(PreviousRoute);
   const navigate = useNavigate();
   const goBack = () => {
     if (previous?.current === back) void navigate(-1);
-    else void navigate(back, { replace: true, state: BACK_STATE });
+    else if (back === '/more' && previous?.current && TAB_PATHS.has(previous.current)) {
+      requestYouSheet();
+      void navigate(-1);
+    } else void navigate(back, { replace: true, state: BACK_STATE });
   };
+  const label = BACK_LABEL[back] ?? 'Back';
   return (
-    <button type="button" onClick={goBack} className="btn btn-ghost -ml-3 px-3" aria-label="Back">
-      <ChevronRight className="size-5 rotate-180" aria-hidden />
+    <button type="button" onClick={goBack} className="-ml-2 flex min-h-11 items-center gap-1 px-2 text-[17px] text-accent" aria-label={label === 'Back' ? 'Back' : `Back to ${label}`}>
+      <ChevronLeft className="size-5" aria-hidden />{label}
     </button>
   );
 }
 
-export function Page({ title, action, children, back }: { title: string; action?: ReactNode; children: ReactNode; back?: string }) {
+/** The round initial (or person) button on the main tabs. Opens the You sheet. */
+export function Avatar({ size = 48 }: { size?: number }) {
+  const { openSheet } = useUI();
+  const ledger = useContext(AvatarName);
+  const initial = ledger.trim().charAt(0).toUpperCase();
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-32 pt-2 lg:pb-12">
-      <header className="flex min-h-14 items-center gap-2 py-2">
-        {back && <BackButton back={back} />}
-        <h1 className="page-title flex-1">{title}</h1>
-        {action}
-      </header>
+    <button type="button" data-avatar onClick={() => openSheet({ kind: 'you' })} aria-label="You: accounts, backup and settings"
+      className="grid flex-none place-items-center rounded-full bg-btn text-[19px] font-semibold text-btn-ink active:scale-95" style={{ width: size, height: size }}>
+      {initial || <UserRound className="size-5" aria-hidden />}
+    </button>
+  );
+}
+
+/**
+ * Screens are laid out the same way: a back link (pushed screens) or the avatar (main tabs) on top,
+ * then a large title. `avatar` puts the avatar beside the title, as on the four tabs.
+ */
+export function Page({ title, action, children, back, avatar, subtitle }: { title: string; action?: ReactNode; children: ReactNode; back?: string; avatar?: boolean; subtitle?: ReactNode }) {
+  return (
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
+      {back ? (
+        <>
+          <div className="flex min-h-11 items-center justify-between gap-2">
+            <BackButton back={back} />
+            {action}
+          </div>
+          <header className="pb-4 pt-3">
+            <h1 className="page-title">{title}</h1>
+            {subtitle && <p className="muted mt-1 text-[15px]">{subtitle}</p>}
+          </header>
+        </>
+      ) : (
+        <header className="flex min-h-14 items-center gap-3 pb-4 pt-5">
+          <div className="min-w-0 flex-1">
+            <h1 className="page-title">{title}</h1>
+            {subtitle && <p className="muted mt-1 text-[15px]">{subtitle}</p>}
+          </div>
+          {action}
+          {avatar && <Avatar />}
+        </header>
+      )}
       <div className="flex flex-col gap-[var(--section-gap)]">{children}</div>
     </motion.div>
+  );
+}
+
+/** A section title above a card or list, with an optional note or link on the right. */
+export function SectionTitle({ title, aside }: { title: ReactNode; aside?: ReactNode }) {
+  return (
+    <div className="-mb-[calc(var(--section-gap)-12px)] flex items-baseline justify-between gap-3 px-1">
+      <h2 className="h2">{title}</h2>
+      {aside && <span className="muted text-right text-[14px]">{aside}</span>}
+    </div>
   );
 }
 
@@ -54,13 +109,22 @@ export function Card({ title, action, children, className = '' }: { title?: Reac
   );
 }
 
-export function ListLink({ to, icon, label, detail }: { to: string; icon: ReactNode; label: string; detail?: ReactNode }) {
+/** Lavender rounded tile holding a violet line icon: the one icon treatment used in lists. */
+export function IconTile({ children, tone = 'accent' }: { children: ReactNode; tone?: 'accent' | 'good' | 'warn' | 'bad' | 'neutral' }) {
+  const cls = { accent: 'bg-accent-t text-accent', good: 'bg-good-t text-good', warn: 'bg-warn-t text-warn', bad: 'bg-bad-t text-bad', neutral: 'bg-chip text-ink2' }[tone];
+  return <span className={`grid size-11 flex-none place-items-center rounded-[14px] ${cls}`}>{children}</span>;
+}
+
+export function ListLink({ to, icon, label, detail, sub }: { to: string; icon: ReactNode; label: string; detail?: ReactNode; sub?: ReactNode }) {
   return (
-    <Link to={to} className="flex min-h-14 items-center gap-3 border-t border-line px-1 py-2 first:border-t-0 active:bg-chip">
-      <span className="grid size-9 place-items-center rounded-xl bg-chip">{icon}</span>
-      <span className="flex-1 [font:var(--type-row)]">{label}</span>
-      {detail && <span className="muted text-sm">{detail}</span>}
-      <ChevronRight className="size-4 text-ink2" aria-hidden />
+    <Link to={to} className="flex min-h-[60px] items-center gap-3.5 border-t border-line py-2 first:border-t-0 active:opacity-70">
+      <IconTile>{icon}</IconTile>
+      <span className="min-w-0 flex-1">
+        <span className="block [font:var(--type-row)]">{label}</span>
+        {sub && <span className="muted block text-[14px]">{sub}</span>}
+      </span>
+      {detail && <span className="muted text-right text-[14px]">{detail}</span>}
+      <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
     </Link>
   );
 }
@@ -100,10 +164,10 @@ export function Field({ label, error, hint, children, htmlFor }: { label: string
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-[14px] bg-chip p-1">
+    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-chip p-1">
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={`flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] px-2 text-[15px] font-semibold transition-colors ${o.value === value ? 'bg-card text-ink shadow-sm' : 'text-ink2'}`}>
+          className={`flex min-h-10 items-center justify-center gap-1.5 rounded-full px-3 text-[15px] font-semibold transition-colors ${o.value === value ? 'bg-btn text-btn-ink' : 'text-ink2'}`}>
           {o.label}
         </button>
       ))}
@@ -116,12 +180,12 @@ export function Switch({ checked, onChange, label, hint }: { checked: boolean; o
   return (
     <label htmlFor={id} className="flex min-h-12 cursor-pointer items-center justify-between gap-3">
       <span>
-        <span className="block text-[15px]">{label}</span>
-        {hint && <span className="muted block text-[13px]">{hint}</span>}
+        <span className="block text-[17px] font-medium">{label}</span>
+        {hint && <span className="muted block text-[14px]">{hint}</span>}
       </span>
       <span className="relative inline-flex h-[31px] w-[51px] flex-none">
         <input id={id} type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        <span className="absolute inset-0 rounded-full bg-chip transition-colors peer-checked:bg-transfer peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2" />
+        <span className="absolute inset-0 rounded-full bg-chip transition-colors peer-checked:bg-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2" />
         <span className="absolute left-0.5 top-0.5 size-[27px] rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
       </span>
     </label>
@@ -133,11 +197,11 @@ export function Switch({ checked, onChange, label, hint }: { checked: boolean; o
 export type TxKind = 'income' | 'expense' | 'transfer' | 'refund' | 'adjustment' | 'payment';
 
 const KIND_META: Record<TxKind, { icon: typeof ArrowUpRight; cls: string; label: string }> = {
-  income: { icon: ArrowDownLeft, cls: 'bg-income-t text-income', label: 'Income' },
-  expense: { icon: ArrowUpRight, cls: 'bg-expense-t text-expense', label: 'Spending' },
-  transfer: { icon: ArrowLeftRight, cls: 'bg-transfer-t text-transfer', label: 'Transfer' },
-  payment: { icon: ArrowLeftRight, cls: 'bg-transfer-t text-transfer', label: 'Debt payment' },
-  refund: { icon: Undo2, cls: 'bg-income-t text-income', label: 'Refund' },
+  income: { icon: ArrowDownLeft, cls: 'bg-good-t text-good', label: 'Income' },
+  expense: { icon: ArrowUpRight, cls: 'bg-accent-t text-accent', label: 'Spending' },
+  transfer: { icon: ArrowLeftRight, cls: 'bg-chip text-ink2', label: 'Transfer' },
+  payment: { icon: ArrowLeftRight, cls: 'bg-chip text-ink2', label: 'Debt payment' },
+  refund: { icon: Undo2, cls: 'bg-good-t text-good', label: 'Refund' },
   adjustment: { icon: Scale, cls: 'bg-chip text-ink2', label: 'Adjustment' },
 };
 
@@ -146,7 +210,7 @@ export function TxIcon({ kind, pending }: { kind: TxKind; pending?: boolean }) {
   const m = KIND_META[kind];
   const Icon = pending ? Clock : m.icon;
   return (
-    <span className={`grid size-10 flex-none place-items-center rounded-full ${m.cls}`} role="img" aria-label={pending ? `${m.label}, pending` : m.label}>
+    <span className={`grid size-11 flex-none place-items-center rounded-full ${pending ? 'border border-dashed border-ink2/50 bg-card text-ink2' : m.cls}`} role="img" aria-label={pending ? `${m.label}, pending` : m.label}>
       <Icon className="size-5" aria-hidden />
     </span>
   );
@@ -156,22 +220,24 @@ export function kindLabel(kind: TxKind): string {
   return KIND_META[kind].label;
 }
 
-export function ProgressBar({ value, tone = 'neutral', label }: { value: number | null; tone?: 'neutral' | 'good' | 'warn' | 'bad'; label: string }) {
+/** A bar filled to `value` (0–1). `marker` draws a tick where an even pace would be. */
+export function ProgressBar({ value, tone = 'neutral', label, marker }: { value: number | null; tone?: 'neutral' | 'good' | 'warn' | 'bad'; label: string; marker?: number }) {
   const pct = value === null ? 0 : Math.max(0, Math.min(1, value)) * 100;
-  const fill = { neutral: 'bg-ink', good: 'bg-good', warn: 'bg-warn', bad: 'bg-bad' }[tone];
+  const fill = { neutral: 'bg-accent', good: 'bg-good', warn: 'bg-warn', bad: 'bg-bad' }[tone];
   return (
-    <div className="h-2.5 overflow-hidden rounded-full bg-chip" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value === null ? undefined : Math.round(pct)}>
-      <motion.div className={`h-full rounded-full ${fill}`} initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }} />
+    <div className="relative">
+      <div className="h-2.5 overflow-hidden rounded-full bg-chip" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value === null ? undefined : Math.round(pct)}>
+        <motion.div className={`h-full rounded-full ${fill}`} initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }} />
+      </div>
+      {marker !== undefined && <span aria-hidden className="absolute -top-1 h-[18px] w-[2px] -translate-x-1/2 rounded-full bg-ink" style={{ left: `${Math.max(0, Math.min(1, marker)) * 100}%` }} />}
     </div>
   );
 }
 
-export function StatusBadge({ tone, children }: { tone: 'good' | 'warn' | 'bad' | 'neutral'; children: ReactNode }) {
-  const cls = { good: 'bg-good-t text-good', warn: 'bg-warn-t text-warn', bad: 'bg-bad-t text-bad', neutral: 'bg-chip text-ink2' }[tone];
-  const Icon = tone === 'good' ? CheckCircle2 : tone === 'neutral' ? Clock : AlertTriangle;
+export function StatusBadge({ tone, children }: { tone: 'good' | 'warn' | 'bad' | 'neutral' | 'accent'; children: ReactNode }) {
+  const cls = { good: 'bg-good-t text-good', warn: 'bg-warn-t text-warn', bad: 'bg-bad-t text-bad', neutral: 'bg-chip text-ink2', accent: 'bg-accent-t text-accent' }[tone];
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-semibold ${cls}`}>
-      <Icon className="size-3.5" aria-hidden />
+    <span className={`inline-flex flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-semibold ${cls}`}>
       {children}
     </span>
   );
@@ -179,7 +245,7 @@ export function StatusBadge({ tone, children }: { tone: 'good' | 'warn' | 'bad' 
 
 /* ---------- overlays ---------- */
 
-export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry }: { dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done }: { dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; done?: boolean }) {
   const ctxOpen = useContext(SheetOpen);
   const open = openProp && ctxOpen;
   const ref = useRef<HTMLDivElement>(null);
@@ -234,15 +300,27 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
           <motion.div className="absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={requestClose} />
           <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
             style={entry ? { '--entry-top': `${view?.top ?? 0}px` } as CSSProperties : undefined}
-            className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-card shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
-            initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'tween', duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}>
-            <div className="row h-14 flex-none touch-none border-b border-line px-2">
-              <button type="button" className="btn btn-ghost" onClick={requestClose} aria-label={entry === "picker" ? "Back" : "Close"}>{entry === "picker" ? <ChevronLeft aria-hidden /> : <X className="size-5" aria-hidden />}</button>
-              <h2 className="h2 truncate">{title}</h2>
-              <span className="w-[52px]" />
+            className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-bg shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
+            initial={{ y: '100%' }} animate={{ y: 0, transition: { type: 'tween', duration: 0.28, ease: 'easeOut' } }} exit={{ y: '100%', transition: { type: 'tween', duration: 0.22, ease: 'easeIn' } }}>
+            <div className="flex-none touch-none">
+              <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />
+              {done ? (
+                <div className="flex h-12 items-center justify-between px-5">
+                  <h2 className="text-[17px] font-semibold">{title}</h2>
+                  <button type="button" className="-mr-2 min-h-11 px-2 text-[17px] font-semibold text-accent" onClick={requestClose}>Done</button>
+                </div>
+              ) : (
+              <div className="grid h-12 grid-cols-[1fr_auto_1fr] items-center px-3">
+                <button type="button" className="flex min-h-11 items-center justify-self-start px-2 text-[17px] text-accent" onClick={requestClose}>
+                  {entry === 'picker' ? <><ChevronLeft className="size-5" aria-hidden />Back</> : 'Cancel'}
+                </button>
+                <h2 className="truncate text-[17px] font-semibold">{title}</h2>
+                <span />
+              </div>
+              )}
             </div>
-            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4">{children}</div>
-            {footer && <div className="flex-none border-t border-line px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">{footer}</div>}
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-2">{children}</div>
+            {footer && <div className="flex-none px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">{footer}</div>}
           </motion.div>
         </div>
       )}
@@ -265,7 +343,7 @@ function ConfirmDialog({ c }: { c: NonNullable<ReturnType<typeof useUI>['confirm
     <div data-overlay className="fixed inset-0 z-[90] grid place-items-center p-6" role="presentation">
       <motion.div className="absolute inset-0 bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => resolveConfirm(false)} />
       <motion.div ref={ref} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg"
-        className="relative w-full max-w-sm rounded-[22px] bg-card p-5 shadow-2xl" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.16 }}>
+        className="relative w-full max-w-sm rounded-[28px] bg-card p-5 shadow-2xl" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.16 }}>
         <h2 id="confirm-title" className="text-lg font-semibold">{c.title}</h2>
         <p id="confirm-msg" className="muted mt-1 text-[15px]">{c.message}</p>
         {c.requireText && (
@@ -274,7 +352,7 @@ function ConfirmDialog({ c }: { c: NonNullable<ReturnType<typeof useUI>['confirm
             <input id="confirm-text" className="input" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" />
           </div>
         )}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 grid grid-cols-2 gap-2">
           <button type="button" className="btn" onClick={() => resolveConfirm(false)} data-initial>{c.cancelLabel ?? 'Cancel'}</button>
           <button type="button" className={`btn ${c.danger ? 'btn-danger' : 'btn-primary'}`} disabled={!!c.requireText && typed.trim().toUpperCase() !== c.requireText} onClick={() => resolveConfirm(true)}>
             {c.confirmLabel ?? 'Confirm'}
@@ -325,7 +403,7 @@ export function Toaster() {
   const { toasts } = useUI();
   const visible = toasts.slice(0, 3);
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+148px)] z-[60] flex flex-col gap-2 px-4 lg:bottom-6">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+112px)] z-[60] flex flex-col gap-2 px-4 lg:bottom-6">
       <div className="flex flex-col items-center gap-2" role="status">
         {visible.filter(t => t.tone !== 'error').map(t => <Notice key={t.id} item={t} />)}
       </div>
