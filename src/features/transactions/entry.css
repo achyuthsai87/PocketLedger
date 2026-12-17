@@ -1,13 +1,11 @@
 [data-entry] {
-  --entry-surface: #f6f5f8;
   --selected: #ece5ff;
   --selected-ink: #553198;
   --selected-line: #9776dc;
-  background: var(--entry-surface);
+  background: var(--bg);
   max-height: 100%;
 }
 [data-theme=dark] [data-entry] {
-  --entry-surface: #101013;
   --selected: #362850;
   --selected-ink: #e0d0ff;
   --selected-line: #b697ff;

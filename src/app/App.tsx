@@ -102,7 +102,7 @@ function ThemeSync() {
       const dark = settings.theme === 'dark' || (settings.theme === 'system' && !!mq?.matches);
       root.dataset.theme = dark ? 'dark' : 'light';
       root.dataset.motion = settings.reducedMotion === 'reduce' ? 'reduce' : 'system';
-      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0b0b0b' : '#f5f5f4'));
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#131118' : '#f5f4f8'));
     };
     rememberLookForLaunch(settings.theme, settings.reducedMotion);
     apply();
@@ -234,7 +234,7 @@ function Shell() {
           <AddButton className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] right-4 z-30 size-14 lg:hidden" />
           <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
             {TABS.map((t) => (
-              <NavLink replace key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-ink' : 'text-ink2'}`}>
+              <NavLink replace key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-accent font-bold' : 'text-ink2'}`}>
                 {({ isActive }) => (<><t.icon className="size-6" strokeWidth={isActive ? 2.4 : 1.9} aria-hidden /><span>{t.label}</span></>)}
               </NavLink>
             ))}

@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.19.2.
+Kept up to date as work continues. Last updated for v0.20.0.
 
 ## Open
 
@@ -9,6 +9,10 @@ Kept up to date as work continues. Last updated for v0.19.2.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Design transition in 0.20.0
+
+- Shared surfaces and type use the new palette. Individual screen redesigns and explicit currency setup are still pending. Check launch, keyboard and status-bar transitions on an iPhone in light and dark mode.
 
 ## Fixed in 0.19.2
 

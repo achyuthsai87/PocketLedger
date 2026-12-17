@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#f5f5f4" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f5f4f8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#131118" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="PocketLedger — private, offline-first personal finance: accounts, spending, income, transfers, credit cards and debt." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -38,7 +38,7 @@
           root.setAttribute('data-theme', dark ? 'dark' : 'light');
           if (store.getItem('pl-motion') === 'reduce') root.setAttribute('data-motion', 'reduce');
           var metas = document.querySelectorAll('meta[name="theme-color"]');
-          for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#0b0b0b' : '#f5f5f4');
+          for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#131118' : '#f5f4f8');
         } catch (e) {}
       })();
       // Opening the app or coming back to it? The session (this run of the home-screen app, or this
@@ -70,7 +70,7 @@
         pull back along the letter, so the P appears written: the stem, then the bowl.
       */
       #splash {
-        --s-bg: #f5f5f4; --s-ink: #191919; --s-ink2: #5f5f5f; --s-line: #e7e7e5;
+        --s-bg: #f5f4f8; --s-ink: #211d29; --s-ink2: #5e5868; --s-line: #ece9f1;
         position: fixed; inset: 0; z-index: 2147483000;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         background: var(--s-bg); color: var(--s-ink);
@@ -78,7 +78,7 @@
         -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; cursor: default;
         transition: opacity 340ms cubic-bezier(.5, 0, .75, 0);
       }
-      [data-theme=dark] #splash { --s-bg: #0b0b0b; --s-ink: #efefef; --s-ink2: #a3a3a3; --s-line: #2d2d2d; }
+      [data-theme=dark] #splash { --s-bg: #131118; --s-ink: #f3f1f7; --s-ink2: #aba5b8; --s-line: #2c2833; }
       #splash[data-state=leaving] { opacity: 0; pointer-events: none; }
       :root[data-launch=resume] #splash:not([data-show]) { display: none; }
       .splash-stage { display: flex; flex-direction: column; align-items: center; transition: transform 340ms cubic-bezier(.4, 0, .2, 1); }

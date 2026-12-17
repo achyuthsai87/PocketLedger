@@ -1,0 +1,39 @@
+# PocketLedger redesign checklist
+
+Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Build Specs measurements. Mark complete with PR, test or device evidence. Keep owner additions distinct from the team plan.
+
+## Visual work
+- [ ] 0A · Shared light and dark tokens, type, spacing, controls and launch handoff. Review 320–430px layouts and both themes.
+- [ ] 0B shell · Home, Activity, central Add, Analytics and Budget. Avatar opens You. Preserve old routes and scroll. Check clearance and direct shortcuts.
+- [ ] 0C · Safe to Spend, timeline, cash, comparable spending, payments and recent entries. Group crowded dates without hiding urgent items. Keep month-end labels until payday logic exists.
+- [ ] 0D · Inline heads-up, one actionable alert at a time, persistent unresolved obligations, no interruptions over drafts. Distinguish scheduled, partial, reversed and completed payments. No unsupported snooze promises.
+- [ ] 0E · Activity, search, filters, entry and details. Preserve cents, paise, splits, refunds, payment links and pending states.
+- [ ] 0E · Analytics explains changes inline. Insights adds evidence and actions. Remove repetitive charts. Use progress and forecasts appropriately across Budget, Goals and Plan.
+- [ ] 0E · Accounts, cards, bills, payoff, You, backup, settings, categories, recovery and onboarding. Retain access to all existing functions.
+- [ ] 0F · Review all 36 designs in both themes, including empty, offline, failed sync and large text. Vary screen hierarchy, avoid repeated hero cards, test long amounts and accessible colour contrast.
+
+## Owner requirement · currency setup
+- [ ] Start with no mode and no currency selected. Never infer either from locale, timezone or location. Require an explicit choice before continuing personal setup.
+- [ ] Single tracks exactly one chosen currency. Hide all other records, reminders and selectors while preserving existing data.
+- [ ] Separate requires at least two selected currencies. Keep cash, spending, budgets, goals, payday, cushions and forecasts independent. Remember the active view. Retain reminders across tracked currencies.
+- [ ] Together requires at least two currencies. Show currency-labelled activity and separate totals. No FX service, inferred rates or mixed Safe to Spend. Require explicit base selection if conversion is ever separately approved.
+- [ ] Support changes in Settings, upgrades and restart without losing history. Test USD-only, INR-only and both modes. Adding INR must never raise USD spending room or vice versa.
+
+## Financial work · separate from visual changes
+- [ ] H8 · Confirm payday schedules, fallback, delayed income and post-payday obligations. Never count unreceived money as available.
+- [ ] H9 · Test 90 days through yesterday, 28 covered and 10 active days, gaps, recurring and exceptional charges, refunds, percentile cap and 10% stability band. Validate thresholds by currency and resolve insufficient-history versus unmet-cushion precedence.
+- [ ] H9 · Test goal/transfer overlap first. Hold a zero-default cushion last per currency. Short precedes cushion. Reconcile unique sources across 20 seeds. Emergency goal exception remains open.
+- [ ] H10 · Define forecasts, goal pace, notification read state, migration, old backups, sync compatibility and recovery before changing storage.
+
+## Reliability and release
+- [ ] 1 · FEED-01–03. Inject failed writes, rapid taps, partial disconnect and Undo failures. Announce errors and deduplicate feedback.
+- [ ] 2 · NAV-01/06. Match system Back and check edit history.
+- [ ] 3 · NAV-03, SHEET-02–04. Guard dirty work, focus, concurrent confirmations and updates.
+- [ ] 4 · NAV-02. Close picker, then top sheet, then route across all sheet types.
+- [ ] 5 · NAV-04/05. Restore matching filters, sections and scroll. Re-tap to top.
+- [ ] 6 · LIFE-01–04. Test stale draft rejection, foreground reminders, midnight and sync timing in Denver and Kolkata.
+- [ ] 7 · PERF-01–03. Benchmark 5k and 20k synthetic entries, zero idle redraws, 5k search under 50ms and save under 200ms.
+- [ ] 8 · A11Y-02/03, KB-01. Heading focus, announcements, keyboard hints, arrow keys and axe.
+- [ ] 9 · SHEET-01, A11Y-01, KB-02, SAFE-01. Check gestures and text scaling decisions. Record Safari and standalone tests for Add, Back, drag, eviction, midnight, VoiceOver and landscape with keyboard.
+- [ ] Follow-ups · Evaluate Shortcuts and Reminders separately. Never create payments from reminders. Polish motion after layouts, honour reduced motion.
+- [ ] Each PR · Verify current main, scope, data safety, docs, version, npm run verify and both browser suites on the exact head. Record device gaps. Merge only with authorization and verify Pages.

@@ -172,7 +172,7 @@ export function Home() {
       </Card>
 
       <Card title="Recent" action={<Link to="/transactions" className="muted text-sm">See all</Link>}>
-        {items.length ? <div className="-mx-4 -mb-4"><TxList items={items} limit={6} /></div>
+        {items.length ? <div className="-mx-[var(--card-pad)] -mb-[var(--card-pad)]"><TxList items={items} limit={6} /></div>
           : <EmptyState icon={<Inbox className="size-6" aria-hidden />} title="Nothing recorded yet">Tap + to add your first income, expense or transfer.</EmptyState>}
       </Card>
     </Page>

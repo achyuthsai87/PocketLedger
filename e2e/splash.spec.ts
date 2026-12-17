@@ -267,9 +267,9 @@ test('if the app never arrives, a Reload link appears after a long wait', async 
 
 test('opens in your theme from the first frame; the logo itself never changes colour', async ({ browser }) => {
   const cases = [
-    { scheme: 'light' as const, stored: 'dark', bg: 'rgb(11, 11, 11)' },
-    { scheme: 'dark' as const, stored: 'light', bg: 'rgb(245, 245, 244)' },
-    { scheme: 'dark' as const, stored: null, bg: 'rgb(11, 11, 11)' },
+    { scheme: 'light' as const, stored: 'dark', bg: 'rgb(19, 17, 24)' },
+    { scheme: 'dark' as const, stored: 'light', bg: 'rgb(245, 244, 248)' },
+    { scheme: 'dark' as const, stored: null, bg: 'rgb(19, 17, 24)' },
   ];
   const logos: Buffer[] = [];
   for (const c of cases) {
@@ -284,9 +284,11 @@ test('opens in your theme from the first frame; the logo itself never changes co
         name: [getComputedStyle(document.querySelector('.splash-wordmark') as Element).color, probe('--ink')],
         line: [getComputedStyle(document.querySelector('.splash-progress') as Element).backgroundColor, probe('--line')],
         slider: [getComputedStyle(document.querySelector('.splash-progress i') as Element).backgroundColor, probe('--ink2')],
+        chrome: Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'), m => m.content),
         token: css.getPropertyValue('--bg').trim(),
       };
     });
+    expect(colours.chrome).toEqual([colours.token, colours.token]);
     for (const k of ['page', 'name', 'line', 'slider'] as const) expect(colours[k][0], k).toBe(colours[k][1]);
     await finish(page);
     logos.push(await logo512(page));
@@ -308,7 +310,7 @@ test('opens in your theme from the first frame; the logo itself never changes co
   const next = await ctx.newPage(); // opening the app again
   await next.addInitScript(watchSplash);
   await next.goto('/');
-  expect((await splashLog(next)).atStart).toEqual({ bg: 'rgb(11, 11, 11)', theme: 'dark', display: 'flex' });
+  expect((await splashLog(next)).atStart).toEqual({ bg: 'rgb(19, 17, 24)', theme: 'dark', display: 'flex' });
   await ctx.close();
 });
 

@@ -10,17 +10,17 @@ import { BACK_STATE } from '@/app/scrollMemory';
 
 export function Page({ title, action, children, back }: { title: string; action?: ReactNode; children: ReactNode; back?: string }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="mx-auto w-full max-w-3xl px-4 pb-32 pt-2 lg:pb-12">
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-32 pt-2 lg:pb-12">
       <header className="flex min-h-14 items-center gap-2 py-2">
         {back && (
           <Link to={back} state={BACK_STATE} className="btn btn-ghost -ml-3 px-3" aria-label="Back">
             <ChevronRight className="size-5 rotate-180" aria-hidden />
           </Link>
         )}
-        <h1 className="flex-1 text-[26px] font-bold leading-tight tracking-tight">{title}</h1>
+        <h1 className="page-title flex-1">{title}</h1>
         {action}
       </header>
-      <div className="flex flex-col gap-3">{children}</div>
+      <div className="flex flex-col gap-[var(--section-gap)]">{children}</div>
     </motion.div>
   );
 }
@@ -43,7 +43,7 @@ export function ListLink({ to, icon, label, detail }: { to: string; icon: ReactN
   return (
     <Link to={to} className="flex min-h-14 items-center gap-3 border-t border-line px-1 py-2 first:border-t-0 active:bg-chip">
       <span className="grid size-9 place-items-center rounded-xl bg-chip">{icon}</span>
-      <span className="flex-1 font-medium">{label}</span>
+      <span className="flex-1 [font:var(--type-row)]">{label}</span>
       {detail && <span className="muted text-sm">{detail}</span>}
       <ChevronRight className="size-4 text-ink2" aria-hidden />
     </Link>
@@ -214,7 +214,7 @@ export function Sheet({ open: openProp, onClose, title, children, footer, entry 
           <motion.div className="absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={onClose} />
           <motion.div ref={ref} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
             style={entry ? { '--entry-top': `${view?.top ?? 0}px` } as CSSProperties : undefined}
-            className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[24px] bg-card shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
+            className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-card shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'tween', duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}>
             <div className="row h-14 flex-none touch-none border-b border-line px-2">
               <button type="button" className="btn btn-ghost" onClick={onClose} aria-label={entry === "picker" ? "Back" : "Close"}>{entry === "picker" ? <ChevronLeft aria-hidden /> : <X className="size-5" aria-hidden />}</button>
@@ -269,7 +269,7 @@ export function Toaster() {
       <AnimatePresence>
         {toasts.map((t) => (
           <motion.div key={t.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.2 }}
-            className={`pointer-events-auto flex min-h-12 max-w-md items-center gap-3 rounded-2xl px-4 py-2 shadow-xl ${t.tone === 'error' ? 'bg-bad text-white' : 'bg-btn text-btn-ink'}`}>
+            className={`pointer-events-auto flex min-h-12 max-w-md items-center gap-3 rounded-2xl px-4 py-2 shadow-xl ${t.tone === 'error' ? 'bg-bad text-btn-ink' : 'bg-btn text-btn-ink'}`}>
             <span className="text-[15px]">{t.message}</span>
             {t.action && (
               <button type="button" className="min-h-9 rounded-lg bg-white/20 px-3 font-semibold" onClick={() => { dismissToast(t.id); void t.action?.run(); }}>
