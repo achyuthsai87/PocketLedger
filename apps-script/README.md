@@ -80,14 +80,14 @@ The lost device can no longer read or change anything, even with the URL.
 
 1. Create a new Google Sheet, for example "PocketLedger". **Don't share it.**
 2. Open **Extensions › Apps Script**.
-3. Delete everything in `Code.gs` and paste in [`Code.gs`](./Code.gs). In the app you can tap **Copy Code.gs** instead. There is nothing to edit in it.
+3. Delete everything in `Code.gs` and paste in [`Code.gs`](./Code.gs). In the app, **How backup and sync work** at the end of Backup & sync has **Copy** buttons for both files and these steps. There is nothing to edit in it.
 4. Open **Project Settings** (the gear icon) and tick **Show "appsscript.json" manifest file in editor**.
 5. Back in the editor, open `appsscript.json` and replace it with [`appsscript.json`](./appsscript.json), or use **Copy appsscript.json** in the app. This gives the script only the narrow permissions listed below.
 6. Save the project (the disk icon).
 
 ## 2. Generate the secret and add it to the script
 
-1. In PocketLedger, open **Settings › Backup & Sync** and tap **Generate a secret (first time only)**.
+1. In PocketLedger, open **You › Backup & sync** and tap **Generate a secret (first time only)**.
 2. Tap **Copy secret** and **save it in your password manager** (on iPhone, the Passwords app works).
 3. In Apps Script, open **Project Settings**. Under **Script Properties**, choose **Add script property**:
    - **Property:** `PL_SECRET`
@@ -160,7 +160,7 @@ The script writes nothing to logs, and its error replies contain no data.
 - **Sync now**, and an automatic retry with growing gaps after a failure.
 - **Pause sync / Resume sync:** pausing stops sending and receiving; saving on the device never pauses.
 - **Check the sheet:** compares a checksum of every record's ID and revision in the sheet with what this device last synced, and tells you whether they match.
-- **Sync history:** the last syncs with counts of records sent and received, conflicts and failures. It's kept on the device only and never includes what your transactions say.
+- **Sync history:** the last 7 days of syncs (the latest two shown first) with counts of records sent and received, conflicts and failures. It's kept on the device only and never includes what your transactions say.
 
 ### The sheet's tabs
 

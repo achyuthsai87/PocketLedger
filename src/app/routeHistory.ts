@@ -1,16 +1,19 @@
-import { createContext, useLayoutEffect, useRef } from 'react';
+import { createContext, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 
 type Entry = { key: string; path: string };
 export const PreviousRoute = createContext<{ current: string | undefined } | null>(null);
 
-/** Only trust routes observed in this app instance. Keep forward entries until a new push. */
-export function usePreviousRoute() {
+/**
+ * Only trust routes observed in this app instance. Keep forward entries until a new push.
+ * Render this before the routes: its layout effect then runs before theirs, so a screen's
+ * Back button reads the route it actually came from on its first commit.
+ */
+export function RouteTracker({ previousRef }: { previousRef: RefObject<string | undefined> }) {
   const { key, pathname } = useLocation();
   const action = useNavigationType();
   const entries = useRef<Entry[]>([]);
   const index = useRef(-1);
-  const previous = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const stack = entries.current;
     const entry = { key, path: pathname };
@@ -26,7 +29,7 @@ export function usePreviousRoute() {
         index.current = 0;
       }
     }
-    previous.current = stack[index.current - 1]?.path;
-  }, [key, pathname, action]);
-  return previous;
+    previousRef.current = stack[index.current - 1]?.path;
+  }, [key, pathname, action, previousRef]);
+  return null;
 }

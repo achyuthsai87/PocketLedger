@@ -13,7 +13,8 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-Verified main at 418ab68 (v0.31.0) before starting v0.31.1.
+Verified main at e771bd8 (v0.31.1) before starting v0.32.0.
+- v0.32.0 (decision 61): Back returns to the real previous screen (fixed parents only as a fallback), one Export card with a PDF statement, 7-day device history showing the last two with Show more, and a setup guide card with copyable script at the end of Backup & Sync.
 - v0.31.1 fixes audit findings (decision 60). Amounts with a letter inside the number are refused, not silently changed. Indian lakh grouping and the curly Swiss apostrophe are accepted. The ledger is recomputed when the date changes, not on every minute tick.
 - v0.31.0 adds swipe-left Edit and Delete in Activity. A swipe alone never writes. Both actions reuse existing flows, with explicit deletion confirmation and Undo. Long press and tap remain available. Activity can clear a no-match search and all filters in one tap. Transaction entry keeps the amount area stable while typing and shows the currency code for automatic decimals.
 - Floating transaction sheets show a dimmed, blurred view of the originating screen. Compact keyboard layouts still fill the visual viewport. Verify opening and keyboard dismissal on a physical iPhone.

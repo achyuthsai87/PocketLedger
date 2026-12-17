@@ -10,8 +10,14 @@ type ClaudeRuntime = { use: (name: string) => Promise<unknown> };
 export type SaveResult = 'saved' | 'cancelled';
 
 export async function saveTextFile(filename: string, text: string, mime: string): Promise<SaveResult> {
+  return saveFile(filename, text, mime);
+}
+
+/** Text or binary (a PDF). Claude's preview frame only takes text, so binary skips it. */
+export async function saveFile(filename: string, data: string | Uint8Array<ArrayBuffer>, mime: string): Promise<SaveResult> {
+  const text = typeof data === 'string' ? data : null;
   const runtime = (window as unknown as { claude?: ClaudeRuntime }).claude;
-  if (runtime && typeof runtime.use === 'function') {
+  if (text !== null && runtime && typeof runtime.use === 'function') {
     const dl = (await runtime.use('downloads').catch(() => null)) as ClaudeDownloads | null;
     if (dl) {
       try {
@@ -23,7 +29,7 @@ export async function saveTextFile(filename: string, text: string, mime: string)
       }
     }
   }
-  const file = new File([text], filename, { type: mime });
+  const file = new File([data], filename, { type: mime });
   const coarse = window.matchMedia?.('(pointer: coarse)').matches;
   if (coarse && navigator.canShare?.({ files: [file] })) {
     try {

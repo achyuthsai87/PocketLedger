@@ -5,7 +5,7 @@ import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Inf
 import { useFmt, useLedger } from '@/app/ledger';
 import { useSync } from '@/app/sync';
 import { afterLayersSettle } from '@/app/backDismiss';
-import { ListLink, Page, SectionTitle, Sheet, StatusBadge } from '@/components/ui';
+import { FROM_YOU, ListLink, Page, SectionTitle, Sheet, StatusBadge } from '@/components/ui';
 import { getDb } from '@/data/db';
 import { getMeta } from '@/data/repo';
 import { checkBooks } from '@/domain/journal';
@@ -93,7 +93,7 @@ export function YouSheet({ onClose }: { onClose: () => void }) {
     if (!href?.startsWith('#/') || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     onClose();
-    afterLayersSettle(() => void navigate(href.slice(1)));
+    afterLayersSettle(() => void navigate(href.slice(1), { state: FROM_YOU }));
   };
   return (
     <Sheet open onClose={onClose} title="You" done>

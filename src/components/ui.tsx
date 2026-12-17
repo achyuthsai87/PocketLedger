@@ -2,10 +2,10 @@ import { requestYouSheet, useBackDismiss } from '@/app/backDismiss';
 import { createPortal } from 'react-dom';
 import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
-import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, UserRound } from 'lucide-react';
 import { PreviousRoute } from '@/app/routeHistory';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useAction } from '@/app/useAction';
 import { useUI, type ToastSpec } from '@/app/ui';
 import { SheetOpen } from '@/app/sheetOpen';
@@ -17,21 +17,33 @@ import { BACK_STATE } from '@/app/scrollMemory';
 const BACK_LABEL: Record<string, string> = {
   '/': 'Home', '/transactions': 'Activity', '/analytics': 'Analytics', '/budget': 'Budget', '/more': 'You',
   '/accounts': 'Accounts', '/cards': 'Credit cards', '/debt': 'Debt', '/settings': 'Settings', '/recurring': 'Bills',
+  '/planner': 'Planner', '/backup': 'Backup', '/books': 'Books check', '/deleted': 'Deleted', '/categories': 'Categories',
+  '/about': 'About', '/notifications': 'Alerts',
 };
+const labelFor = (path: string) => BACK_LABEL[path] ?? (path.startsWith('/accounts/') ? 'Account' : 'Back');
 
-const TAB_PATHS = new Set(['/', '/transactions', '/analytics', '/budget']);
+/** Marks a screen opened from the You sheet, so its Back reopens the sheet. */
+export const FROM_YOU = { fromYou: true } as const;
 
+/**
+ * Back returns to the screen you came from, by its name. Only when this app instance never saw an
+ * earlier screen (a direct link or a fresh launch) does it replace this one with the screen's parent.
+ */
 function BackButton({ back }: { back: string }) {
-  const previous = useContext(PreviousRoute);
+  const previousRef = useContext(PreviousRoute);
+  const [previous, setPrevious] = useState<string | undefined>(undefined);
+  // The tracker's layout effect has run by now; update before paint so the label never flickers.
+  const location = useLocation();
+  useLayoutEffect(() => setPrevious(previousRef?.current), [previousRef, location.key]);
   const navigate = useNavigate();
+  const fromYou = !!(location.state as { fromYou?: boolean } | null)?.fromYou;
   const goBack = () => {
-    if (previous?.current === back) void navigate(-1);
-    else if (back === '/more' && previous?.current && TAB_PATHS.has(previous.current)) {
-      requestYouSheet();
+    if (previousRef?.current) {
+      if (fromYou) requestYouSheet();
       void navigate(-1);
     } else void navigate(back, { replace: true, state: BACK_STATE });
   };
-  const label = BACK_LABEL[back] ?? 'Back';
+  const label = previous ? (fromYou ? 'You' : labelFor(previous)) : labelFor(back);
   return (
     <button type="button" onClick={goBack} className="-ml-2 flex min-h-11 items-center gap-1 px-2 text-[17px] text-accent" aria-label={label === 'Back' ? 'Back' : `Back to ${label}`}>
       <ChevronLeft className="size-5" aria-hidden />{label}

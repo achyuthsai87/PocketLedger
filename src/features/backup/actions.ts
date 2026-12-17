@@ -1,7 +1,11 @@
 import { getDb } from '@/data/db';
 import { createBackup, encryptBackup, recordBackup } from '@/data/backup';
 import { transactionsToCsv } from '@/data/csv';
-import { saveTextFile, type SaveResult } from '@/data/files';
+import { saveFile, saveTextFile, type SaveResult } from '@/data/files';
+import type { Period } from '@/domain/dates';
+import { buildStatement } from '@/domain/statement';
+import type { LedgerState } from '@/domain/types';
+import type { StatementLabels } from './statementPdf';
 import { loadState } from '@/data/repo';
 import { readUpgradeSnapshot } from '@/data/upgradeSnapshot';
 
@@ -31,6 +35,13 @@ export async function downloadEncryptedBackup(today: string, password: string): 
 export async function downloadCsv(today: string): Promise<SaveResult> {
   const csv = transactionsToCsv(await loadState(getDb()));
   return saveTextFile(`pocketledger-transactions-${today}.csv`, csv, 'text/csv');
+}
+
+/** A PDF statement of one period in the currency on screen. Built on this device; nothing is sent. */
+export async function downloadStatement(state: Pick<LedgerState, 'accounts' | 'categories' | 'entries' | 'postings'>, period: Period, currency: string, labels: StatementLabels): Promise<SaveResult> {
+  const { statementPdf } = await import('./statementPdf');
+  const bytes = await statementPdf(buildStatement(state, period, currency), labels);
+  return saveFile(`pocketledger-statement-${period.start}-to-${period.end}.pdf`, bytes, 'application/pdf');
 }
 
 export const PLAIN_BACKUP_WARNING = {

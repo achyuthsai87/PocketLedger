@@ -1,3 +1,4 @@
+import { SetupGuideCard } from './SetupGuide';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
 import { AlertTriangle, History, ShieldCheck, Upload } from 'lucide-react';
@@ -10,7 +11,7 @@ import { getSafetySnapshot, undoFromSafetySnapshot } from '@/data/safety';
 import { holdAfterRestore } from '@/data/sync';
 import { FileBackupCard, useRun } from './FileBackupCard';
 import { ConflictsCard, ConnectionCard, DriveBackupsCard, DriveCard, HoldCard, SecretCard } from './GoogleSetup';
-import { RecoveryCard, SyncHistoryCard } from './SyncLog';
+import { RecoveryCard, ShowMore, SyncHistoryCard } from './SyncLog';
 import { useRestore } from './restore';
 import { SyncStatusPanel } from './status';
 
@@ -19,7 +20,7 @@ const DEST: Record<string, string> = { 'json-encrypted': 'Encrypted file', json:
 /** The full Backup & Sync screen (loaded on demand). */
 export default function BackupSync() {
   return (
-    <Page title="Backup & Sync" back="/settings">
+    <Page title="Backup & Sync" back="/more">
       <Card title="Status"><SyncStatusPanel /></Card>
       <SecretCard />
       <HoldCard />
@@ -37,6 +38,8 @@ export default function BackupSync() {
       <WhereCard />
       <SyncHistoryCard />
       <HistoryCard />
+      <SectionTitle title="Help" />
+      <SetupGuideCard />
       <p className="muted px-1 text-[13px]">Every change is saved on this device first. Backups and the Google Sheet are copies, so you can always get your records back.</p>
     </Page>
   );
@@ -133,8 +136,10 @@ function WhereCard() {
 
 function HistoryCard() {
   const fmt = useFmt();
-  const log = useLiveQuery(() => getDb().backupLog.orderBy('createdAt').reverse().limit(10).toArray(), []);
-  if (!log?.length) return null;
+  const [all, setAll] = useState(false);
+  const rows = useLiveQuery(() => getDb().backupLog.orderBy('createdAt').reverse().toArray(), []);
+  if (!rows?.length) return null;
+  const log = all ? rows : rows.slice(0, 2);
   return (
     <Card title="Backup history">
       <ul className="flex flex-col divide-y divide-line text-sm">
@@ -148,6 +153,8 @@ function HistoryCard() {
           </li>
         ))}
       </ul>
+      <ShowMore hidden={rows.length - log.length} all={all} onToggle={() => setAll((v) => !v)} />
+      <p className="muted mt-2 text-[13px]">The last 7 days, kept on this device only. Google Drive keeps its own backups longer: see Backups in Google Drive.</p>
     </Card>
   );
 }
