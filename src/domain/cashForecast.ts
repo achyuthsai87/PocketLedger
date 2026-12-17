@@ -1,0 +1,307 @@
+import { linesByEntry, transferParts } from './journal';
+import { addDays, diffDays, periodContaining, shiftPeriod, type ISODate, type Period } from './dates';
+import { currencyExponent } from './money';
+import { allocatedByAccount } from './goals';
+import { balancesByAccount } from './ledger';
+import { dueOccurrences, upcomingOccurrences } from './recurring';
+import { paydaysBetween, type PaySchedule } from './payday';
+import { safeToSpend, type SafeToSpendInput } from './safeToSpend';
+import { ACCOUNT_TYPES, type Account, type LedgerState, type PaymentFrequency } from './types';
+
+/**
+ * Plan's payday views: where checking and cash are heading, read from the books and plans and never written
+ * anywhere.
+ *
+ *   start         today's posted balance of checking and cash, less pending money going out
+ *   then, by date recorded future outflows, recurring bills, income and transfers, card and loan payments
+ *                 that are worked out, and paydays
+ *   every day     the usual everyday spending (from the last three completed months)
+ *
+ * A payday with no recurring income rule near it is estimated from the pay actually recorded on recent
+ * paydays: shown as a range, and only the low end is counted. A payday whose pay can't be estimated counts as
+ * nothing. "It varies" has no paydays at all. Each currency is its own forecast.
+ */
+
+const isSpendable = (a: Account) => !a.isArchived && (a.accountType === 'checking' || a.accountType === 'cash');
+const isSaving = (a: Account) => !a.isArchived && !ACCOUNT_TYPES[a.accountType].liability && !isSpendable(a);
+
+export type ForecastKind = 'pay' | 'income' | 'bill' | 'card' | 'loan' | 'saving' | 'move_in' | 'recorded' | 'pending';
+
+export interface ForecastEvent {
+  date: ISODate;
+  label: string;
+  kind: ForecastKind;
+  /** Effect on checking and cash: negative leaves, positive arrives. The low end of a range. Null when unknown. */
+  amountMinor: number | null;
+  /** An estimated payday's range, when the pay varies. */
+  range?: { lowMinor: number; highMinor: number };
+  estimated: boolean;
+  overdue: boolean;
+  frequency?: PaymentFrequency;
+  recurringRuleId?: string;
+}
+
+export interface PayEstimate {
+  lowMinor: number;
+  typicalMinor: number;
+  highMinor: number;
+  /** Recent paydays the estimate is read from. */
+  count: number;
+}
+
+export interface ForecastPoint { date: ISODate; balanceMinor: number }
+
+export interface StayAbove {
+  /** Spend this much a day until `untilDate` (and skip these transfers to savings, if any). */
+  slowDown: { paceMinor: number; untilDate: ISODate; skipped: ForecastEvent[]; newLowestMinor: number } | null;
+  /** Move this much from savings by `byDate`. */
+  fromSavings: { amountMinor: number; byDate: ISODate; fromAccountId: string; toAccountId: string; leftMinor: number; usesGoalMoney: boolean } | null;
+}
+
+export interface CashForecast {
+  currency: string;
+  from: ISODate;
+  to: ISODate;
+  startMinor: number;
+  /** Usual everyday spending a day; null when there isn't enough history. */
+  paceMinor: number | null;
+  events: ForecastEvent[];
+  points: ForecastPoint[];
+  lowest: ForecastPoint;
+  /** The first payday after today, when one is set. */
+  nextPayday: ISODate | null;
+  paydays: ISODate[];
+  pay: PayEstimate | null;
+  cushionMinor: number;
+  /** short: below zero at some point. cushion: dips into the cushion. */
+  status: 'none' | 'ok' | 'cushion' | 'short';
+  stayAbove: StayAbove | null;
+  /** Card and loan payments are only worked out to this date, when it is before the end of the forecast. */
+  cardPaymentsUntil: ISODate | null;
+  limitations: string[];
+}
+
+export interface UsualMonth {
+  /** The completed months averaged, oldest first. */
+  months: Period[];
+  inMinor: number;
+  billsMinor: number;
+  goalsMinor: number;
+  everydayMinor: number;
+  /** In minus everything out; negative when more goes out than comes in. */
+  netMinor: number;
+  everydayPerDayMinor: number;
+}
+
+type Books = Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'categories'>;
+
+/**
+ * The last three completed months (fewer when the books are newer): income, bills and loan payments, money moved
+ * to savings, and everything else spent. Card spending counts when it is spent, so card payments aren't counted.
+ */
+export function usualMonth(state: Books, currency: string, today: ISODate, prefs: SafeToSpendInput['prefs'], count = 3): UsualMonth | null {
+  const accounts = new Map(state.accounts.map((a) => [a.id, a]));
+  const first = state.entries.reduce<ISODate | null>((m, e) => (!e.deletedAt && e.kind !== 'opening' && (!m || e.date < m) ? e.date : m), null);
+  if (!first) return null;
+  const current = periodContaining('month', today, prefs);
+  const months: Period[] = [];
+  for (let i = 1; i <= count; i += 1) {
+    const p = shiftPeriod(current, -i, prefs);
+    if (p.end < first) break;
+    months.unshift(p);
+  }
+  if (!months.length) return null;
+  const from = months[0]!.start;
+  const to = months[months.length - 1]!.end;
+  const kind = new Map(state.categories.map((c) => [c.id, c.type]));
+  const postings = linesByEntry(state.postings);
+  let inMinor = 0, billsMinor = 0, goalsMinor = 0, everydayMinor = 0;
+  for (const e of state.entries) {
+    if (e.deletedAt || e.status === 'void' || e.status === 'pending' || e.date < from || e.date > to) continue;
+    const lines = (postings.get(e.id) ?? []).filter((p) => p.currencyCode === currency);
+    const onCategory = (type: 'income' | 'expense') => lines.filter((p) => p.ledgerKind === 'category' && kind.get(p.ledgerId) === type).reduce((s, p) => s + p.amountMinor, 0);
+    if (e.kind === 'income') inMinor += -onCategory('income');
+    else if (e.kind === 'expense') {
+      const spent = onCategory('expense');
+      if (e.recurringOccurrenceId) billsMinor += spent; else everydayMinor += spent;
+    } else if (e.kind === 'refund') everydayMinor += onCategory('expense');
+    else if (e.kind === 'transfer') {
+      const t = transferParts(lines);
+      if (!t) continue;
+      const src = accounts.get(t.source.ledgerId);
+      const dst = accounts.get(t.destination.ledgerId);
+      if (!src || !dst || src.currencyCode !== currency) continue;
+      const out = -t.source.amountMinor;
+      const dstType = ACCOUNT_TYPES[dst.accountType];
+      if (!ACCOUNT_TYPES[src.accountType].liability && dstType.liability && dstType.cls !== 'credit_card') billsMinor += out;
+      else if (isSpendable(src) && isSaving(dst)) goalsMinor += out;
+      else if (isSaving(src) && isSpendable(dst)) goalsMinor -= out;
+    }
+  }
+  const n = months.length;
+  const days = months.reduce((s, p) => s + diffDays(p.start, p.end) + 1, 0);
+  const avg = (x: number) => Math.round(x / n);
+  const everyday = Math.max(everydayMinor, 0);
+  const out = { inMinor: avg(Math.max(inMinor, 0)), billsMinor: avg(Math.max(billsMinor, 0)), goalsMinor: avg(Math.max(goalsMinor, 0)), everydayMinor: avg(everyday) };
+  return { months, ...out, netMinor: out.inMinor - out.billsMinor - out.goalsMinor - out.everydayMinor, everydayPerDayMinor: Math.round(everyday / Math.max(days, 1)) };
+}
+
+/** The pay recorded into checking and cash within three days of each recent payday, as a range. */
+export function estimatePay(state: Books, currency: string, schedule: PaySchedule, today: ISODate): PayEstimate | null {
+  const spendable = new Set(state.accounts.filter((a) => isSpendable(a) && a.currencyCode === currency).map((a) => a.id));
+  const postings = linesByEntry(state.postings);
+  const income = state.entries.filter((e) => !e.deletedAt && e.status === 'posted' && e.kind === 'income' && e.date <= today).map((e) => ({
+    date: e.date,
+    amount: (postings.get(e.id) ?? []).filter((p) => p.ledgerKind === 'account' && spendable.has(p.ledgerId) && p.currencyCode === currency && p.amountMinor > 0).reduce((s, p) => s + p.amountMinor, 0),
+  })).filter((x) => x.amount > 0);
+  const amounts = paydaysBetween(schedule, addDays(today, -100), addDays(today, -1))
+    .map((d) => income.filter((x) => x.date >= addDays(d, -3) && x.date <= addDays(d, 3) && x.date <= today).reduce((s, x) => s + x.amount, 0))
+    .filter((a) => a > 0)
+    .sort((a, b) => a - b);
+  if (!amounts.length) return null;
+  const mid = amounts.length >> 1;
+  const typical = amounts.length % 2 ? amounts[mid]! : Math.round((amounts[mid - 1]! + amounts[mid]!) / 2);
+  return { lowMinor: amounts[0]!, typicalMinor: typical, highMinor: amounts[amounts.length - 1]!, count: amounts.length };
+}
+
+/** Balances day by day, today first. `pace` may change after a date; `skip` drops events. */
+function simulate(start: number, events: readonly ForecastEvent[], from: ISODate, to: ISODate, paceOn: (d: ISODate) => number, skip?: ReadonlySet<ForecastEvent>): ForecastPoint[] {
+  const byDate = new Map<ISODate, number>();
+  for (const e of events) if (!skip?.has(e) && e.amountMinor) byDate.set(e.date, (byDate.get(e.date) ?? 0) + e.amountMinor);
+  let balance = start + (byDate.get(from) ?? 0);
+  const points: ForecastPoint[] = [{ date: from, balanceMinor: balance }];
+  for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) {
+    balance += (byDate.get(d) ?? 0) - paceOn(d);
+    points.push({ date: d, balanceMinor: balance });
+  }
+  return points;
+}
+
+const lowestOf = (points: readonly ForecastPoint[]): ForecastPoint => points.reduce((m, p) => (p.balanceMinor < m.balanceMinor ? p : m), points[0]!);
+
+export function cashForecast(input: SafeToSpendInput): CashForecast {
+  const { state, today, currency } = input;
+  const thisMonth = periodContaining('month', today, input.prefs);
+  const to = shiftPeriod(thisMonth, 1, input.prefs).end;
+  const spendable = state.accounts.filter((a) => isSpendable(a) && a.currencyCode === currency);
+  const spendableIds = new Set(spendable.map((a) => a.id));
+  const cushionMinor = Math.max(0, Math.trunc(input.cushionMinor ?? 0));
+  const limitations: string[] = [];
+  const sts = safeToSpend(input);
+  const schedule = input.payday && input.payday.frequency !== 'varies' ? input.payday : null;
+  const paydays = schedule ? paydaysBetween(schedule, addDays(today, 1), to) : [];
+  const base = { currency, from: today, to, cushionMinor, nextPayday: paydays[0] ?? null, paydays };
+  if (!spendable.length) {
+    const p = { date: today, balanceMinor: 0 };
+    return { ...base, startMinor: 0, paceMinor: null, events: [], points: [p], lowest: p, pay: null, status: 'none', stayAbove: null, cardPaymentsUntil: null, limitations: [`You have no checking or cash account in ${currency}.`] };
+  }
+
+  const events: ForecastEvent[] = [];
+  // Recorded money: pending going out now, posted entries dated later.
+  for (const l of sts.lines) {
+    if (l.key !== 'pending' && l.key !== 'future') continue;
+    for (const it of l.items) {
+      if (!it.amountMinor) continue;
+      const date = l.key === 'pending' || !it.date || it.date < today ? today : it.date;
+      events.push({ date, label: it.label, kind: l.key === 'pending' ? 'pending' : 'recorded', amountMinor: -it.amountMinor, estimated: false, overdue: false });
+    }
+  }
+  // Recurring rules: overdue ones are due today.
+  const rules = input.recurring.filter((r) => !r.isPaused);
+  const byId = new Map(state.accounts.map((a) => [a.id, a]));
+  const ruleIncome: ISODate[] = [];
+  for (const o of [...dueOccurrences(rules, today), ...upcomingOccurrences(rules, today, diffDays(today, to))]) {
+    const { rule } = o;
+    const from = byId.get(rule.accountId);
+    if (!from || from.currencyCode !== currency || o.date > to) continue;
+    const date = o.date < today ? today : o.date;
+    const common = { date, label: rule.name, estimated: false, overdue: o.date < today, frequency: rule.frequency, recurringRuleId: rule.id };
+    if (rule.kind === 'income') {
+      if (!spendableIds.has(rule.accountId)) continue;
+      const nearPayday = schedule ? paydaysBetween(schedule, addDays(o.date, -3), addDays(o.date, 3)).length > 0 : false;
+      if (nearPayday) ruleIncome.push(o.date);
+      events.push({ ...common, kind: nearPayday ? 'pay' : 'income', amountMinor: rule.amountMinor });
+    } else if (rule.kind === 'expense') {
+      if (spendableIds.has(rule.accountId)) events.push({ ...common, kind: 'bill', amountMinor: -rule.amountMinor });
+    } else {
+      const dest = rule.toAccountId ? byId.get(rule.toAccountId) : undefined;
+      if (!dest || dest.currencyCode !== currency || spendableIds.has(rule.accountId) === spendableIds.has(dest.id)) continue;
+      if (spendableIds.has(dest.id)) { events.push({ ...common, kind: 'move_in', amountMinor: rule.amountMinor }); continue; }
+      const t = ACCOUNT_TYPES[dest.accountType];
+      events.push({ ...common, kind: t.liability ? (t.cls === 'credit_card' ? 'card' : 'loan') : 'saving', amountMinor: -rule.amountMinor });
+    }
+  }
+  // Card and loan payments worked out from statements and loan terms (recurring ones are above).
+  let cardPaymentsUntil: ISODate | null = null;
+  for (const c of sts.commitments) {
+    if ((c.kind !== 'card' && c.kind !== 'loan') || c.recurringRuleId || c.date > to) continue;
+    events.push({ date: c.date < today ? today : c.date, label: c.label, kind: c.kind, amountMinor: c.amountMinor === null ? null : -c.amountMinor, estimated: c.estimated, overdue: c.overdue });
+  }
+  if (state.accounts.some((a) => !a.isArchived && a.currencyCode === currency && ACCOUNT_TYPES[a.accountType].liability)) {
+    const until = sts.commitments.reduce<ISODate>((m, c) => (c.date > m ? c.date : m), sts.period.end);
+    if (until < to) cardPaymentsUntil = until;
+  }
+  // Paydays without a recurring income rule: estimated from recent pay, low end counted.
+  const pay = schedule ? estimatePay(state, currency, schedule, today) : null;
+  for (const d of paydays) {
+    if (ruleIncome.some((r) => Math.abs(diffDays(r, d)) <= 3)) continue;
+    events.push({
+      date: d, label: 'Payday', kind: 'pay', amountMinor: pay ? pay.lowMinor : null, estimated: true, overdue: false,
+      ...(pay && pay.highMinor !== pay.lowMinor ? { range: { lowMinor: pay.lowMinor, highMinor: pay.highMinor } } : {}),
+    });
+  }
+  if (input.payday && !schedule) limitations.push('Your payday varies, so no pay is counted ahead. Add income as a recurring rule to include it.');
+  else if (!pay && paydays.length && events.some((e) => e.kind === 'pay' && e.amountMinor === null)) limitations.push('No pay is recorded near your recent paydays yet, so upcoming paydays count as nothing.');
+  if (pay && pay.lowMinor !== pay.highMinor) limitations.push('Your pay has varied, so the lowest recent paycheck is counted.');
+
+  const usual = usualMonth(state, currency, today, input.prefs);
+  const paceMinor = usual && usual.everydayPerDayMinor > 0 ? usual.everydayPerDayMinor : null;
+  if (!paceMinor) limitations.push('There isn’t a completed month of spending yet, so everyday spending isn’t included.');
+
+  events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.label.localeCompare(b.label)));
+  const startMinor = sts.spendableMinor;
+  const pace = paceMinor ?? 0;
+  const points = simulate(startMinor, events, today, to, () => pace);
+  const lowest = lowestOf(points);
+  const status = lowest.balanceMinor < 0 ? 'short' : lowest.balanceMinor < cushionMinor ? 'cushion' : 'ok';
+  const stayAbove = status === 'short' ? waysToStayAbove(state, input, startMinor, events, today, to, pace, lowest, points) : null;
+  return { ...base, startMinor, paceMinor, events, points, lowest, pay, status, stayAbove, cardPaymentsUntil, limitations };
+}
+
+function waysToStayAbove(state: SafeToSpendInput['state'], input: SafeToSpendInput, start: number, events: ForecastEvent[], from: ISODate, to: ISODate, pace: number, lowest: ForecastPoint, points: ForecastPoint[]): StayAbove {
+  const { currency } = input;
+  // Slow down until the lowest day, skipping transfers to savings before it. The smallest cut that keeps every day at or above zero.
+  let slowDown: StayAbove['slowDown'] = null;
+  const skipped = events.filter((e) => e.kind === 'saving' && e.date <= lowest.date);
+  const skip = new Set(skipped);
+  const trial = (p: number) => simulate(start, events, from, to, (d) => (d <= lowest.date ? p : pace), skip);
+  const ok = (p: number) => trial(p).every((x) => x.balanceMinor >= 0);
+  if (ok(0) && (pace > 0 || skipped.length)) {
+    let lo = 0, hi = pace;
+    if (ok(pace)) lo = pace;
+    else {
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ok(mid)) lo = mid; else hi = mid; }
+    }
+    const unit = 10 ** currencyExponent(currency);
+    const rounded = Math.floor(lo / unit) * unit; // a whole amount a day, rounded down so it still works
+    const p = rounded > 0 && ok(rounded) ? rounded : lo;
+    slowDown = { paceMinor: p, untilDate: lowest.date, skipped, newLowestMinor: lowestOf(trial(p)).balanceMinor };
+  }
+  // Move money in from savings before the first day below zero.
+  let fromSavings: StayAbove['fromSavings'] = null;
+  const step = 10 * 10 ** currencyExponent(currency);
+  const amount = Math.ceil(-lowest.balanceMinor / step) * step;
+  const firstBelow = points.find((p) => p.balanceMinor < 0)!;
+  const byDate = firstBelow.date > from ? addDays(firstBelow.date, -1) : from;
+  const balances = balancesByAccount(state, { asOf: input.today });
+  const alloc = allocatedByAccount(input.goals.filter((g) => g.currencyCode === currency), input.contributions);
+  const savings = state.accounts.filter((a) => isSaving(a) && a.currencyCode === currency && a.accountType === 'savings')
+    .map((a) => ({ a, balance: balances.get(a.id) ?? 0, free: (balances.get(a.id) ?? 0) - Math.max(alloc.get(a.id) ?? 0, 0) }))
+    .filter((x) => x.balance >= amount)
+    .sort((x, y) => Number(y.free >= amount) - Number(x.free >= amount) || y.free - x.free);
+  const into = state.accounts.filter((a) => isSpendable(a) && a.currencyCode === currency)
+    .sort((x, y) => Number(y.accountType === 'checking') - Number(x.accountType === 'checking') || (balances.get(y.id) ?? 0) - (balances.get(x.id) ?? 0))[0];
+  const best = savings[0];
+  if (best && into && amount > 0) fromSavings = { amountMinor: amount, byDate, fromAccountId: best.a.id, toAccountId: into.id, leftMinor: best.balance - amount, usesGoalMoney: best.free < amount };
+  return { slowDown, fromSavings };
+}

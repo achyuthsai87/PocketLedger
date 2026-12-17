@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, ProgressBar, Field, SectionTitle, StatusBadge } from '@/components/ui';
-import { DateTile } from '@/components/DateTile';
 import { MoneyField } from '@/components/MoneyField';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { parseMoneyInput } from '@/domain/money';
-import { beforeYouBuy, emergencyFund, paymentCalendar, savingsBuckets, sinkingFunds, TIGHT_SHARE, purchaseSources } from '@/domain/planning';
+import { beforeYouBuy, emergencyFund, savingsBuckets, sinkingFunds, TIGHT_SHARE, purchaseSources } from '@/domain/planning';
 import { useSafeToSpendInput } from '@/features/home/SafeToSpendCard';
 import { SipCalculator } from './SipCalculator';
+import { cashForecast, usualMonth } from '@/domain/cashForecast';
+import { ComingUp, ForecastNotes, LowestPointHero, StayAboveCard, UsualMonthCard } from './PaydayPlan';
 
 const VERDICT = {
   comfortable: { tone: 'good', text: 'Fits comfortably' },
@@ -26,7 +27,8 @@ export function Plan() {
   const fund = useMemo(() => emergencyFund(L.state, L.plans.goals, L.plans.contributions, cur, L.today, L.prefs), [L.state, L.plans, cur, L.today, L.prefs]);
   const sinking = useMemo(() => sinkingFunds(L.plans.goals, L.plans.contributions, cur, L.today, L.prefs), [L.plans, cur, L.today, L.prefs]);
   const buckets = useMemo(() => savingsBuckets(L.state, L.plans.goals, L.plans.contributions, cur), [L.state, L.plans, cur]);
-  const calendar = useMemo(() => paymentCalendar(input, 30), [input]);
+  const forecast = useMemo(() => cashForecast(input), [input]);
+  const usual = useMemo(() => usualMonth(L.state, cur, L.today, L.prefs), [L.state, cur, L.today, L.prefs]);
 
   const [price, setPrice] = useState('');
   const sources = useMemo(() => purchaseSources(input), [input]);
@@ -37,27 +39,11 @@ export function Plan() {
 
   return (
     <>
-      <SectionTitle title="Next 30 days" aside={calendar.days.length ? <span className="muted tnum text-[13px]">{m(calendar.outMinor)} out{calendar.inMinor > 0 ? ` · ${m(calendar.inMinor)} in` : ''}</span> : undefined} />
-      <section className="card" aria-label="Next 30 days">
-        {calendar.days.length ? (
-          <>
-            {calendar.unknownCount > 0 && <p className="muted mb-2 text-[13px]">{calendar.unknownCount} without a known amount.</p>}
-            <ul className="divide-y divide-line">
-              {calendar.days.flatMap((d) => d.items.map((it, i) => (
-                <li key={`${d.date}-${it.label}-${i}`} className="tnum flex min-h-[68px] items-center gap-3 py-2">
-                  <DateTile date={d.date} tone={it.overdue ? 'late' : d.date === L.today ? 'today' : 'plain'} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{it.label}</span>
-                    <span className="muted block text-[13px]">{fmt.date(d.date, 'weekday')}{it.overdue ? ' · overdue' : ''}{it.estimated ? ' · estimated' : ''}</span>
-                  </span>
-                  <span className={`font-semibold ${it.direction === 'in' ? 'text-good' : ''}`}>{it.amountMinor === null ? '—' : `${it.direction === 'in' ? '+' : '−'}${m(it.amountMinor)}`}</span>
-                </li>
-              )))}
-            </ul>
-          </>
-        ) : <p className="muted text-sm">Nothing is due in the next 30 days.</p>}
-        <p className="muted mt-2 text-[12px]">Bills and transfers come from your <Link to="/recurring" className="font-semibold text-accent">recurring list</Link>. Card and loan payments are only worked out to the end of this month.</p>
-      </section>
+      <LowestPointHero f={forecast} />
+      <StayAboveCard f={forecast} />
+      <ComingUp f={forecast} />
+      {usual && <UsualMonthCard u={usual} currency={cur} />}
+      <ForecastNotes f={forecast} />
       <SectionTitle title="Planning tools" />
       <Card title="Emergency fund">
         {fund.essentialMonthlyMinor > 0 ? (
