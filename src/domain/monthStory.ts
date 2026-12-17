@@ -148,3 +148,26 @@ export function spendingPace(state: ReportState, currency: string, today: ISODat
   const typicalSoFarMinor = early.length ? round(early.reduce((s, p) => s + p.spending, 0) / early.length) : null;
   return { months, soFarMinor: months[months.length - 1]!.spending, typicalSoFarMinor, averageMinor };
 }
+
+export interface SpendingByDay {
+  /** Days in this month; the x axis. */
+  days: number;
+  /** Spending so far by the end of each day of this month, through today. */
+  current: number[];
+  /** The same for last month, by its day of the month, cut to this month's length. Empty with no spending. */
+  previous: number[];
+}
+
+/**
+ * Running spending total for this month and last month, day by day, for the Home sparkline. Uses the same
+ * net spending as the month total, so the line ends exactly at the figure shown beside it.
+ */
+export function spendingByDay(state: ReportState, currency: string, today: ISODate, prefs: PeriodPrefs): SpendingByDay {
+  const [prev, current] = lastMonths(2, today, prefs) as [Period, Period];
+  const days = diffDays(current.start, current.end) + 1;
+  const prefixes = (p: Period, n: number) => Array.from({ length: n }, (_, i) => ({ ...p, end: addDays(p.start, i) }));
+  const run = (p: Period, n: number) => cashFlowSeries(state, prefixes(p, n), currency).map((s) => s.spending);
+  const elapsed = Math.min(diffDays(current.start, today) + 1, days);
+  const previous = run(prev, Math.min(diffDays(prev.start, prev.end) + 1, days));
+  return { days, current: run(current, elapsed), previous: previous.some((v) => v !== 0) ? previous : [] };
+}
