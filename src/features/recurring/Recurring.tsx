@@ -1,5 +1,5 @@
 import { useAction } from '@/app/useAction';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeftRight, CalendarClock, Plus } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -15,6 +15,7 @@ import { paymentRequired, upcomingPayments } from '@/domain/debt';
 import { parseMoneyInput, parseMoneyMessage, toInputString } from '@/domain/money';
 import { dueOccurrences, FREQUENCY_LABEL, monthlyEquivalent, nextOccurrence, upcomingOccurrences, type Occurrence } from '@/domain/recurring';
 import { ValidationError } from '@/domain/validation';
+import { nextPayday, readPaySchedule } from '@/domain/payday';
 import { REMINDER_LABEL, REMINDER_TONE } from '@/features/home/Home';
 import { RuleSheet } from './RuleSheet';
 import { SubscriptionsCard } from './SubscriptionsCard';
@@ -32,6 +33,8 @@ export function Recurring() {
     const debts = upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 30).filter(paymentRequired).map((p) => ({ key: `d-${p.accountId}-${p.dueDate}-${p.statementId ?? ''}`, date: p.dueDate, name: L.accountsById.get(p.accountId)?.name ?? 'Debt', amount: p.amountMinor, currency: p.currency, sub: p.label === 'installment' ? 'Loan installment' : p.source === 'estimate' ? 'Estimated card minimum' : 'Card minimum', to: `/accounts/${p.accountId}`, tag: { tone: REMINDER_TONE[p.status], text: REMINDER_LABEL[p.status] } }));
     return [...own, ...debts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.name.localeCompare(b.name)));
   }, [L.recurring, L.state, L.today, L.settings.reminderLeadDays, L.accountsById, L.base]);
+  const schedule = readPaySchedule(L.settings.payday);
+  const payday = schedule ? nextPayday(schedule, L.today) : null;
   const add = <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> New recurring</button>;
   const monthly = L.recurring.filter((r) => !r.isPaused && r.kind === 'expense' && (L.accountsById.get(r.accountId)?.currencyCode ?? L.base) === L.base).reduce((s, r) => s + monthlyEquivalent(r.amountMinor, r.frequency), 0);
 
@@ -65,11 +68,16 @@ export function Recurring() {
 
       {(coming.length > 0 || L.recurring.length > 0) && (
         <>
-        <SectionTitle title="Coming up" aside="Next 30 days" />
+        {(payday ? [
+          { title: 'Before payday', aside: `Payday ${fmt.date(payday, 'short')}`, rows: coming.filter((c) => c.date <= payday), empty: 'Nothing due before payday.' },
+          { title: 'After payday', aside: 'Next 30 days', rows: coming.filter((c) => c.date > payday), empty: '' },
+        ] : [{ title: 'Coming up', aside: 'Next 30 days', rows: coming, empty: 'Nothing due in the next 30 days.' }]).filter((g) => g.rows.length || g.empty).map((g, gi, all) => (
+          <Fragment key={g.title}>
+        <SectionTitle title={g.title} aside={g.aside} />
         <div className="card px-4 py-1">
-          {coming.length ? (
+          {g.rows.length ? (
             <ul className="divide-y divide-line">
-              {coming.map((c) => {
+              {g.rows.map((c) => {
                 const body = (
                   <>
                     <DateTile date={c.date} tone={c.tag?.tone === 'bad' ? 'late' : c.date === L.today ? 'today' : 'plain'} />
@@ -80,9 +88,11 @@ export function Recurring() {
                 return <li key={c.key}>{c.to ? <Link to={c.to} className="flex min-h-[68px] items-center gap-3 py-2 active:opacity-70">{body}</Link> : <div className="flex min-h-[68px] items-center gap-3 py-2">{body}</div>}</li>;
               })}
             </ul>
-          ) : <p className="muted py-3 text-sm">Nothing due in the next 30 days.</p>}
-          <p className="muted border-t border-line py-2.5 text-[12px]">Includes card and loan payments from your statements and loan schedules.</p>
+          ) : <p className="muted py-3 text-sm">{g.empty}</p>}
+          {gi === all.length - 1 && <p className="muted border-t border-line py-2.5 text-[12px]">Includes card and loan payments from your statements and loan schedules.{payday ? ' Safe to spend holds back what is due up to and including payday; the pay covers what comes after.' : ''}</p>}
         </div>
+          </Fragment>
+        ))}
         </>
       )}
 

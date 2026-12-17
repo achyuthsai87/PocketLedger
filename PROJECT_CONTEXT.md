@@ -17,6 +17,7 @@ Last verified production baseline before this change was v0.20.4 on 24075f0, dep
 - GitHub Actions use Node 24-compatible releases for checks and Pages. The app build and test runtime remains Node 22.
 - v0.22.0 adds in-app alerts (0D): floating alert, bell and Notifications. See decision 51.
 - v0.23.0 redesigns Activity, filters, the add sheet and transaction detail (0E part 1). See decision 52.
+- v0.26.0 adds payday and cushion: Safe to spend runs to the next payday (monthly on one date, twice a month, every 2 weeks, weekly or varies), never counts pay before it is recorded, flags a late paycheck, and holds a cushion back last. Bills splits into before and after payday. See decision 56. Still open: Plan's payday views, Face ID lock.
 - v0.25.2 finishes the 0F review: long amounts shrink to fit instead of being cut off, and Home shows offline and Google Sheet sync problems. See decision 55. Next: payday (H8), including monthly pay on one date.
 - v0.25.1 starts the 0F review: every screen checked in light, dark, empty and enlarged text with an accessibility audit (no contrast failures). Fixes: filter chips report their state correctly, amounts and category names wrap instead of being cut off, debts keep the account order. Pinch-zoom stays off by decision 13.
 - v0.25.0 restyles Accounts, cards, debt, payoff, bills, backup, settings, categories, recently deleted and first run (0E part 3). See decision 54. Next: 0F review of every screen in both themes, then payday (H8), including monthly pay on one date.

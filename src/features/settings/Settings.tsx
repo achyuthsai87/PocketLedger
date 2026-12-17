@@ -1,13 +1,14 @@
 import { clearSessionState } from '@/app/sessionState';
 import { useAction } from '@/app/useAction';
-import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Archive, ArchiveRestore, Download, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { useUpdates } from '@/app/updates';
 import { Card, EmptyState, Field, IconTile, Page, SectionTitle, Segmented, StatusBadge } from '@/components/ui';
 import { categoryIcon } from '@/features/transactions/EntryPickers';
+import { CushionCard, PaydayCard } from './PaydayCard';
 import { FileBackupCard } from '@/features/backup/FileBackupCard';
 import { SyncStatusPanel } from '@/features/backup/status';
 import { getDb } from '@/data/db';
@@ -41,6 +42,11 @@ export function Settings() {
       toast(e instanceof Error ? e.message : 'Couldn’t save that setting.', { tone: 'error' });
     }
   };
+  const [search] = useSearchParams();
+  const section = search.get('section');
+  useEffect(() => {
+    if (section) document.getElementById(section)?.scrollIntoView({ block: 'start' });
+  }, [section]);
   const tzs = zones();
   const sel = (id: string, label: string, value: string | number, options: [string | number, string][], onChange: (v: string) => void, hint?: string) => (
     <Field label={label} htmlFor={id} hint={hint}>
@@ -61,9 +67,11 @@ export function Settings() {
             ? sel('tz', 'Time zone', s.timeZone, [...new Set([s.timeZone, ...tzs])].map((z) => [z, z.replace(/_/g, ' ')]), (v) => void save({ timeZone: v }), `Decides what “today” is. This device: ${deviceTimeZone()}.`)
             : <Field label="Time zone" htmlFor="tz"><input id="tz" className="input" defaultValue={s.timeZone} onBlur={(e) => void save({ timeZone: e.target.value })} /></Field>}
           {sel('week', 'Weeks start on', s.weekStartsOn, [[0, 'Sunday'], [1, 'Monday'], [6, 'Saturday']], (v) => void save({ weekStartsOn: Number(v) }))}
-          {sel('month', 'Months start on day', s.monthStartDay, Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)] as [number, string]), (v) => void save({ monthStartDay: Number(v) }), 'Use your payday for pay-cycle months.')}
+          {sel('month', 'Months start on day', s.monthStartDay, Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)] as [number, string]), (v) => void save({ monthStartDay: Number(v) }), 'Reports and budgets use this. Safe to spend follows your payday below.')}
         </div>
       </Card>
+      <div id="payday" className="scroll-mt-4"><PaydayCard /></div>
+      <CushionCard />
       <SectionTitle title="Reminders" />
       <Card>
         {sel('lead', 'Payment “due soon” warning', s.reminderLeadDays, [1, 2, 3, 5, 7, 10, 14].map((d) => [d, `${d} day${d > 1 ? 's' : ''} before`]), (v) => void save({ reminderLeadDays: Number(v) }), 'Reminders appear in the app when you open it.')}

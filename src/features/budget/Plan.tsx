@@ -7,7 +7,7 @@ import { MoneyField } from '@/components/MoneyField';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { parseMoneyInput } from '@/domain/money';
 import { beforeYouBuy, emergencyFund, paymentCalendar, savingsBuckets, sinkingFunds, TIGHT_SHARE, purchaseSources } from '@/domain/planning';
-import type { SafeToSpendInput } from '@/domain/safeToSpend';
+import { useSafeToSpendInput } from '@/features/home/SafeToSpendCard';
 import { SipCalculator } from './SipCalculator';
 
 const VERDICT = {
@@ -22,10 +22,7 @@ export function Plan() {
   const fmt = useFmt();
   const cur = L.base;
   const m = (n: number) => fmt.money(n, cur);
-  const input: SafeToSpendInput = useMemo(() => ({
-    state: L.state, recurring: L.recurring, budgets: L.plans.budgets, goals: L.plans.goals, contributions: L.plans.contributions,
-    today: L.today, currency: cur, prefs: L.prefs, leadDays: L.settings.reminderLeadDays,
-  }), [L.state, L.recurring, L.plans, L.today, cur, L.prefs, L.settings.reminderLeadDays]);
+  const input = useSafeToSpendInput();
   const fund = useMemo(() => emergencyFund(L.state, L.plans.goals, L.plans.contributions, cur, L.today, L.prefs), [L.state, L.plans, cur, L.today, L.prefs]);
   const sinking = useMemo(() => sinkingFunds(L.plans.goals, L.plans.contributions, cur, L.today, L.prefs), [L.plans, cur, L.today, L.prefs]);
   const buckets = useMemo(() => savingsBuckets(L.state, L.plans.goals, L.plans.contributions, cur), [L.state, L.plans, cur]);

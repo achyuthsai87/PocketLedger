@@ -17,7 +17,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - Fix inconsistencies while building rather than copying them. See decision 50.
 - Keep the native number input for amounts; restyle around it.
 - Mockup copy (names, versions, sample amounts) is illustrative. The greeting uses the synced Settings name.
-- Reminders are in-app only. Face ID lock: explore. Hide amounts in app switcher and Wi-Fi-only backup: dropped. Cushion: with payday (H8).
+- Reminders are in-app only. Face ID lock: explore. Hide amounts in app switcher and Wi-Fi-only backup: dropped. Cushion: with payday (H8), built in v0.26.0.
 
 ## Owner requirement · currency setup
 - [ ] Start with no mode and no currency selected. Never infer either from locale, timezone or location. Require an explicit choice before continuing personal setup.
@@ -27,7 +27,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [ ] Support changes in Settings, upgrades and restart without losing history. Test USD-only, INR-only and both modes. Adding INR must never raise USD spending room or vice versa.
 
 ## Financial work · separate from visual changes
-- [ ] H8 · Confirm payday schedules, fallback, delayed income and post-payday obligations. Never count unreceived money as available.
+- [x] H8 · v0.26.0, decision 56 · Confirm payday schedules, fallback, delayed income and post-payday obligations. Never count unreceived money as available.
 - [ ] H9 · Test 90 days through yesterday, 28 covered and 10 active days, gaps, recurring and exceptional charges, refunds, percentile cap and 10% stability band. Validate thresholds by currency and resolve insufficient-history versus unmet-cushion precedence.
 - [ ] H9 · Test goal/transfer overlap first. Hold a zero-default cushion last per currency. Short precedes cushion. Reconcile unique sources across 20 seeds. Emergency goal exception remains open.
 - [ ] H10 · Define forecasts, goal pace, notification read state, migration, old backups, sync compatibility and recovery before changing storage.

@@ -9,6 +9,7 @@ import {
   type AccountInput, type EntryDraft, type StatementInput, type TransferDraft,
 } from '@/domain/validation';
 import { defaultSettings, type PocketLedgerDB, type SettingsRow } from './db';
+import { readCushions, readPaySchedule } from '@/domain/payday';
 
 /**
  * Application use cases. Each one validates against the stored ledger and
@@ -374,6 +375,8 @@ export async function getSettings(db: PocketLedgerDB): Promise<Settings> {
 export async function updateSettings(db: PocketLedgerDB, patch: Partial<Settings>): Promise<void> {
   if (patch.baseCurrency && !isSupportedCurrency(patch.baseCurrency)) fail({ baseCurrency: 'Choose a supported currency.' });
   if (patch.monthStartDay != null && (patch.monthStartDay < 1 || patch.monthStartDay > 28)) fail({ monthStartDay: 'Choose a day from 1 to 28.' });
+  if (patch.payday != null && !readPaySchedule(patch.payday)) fail({ payday: 'That payday schedule isn’t complete.' });
+  if (patch.cushions != null && Object.keys(readCushions(patch.cushions)).length !== Object.keys(patch.cushions).length) fail({ cushions: 'Enter a cushion of 0 or more.' });
   await db.transaction('rw', db.settings, async () => {
     const cur = (await db.settings.get('app')) ?? defaultSettings();
     const next: SettingsRow = { ...cur, ...patch, key: 'app' };

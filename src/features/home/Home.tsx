@@ -1,12 +1,12 @@
 import { DateTile } from '@/components/DateTile';
 import { useAction } from '@/app/useAction';
 import { motion } from 'motion/react';
-import { FlaskConical, Inbox, Landmark } from 'lucide-react';
+import { CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
 import { Link } from 'react-router';
 import { useMemo } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Avatar, Card, EmptyState, SectionTitle } from '@/components/ui';
+import { Avatar, Card, EmptyState, IconTile, SectionTitle } from '@/components/ui';
 import { HeroAmount } from '@/components/HeroAmount';
 import { getDb } from '@/data/db';
 import { removeSampleData } from '@/data/repo';
@@ -104,7 +104,7 @@ export function Home() {
   const change = o.lastMonthSameDays.entryCount > 0 ? o.month.spending - o.lastMonthSameDays.spending : null;
   const prev = periodContaining('month', addDays(month.start, -1), L.prefs);
   const lastStart = { start: prev.start, end: [addDays(prev.start, o.elapsedDays - 1), prev.end].sort()[0]! };
-  const coming = r.status === 'none' ? [] : r.commitments.filter((c) => c.date <= r.period.end);
+  const coming = r.status === 'none' ? [] : r.commitments.filter((c) => c.date <= r.period.end && !c.afterPayday);
   const cashMinor = r.status === 'none' ? o.checkingMinor + o.cashOnHandMinor : r.spendableMinor;
 
   return (
@@ -114,13 +114,20 @@ export function Home() {
         <SyncNotice />
         <SampleBanner />
         <SafeToSpendCard r={r} />
+        {L.settings.payday === undefined && r.status !== 'none' && (
+          <Link to="/settings?section=payday" className="card -mt-2 flex items-center gap-3.5 px-4 py-3.5 active:opacity-70">
+            <IconTile><CalendarHeart className="size-5" aria-hidden /></IconTile>
+            <span className="min-w-0 flex-1"><span className="block font-semibold">Set your payday</span><span className="muted block text-[14px]">Safe to spend runs to the end of the month until you do.</span></span>
+            <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
+          </Link>
+        )}
         <div className="-mt-2 grid grid-cols-2 gap-3">
           <Link to="/accounts" className="card flex flex-col p-[18px] active:opacity-80" aria-label={`Available cash ${fmt.money(cashMinor, base)}. Open accounts.`}>
             <span className="truncate text-[14px] font-semibold">Available cash</span>
             <HeroAmount text={fmt.money(cashMinor, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
             <dl className="tnum mt-2 space-y-0.5 text-[14px]">
-              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Checking</dt><dd>{fmt.money(o.checkingMinor, base)}</dd></div>
-              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Cash</dt><dd>{fmt.money(o.cashOnHandMinor, base)}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="muted">Checking</dt><dd className="min-w-0 text-right [overflow-wrap:anywhere]">{fmt.money(o.checkingMinor, base)}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="muted">Cash</dt><dd className="min-w-0 text-right [overflow-wrap:anywhere]">{fmt.money(o.cashOnHandMinor, base)}</dd></div>
             </dl>
             <span className="muted mt-auto border-t border-line pt-2 text-[13px]">Excludes savings</span>
           </Link>
@@ -144,7 +151,7 @@ export function Home() {
 
         {coming.length > 0 && (
           <>
-            <SectionTitle title="Before month end" aside={`${fmt.money(r.reservedMinor, r.currency)} reserved`} />
+            <SectionTitle title={r.payday ? 'Before payday' : 'Before month end'} aside={`${fmt.money(r.reservedMinor - r.cushionMinor, r.currency)} reserved`} />
             <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">
               {coming.slice(0, 6).map((c, i) => <CommitmentRow key={`${c.label}-${c.date}-${i}`} c={c} asOf={r.asOf} currency={r.currency} />)}
             </div>

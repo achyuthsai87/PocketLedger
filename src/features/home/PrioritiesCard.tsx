@@ -8,6 +8,7 @@ import { priorities, type PriorityKind } from '@/domain/priorities';
 import { safeToSpend } from '@/domain/safeToSpend';
 import { periodContaining } from '@/domain/dates';
 import { spendingInsights } from '@/domain/spendingInsights';
+import { useSafeToSpendInput } from './SafeToSpendCard';
 
 const TONE: Record<PriorityKind, 'bad' | 'warn' | 'neutral'> = { overdue: 'bad', short: 'bad', due_soon: 'warn', budget_over: 'bad', budget_projected: 'warn', budget_near: 'warn', goal_behind: 'neutral', spending_up: 'neutral' };
 const WORD: Record<PriorityKind, string> = { overdue: 'Overdue', short: 'Short', due_soon: 'Soon', budget_over: 'Over', budget_projected: 'On pace to exceed', budget_near: 'Near limit', goal_behind: 'Behind', spending_up: 'Up' };
@@ -16,8 +17,9 @@ const WORD: Record<PriorityKind, string> = { overdue: 'Overdue', short: 'Short',
 export function PrioritiesCard() {
   const L = useLedger();
   const fmt = useFmt();
+  const input = useSafeToSpendInput();
   const list = useMemo(() => {
-    const safe = safeToSpend({ state: L.state, recurring: L.recurring, budgets: L.plans.budgets, goals: L.plans.goals, contributions: L.plans.contributions, today: L.today, currency: L.base, prefs: L.prefs, leadDays: L.settings.reminderLeadDays });
+    const safe = safeToSpend(input);
     const budgets = L.plans.budgets
       .filter((b) => b.period === 'monthly' && b.currencyCode === L.base)
       .map((b) => { const p = budgetProgress(b, L.state, budgetPeriod(b, L.today, L.prefs)); return p ? { ...p, name: b.categoryId ? L.categoriesById.get(b.categoryId)?.name ?? 'Category' : 'All spending' } : null; })
@@ -31,7 +33,7 @@ export function PrioritiesCard() {
       insights: spendingInsights(L.state, L.plans.budgets, L.today, L.base, L.prefs).insights,
       money: (n, c) => fmt.money(n, c), categoryName: (id) => L.categoriesById.get(id)?.name ?? 'Category',
     });
-  }, [L, fmt]);
+  }, [L, fmt, input]);
   if (!list.length) return null;
   return (
     <Card title="Needs attention">
