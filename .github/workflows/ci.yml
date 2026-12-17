@@ -66,6 +66,13 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.engine }}
       - run: npm run build
       - run: npm run test:e2e -- --project=${{ matrix.project }} --workers=${{ matrix.workers }}
+      # Traces of failed tests, to see what a browser that only runs here actually did.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: traces-${{ matrix.project }}
+          path: test-results/
+          retention-days: 7
 
   # Preserve the existing required check name across both projects.
   browser-tests:

@@ -1,5 +1,28 @@
 import { exploreSample, openYou, setUpLedger } from './helpers';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * On a very short screen a toast sits over the list, so Playwright would scroll the row it taps out
+ * from under it, and that scroll is (rightly) remembered. Clear toasts before measuring.
+ */
+async function dismissToasts(page: Page) {
+  const toasts = page.getByRole('button', { name: /^Dismiss: / });
+  while (await toasts.count()) await toasts.first().click().catch(() => undefined);
+  await expect(toasts).toHaveCount(0);
+}
+
+/**
+ * Scroll the list so its first account row sits just below the top of the screen. Starting from a
+ * row already on screen, the tap needs no scrolling of its own, so "where you were" stays put.
+ */
+async function scrollToFirstRow(page: Page) {
+  await dismissToasts(page);
+  await page.locator('#main a[href^="#/accounts/"]').first().evaluate((a) => {
+    const main = document.getElementById('main')!;
+    main.scrollTo(0, main.scrollTop + a.getBoundingClientRect().top - main.getBoundingClientRect().top - 40);
+  });
+}
+
 
 /** Leave a screen scrolled down, visit another tab, come back: it stays where it was. */
 test('a screen keeps its scroll position when you leave and return', async ({ page, browserName }) => {
@@ -41,7 +64,7 @@ test('opening an account page starts at the top, and Back returns to the list wh
   await page.waitForTimeout(250); // let the screen finish settling before scrolling it
   const room = await page.evaluate(() => document.getElementById('main')!.scrollHeight - document.getElementById('main')!.clientHeight);
   expect(room).toBeGreaterThan(80);
-  await page.evaluate(() => document.getElementById('main')!.scrollTo(0, 80));
+  await scrollToFirstRow(page);
   await page.waitForTimeout(500); // late layout can nudge the page; note where it settles
   const before = await top();
   expect(before).toBeGreaterThan(40);
@@ -62,7 +85,7 @@ test('a screen opened by tapping into it starts at the top; the Back arrow retur
   const links = page.locator('#main a[href^="#/accounts/"]');
   await expect(links.first()).toBeVisible();
   await page.waitForTimeout(250);
-  await page.evaluate(() => document.getElementById('main')!.scrollTo(0, 80));
+  await scrollToFirstRow(page);
   await page.waitForTimeout(500);
   const before = await top();
   expect(before).toBeGreaterThan(40);
@@ -114,6 +137,7 @@ test('Edit reuses the transaction detail step without moving the list', async ({
   await expect(row).toBeVisible();
   await expect(page.locator('#main > div').first()).toHaveCSS('transform', 'none');
   await page.evaluate(async () => { await document.fonts.ready; });
+  await dismissToasts(page);
   await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
   await expect(row).toBeInViewport();
   const top = () => page.locator('#main').evaluate(el => el.scrollTop);

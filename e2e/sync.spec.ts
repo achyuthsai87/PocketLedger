@@ -330,6 +330,17 @@ test('hiding with a queued change sends it before the normal debounce', async ({
   await setUpLedger(page);
   await connect(page);
   await expect(page.getByRole('status').getByText('Connected. Your records are now in the sheet.')).toBeVisible();
+  // About 2 s after connecting the app runs one catch-up sync. A change saved while that run is
+  // still going gets its own run straight after, which on a slow runner beats the debounce under test.
+  const base = script.calls.length;
+  await expect.poll(() => script.calls.length, { timeout: 8000 }).toBeGreaterThan(base);
+  let seen = -1;
+  await expect.poll(async () => {
+    const settled = script.calls.length === seen;
+    seen = script.calls.length;
+    if (!settled) await page.waitForTimeout(750);
+    return settled;
+  }, { timeout: 10000 }).toBe(true);
   await page.goto('/#/');
   await entry(page, { mode: 'Expense', amount: '12.30', account: 'Checking', category: 'Dining out', submit: 'Save expense' });
   expect(rows(script, 'Transactions')).toHaveLength(8);
