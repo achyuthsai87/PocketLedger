@@ -1,10 +1,11 @@
+import type { EntryDraftSnapshot } from './draft';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AccountType } from '@/domain/types';
 import type { EntryFormInit } from '@/features/transactions/entryForm';
 
 /** Which bottom sheet is open. One at a time keeps navigation predictable. */
 export type SheetSpec =
-  | { kind: 'entry'; init?: EntryFormInit; editId?: string }
+  | { kind: 'entry'; restored?: EntryDraftSnapshot; init?: EntryFormInit; editId?: string }
   | { kind: 'tx'; id: string }
   | { kind: 'account'; id?: string; presetType?: AccountType }
   | { kind: 'statement'; accountId: string; id?: string }

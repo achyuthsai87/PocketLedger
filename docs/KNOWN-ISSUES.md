@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.20.5.
+Kept up to date as work continues. Last updated for v0.20.6.
 
 ## Open
 
@@ -9,6 +9,10 @@ Kept up to date as work continues. Last updated for v0.20.5.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.20.6
+
+- Recover unsaved transaction forms on same-session reload, refresh reminders on a new foreground day and advance untouched dates. Recovery depends on the browser retaining session storage. Test actual iOS eviction, midnight and network suspension on a physical device. If a save was interrupted, check Transactions before entering it again.
 
 ## Fixed in 0.20.5
 
@@ -20,7 +24,7 @@ Kept up to date as work continues. Last updated for v0.20.5.
 
 ## Fixed in 0.20.3
 
-- Close, backdrop and Escape protect changed forms. Updates wait for modal work. Test physical iPhone VoiceOver, keyboard focus restoration and native gestures separately. Recovery after OS eviction remains open.
+- Close, backdrop and Escape protect changed forms. Updates wait for modal work. Test physical iPhone VoiceOver, keyboard focus restoration and native gestures separately.
 
 ## Fixed in 0.20.2
 

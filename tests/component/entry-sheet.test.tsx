@@ -1,3 +1,5 @@
+import { recoverDraft } from '@/app/draft';
+import { emptyForm } from '@/features/transactions/entryForm';
 import { ConfirmHost } from '@/components/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -194,4 +196,34 @@ it('keeps a draft after a scrim tap, cancels only the top dialog, then discards 
   await user.click(screen.getByText('Discard'));
   expect(close).toHaveBeenCalledTimes(1);
   expect(await recorded()).toHaveLength(0);
+});
+
+it('rejects a changed edit on resume and checks again inside the save transaction', async () => {
+  const db = getDb();
+  const input = { type: 'expense' as const, accountId: checking, date: '2026-01-02', categoryId: 'sys-groceries', amountMinor: 1250 };
+  const editId = await repo.addEntry(db, input);
+  const entry = (await db.entries.get(editId))!;
+  const draft = { form: emptyForm(input.date), editId, baseUpdatedAt: entry.updatedAt, dateTouched: false, savedAt: Date.now() };
+  sessionStorage.setItem('pl-entry-draft', JSON.stringify(draft));
+  expect(recoverDraft(await repo.loadState(db))).toEqual({ draft });
+  await db.entries.update(editId, { updatedAt: '2026-02-20T10:00:00Z' });
+  const postings = await linesOf(editId);
+  expect(recoverDraft(await repo.loadState(db))).toHaveProperty('notice');
+  await expect(repo.updateEntry(db, editId, { ...input, amountMinor: 9999 }, entry.updatedAt)).rejects.toThrow();
+  expect(await linesOf(editId)).toEqual(postings);
+  await repo.deleteEntry(db, editId);
+  expect(recoverDraft(await repo.loadState(db))).toHaveProperty('notice');
+});
+
+it('flushes the latest amount on pagehide and clears it on a clean revert', async () => {
+  const user = userEvent.setup();
+  const close = renderSheet();
+  const amount = await screen.findByLabelText('Amount', { selector: 'input' });
+  await user.type(amount, '1250');
+  window.dispatchEvent(new Event('pagehide'));
+  expect(recoverDraft(await repo.loadState(getDb()))).toMatchObject({ draft: { form: { amount: '12.50' } } });
+  await user.clear(amount);
+  await user.keyboard('{Escape}');
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.getItem('pl-entry-draft')).toBeNull();
 });

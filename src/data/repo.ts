@@ -214,12 +214,13 @@ export async function addEntry(db: PocketLedgerDB, draft: EntryDraft): Promise<s
   return db.transaction('rw', JOURNAL_TABLES(db), async () => await addEntryInTx(db, draft));
 }
 
-export async function updateEntry(db: PocketLedgerDB, id: string, draft: EntryDraft): Promise<void> {
+export async function updateEntry(db: PocketLedgerDB, id: string, draft: EntryDraft, expectedUpdatedAt?: string): Promise<void> {
   await db.transaction('rw', JOURNAL_TABLES(db), async () => {
     const existing = await db.entries.get(id);
     if (!existing || existing.deletedAt) fail({ id: 'This entry no longer exists.' });
     if (existing.kind === 'transfer') fail({ id: 'Edit transfers and payments as a whole.' });
     if (existing.kind === 'opening') fail({ id: 'Change an opening balance from the account’s settings.' });
+    if (expectedUpdatedAt && existing.updatedAt !== expectedUpdatedAt) fail({ form: 'This transaction changed. Reopen it before editing.' });
     const ctx = await ctxFor(db);
     const errors = validateEntry(draft, ctx, { editingId: id });
     if (existing.kind === 'expense' && draft.type !== 'expense' && (await db.entries.where('refundOfId').equals(id).filter((e) => !e.deletedAt).count())) {
@@ -245,10 +246,11 @@ export async function addTransfer(db: PocketLedgerDB, draft: TransferDraft): Pro
   });
 }
 
-export async function updateTransfer(db: PocketLedgerDB, id: string, draft: TransferDraft): Promise<void> {
+export async function updateTransfer(db: PocketLedgerDB, id: string, draft: TransferDraft, expectedUpdatedAt?: string): Promise<void> {
   await db.transaction('rw', JOURNAL_TABLES(db), async () => {
     const existing = await db.entries.get(id);
     if (!existing || existing.deletedAt || existing.kind !== 'transfer') fail({ id: 'This transfer no longer exists.' });
+    if (expectedUpdatedAt && existing.updatedAt !== expectedUpdatedAt) fail({ form: 'This transaction changed. Reopen it before editing.' });
     const ctx = await ctxFor(db);
     const errors = validateTransfer(draft, ctx, { editingId: id });
     if (Object.keys(errors).length) fail(errors);

@@ -75,6 +75,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   // One run at a time; a request during a run is remembered and runs once after it.
   const running = useRef<Promise<unknown> | null>(null);
   const again = useRef(false);
+  const queuedChange = useRef(false);
+  const deferred = useRef(false);
   const timer = useRef<number | null>(null);
   const backupRunning = useRef(false);
   const today = useRef(L.today);
@@ -85,7 +87,17 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const clearTimer = () => {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
+    queuedChange.current = false;
   };
+
+  // Browsers may suspend a hidden app. Leave retries for the next foreground.
+  const runScheduled = useCallback(() => {
+    if (document.visibilityState !== 'visible' || isOffline()) {
+      deferred.current = true;
+      return;
+    }
+    void syncRef.current().catch(() => undefined);
+  }, []);
 
   const doSync = useCallback(async (opts: Omit<SyncOptions, 'fetchImpl'> = {}, manual = false): Promise<SyncResult> => {
     if (running.current) {
@@ -96,6 +108,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       await running.current.catch(() => undefined);
     }
     clearTimer();
+    deferred.current = false;
     setSyncing(true);
     const p = (async () => {
       try {
@@ -105,7 +118,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         const offline = e instanceof ScriptError && e.code === 'offline';
         const permanent = e instanceof ScriptError && !e.transient;
         // Retry later with growing gaps; offline waits for the connection instead.
-        if (!offline && !permanent) timer.current = window.setTimeout(() => void syncRef.current().catch(() => undefined), backoff(st.attempt));
+        if (!offline && !permanent) timer.current = window.setTimeout(runScheduled, backoff(st.attempt));
         throw e;
       } finally {
         setPending(await pendingCount(db).catch(() => 0));
@@ -122,11 +135,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         again.current = false;
         if ((await pendingCount(db).catch(() => 0)) > 0) {
           clearTimer();
-          timer.current = window.setTimeout(() => void syncRef.current().catch(() => undefined), 1_000);
+          timer.current = window.setTimeout(runScheduled, 1_000);
         }
       }
     }
-  }, [db]);
+  }, [db, runScheduled]);
   useEffect(() => { syncRef.current = () => doSync(); }, [doSync]);
 
   const doBackup = useCallback(async (): Promise<DriveBackupResult> => {
@@ -153,6 +166,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   // Count what is waiting whenever the data changes, and sync ~12 s after the last change.
   useEffect(() => {
+    if (!autoOn || !online) clearTimer();
     if (!connected) return;
     let live = true;
     void pendingCount(db).then((n) => {
@@ -163,12 +177,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         if (running.current) again.current = true;
         else {
           clearTimer();
-          timer.current = window.setTimeout(() => void doSync().catch(() => undefined), DEBOUNCE_MS);
+          queuedChange.current = true;
+          timer.current = window.setTimeout(runScheduled, DEBOUNCE_MS);
         }
       }
     }).catch(() => undefined);
     return () => { live = false; };
-  }, [db, connected, autoOn, online, doSync, L.state, L.plans, L.savedFilters, L.recurring, L.holdings, L.settings]);
+  }, [db, connected, autoOn, online, runScheduled, L.state, L.plans, L.savedFilters, L.recurring, L.holdings, L.settings]);
 
   // On opening, coming back to the app, or getting a connection back: catch up, and back up if due.
   const lastKick = useRef(0);
@@ -177,7 +192,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     const kick = () => {
       if (document.visibilityState !== 'visible' || isOffline()) return;
       const now = Date.now();
-      if (now - lastKick.current < 30_000) return;
+      if (!deferred.current && now - lastKick.current < 30_000) return;
       lastKick.current = now;
       if (autoOn) void doSync().catch(() => undefined);
       void (async () => {
@@ -186,12 +201,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         if (key && backupDue(d, now) && waited && !backupRunning.current) await doBackup().catch(() => undefined);
       })();
     };
+    const visibility = () => {
+      if (document.visibilityState === 'visible') return kick();
+      // Only accelerate the ordinary debounce, never a failure backoff or a backup.
+      if (autoOn && queuedChange.current && !isOffline() && !running.current) {
+        void doSync().catch(() => undefined);
+      }
+    };
     const t = window.setTimeout(kick, 2_000);
-    document.addEventListener('visibilitychange', kick);
+    document.addEventListener('visibilitychange', visibility);
     window.addEventListener('online', kick);
     return () => {
       window.clearTimeout(t);
-      document.removeEventListener('visibilitychange', kick);
+      document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('online', kick);
     };
   }, [db, connected, autoOn, doSync, doBackup]);

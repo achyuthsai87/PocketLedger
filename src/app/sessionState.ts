@@ -1,3 +1,4 @@
+import { clearDraft } from './draft';
 import { useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
 
 const storageKey = 'pl-views-v1';
@@ -31,6 +32,7 @@ export function onSessionReset(fn: () => void) {
 }
 
 export function clearSessionState() {
+  clearDraft();
   values.clear();
   for (const key of [storageKey, 'pl-place']) {
     try { sessionStorage.removeItem(key); } catch { /* Memory was still cleared. */ }

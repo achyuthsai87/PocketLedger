@@ -43,9 +43,11 @@ function useClock(): number {
     const tick = () => setNow(Date.now());
     const id = window.setInterval(tick, 60_000);
     document.addEventListener('visibilitychange', tick);
+    window.addEventListener('pageshow', tick);
     return () => {
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('pageshow', tick);
     };
   }, []);
   return now;

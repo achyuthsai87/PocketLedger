@@ -15,7 +15,8 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 ## Current baseline (verify on every new session)
 Last verified production baseline before this change was v0.20.4 on 24075f0, deployed by [run 49970404226](https://github.com/achyuthsai87/PocketLedger/actions/runs/49970404226). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
 - GitHub Actions use Node 24-compatible releases for checks and Pages. The app build and test runtime remains Node 22.
-- v0.20.5 covers Batch 5 (NAV-04 and NAV-05). See decision 48. Next review lifecycle, draft recovery, day changes and reminders. Currency setup remains pending.
+- v0.20.6 covers Batch 6 (LIFE-01–04). See decision 49. Next benchmark performance on synthetic data. Currency setup remains pending.
+- v0.20.5 covers Batch 5 (NAV-04 and NAV-05). See decision 48.
 - v0.20.4 covers Batch 4 (NAV-02 and the NAV-06 regression test). See decision 47.
 - v0.20.3 covers Batch 3 (NAV-03 and SHEET-02–04). See decision 46.
 - v0.20.2 covers Batch 2 (NAV-01 and NAV-06 probe). See decision 45.

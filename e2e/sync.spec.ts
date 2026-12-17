@@ -323,3 +323,19 @@ test('after updating from the version that sent the secret, a one-time card walk
   expect(stored).not.toContain('legacy');
   expect(stored).toContain('"key":"CryptoKey"');
 });
+
+test('hiding with a queued change sends it before the normal debounce', async ({ page }) => {
+  const script = loadAppsScriptFrom(CODE, SECRET);
+  await google(page, script);
+  await setUpLedger(page);
+  await connect(page);
+  await expect(page.getByRole('status').getByText('Connected. Your records are now in the sheet.')).toBeVisible();
+  await page.goto('/#/');
+  await entry(page, { mode: 'Expense', amount: '12.30', account: 'Checking', category: 'Dining out', submit: 'Save expense' });
+  expect(rows(script, 'Transactions')).toHaveLength(8);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => rows(script, 'Transactions').length, { timeout: 8000 }).toBe(9);
+});

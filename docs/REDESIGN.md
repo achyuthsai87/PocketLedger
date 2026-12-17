@@ -31,7 +31,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] 3 · NAV-03, SHEET-02–04. See modal-layer, entry-sheet and budget component tests plus sheet and update browser tests.
 - [x] 4 · NAV-02. See back-dismiss, back, holdings and scroll tests for picker, draft, confirmation, sheet and route order.
 - [x] 5 · NAV-04/05. See session and budget browser tests plus session-state and write-feedback tests for restoration, repeat taps and erasure.
-- [ ] 6 · LIFE-01–04. Test stale draft rejection, foreground reminders, midnight and sync timing in Denver and Kolkata.
+- [x] 6 · LIFE-01–04. See draft, entry-sheet and reminder-popup tests in Denver and Kolkata plus resume and simulated Sheets browser tests. Physical iOS suspension remains unverified.
 - [ ] 7 · PERF-01–03. Benchmark 5k and 20k synthetic entries, zero idle redraws, 5k search under 50ms and save under 200ms.
 - [ ] 8 · A11Y-02/03, KB-01. Heading focus, announcements, keyboard hints, arrow keys and axe.
 - [ ] 9 · SHEET-01, A11Y-01, KB-02, SAFE-01. Check gestures and text scaling decisions. Record Safari and standalone tests for Add, Back, drag, eviction, midnight, VoiceOver and landscape with keyboard.

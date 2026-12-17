@@ -1,3 +1,4 @@
+import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronRight, FileText, Plus, SlidersHorizontal, Store, Trash2 } from 'lucide-react';
@@ -16,13 +17,13 @@ import { refundableRemaining, ValidationError, type EntryDraft, type TransferDra
 import { amountOf, emptyForm, FIELD_MAP, formFromRecords, readLastUsed, rememberLastUsed, type EntryForm, type EntryFormInit, type EntryMode } from './entryForm';
 
 import { AccountPicker, accountIcon, CategoryPicker, QuickCategories, useRankedCategories } from './EntryPickers';
-import { addDays } from '@/domain/dates';
+import { addDays, todayIn } from '@/domain/dates';
 import './entry.css';
 
 type Picker = 'accountId' | 'toAccountId' | 'categoryId' | 'date';
 const TITLES: Record<EntryMode, string> = { expense: 'Expense', income: 'Income', transfer: 'Transfer', refund: 'Refund', adjustment: 'Balance adjustment' };
 
-export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; editId?: string; onClose: () => void }) {
+export function EntrySheet({ init, editId, restored, onClose }: { restored?: EntryDraftSnapshot; init?: EntryFormInit; editId?: string; onClose: () => void }) {
   const L = useLedger();
   const fmt = useFmt();
   const { toast } = useUI();
@@ -30,7 +31,10 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
   const editing = !!editId;
   const description = editId ? state.entries.find(e => e.id === editId)?.description : undefined;
 
+  const [baseUpdatedAt] = useState(() => restored?.baseUpdatedAt ?? (editId ? state.entries.find(e => e.id === editId)?.updatedAt : undefined));
+  const [dateTouched, setDateTouched] = useState(restored?.dateTouched ?? false);
   const [f, setF] = useState<EntryForm>(() => {
+    if (restored) return restored.form;
     if (editing) return formFromRecords(state, today, editId) ?? emptyForm(today);
     const mode = init?.mode ?? 'expense';
     const last = readLastUsed()[mode] ?? {};
@@ -52,6 +56,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
       notes: init?.notes ?? '',
     };
   });
+  const displayDate = entryDate(f, today, editing || dateTouched);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [details, setDetails] = useState(false);
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
@@ -69,12 +74,18 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
       trigger.focus({ preventScroll: true });
     }
   }, [picker, trigger]);
-  const dirty = useDirty(f);
+  const changed = useDirty(f);
+  const dirty = !!restored || changed;
+  const recovery = useEntryDraft(f, dirty, dateTouched, editId, baseUpdatedAt, restored);
+  const close = () => { recovery.clear(); onClose(); };
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-  const keySeq = useRef(100);
-  const set = <K extends keyof EntryForm>(k: K, v: EntryForm[K]) => setF((p) => ({ ...p, [k]: v }));
+  const keySeq = useRef(f.splits.reduce((max, row) => Math.max(max, row.key), 100));
+  const set = <K extends keyof EntryForm>(k: K, v: EntryForm[K]) => {
+    if (k === 'date') setDateTouched(true);
+    setF((p) => ({ ...p, [k]: v }));
+  };
 
   const active = state.accounts.filter((a) => !a.isArchived || a.id === f.accountId || a.id === f.toAccountId).sort((a,b) => a.sortOrder - b.sortOrder);
   const acc = accountsById.get(f.accountId);
@@ -113,11 +124,14 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
   async function submit() {
     if (submitting.current) return; // no double submission from repeated taps
     submitting.current = true;
+    recovery.submitting();
     setBusy(true);
     setErrors({});
     const errs: Record<string, string> = {};
     const db = getDb();
     try {
+      // The ledger clock may still be between ticks just after local midnight.
+      const date = entryDate(f, todayIn(settings.timeZone), editing || dateTouched);
       if (f.mode === 'transfer') {
         const from = accountsById.get(f.accountId);
         const to = accountsById.get(f.toAccountId);
@@ -133,11 +147,11 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
         if (Object.keys(errs).length) throw new ValidationError({});
         const draft: TransferDraft = {
           fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
-          feeMinor: fee.minor, interestMinor: interest.minor, date: f.date, status: f.pending ? 'pending' : 'posted',
+          feeMinor: fee.minor, interestMinor: interest.minor, date, status: f.pending ? 'pending' : 'posted',
           description, notes: f.notes, statementId: to?.accountType === 'credit_card' && f.statementId ? f.statementId : null,
         };
         if (editId) {
-          await repo.updateTransfer(db, editId, draft);
+          await repo.updateTransfer(db, editId, draft, baseUpdatedAt);
           toast('Changes saved');
         } else {
           const id = await repo.addTransfer(db, draft);
@@ -156,14 +170,14 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
           : null;
         if (Object.keys(errs).length) throw new ValidationError({});
         const draft: EntryDraft = {
-          type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date: f.date,
+          type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date,
           status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
           description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
           merchant: f.merchant, payer: f.payer, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
           direction: f.mode === 'adjustment' ? f.direction : null,
         };
         if (editId) {
-          await repo.updateEntry(db, editId, draft);
+          await repo.updateEntry(db, editId, draft, baseUpdatedAt);
           toast('Changes saved');
         } else {
           const id = await repo.addEntry(db, draft);
@@ -171,8 +185,9 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
         }
         rememberLastUsed(f.mode, { accountId: f.accountId, categoryId: f.categoryId || undefined });
       }
-      onClose();
+      close();
     } catch (e) {
+      recovery.failed();
       if (e instanceof ValidationError) {
         for (const [k, v] of Object.entries(e.fields)) {
           const target = FIELD_MAP[k] ?? 'form';
@@ -218,7 +233,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
   const action = editing ? 'Save changes' : f.mode === 'transfer' && isLiabilityDest ? 'Record payment' : `Save ${TITLES[f.mode].toLowerCase()}`;
   const price = amountMinor > 0 ? fmt.money(amountMinor, cur) : '';
   const yesterday = addDays(today, -1);
-  const dateLabel = f.date === today ? 'Today' : f.date === yesterday ? 'Yesterday' : f.date ? fmt.date(f.date) : 'Choose date';
+  const dateLabel = displayDate === today ? 'Today' : displayDate === yesterday ? 'Yesterday' : displayDate ? fmt.date(displayDate) : 'Choose date';
   const pick = (id: string) => {
     if (picker === 'toAccountId' && id !== f.toAccountId) {
       setF(p => ({ ...p, toAccountId: id, statementId: '', toAmount: '', interest: '' }));
@@ -244,15 +259,15 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
   </>;
   const extra = [f.pending && 'Pending', f.splitOn && 'Split', f.notes && 'Note', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
   return (
-    <Sheet open dirty={dirty} busy={busy} entry={picker ? 'picker' : 'form'} onClose={picker ? back : onClose} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
+    <Sheet open dirty={dirty} busy={busy} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
       footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
       {picker && <div tabIndex={-1} ref={panel} className="outline-none">
         {picker === 'date' ? <>
           <div className="entry-group">
-            {[today, yesterday].map(d => <button type="button" key={d} className="entry-row" aria-pressed={f.date === d} onClick={() => pick(d)}>{d === today ? 'Today' : 'Yesterday'}<strong>{fmt.date(d)}</strong></button>)}
+            {[today, yesterday].map(d => <button type="button" key={d} className="entry-row" aria-pressed={displayDate === d} onClick={() => pick(d)}>{d === today ? 'Today' : 'Yesterday'}<strong>{fmt.date(d)}</strong></button>)}
           </div>
           <label className="entry-label" htmlFor="date">Other date</label>
-          <input id="date" type="date" className="input" value={f.date} min={acc?.openingDate} onChange={e => set('date', e.target.value)} />
+          <input id="date" type="date" className="input" value={displayDate} min={acc?.openingDate} onChange={e => set('date', e.target.value)} />
           <button type="button" className="btn btn-primary mt-4 w-full" onClick={back}>Done</button>
         </> : picker === 'categoryId' ? <CategoryPicker items={ranked} value={f.categoryId} onPick={pick} /> :
           <AccountPicker accounts={active.filter(a => a.id !== (picker === 'toAccountId' ? f.accountId : f.mode === 'transfer' ? f.toAccountId : ''))}

@@ -1,11 +1,11 @@
 import { useBackDismiss } from './backDismiss';
-import { useModalLayer } from './modalLayer';
+import { useLayerCount, useModalLayer } from './modalLayer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useFmt, useLedger } from './ledger';
 import { openingReminders, unseenReminders, type OpeningReminder, type ReminderTone } from '@/domain/reminders';
-import type { ISODate } from '@/domain/dates';
+import { todayIn, type ISODate } from '@/domain/dates';
 
 const KEY = 'pl-reminders-seen';
 
@@ -31,23 +31,34 @@ const TONE: Record<ReminderTone, string> = { overdue: 'text-bad', today: 'text-w
  * for ones not already closed today. The app can't notify while it is closed, so this is the reminder.
  * Closing it never changes any record.
  */
-export function ReminderPopup() {
+export function ReminderPopup({ blocked = false }: { blocked?: boolean }) {
   const L = useLedger();
   const fmt = useFmt();
   const reduce = useReducedMotion() || L.settings.reducedMotion === 'reduce';
   const all = useMemo(() => openingReminders({ state: L.state, recurring: L.recurring, today: L.today, leadDays: L.settings.reminderLeadDays }), [L.state, L.recurring, L.today, L.settings.reminderLeadDays]);
-  // Decided once per launch: what was not yet closed today when the app opened.
-  const [items, setItems] = useState<OpeningReminder[] | null>(null);
-  const decided = useRef(false);
+  const [items, setItems] = useState<OpeningReminder[]>([]);
+  const [foregroundDay, setForegroundDay] = useState(() => document.hidden ? null : L.today);
+  const layers = useLayerCount();
+  const decidedDay = useRef<string | null>(null);
   useEffect(() => {
-    if (decided.current) return;
-    decided.current = true;
+    const update = () => setForegroundDay(document.hidden ? null : todayIn(L.settings.timeZone));
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('pageshow', update);
+    return () => {
+      document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('pageshow', update);
+    };
+  }, [L.settings.timeZone]);
+  useEffect(() => {
+    // Defer until any entry, picker or confirmation has finished.
+    if (foregroundDay !== L.today || blocked || decidedDay.current === L.today || layers > (items.length ? 1 : 0)) return;
+    decidedDay.current = L.today;
     setItems(unseenReminders(all, readSeen(), L.today));
-  }, [all, L.today]);
+  }, [all, L.today, blocked, foregroundDay, layers, items.length]);
   const panel = useRef<HTMLDivElement>(null);
   const open = !!items && items.length > 0;
   const close = () => {
-    if (items) writeSeen(L.today, items.map((i) => i.id));
+    if (decidedDay.current) writeSeen(decidedDay.current, items.map((i) => i.id));
     setItems([]);
   };
   useModalLayer(panel, open, close);
