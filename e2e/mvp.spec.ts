@@ -183,6 +183,8 @@ test('works offline after the first load, and records made offline persist', asy
   if (browserName === 'chromium') await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Welcome to PocketLedger' })).toBeVisible();
+  await page.getByRole('radio', { name: /One currency/ }).check();
+  await page.getByLabel('Currency', { exact: true }).selectOption('USD');
   await page.getByRole('button', { name: 'Add my first account' }).click();
   await addAccount(page, { type: 'cash', name: 'Wallet', amount: '40' });
   await entry(page, { mode: 'Expense', amount: '4.50', account: 'Wallet', category: 'Dining out', submit: 'Save expense' });

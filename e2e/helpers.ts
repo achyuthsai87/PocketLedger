@@ -16,7 +16,7 @@ export async function addAccount(page: Page, a: { type: string; name: string; am
   await page.getByLabel(/^(Account|Card|Loan) name$/).fill(a.name);
   await page.getByLabel(/^(Opening balance|Current outstanding balance)$/).fill(a.amount);
   if (a.limit) await page.getByLabel('Credit limit').fill(a.limit);
-  await page.getByRole('button', { name: 'Add account' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Add account' }).click();
   await closed(page);
 }
 
@@ -42,6 +42,8 @@ export async function entry(page: Page, e: { mode: 'Expense' | 'Income' | 'Trans
 
 export async function setUpLedger(page: Page) {
   await page.goto('/');
+  await page.getByRole('radio', { name: /One currency/ }).check();
+  await page.getByLabel('Currency', { exact: true }).selectOption('USD');
   await page.getByRole('button', { name: 'Add my first account' }).click();
   await addAccount(page, { type: 'checking', name: 'Checking', amount: '1000' });
   await page.goto('/#/accounts');

@@ -1,3 +1,4 @@
+import type { CurrencyTracking } from '@/domain/types';
 import { useDirty } from '@/app/modalLayer';
 import { useRef, useState } from 'react';
 import { useLedger } from '@/app/ledger';
@@ -20,13 +21,13 @@ const TYPE_GROUPS: [string, AccountType[]][] = [
   ['Investments & assets', ['investment', 'other_asset']],
 ];
 
-export function AccountSheet({ id, presetType, onClose }: { id?: string; presetType?: AccountType; onClose: () => void }) {
+export function AccountSheet({ setup, id, presetType, onClose }: { setup?: CurrencyTracking; id?: string; presetType?: AccountType; onClose: () => void }) {
   const L = useLedger();
   const { toast, openSheet } = useUI();
   const existing = id ? L.accountsById.get(id) : undefined;
   const hasEntries = !!existing && accountHasEntries(existing.id, L.state);
   const opening0 = existing ? openingBalanceOf(existing.id, L.state) : 0;
-  const cur0 = existing?.currencyCode ?? L.base;
+  const cur0 = existing?.currencyCode ?? setup?.active ?? L.base;
   const d0: DebtProfile = existing?.debt ?? {};
   const liability0 = existing ? ACCOUNT_TYPES[existing.accountType].liability : false;
   const money0 = (m: number | null | undefined) => (m != null ? toInputString(m, cur0) : '');
@@ -119,15 +120,19 @@ export function AccountSheet({ id, presetType, onClose }: { id?: string; presetT
     try {
       if (Object.keys(e).length) throw new ValidationError({});
       const db = getDb();
-      let accId = existing?.id;
-      if (existing) await repo.updateAccount(db, existing.id, input);
-      else accId = await repo.createAccount(db, input);
-      if (accId && wantsStatement && stBalance !== null) {
-        await repo.saveStatement(db, { accountId: accId, statementDate: f.stClose || f.openingDate, statementBalanceMinor: stBalance, minimumPaymentMinor: stMin ?? 0, dueDate: f.stDue });
-      }
+      await db.transaction('rw', db.tables, async () => {
+        let accId = existing?.id;
+        if (existing) await repo.updateAccount(db, existing.id, input);
+        else accId = await repo.createAccount(db, input);
+        if (accId && wantsStatement && stBalance !== null) {
+          await repo.saveStatement(db, { accountId: accId, statementDate: f.stClose || f.openingDate, statementBalanceMinor: stBalance, minimumPaymentMinor: stMin ?? 0, dueDate: f.stDue });
+        }
+        if (!existing && !L.settings.onboarded) {
+          await repo.updateSettings(db, { onboarded: true, ...(setup && { tracking: setup, baseCurrency: setup.active }) });
+        }
+      });
       toast(existing ? 'Account updated' : 'Account added');
       onClose();
-      if (!existing && !L.settings.onboarded) await repo.updateSettings(db, { onboarded: true });
     } catch (err) {
       if (err instanceof ValidationError) {
         const map: Record<string, string> = { openingBalanceMinor: 'opening', creditLimit: 'limit', minimumPayment: 'minPay', originalAmount: 'original', nextPaymentDate: 'nextPayment', statementDate: 'stClose', dueDate: 'stDue', statementBalanceMinor: 'stBalance', minimumPaymentMinor: 'stMin', institutionLabel: 'institution' };
@@ -157,11 +162,11 @@ export function AccountSheet({ id, presetType, onClose }: { id?: string; presetT
         </Field>
         {txt('name', isCard ? 'Card name' : isLoan ? 'Loan name' : 'Account name', { max: 60 })}
         {txt('institution', isCard ? 'Bank or issuer (optional)' : isLoan ? 'Lender (optional)' : 'Bank or institution (optional)', { max: 60 })}
-        <Field label="Currency" htmlFor="acc-cur" error={errors.currencyCode} hint={hasEntries ? 'The currency can’t change once an account has entries.' : undefined}>
+        {!setup && L.settings.tracking?.mode !== 'single' && (<Field label="Currency" htmlFor="acc-cur" error={errors.currencyCode} hint={hasEntries ? 'The currency can’t change once an account has entries.' : undefined}>
           <select id="acc-cur" className="input" value={f.currencyCode} disabled={hasEntries} onChange={(ev) => set('currencyCode', ev.target.value)}>
-            {SUPPORTED_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {(L.settings.tracking?.currencies ?? SUPPORTED_CURRENCIES).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-        </Field>
+        </Field>)}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <MoneyField label={meta.liability ? (isLoan ? 'Current outstanding principal' : 'Current outstanding balance') : 'Opening balance'} value={f.opening} onChange={(v) => set('opening', v)} currency={f.currencyCode} error={errors.opening}
             hint={meta.liability ? 'What you owe on the date below.' : 'What the account held on the date below.'} />

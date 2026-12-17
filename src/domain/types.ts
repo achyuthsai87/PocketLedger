@@ -197,6 +197,8 @@ export interface CardStatement {
 export type ThemePref = 'system' | 'light' | 'dark';
 
 export interface Settings {
+  tracking?: CurrencyTracking;
+  otherPaydays?: Record<string, PaySchedule | null>;
   baseCurrency: string;
   locale: string;
   timeZone: string;
@@ -400,4 +402,10 @@ export interface Holding {
   notes?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CurrencyTracking {
+  mode: 'single' | 'separate' | 'together';
+  currencies: string[];
+  active: string;
 }

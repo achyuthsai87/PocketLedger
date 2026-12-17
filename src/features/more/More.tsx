@@ -33,7 +33,7 @@ function YouContent() {
   const cards = open.filter((a) => a.accountType === 'credit_card').length;
   const deleted = L.state.entries.filter((e) => e.deletedAt && e.kind !== 'opening').length;
   const dueCount = useMemo(() => dueOccurrences(L.recurring, L.today).length, [L.recurring, L.today]);
-  const booksOk = useMemo(() => checkBooks(L.state).ok, [L.state]);
+  const booksOk = useMemo(() => checkBooks(L.fullState).ok, [L.fullState]);
   const nextCard = useMemo(() => upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 60).filter(paymentRequired)
     .find((r) => L.accountsById.get(r.accountId)?.accountType === 'credit_card'), [L.state, L.today, L.settings.reminderLeadDays, L.accountsById]);
   const t = L.totals.get(L.base);

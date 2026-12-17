@@ -101,10 +101,10 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
         <h3 className="label">{existing ? 'Details' : 'Goal'}</h3>
         <Field label="Name" htmlFor="g-name" error={errors.name}><input id="g-name" className="input" value={f.name} onChange={(e) => set('name', e.target.value)} data-autofocus={existing ? undefined : ''} /></Field>
         <MoneyField label="Target" value={f.target} onChange={(v) => set('target', v)} currency={f.currency} error={errors.targetMinor} />
-        {!existing && (
+        {!existing && (!L.settings.tracking || L.settings.tracking.mode === 'together') && (
           <Field label="Currency" htmlFor="g-cur" error={errors.currencyCode}>
             <select id="g-cur" className="input" value={f.currency} onChange={(e) => setF((p) => ({ ...p, currency: e.target.value, accountId: '' }))}>
-              {SUPPORTED_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {(L.settings.tracking?.currencies ?? SUPPORTED_CURRENCIES).map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </Field>
         )}

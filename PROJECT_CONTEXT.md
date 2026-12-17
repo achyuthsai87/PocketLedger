@@ -13,9 +13,10 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-Verified main at 91152c2 (v0.28.0) before starting v0.29.0.
-- v0.29.0 branch: softer light surfaces, lighter type, moving lavender tab selection with reduced-motion support, pinned filters and transaction options on hold. Sample data now loads in a single Dexie transaction. Keep the original confirmation and recovery flow for deletes.
-- Remaining review: explicit currency modes and no default currency, screen-specific layout and motion, swipe shortcuts, and physical iPhone checks for touch, keyboard, glass and safe areas.
+Verified main at f37d8d6 (v0.29.0) before starting v0.30.0.
+- v0.30.0 adds explicit currency setup, Settings changes and a persistent active view. New personal ledgers require a mode and one or more currencies. Existing ledgers keep their old visibility until the owner opts in. See decision 59. Home now prioritizes cash and spending over the optional payday prompt.
+- v0.29.0: softer light surfaces, lighter type, moving lavender tab selection with reduced-motion support, pinned filters and transaction options on hold. Sample data now loads in a single Dexie transaction. Keep the original confirmation and recovery flow for deletes.
+- Remaining review: screen-specific layout and motion, swipe shortcuts, and physical iPhone checks for touch, keyboard, glass and safe areas.
 - GitHub Actions use Node 24-compatible releases for checks and Pages. The app build and test runtime remains Node 22.
 - v0.22.0 adds in-app alerts (0D): floating alert, bell and Notifications. See decision 51.
 - v0.23.0 redesigns Activity, filters, the add sheet and transaction detail (0E part 1). See decision 52.

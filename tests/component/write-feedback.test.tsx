@@ -1,3 +1,4 @@
+import { CurrencySetup } from '@/components/CurrencyTracking';
 import { rememberView } from '@/app/sessionState';
 import * as snapshots from '@/data/upgradeSnapshot';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -53,15 +54,27 @@ async function rejectWrite(button: RegExp, confirmation?: string, message = fail
   expect(await repo.loadState(db)).toEqual(before);
 }
 
-it('keeps the previous onboarding currency when the write fails', async () => {
-  vi.spyOn(repo, 'updateSettings').mockRejectedValueOnce(failure);
+it('does not persist a personal currency before the first account is saved', async () => {
   mount(<Onboarding />);
+  fireEvent.click(await screen.findByRole('radio', { name: /One currency/ }));
+  const select = screen.getByRole('combobox');
+  expect(select).toHaveValue('');
+  fireEvent.change(select, { target: { value: 'INR' } });
+  expect(screen.getByRole('button', { name: 'Add my first account' })).toBeEnabled();
+  expect((await repo.getSettings(db)).tracking).toBeUndefined();
+});
+
+it('keeps the previous currency view when saving preferences fails', async () => {
+  const initial = { mode: 'single' as const, currencies: ['INR'], active: 'INR' };
+  await repo.updateSettings(db, { tracking: initial });
+  vi.spyOn(repo, 'updateSettings').mockRejectedValueOnce(failure);
+  mount(<CurrencySetup initial={initial} />);
   const select = await screen.findByRole('combobox');
-  const before = (select as HTMLSelectElement).value;
-  fireEvent.change(select, { target: { value: before === 'USD' ? 'INR' : 'USD' } });
+  fireEvent.change(select, { target: { value: 'USD' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save currencies' }));
   await within(screen.getByRole('alert')).findByText(failure.message);
+  expect((await repo.getSettings(db)).tracking).toEqual(initial);
   expect(select).toBeEnabled();
-  expect(select).toHaveValue(before);
 });
 
 it('retains the sample ledger on removal failure', async () => {

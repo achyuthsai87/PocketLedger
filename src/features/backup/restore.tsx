@@ -22,7 +22,7 @@ export function useRestore() {
   return useCallback(async (backup: BackupFile, counts: Record<string, number>, reason: string): Promise<boolean> => {
     const ok = await confirm({
       title: 'Replace everything on this device?',
-      message: `This replaces all ${L.state.accounts.length} accounts and ${L.state.entries.filter((e) => e.kind !== 'opening').length} transactions here with the backup’s ${counts.accounts ?? 0} accounts and ${counts.transactions ?? 0} transactions. Nothing is merged. A safety copy of the current data is kept on this device so you can undo this.`,
+      message: `This replaces all ${L.fullState.accounts.length} accounts and ${L.fullState.entries.filter((e) => e.kind !== 'opening').length} transactions here with the backup’s ${counts.accounts ?? 0} accounts and ${counts.transactions ?? 0} transactions. Nothing is merged. A safety copy of the current data is kept on this device so you can undo this.`,
       confirmLabel: 'Replace', danger: true, requireText: 'REPLACE',
     });
     if (!ok) return false;
@@ -43,5 +43,5 @@ export function useRestore() {
       toast(e instanceof Error ? e.message : 'The restore failed. Nothing was changed.', { tone: 'error' });
       return false;
     }
-  }, [L.state, s, confirm, toast]);
+  }, [L.fullState, s, confirm, toast]);
 }

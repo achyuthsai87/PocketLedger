@@ -20,11 +20,11 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - Reminders are in-app only. Face ID lock: not built (decision 58). Pinch-zoom: stays off. Hide amounts in app switcher and Wi-Fi-only backup: dropped. Cushion: with payday (H8), built in v0.26.0.
 
 ## Owner requirement · currency setup
-- [ ] Start with no mode and no currency selected. Never infer either from locale, timezone or location. Require an explicit choice before continuing personal setup.
-- [ ] Single tracks exactly one chosen currency. Hide all other records, reminders and selectors while preserving existing data.
-- [ ] Separate requires at least two selected currencies. Keep cash, spending, budgets, goals, payday, cushions and forecasts independent. Remember the active view. Retain reminders across tracked currencies.
-- [ ] Together requires at least two currencies. Show currency-labelled activity and separate totals. No FX service, inferred rates or mixed Safe to Spend. Require explicit base selection if conversion is ever separately approved.
-- [ ] Support changes in Settings, upgrades and restart without losing history. Test USD-only, INR-only and both modes. Adding INR must never raise USD spending room or vice versa.
+- [x] Start with no mode and no currency selected. Never infer either from locale, timezone or location. Require an explicit choice before continuing personal setup.
+- [x] Single tracks exactly one chosen currency. Hide all other records, reminders and selectors while preserving existing data.
+- [x] Separate requires at least two selected currencies. Keep cash, spending, budgets, goals, payday, cushions and forecasts independent. Remember the active view. Retain reminders across tracked currencies.
+- [x] Together requires at least two currencies. Show currency-labelled activity and separate totals. No FX service, inferred rates or mixed Safe to Spend. Require explicit base selection if conversion is ever separately approved.
+- [x] Support changes in Settings, upgrades and restart without losing history. Test USD-only, INR-only and both modes. Adding INR must never raise USD spending room or vice versa.
 
 ## Financial work · separate from visual changes
 - [x] H8 · v0.26.0, decision 56 · Confirm payday schedules, fallback, delayed income and post-payday obligations. Never count unreceived money as available.
