@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { UIProvider } from '@/app/ui';
+import { UIProvider, useUI } from '@/app/ui';
+import { saveRule } from '@/data/recurring';
+import { addDays, todayIn } from '@/domain/dates';
 import { LedgerProvider } from '@/app/ledger';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
@@ -28,7 +30,8 @@ describe('Plan tab', () => {
     expect(await screen.findByText('Emergency fund')).toBeInTheDocument();
     expect(screen.getByText(/no completed month of essential spending/i)).toBeInTheDocument();
     expect(screen.getByText('Sinking funds')).toBeInTheDocument();
-    expect(screen.getByText('Next 30 days')).toBeInTheDocument();
+    expect(screen.getByText('Lowest point ahead')).toBeInTheDocument();
+    expect(screen.getByText('Coming up')).toBeInTheDocument();
     const before = await journalSize();
     await user.click(screen.getByLabelText('Price'));
     await user.paste('400');
@@ -45,6 +48,26 @@ describe('Plan tab', () => {
     expect(screen.getByText('More than you can spare')).toBeInTheDocument();
     await user.selectOptions(picker, card);
     expect(await screen.findByText(/counts against safe to spend when you pay the card/)).toBeInTheDocument();
+    expect(await journalSize()).toBe(before);
+  }, 20_000);
+
+  it('a bill that takes checking below zero shows the lowest point, and “use your savings” only opens a filled-in transfer', async () => {
+    const db = getDb();
+    const today = todayIn();
+    const [checking] = await db.accounts.toArray();
+    const savings = await repo.createAccount(db, { name: 'Ally Savings', accountType: 'savings', currencyCode: 'USD', openingBalanceMinor: 500_000, openingDate: '2026-01-01' });
+    await saveRule(db, { name: 'Rent', kind: 'expense', accountId: checking!.id, amountMinor: 200_000, categoryId: 'sys-housing', frequency: 'monthly', startDate: addDays(today, 3), endDate: addDays(today, 10) }, { today });
+    let opened: unknown = null;
+    function Probe() { opened = useUI().sheet; return null; }
+    const user = userEvent.setup();
+    render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Budget /><Probe /></LedgerProvider></UIProvider></MemoryRouter>);
+    await user.click(await screen.findByRole('radio', { name: 'Plan' }));
+    expect(await screen.findByText(/^Tight in /)).toBeInTheDocument();
+    expect(document.querySelector('.hero-amount')?.textContent).toBe('−$1,000.00');
+    expect(screen.getByText(/Rent lands before then/)).toBeInTheDocument();
+    const before = await journalSize();
+    await user.click(screen.getByRole('button', { name: 'Move $1,000.00 to Checking' }));
+    expect(opened).toEqual({ kind: 'entry', init: { mode: 'transfer', accountId: savings, toAccountId: checking!.id, amount: '1000.00' } });
     expect(await journalSize()).toBe(before);
   }, 20_000);
 
