@@ -3,7 +3,7 @@ import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBu
 import { takeYouSheetRequest, useBackHistory } from './backDismiss';
 import { AvatarName } from './avatarName';
 import { PreviousRoute, RouteTracker } from './routeHistory';
-import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
 import { HashRouter, NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { MotionConfig } from 'motion/react';
@@ -35,16 +35,33 @@ import { SyncProvider } from './sync';
 import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from './splash';
 import { isBackState, pathOfHash, ScrollMemory, shouldRestore } from './scrollMemory';
 
-// Screens loaded on demand (all are precached, so they still open offline).
-const BackupSync = lazy(() => import('@/features/backup/BackupSync'));
-const Settings = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.Settings })));
-const Categories = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.Categories })));
-const Deleted = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.Deleted })));
-const About = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.About })));
-const Books = lazy(() => import('@/features/books/Books').then((m) => ({ default: m.Books })));
-const Planner = lazy(() => import('@/features/debt/Planner').then((m) => ({ default: m.Planner })));
-const Recurring = lazy(() => import('@/features/recurring/Recurring').then((m) => ({ default: m.Recurring })));
-const DebtOverview = lazy(() => import('@/features/debt/DebtOverview').then((m) => ({ default: m.DebtOverview })));
+// Screens split into their own files (all precached, so they still open offline). Each is fetched in
+// the background soon after start, and once fetched it renders straight away: a screen that had to
+// wait on its code showed "Loading…" in place of the whole page for a moment, a flash on first open.
+type Loader = () => Promise<ComponentType>;
+const preloads: Loader[] = [];
+function screen(load: Loader) {
+  let ready: ComponentType | undefined;
+  const fetchOnce = () => load().then((c) => (ready = c));
+  preloads.push(fetchOnce);
+  const Lazy = lazy(() => fetchOnce().then((c) => ({ default: c })));
+  return function Screen() {
+    const Ready = ready;
+    return Ready ? <Ready /> : <Lazy />;
+  };
+}
+/** Fetches every split screen once, so opening one later never waits. */
+export function preloadScreens() { for (const load of preloads) void load().catch(() => undefined); }
+const settings = () => import('@/features/settings/Settings');
+const BackupSync = screen(() => import('@/features/backup/BackupSync').then((m) => m.default));
+const Settings = screen(() => settings().then((m) => m.Settings));
+const Categories = screen(() => settings().then((m) => m.Categories));
+const Deleted = screen(() => settings().then((m) => m.Deleted));
+const About = screen(() => settings().then((m) => m.About));
+const Books = screen(() => import('@/features/books/Books').then((m) => m.Books));
+const Planner = screen(() => import('@/features/debt/Planner').then((m) => m.Planner));
+const Recurring = screen(() => import('@/features/recurring/Recurring').then((m) => m.Recurring));
+const DebtOverview = screen(() => import('@/features/debt/DebtOverview').then((m) => m.DebtOverview));
 const Loading = () => <p className="muted p-4" role="status">Loading…</p>;
 
 const TABS = [
@@ -150,6 +167,8 @@ function Shell() {
   const L = useLedger();
   const loc = useLocation();
   useEffect(() => { void requestPersistentStorage(); }, []);
+  // Fetch the split screens once the first one is up, so none waits on its code when opened.
+  useEffect(() => { const t = window.setTimeout(preloadScreens, 800); return () => window.clearTimeout(t); }, []);
   const { openSheet, closeSheet, sheet } = useUI();
   const youOpen = sheet?.kind === 'you';
   const youRoute = useRef(loc.key);

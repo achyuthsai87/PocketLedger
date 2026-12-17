@@ -1,7 +1,6 @@
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { DateTile } from '@/components/DateTile';
 import { useAction } from '@/app/useAction';
-import { motion } from 'motion/react';
 import { CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
 import { Link } from 'react-router';
 import { useMemo } from 'react';
@@ -110,7 +109,7 @@ export function Home() {
   const cashMinor = r.status === 'none' ? o.checkingMinor + o.cashOnHandMinor : r.spendableMinor;
 
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
+    <div className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
       {header}
       <div className="flex flex-col gap-[var(--section-gap)]">
         <SyncNotice />
@@ -166,6 +165,6 @@ export function Home() {
         {items.length ? <TxList items={items} limit={3} dated={false} />
           : <Card><EmptyState icon={<Inbox className="size-6" aria-hidden />} title="Nothing recorded yet">Tap + to add your first income, expense or transfer.</EmptyState></Card>}
       </div>
-    </motion.div>
+    </div>
   );
 }

@@ -69,8 +69,10 @@ export function Avatar({ size = 48 }: { size?: number }) {
  * then a large title. `avatar` puts the avatar beside the title, as on the four tabs.
  */
 export function Page({ title, action, children, back, avatar, subtitle }: { title: string; action?: ReactNode; children: ReactNode; back?: string; avatar?: boolean; subtitle?: ReactNode }) {
+  // No entry fade: a screen fading in from transparent shows an empty frame first (a flicker), most
+  // of all behind the closing You sheet and in Safari. Screens are drawn at once.
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
+    <div className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
       {back ? (
         <>
           <div className="flex min-h-11 items-center justify-between gap-2">
@@ -93,7 +95,7 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
         </header>
       )}
       <div className="flex flex-col gap-[var(--section-gap)]">{children}</div>
-    </motion.div>
+    </div>
   );
 }
 
