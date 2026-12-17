@@ -1,3 +1,4 @@
+import { useAction } from '@/app/useAction';
 import { Fragment, useState, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Copy, Eye, EyeOff, ExternalLink, HardDriveDownload, KeyRound, Lock, Pause, Play, ShieldCheck, Unplug, Wand2 } from 'lucide-react';
 import codeGs from '../../../apps-script/Code.gs?raw';
@@ -121,7 +122,13 @@ function NewSecret({ value, onCopied }: { value: string; onCopied?: () => void }
 
 /* ---------------- connect / connection details ---------------- */
 
+// Keep the local key and enabled flag consistent if either write fails.
+function disableDailyBackups(db: ReturnType<typeof getDb>) {
+  return db.transaction('rw', db.meta, () => turnOffDriveBackups(db));
+}
+
 export function ConnectionCard() {
+  const unlink = useAction();
   const s = useSync();
   const { toast, confirm } = useUI();
   const fmt = useFmt();
@@ -178,8 +185,16 @@ export function ConnectionCard() {
       confirmLabel: 'Disconnect', danger: true,
     });
     if (!ok) return;
-    await disconnect(db);
-    await turnOffDriveBackups(db);
+    // A failed history append must not leave a committed disconnect reported as failed.
+    const [connection, backups] = await Promise.allSettled([
+      db.transaction('rw', [db.meta, db.syncRecords, db.syncConflicts, db.syncHistory], () => disconnect(db)),
+      disableDailyBackups(db),
+    ]);
+    if (connection.status === 'rejected' && backups.status === 'rejected') {
+      throw new Error('Couldn’t disconnect or turn off daily backups. Try again.');
+    }
+    if (connection.status === 'rejected') throw new Error('Daily backups are off, but Google could not be disconnected. Try again.');
+    if (backups.status === 'rejected') throw new Error('Disconnected, but daily backups couldn’t be turned off. Try again.');
     toast('Disconnected');
   };
 
@@ -219,11 +234,11 @@ export function ConnectionCard() {
         )}
         <div className="mt-3 flex flex-wrap gap-2">
           {st?.paused
-            ? <button type="button" className="btn btn-primary" disabled={!!busy} onClick={() => void run('pause', async () => { await setPaused(db, false); await s.syncNow().catch(() => undefined); }, 'Sync resumed')}><Play className="size-4" aria-hidden />Resume sync</button>
-            : <button type="button" className="btn" disabled={!!busy} onClick={() => void run('pause', () => setPaused(db, true), 'Sync paused. Saving on this device continues.')}><Pause className="size-4" aria-hidden />Pause sync</button>}
-          <button type="button" className="btn" disabled={!!busy || !s.connection.key} onClick={() => void run('verify', async () => { const r = await verifySheet(db, s.connection as Connection); toast(r.match ? 'The sheet matches this device' : 'The sheet differs from this device: see the details', r.match ? undefined : { tone: 'error' }); })}><ShieldCheck className="size-4" aria-hidden />{busy === 'verify' ? 'Checking…' : 'Check the sheet'}</button>
-          <button type="button" className="btn" disabled={!!busy || !s.connection.key} onClick={() => setRotating({ secret: generateSecret(), saved: false })}><KeyRound className="size-4" aria-hidden />Change secret</button>
-          <button type="button" className="btn" disabled={!!busy} onClick={() => void doDisconnect()}><Unplug className="size-4" aria-hidden />Disconnect</button>
+            ? <button type="button" className="btn btn-primary" disabled={unlink.busy || !!busy} onClick={() => void run('pause', async () => { await setPaused(db, false); await s.syncNow().catch(() => undefined); }, 'Sync resumed')}><Play className="size-4" aria-hidden />Resume sync</button>
+            : <button type="button" className="btn" disabled={unlink.busy || !!busy} onClick={() => void run('pause', () => setPaused(db, true), 'Sync paused. Saving on this device continues.')}><Pause className="size-4" aria-hidden />Pause sync</button>}
+          <button type="button" className="btn" disabled={unlink.busy || !!busy || !s.connection.key} onClick={() => void run('verify', async () => { const r = await verifySheet(db, s.connection as Connection); toast(r.match ? 'The sheet matches this device' : 'The sheet differs from this device: see the details', r.match ? undefined : { tone: 'error' }); })}><ShieldCheck className="size-4" aria-hidden />{busy === 'verify' ? 'Checking…' : 'Check the sheet'}</button>
+          <button type="button" className="btn" disabled={unlink.busy || !!busy || !s.connection.key} onClick={() => setRotating({ secret: generateSecret(), saved: false })}><KeyRound className="size-4" aria-hidden />Change secret</button>
+          <button type="button" className="btn" disabled={unlink.busy || !!busy} onClick={() => void unlink.run(doDisconnect)}><Unplug className="size-4" aria-hidden />Disconnect</button>
         </div>
         {rotating && (
           <div className="mt-3 flex flex-col gap-3">
@@ -267,7 +282,7 @@ export function ConnectionCard() {
         <Field label="Name for this device" htmlFor="g-label"><input id="g-label" className="input" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
         <p className="muted text-[13px]">The sheet is readable in your Google account; it is not encrypted. Keep it and the “PocketLedger backups” folder unshared.</p>
         {problem && <ProblemBox p={problem} />}
-        <button type="submit" className="btn btn-primary" disabled={!!busy}>{busy === 'connect' ? 'Connecting…' : 'Connect'}</button>
+        <button type="submit" className="btn btn-primary" disabled={unlink.busy || !!busy}>{busy === 'connect' ? 'Connecting…' : 'Connect'}</button>
       </form>
     </Card>
   );
@@ -482,6 +497,7 @@ export function ConflictsCard() {
 /* ---------------- Drive backups ---------------- */
 
 export function DriveCard() {
+  const disable = useAction();
   const s = useSync();
   const { toast, confirm } = useUI();
   const [open, setOpen] = useState(false);
@@ -490,7 +506,6 @@ export function DriveCard() {
   const [saved, setSaved] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  if (!s.connection) return null;
   const db = getDb();
   const on = s.backupStatus !== 'off';
 
@@ -512,8 +527,14 @@ export function DriveCard() {
   };
   const off = async () => {
     const ok = await confirm({ title: 'Turn off daily backups?', message: 'Backups already in Drive stay there. This device forgets its backup key; you’ll need the password to restore those backups.', confirmLabel: 'Turn off' });
-    if (ok) await turnOffDriveBackups(db);
+    if (!ok) return;
+    await disableDailyBackups(db);
+    toast('Daily backups turned off');
   };
+
+  const turnOff = <button type="button" className="btn" disabled={busy || disable.busy} onClick={() => void disable.run(off)}>Turn off</button>;
+  // Keep cleanup reachable even if disconnect succeeded but forgetting the backup key failed.
+  if (!s.connection) return on ? <Card title="Daily encrypted backups">Remove the remaining backup key on this device. {turnOff}</Card> : null;
 
   return (
     <Card title="Daily encrypted backups" action={on ? <StatusBadge tone="good">On</StatusBadge> : undefined}>
@@ -531,8 +552,8 @@ export function DriveCard() {
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className="btn" onClick={() => setOpen(true)}>Change password</button>
-          <button type="button" className="btn" onClick={() => void off()}>Turn off</button>
+          <button type="button" className="btn" disabled={disable.busy} onClick={() => setOpen(true)}>Change password</button>
+          {turnOff}
         </div>
       )}
     </Card>

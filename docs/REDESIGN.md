@@ -3,7 +3,7 @@
 Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Build Specs measurements. Mark complete with PR, test or device evidence. Keep owner additions distinct from the team plan.
 
 ## Visual work
-- [ ] 0A · Shared light and dark tokens, type, spacing, controls and launch handoff. Review 320–430px layouts and both themes.
+- [x] 0A · #54, v0.20.0 · Shared light and dark tokens, type, spacing, controls and launch handoff. Review 320–430px layouts and both themes.
 - [ ] 0B shell · Home, Activity, central Add, Analytics and Budget. Avatar opens You. Preserve old routes and scroll. Check clearance and direct shortcuts.
 - [ ] 0C · Safe to Spend, timeline, cash, comparable spending, payments and recent entries. Group crowded dates without hiding urgent items. Keep month-end labels until payday logic exists.
 - [ ] 0D · Inline heads-up, one actionable alert at a time, persistent unresolved obligations, no interruptions over drafts. Distinguish scheduled, partial, reversed and completed payments. No unsupported snooze promises.
@@ -26,7 +26,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [ ] H10 · Define forecasts, goal pace, notification read state, migration, old backups, sync compatibility and recovery before changing storage.
 
 ## Reliability and release
-- [ ] 1 · FEED-01–03. Inject failed writes, rapid taps, partial disconnect and Undo failures. Announce errors and deduplicate feedback.
+- [x] 1 · FEED-01–03. See write-feedback, notices and recurring component tests. Inject failed writes, rapid taps, partial disconnect and Undo failures. Announce errors and deduplicate feedback.
 - [ ] 2 · NAV-01/06. Match system Back and check edit history.
 - [ ] 3 · NAV-03, SHEET-02–04. Guard dirty work, focus, concurrent confirmations and updates.
 - [ ] 4 · NAV-02. Close picker, then top sheet, then route across all sheet types.

@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useAction } from '@/app/useAction';
+import { useState } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Field, Sheet } from '@/components/ui';
@@ -34,15 +35,11 @@ export function StatementSheet({ accountId, id, onClose }: { accountId: string; 
     notes: existing?.notes ?? '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
+  const { run, busy } = useAction();
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
   if (!acc) return null;
 
   async function save() {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
     const e: Record<string, string> = {};
     const m = (k: string, text: string, optional: boolean) => {
       if (optional && !text.trim()) return 0;
@@ -66,9 +63,6 @@ export function StatementSheet({ accountId, id, onClose }: { accountId: string; 
         for (const [k, v] of Object.entries(err.fields)) e[map[k] ?? k] = e[map[k] ?? k] ?? v;
         setErrors({ ...e });
       } else setErrors({ form: 'Couldn’t save the statement.' });
-    } finally {
-      lock.current = false;
-      setBusy(false);
     }
   }
 
@@ -91,8 +85,8 @@ export function StatementSheet({ accountId, id, onClose }: { accountId: string; 
 
   return (
     <Sheet open onClose={onClose} title={existing ? 'Edit statement' : `New statement · ${acc.name}`}
-      footer={<div className="flex gap-2">{existing && <button type="button" className="btn btn-danger" onClick={() => void remove()}>Delete</button>}<button type="button" className="btn btn-primary flex-1" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save statement'}</button></div>}>
-      <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); void save(); }} noValidate>
+      footer={<div className="flex gap-2">{existing && <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void run(remove)}>Delete</button>}<button type="button" className="btn btn-primary flex-1" disabled={busy} onClick={() => void run(save)}>{busy ? 'Saving…' : 'Save statement'}</button></div>}>
+      <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); void run(save); }} noValidate>
         <p className="muted text-sm">Copy these from your card statement. Earlier statements are kept as history.</p>
         {check && (
           <section aria-label="Check against your records" className="rounded-2xl border border-line p-3">
@@ -105,7 +99,7 @@ export function StatementSheet({ accountId, id, onClose }: { accountId: string; 
             {([['interest', 'Interest', check.interest], ['fees', 'Fees', check.fees]] as const).filter(([, , c]) => c.chargedMinor > 0).map(([key, label, c]) => (
               <div key={key} className="row mt-2 text-[15px]">
                 <span>{label} {fmt.money(c.chargedMinor, cur)} · {c.missingMinor > 0 ? <span className="text-warn">{fmt.money(c.missingMinor, cur)} not recorded</span> : 'recorded'}</span>
-                {c.missingMinor > 0 && <button type="button" className="btn" onClick={() => void post(key)}>Record {label.toLowerCase()}</button>}
+                {c.missingMinor > 0 && <button type="button" className="btn" disabled={busy} onClick={() => void run(() => post(key))}>Record {label.toLowerCase()}</button>}
               </div>
             ))}
           </section>
@@ -135,7 +129,7 @@ export function AdjustSheet({ accountId, onClose }: { accountId: string; onClose
   const [date, setDate] = useState(L.today);
   const [cleared, setCleared] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { run, busy } = useAction();
   if (!acc) return null;
   const liability = isLiabilityAccount(acc);
   const cur = acc.currencyCode;
@@ -147,23 +141,19 @@ export function AdjustSheet({ accountId, onClose }: { accountId: string; onClose
   const diff = preview.differenceMinor;
   const toggle = (id: string) => setCleared((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const save = async () => {
-    if (busy) return;
     if (!parsed) { setError('Enter the balance your bank shows.'); return; }
     if (!parsed.ok) { setError(parseMoneyMessage(parsed.error, cur)); return; }
-    setBusy(true);
     try {
       const r = await repo.reconcileAccount(getDb(), acc.id, bankMinor ?? 0, date, [...cleared], 'Reconciled with statement');
       toast(r.adjustmentId ? `Balance adjusted by ${fmt.money(Math.abs(diff), cur)}` : r.cleared ? 'Matched. Cleared entries updated' : 'Already matches. Nothing to adjust');
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t adjust the balance.');
-    } finally {
-      setBusy(false);
     }
   };
   const label = !parsed ? 'Set balance' : diff === 0 ? (cleared.size ? 'Mark cleared' : 'Already matches') : `Record adjustment of ${fmt.money(Math.abs(diff), cur)}`;
   return (
-    <Sheet open onClose={onClose} title={`Reconcile ${acc.name}`} footer={<button type="button" className="btn btn-primary w-full" disabled={busy || (!!parsed && diff === 0 && cleared.size === 0)} onClick={() => void save()}>{label}</button>}>
+    <Sheet open onClose={onClose} title={`Reconcile ${acc.name}`} footer={<button type="button" className="btn btn-primary w-full" disabled={busy || (!!parsed && diff === 0 && cleared.size === 0)} onClick={() => void run(save)}>{label}</button>}>
       <div className="flex flex-col gap-4">
         <p className="muted text-sm">Enter the balance your bank shows. Anything still different is recorded as a balance adjustment, which never counts as income or spending.</p>
         <MoneyField label={liability ? 'Amount owed per your statement' : 'Balance per your bank'} value={amount} onChange={(v) => { setAmount(v); setError(''); }} currency={cur} error={error} autoFocus />

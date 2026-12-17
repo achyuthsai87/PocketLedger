@@ -2,7 +2,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, Clock, Scale, Undo2, X } from 'lucide-react';
 import { Link } from 'react-router';
-import { useUI } from '@/app/ui';
+import { useAction } from '@/app/useAction';
+import { useUI, type ToastSpec } from '@/app/ui';
 import { SheetOpen } from '@/app/sheetOpen';
 import { BACK_STATE } from '@/app/scrollMemory';
 
@@ -262,23 +263,52 @@ function ConfirmDialog({ c }: { c: NonNullable<ReturnType<typeof useUI>['confirm
   );
 }
 
-export function Toaster() {
-  const { toasts, dismissToast } = useUI();
+function Notice({ item }: { item: ToastSpec }) {
+  const { dismissToast } = useUI();
+  const [focused, setFocused] = useState(false);
+  const { busy, run } = useAction();
+  const { id, message, tone, action } = item;
+  const remaining = useRef(tone === 'error' ? 7000 : action ? 8000 : 3200);
+  useEffect(() => {
+    if (focused) return;
+    const start = Date.now();
+    const timer = window.setTimeout(() => dismissToast(id), remaining.current);
+    return () => {
+      window.clearTimeout(timer);
+      remaining.current -= Date.now() - start;
+    };
+  }, [focused, id, dismissToast]);
+
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+148px)] z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6" aria-live="polite" role="status">
-      <AnimatePresence>
-        {toasts.map((t) => (
-          <motion.div key={t.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.2 }}
-            className={`pointer-events-auto flex min-h-12 max-w-md items-center gap-3 rounded-2xl px-4 py-2 shadow-xl ${t.tone === 'error' ? 'bg-bad text-btn-ink' : 'bg-btn text-btn-ink'}`}>
-            <span className="text-[15px]">{t.message}</span>
-            {t.action && (
-              <button type="button" className="min-h-9 rounded-lg bg-white/20 px-3 font-semibold" onClick={() => { dismissToast(t.id); void t.action?.run(); }}>
-                {t.action.label}
-              </button>
-            )}
-          </motion.div>
-        ))}
-      </AnimatePresence>
+    <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}
+      onFocus={() => setFocused(true)}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
+      className={`pointer-events-auto flex min-h-12 max-w-md items-center gap-3 rounded-2xl px-4 py-1 shadow-xl text-btn-ink ${tone === 'error' ? 'bg-bad' : 'bg-btn'}`}>
+      <button type="button" className="min-h-11 text-left text-[15px] wrap-anywhere" aria-label={`Dismiss: ${message}`} onClick={() => dismissToast(id)}>{message}</button>
+      {action && (
+        <button type="button" className="min-h-11 shrink-0 rounded-lg bg-white/20 px-3 font-semibold" disabled={busy}
+          onClick={() => void run(async () => {
+            dismissToast(id);
+            await action.run();
+          }, 'Undone')}>
+          {action.label}
+        </button>
+      )}
+    </motion.div>
+  );
+}
+
+export function Toaster() {
+  const { toasts } = useUI();
+  const visible = toasts.slice(0, 3);
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+148px)] z-[60] flex flex-col gap-2 px-4 lg:bottom-6">
+      <div className="flex flex-col items-center gap-2" role="status">
+        {visible.filter(t => t.tone !== 'error').map(t => <Notice key={t.id} item={t} />)}
+      </div>
+      <div className="flex flex-col items-center gap-2" role="alert">
+        {visible.filter(t => t.tone === 'error').map(t => <Notice key={t.id} item={t} />)}
+      </div>
     </div>
   );
 }

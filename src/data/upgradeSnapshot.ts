@@ -82,5 +82,5 @@ export async function readUpgradeSnapshot(): Promise<UpgradeSnapshot | null> {
 }
 
 export async function clearUpgradeSnapshot(): Promise<void> {
-  try { await Dexie.delete(SNAPSHOT_DB); } catch { /* nothing to clear */ }
+  await Dexie.delete(SNAPSHOT_DB);
 }

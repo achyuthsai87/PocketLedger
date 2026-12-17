@@ -1,3 +1,4 @@
+import { useAction } from '@/app/useAction';
 import { CreditCard, FlaskConical, Inbox, Landmark } from 'lucide-react';
 import { Link } from 'react-router';
 import { useMemo } from 'react';
@@ -24,6 +25,7 @@ export const REMINDER_TONE: Record<ReminderStatus, 'bad' | 'warn' | 'neutral'> =
 export function SampleBanner() {
   const { sampleActive } = useLedger();
   const { confirm, toast } = useUI();
+  const action = useAction();
   if (!sampleActive) return null;
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-warn/40 bg-warn-t p-3 text-sm">
@@ -32,12 +34,12 @@ export function SampleBanner() {
         <p className="font-semibold">You’re looking at sample data</p>
         <p className="muted">The “Sample” accounts and their entries are examples, not your finances.</p>
       </div>
-      <button type="button" className="btn min-h-9 px-3 text-sm" onClick={async () => {
+      <button type="button" className="btn min-h-9 px-3 text-sm" disabled={action.busy} onClick={() => void action.run(async () => {
         if (await confirm({ title: 'Remove sample data?', message: 'All sample accounts and their entries are deleted. Anything you added to your own accounts stays.', confirmLabel: 'Remove', danger: true })) {
           await removeSampleData(getDb());
           toast('Sample data removed');
         }
-      }}>Remove</button>
+      })}>Remove</button>
     </div>
   );
 }

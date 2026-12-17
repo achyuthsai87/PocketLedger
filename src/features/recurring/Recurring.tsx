@@ -1,3 +1,4 @@
+import { useAction } from '@/app/useAction';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { CalendarClock, Plus } from 'lucide-react';
@@ -95,12 +96,10 @@ function DueRow({ o }: { o: Occurrence }) {
   const [changing, setChanging] = useState(false);
   const [amount, setAmount] = useState(toInputString(rule.amountMinor, currency));
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useAction();
   const word = o.daysUntil === 0 ? 'Due today' : `${-o.daysUntil} day${o.daysUntil === -1 ? '' : 's'} overdue`;
 
   async function record() {
-    if (busy) return;
-    setBusy(true);
     setError('');
     try {
       let amountMinor: number | undefined;
@@ -113,15 +112,11 @@ function DueRow({ o }: { o: Occurrence }) {
       toast(`${rule.name} recorded`);
     } catch (e) {
       setError(e instanceof ValidationError ? e.message : 'That didn’t save. Nothing was changed.');
-    } finally { setBusy(false); }
+    }
   }
   async function skip() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await skipOccurrence(getDb(), rule.id, o.date);
-      toast(`${rule.name} skipped`, { action: { label: 'Undo', run: () => unskipOccurrence(getDb(), rule.id, o.date) } });
-    } catch { toast('That didn’t save. Nothing was changed.', { tone: 'error' }); } finally { setBusy(false); }
+    await skipOccurrence(getDb(), rule.id, o.date);
+    toast(`${rule.name} skipped`, { action: { label: 'Undo', run: () => unskipOccurrence(getDb(), rule.id, o.date) } });
   }
   return (
     <li className="space-y-2 py-3">
@@ -132,9 +127,9 @@ function DueRow({ o }: { o: Occurrence }) {
       {changing && <MoneyField label={`Amount for ${rule.name}`} id={`amt-${rule.id}-${o.date}`} value={amount} onChange={setAmount} currency={currency} />}
       {error && <p role="alert" className="text-[13px] text-bad">{error}</p>}
       <div className="flex gap-2">
-        <button type="button" className="btn btn-primary flex-1" onClick={record} disabled={busy} aria-label={`Record ${rule.name} for ${fmt.date(o.date)}`}>{rule.kind === 'income' ? 'Record income' : rule.kind === 'transfer' ? 'Record transfer' : 'Record payment'}</button>
-        <button type="button" className="btn" onClick={() => setChanging((v) => !v)} aria-expanded={changing}>{changing ? 'Usual amount' : 'Change amount'}</button>
-        <button type="button" className="btn btn-ghost" onClick={skip} disabled={busy} aria-label={`Skip ${rule.name} for ${fmt.date(o.date)}`}>Skip</button>
+        <button type="button" className="btn btn-primary flex-1" onClick={() => void run(record)} disabled={busy} aria-label={`Record ${rule.name} for ${fmt.date(o.date)}`}>{rule.kind === 'income' ? 'Record income' : rule.kind === 'transfer' ? 'Record transfer' : 'Record payment'}</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => setChanging((v) => !v)} aria-expanded={changing}>{changing ? 'Usual amount' : 'Change amount'}</button>
+        <button type="button" className="btn btn-ghost" onClick={() => void run(skip)} disabled={busy} aria-label={`Skip ${rule.name} for ${fmt.date(o.date)}`}>Skip</button>
       </div>
     </li>
   );
