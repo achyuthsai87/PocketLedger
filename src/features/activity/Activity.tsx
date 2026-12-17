@@ -31,7 +31,7 @@ function ChipGroup<T extends string>({ title, value, options, onChange, children
 type TypeFilter = 'all' | 'income' | 'spending' | 'transfers' | 'refunds' | 'pending';
 
 const TYPE_OPTIONS: { value: TypeFilter; label: string }[] = [
-  { value: 'all', label: 'All' }, { value: 'income', label: 'Income' }, { value: 'spending', label: 'Spending' },
+  { value: 'all', label: 'All' }, { value: 'spending', label: 'Spending' }, { value: 'income', label: 'Income' },
   { value: 'transfers', label: 'Transfers & payments' }, { value: 'refunds', label: 'Refunds' }, { value: 'pending', label: 'Pending' },
 ];
 
@@ -113,7 +113,7 @@ export function Activity() {
       <label className="relative block">
         <span className="sr-only">Search transactions</span>
         <Search className="pointer-events-none absolute left-5 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
-        <input type="search" className="input min-h-12 rounded-full border-transparent pl-12 text-[17px]" placeholder="Search merchant, amount or note" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" className="input min-h-12 rounded-full border-transparent pl-12 text-base" placeholder="Search merchant, amount or note" value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
       <div className="-mt-3 flex items-center gap-2 pb-1">
         <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 [scrollbar-width:none]" role="radiogroup" aria-label="Type">
@@ -164,8 +164,11 @@ export function Activity() {
         </dl>
       ))}
       <p className="muted -mb-4 -mt-3 px-1 text-[13px]" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
-      {items.length ? <TxList items={items} /> : (
-        <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}>{all.length ? 'Try a different search or clear the filters.' : 'Tap + to record your first income, expense or transfer.'}</EmptyState></Card>
+      {items.length ? <TxList items={items} swipe /> : (
+        <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}
+          action={all.length && (q || type !== 'all' || activeFilters) ? (
+            <button type="button" className="btn" onClick={() => { setQ(''); setType('all'); clear(); }}>Show all transactions</button>
+          ) : undefined}>{all.length ? 'Try a different search or clear the filters.' : 'Tap + to record your first income, expense or transfer.'}</EmptyState></Card>
       )}
     </Page>
   );

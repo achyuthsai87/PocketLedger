@@ -28,7 +28,11 @@ test('entry keeps the draft through category, account and date selection on a na
   await expect(page.locator('[data-stable-opening]')).toHaveAttribute('data-stable-opening', 'true');
   const dialog = page.getByRole('dialog');
   const button = (name: RegExp) => dialog.getByRole('button', { name });
+  const merchantTop = () => dialog.getByLabel('Merchant (optional)').evaluate(el =>
+    el.getBoundingClientRect().top - el.closest('form')!.getBoundingClientRect().top);
+  const beforeTyping = await merchantTop();
   await dialog.getByLabel('Amount', { exact: true }).pressSequentially('2480');
+  expect(await merchantTop()).toBeCloseTo(beforeTyping, 0);
   await button(/^All categories$/).click();
   await dialog.getByRole('searchbox').fill('health');
   await button(/^Health$/).click();

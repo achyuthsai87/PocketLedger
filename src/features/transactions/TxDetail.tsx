@@ -1,3 +1,4 @@
+import { useDeleteEntry } from './useDeleteEntry';
 import { Check, CheckCircle2, Copy, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
@@ -59,7 +60,8 @@ function HowRecorded({ lines }: { lines: Posting[] }) {
 export function TxDetail({ id, actions, onClose }: { id: string; actions?: boolean | undefined; onClose: () => void }) {
   const L = useLedger();
   const fmt = useFmt();
-  const { openSheet, toast, confirm } = useUI();
+  const { openSheet, toast } = useUI();
+  const remove = useDeleteEntry();
   const entry = L.state.entries.find((e) => e.id === id);
   if (!entry || entry.deletedAt || entry.kind === 'opening') return <Sheet open onClose={onClose} title="Entry"><p className="muted">This entry no longer exists.</p></Sheet>;
   const lines = L.state.postings.filter((p) => p.entryId === entry.id);
@@ -100,18 +102,6 @@ export function TxDetail({ id, actions, onClose }: { id: string; actions?: boole
   rows.push(['Added', fmt.time(entry.createdAt)]);
   if (entry.updatedAt !== entry.createdAt) rows.push(['Last changed', fmt.time(entry.updatedAt)]);
 
-  const remove = async () => {
-    const ok = await confirm({ title: 'Delete this entry?', message: entry.kind === 'transfer' ? 'The whole transfer is removed at once, from both accounts. You can undo or restore it from Recently deleted.' : 'It will be removed from balances and reports. You can undo or restore it from Recently deleted.', confirmLabel: 'Delete', danger: true });
-    if (!ok) return;
-    try {
-      const ids = await repo.deleteEntry(getDb(), entry.id);
-      onClose();
-      toast('Entry deleted', { action: { label: 'Undo', run: () => repo.restoreEntries(getDb(), ids) } });
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Couldn’t delete that entry.', { tone: 'error' });
-    }
-  };
-
   const markCleared = async () => {
     try {
       await repo.markCleared(getDb(), [entry.id]);
@@ -140,7 +130,7 @@ export function TxDetail({ id, actions, onClose }: { id: string; actions?: boole
             {canCopy && <button type="button" className="btn flex-1" onClick={copy}><Copy className="size-4" aria-hidden />Copy</button>}
             {canRefund && acct && <button type="button" className="btn flex-1" onClick={() => openSheet({ kind: 'entry', init: { mode: 'refund', accountId: acct.ledgerId, categoryId: cats[0]?.ledgerId, refundOfId: entry.id } })}><Undo2 className="size-4" aria-hidden />Record refund</button>}
           </div>
-          <button type="button" className="btn btn-danger w-full" onClick={() => void remove()}><Trash2 className="size-4" aria-hidden />Delete transaction</button>
+          <button type="button" className="btn btn-danger w-full" onClick={() => void remove(entry, onClose)}><Trash2 className="size-4" aria-hidden />Delete transaction</button>
           <p className="muted text-center text-xs">You can restore it from Recently deleted.</p>
         </div>
       }>

@@ -157,3 +157,43 @@
   .dock:has(:nth-child(4)[aria-current]) { --offset: 300%; }
   .dock:has(:nth-child(5)[aria-current]) { --offset: 400%; }
 }
+
+.activity-row { position: relative; overflow: hidden; isolation: isolate; }
+.activity-row + .activity-row { border-top: 1px solid var(--line); }
+.activity-row > button {
+  background-color: var(--card);
+  transform: translateX(var(--drag, 0px));
+  transition: transform 180ms ease-out;
+}
+.activity-row[data-open=true] > button { transform: translateX(var(--drag, calc(-1 * var(--reveal)))); }
+.activity-row[data-dragging=true] > button { transition: none; }
+.activity-actions {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -1;
+  width: var(--reveal);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.activity-actions button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.activity-actions svg { width: 20px; height: 20px; }
+
+/* Keep the transaction identifiable beside the exposed actions. */
+.activity-row[data-open=true] > button {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding-left: calc(var(--reveal) + 14px);
+  gap: 2px;
+}
+.activity-row[data-open=true] :is([role=img], .tx-copy > :last-child) { display: none; }
+.activity-row[data-open=true] .tx-copy { flex: none; max-width: 100%; }
+.activity-row[data-open=true] .tx-copy > :first-child { -webkit-line-clamp: 1; font-size: 14px; }
+.activity-row[data-open=true] .tx-value { max-width: 100%; text-align: left; }
