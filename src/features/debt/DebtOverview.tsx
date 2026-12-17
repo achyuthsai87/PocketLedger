@@ -21,8 +21,8 @@ export function DebtOverview() {
   const fmt = useFmt();
   const { openSheet } = useUI();
   const base = L.base;
-  const debts = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode === base);
-  const otherCur = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode !== base);
+  const debts = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode === base).sort((a, b) => a.sortOrder - b.sortOrder);
+  const otherCur = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode !== base).sort((a, b) => a.sortOrder - b.sortOrder);
   const month = periodContaining('month', L.today, L.prefs);
   const year = periodContaining('year', L.today);
   const t = L.totals.get(base);

@@ -113,7 +113,7 @@ export function Activity() {
       </label>
       <div className="-mx-[var(--gutter)] -mt-3 flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1">
         <div className="flex flex-none gap-2" role="radiogroup" aria-label="Type">
-          {TYPE_OPTIONS.map((o) => <button key={o.value} type="button" role="radio" aria-checked={type === o.value} className="chip flex-none" aria-pressed={type === o.value} onClick={() => setType(o.value)}>{o.label}</button>)}
+          {TYPE_OPTIONS.map((o) => <button key={o.value} type="button" role="radio" aria-checked={type === o.value} className="chip flex-none" onClick={() => setType(o.value)}>{o.label}</button>)}
         </div>
         <button type="button" className="chip relative flex-none px-3" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)}>
           <SlidersHorizontal className="size-[18px]" aria-hidden /><span className="sr-only">Filters{activeFilters ? `, ${activeFilters} on` : ''}</span>
@@ -154,7 +154,7 @@ export function Activity() {
           {([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-[#6ad3a4]'], ['Moved', totals.movedMinor, '']] as const).map(([label, v, cls]) => (
             <div key={label} className="relative z-[1] flex min-w-0 flex-col-reverse">
               <dt className="text-[12px] text-hero-muted">{label}</dt>
-              <dd className={`truncate text-[17px] font-bold ${cls}`}>{fmt.money(v, totals.currency)}</dd>
+              <dd className={`text-[17px] leading-tight [overflow-wrap:anywhere] font-bold ${cls}`}>{fmt.money(v, totals.currency)}</dd>
             </div>
           ))}
         </dl>

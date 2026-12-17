@@ -189,7 +189,7 @@ export function Categories() {
               ) : (
                 <>
                   <IconTile tone={c.isArchived ? 'neutral' : c.type === 'income' ? 'good' : 'accent'}><Icon className="size-5" aria-hidden /></IconTile>
-                  <button type="button" className={`min-w-0 flex-1 text-left [font:var(--type-row)] ${c.isArchived ? 'muted line-through' : ''}`} onClick={() => setEditing({ id: c.id, name: c.name })} aria-label={`Rename ${c.name}`}><span className="block truncate">{c.name}</span>{c.systemKey ? <span className="muted block text-[12px]">Used for debt reports</span> : null}</button>
+                  <button type="button" className={`min-w-0 flex-1 text-left [font:var(--type-row)] ${c.isArchived ? 'muted line-through' : ''}`} onClick={() => setEditing({ id: c.id, name: c.name })} aria-label={`Rename ${c.name}`}><span className="block break-words">{c.name}</span>{c.systemKey ? <span className="muted block text-[12px]">Used for debt reports</span> : null}</button>
                   {c.type === 'expense' && (
                     <button type="button" role="switch" aria-checked={isEssentialCategory(c)} className={`min-h-10 rounded-full border px-3 text-[13px] font-semibold ${isEssentialCategory(c) ? 'border-accent bg-accent/10 text-accent' : 'border-line text-ink2'}`} onClick={() => void act(() => repo.setCategoryEssential(getDb(), c.id, !isEssentialCategory(c)), isEssentialCategory(c) ? `${c.name} is no longer essential` : `${c.name} marked essential`)} aria-label={`${c.name}: essential spending`}>
                       Essential

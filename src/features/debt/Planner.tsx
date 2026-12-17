@@ -21,7 +21,7 @@ export function Planner() {
   const fmt = useFmt();
   const currencies = [...new Set(L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && (L.balances.get(a.id) ?? 0) < 0).map((a) => a.currencyCode))];
   const [currency, setCurrency] = useState(currencies.includes(L.base) ? L.base : currencies[0] ?? L.base);
-  const debts = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode === currency && (L.balances.get(a.id) ?? 0) < 0);
+  const debts = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode === currency && (L.balances.get(a.id) ?? 0) < 0).sort((a, b) => a.sortOrder - b.sortOrder);
   const [edits, setEdits] = useState<Record<string, Partial<Row>>>({});
   const [strategy, setStrategy] = useState<PayoffStrategy>('avalanche');
   const [extra, setExtra] = useState('');
