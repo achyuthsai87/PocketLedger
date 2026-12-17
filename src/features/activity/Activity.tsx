@@ -70,7 +70,7 @@ export function Activity() {
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink2" aria-hidden />
         <input type="search" className="input pl-9" placeholder="Search merchant, note, category or amount" value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="Type">
+      <div className="-mx-[var(--gutter)] flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1" role="radiogroup" aria-label="Type">
         {TYPE_OPTIONS.map((o) => <button key={o.value} type="button" role="radio" aria-checked={type === o.value} className="chip flex-none" aria-pressed={type === o.value} onClick={() => setType(o.value)}>{o.label}</button>)}
       </div>
       {showFilters && (

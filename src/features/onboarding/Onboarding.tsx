@@ -17,7 +17,7 @@ export function Onboarding() {
     <main className="mx-auto flex min-h-full max-w-md flex-col justify-center gap-6 px-5 py-10">
       <div>
         <div className="mb-4 grid size-14 place-items-center rounded-2xl bg-btn text-btn-ink"><Landmark className="size-7" aria-hidden /></div>
-        <h1 className="text-[30px] font-bold leading-tight tracking-tight">Welcome to PocketLedger</h1>
+        <h1 className="page-title">Welcome to PocketLedger</h1>
         <p className="muted mt-2 text-[15px]">Track what you own, owe, earn, spend and save, with balances calculated exactly from what you record.</p>
       </div>
       <div className="flex gap-3 rounded-2xl border border-line bg-card p-4 text-sm">
