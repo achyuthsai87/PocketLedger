@@ -1,3 +1,4 @@
+import { useAction } from '@/app/useAction';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Archive, ArchiveRestore, Download, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
@@ -201,7 +202,8 @@ export function Categories() {
 export function Deleted() {
   const L = useLedger();
   const fmt = useFmt();
-  const { toast, confirm } = useUI();
+  const { confirm, toast } = useUI();
+  const action = useAction();
   const deleted = L.state.entries.filter((e) => e.deletedAt && e.kind !== 'opening').sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? ''));
   const lines = linesByEntry(L.state.postings);
   const restore = async (e: JournalEntry) => {
@@ -225,16 +227,16 @@ export function Deleted() {
                   <span className="block truncate font-medium">{names.get(e.id) ?? 'Entry'}</span>
                   <span className="muted block text-[13px]">{fmt.money(entryAmount(e, lines.get(e.id) ?? []), entryCurrency(e, lines.get(e.id) ?? []))} · {fmt.date(e.date, 'short')} · deleted {fmt.time(e.deletedAt as string)}</span>
                 </span>
-                <button type="button" className="btn" onClick={() => void restore(e)}><RotateCcw className="size-4" aria-hidden />Restore</button>
+                <button type="button" className="btn" disabled={action.busy} onClick={() => void action.run(() => restore(e))}><RotateCcw className="size-4" aria-hidden />Restore</button>
               </li>
             ))}
           </ul>
-          <button type="button" className="btn btn-danger mt-3" onClick={async () => {
+          <button type="button" className="btn btn-danger mt-3" disabled={action.busy} onClick={() => void action.run(async () => {
             if (await confirm({ title: 'Delete these permanently?', message: 'They can’t be restored afterwards. Everything else is unaffected.', confirmLabel: 'Delete permanently', danger: true })) {
               const n = await repo.purgeDeleted(getDb());
               toast(`${n} ${n === 1 ? 'entry' : 'entries'} permanently deleted`);
             }
-          }}><Trash2 className="size-4" aria-hidden />Delete permanently</button>
+          })}><Trash2 className="size-4" aria-hidden />Delete permanently</button>
         </Card>
       ) : <Card><EmptyState icon={<Trash2 className="size-6" aria-hidden />} title="Nothing deleted">Deleted entries stay here, out of every total, until you remove them permanently.</EmptyState></Card>}
     </Page>
@@ -242,7 +244,8 @@ export function Deleted() {
 }
 
 export function About() {
-  const { toast, confirm } = useUI();
+  const { confirm, toast } = useUI();
+  const action = useAction();
   const nav = useNavigate();
   return (
     <Page title="Privacy & about" back="/more">
@@ -263,14 +266,20 @@ export function About() {
       </Card>
       <Card title="Erase all data">
         <p className="muted text-sm">Permanently deletes every account, entry, statement, category change and setting on this device, and disconnects Google here. Your Google Sheet, Drive backups and any backup files you saved are not affected.</p>
-        <button type="button" className="btn btn-danger mt-3" onClick={async () => {
+        <button type="button" className="btn btn-danger mt-3" disabled={action.busy} onClick={() => void action.run(async () => {
           if (await confirm({ title: 'Erase everything?', message: 'This can’t be undone. Export a backup first if you might need this data.', confirmLabel: 'Erase all data', danger: true, requireText: 'DELETE' })) {
             await repo.clearAllData(getDb());
-            await clearUpgradeSnapshot();
+            try {
+              await clearUpgradeSnapshot();
+            } catch {
+              toast('Device data erased, but the upgrade snapshot could not be removed.', { tone: 'error' });
+              nav('/');
+              return;
+            }
             toast('All data erased');
             nav('/');
           }
-        }}>Erase all data</button>
+        })}>Erase all data</button>
       </Card>
     </Page>
   );

@@ -1,3 +1,4 @@
+import { useAction } from '@/app/useAction';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { FlaskConical, Landmark, ShieldCheck, Upload } from 'lucide-react';
@@ -11,6 +12,7 @@ import { SUPPORTED_CURRENCIES } from '@/domain/money';
 
 export function Onboarding() {
   const L = useLedger();
+  const currency = useAction();
   const { openSheet, toast } = useUI();
   const [busy, setBusy] = useState(false);
   return (
@@ -25,13 +27,16 @@ export function Onboarding() {
         <p>No sign-up. Your data is saved in this browser on this device. It goes nowhere unless you connect your own Google Sheet for sync and backups.</p>
       </div>
       <Field label="Main currency" htmlFor="ob-cur" hint="You can add accounts in other currencies later.">
-        <select id="ob-cur" className="input" value={L.settings.baseCurrency} onChange={(e) => void repo.updateSettings(getDb(), { baseCurrency: e.target.value })}>
+        <select id="ob-cur" className="input" value={L.settings.baseCurrency} disabled={busy || currency.busy} onChange={(e) => {
+          const baseCurrency = e.currentTarget.value;
+          void currency.run(() => repo.updateSettings(getDb(), { baseCurrency }));
+        }}>
           {SUPPORTED_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </Field>
       <div className="flex flex-col gap-2">
-        <button type="button" className="btn btn-primary min-h-12" onClick={() => openSheet({ kind: 'account' })}>Add my first account</button>
-        <button type="button" className="btn min-h-12" disabled={busy} onClick={async () => {
+        <button type="button" className="btn btn-primary min-h-12" disabled={busy || currency.busy} onClick={() => openSheet({ kind: 'account' })}>Add my first account</button>
+        <button type="button" className="btn min-h-12" disabled={busy || currency.busy} onClick={async () => {
           setBusy(true);
           try {
             await loadSampleData(getDb(), L.today, L.settings.baseCurrency);

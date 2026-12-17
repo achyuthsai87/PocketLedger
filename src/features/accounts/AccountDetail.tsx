@@ -1,3 +1,4 @@
+import { useAction } from '@/app/useAction';
 import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Archive, ArchiveRestore, LineChart, Pencil, Plus, Receipt, Scale, Trash2, Wallet } from 'lucide-react';
@@ -33,6 +34,7 @@ export function AccountDetail() {
   const fmt = useFmt();
   const nav = useNavigate();
   const { openSheet, confirm, toast } = useUI();
+  const action = useAction();
   const acc = L.accountsById.get(id);
   const items = useMemo(() => (acc ? buildItems(L, { accountId: acc.id }) : []), [L, acc]);
   if (!acc) return <Page title="Account" back="/accounts"><Card><p className="muted">This account no longer exists.</p></Card></Page>;
@@ -214,7 +216,7 @@ export function AccountDetail() {
               {hs.differenceMinor !== 0 ? (
                 <div className="mt-3 rounded-xl bg-chip px-3 py-2 text-sm">
                   <p>Your holdings add up to {fmt.money(hs.valueMinor, cur)}, but this account’s recorded balance is {fmt.money(bal, cur)} ({fmt.money(Math.abs(hs.differenceMinor), cur)} {hs.differenceMinor > 0 ? 'higher' : 'lower'}). Net worth uses the recorded balance.</p>
-                  <button type="button" className="btn mt-2" onClick={() => void syncBalance()}>Set balance to {fmt.money(hs.valueMinor, cur)}</button>
+                  <button type="button" className="btn mt-2" disabled={action.busy} onClick={() => void action.run(syncBalance)}>Set balance to {fmt.money(hs.valueMinor, cur)}</button>
                 </div>
               ) : <p className="muted mt-3 text-[13px]">Holdings match the account’s recorded balance.</p>}
             </>
@@ -239,8 +241,8 @@ export function AccountDetail() {
       </Card>
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn" onClick={() => void archive()}>{acc.isArchived ? <ArchiveRestore className="size-4" aria-hidden /> : <Archive className="size-4" aria-hidden />}{acc.isArchived ? 'Unarchive' : 'Archive'}</button>
-        {!used && <button type="button" className="btn btn-danger" onClick={() => void remove()}><Trash2 className="size-4" aria-hidden />Delete account</button>}
+        <button type="button" className="btn" disabled={action.busy} onClick={() => void action.run(archive)}>{acc.isArchived ? <ArchiveRestore className="size-4" aria-hidden /> : <Archive className="size-4" aria-hidden />}{acc.isArchived ? 'Unarchive' : 'Archive'}</button>
+        {!used && <button type="button" className="btn btn-danger" disabled={action.busy} onClick={() => void action.run(remove)}><Trash2 className="size-4" aria-hidden />Delete account</button>}
       </div>
     </Page>
   );

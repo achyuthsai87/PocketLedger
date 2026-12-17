@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { UIProvider } from '@/app/ui';
@@ -7,6 +7,7 @@ import { ConfirmHost, Toaster } from '@/components/ui';
 import { LedgerProvider } from '@/app/ledger';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
+import * as recurring from '@/data/recurring';
 import { saveRule } from '@/data/recurring';
 import { addDays, todayIn } from '@/domain/dates';
 import { Recurring } from '@/features/recurring/Recurring';
@@ -95,4 +96,23 @@ describe('Bills & recurring', () => {
     expect(screen.queryByText(/Due now/)).toBeNull();
     expect(within(screen.getByRole('button', { name: 'Edit recurring: Rent' })).getByText(/paused/)).toBeInTheDocument();
   });
+});
+
+it('blocks a second record or skip on the same occurrence during a write', async () => {
+  await saveRule(getDb(), rule(), { today });
+  const record = vi.spyOn(recurring, 'confirmOccurrence');
+  const skip = vi.spyOn(recurring, 'skipOccurrence');
+  try {
+    renderScreen();
+    const pay = await screen.findByRole('button', { name: /^Record Rent for/ });
+    const pass = screen.getByRole('button', { name: /^Skip Rent for/ });
+    act(() => { pay.click(); pay.click(); pass.click(); });
+    await screen.findByText('Rent recorded');
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(skip).not.toHaveBeenCalled();
+    expect(await getDb().entries.filter(e => e.kind === 'expense').count()).toBe(1);
+  } finally {
+    record.mockRestore();
+    skip.mockRestore();
+  }
 });

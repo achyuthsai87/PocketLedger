@@ -57,8 +57,16 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const toast = useCallback((message: string, opts: Omit<ToastSpec, 'id' | 'message'> = {}) => {
     const id = ++seq.current;
-    setToasts((t) => [...t.slice(-2), { id, message, ...opts }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), opts.action ? 6000 : 3200);
+    setToasts((current) => {
+      const tone = opts.tone ?? 'default';
+      // A fresh id restarts the timer and binds the latest Undo.
+      const next = current.filter(t => t.message !== message || t.tone !== tone);
+      next.push({ ...opts, id, message, tone });
+      // Queue excess errors. Never resurface stale successes after a failure.
+      const errors = next.filter(t => t.tone === 'error');
+      const slots = 3 - errors.length;
+      return slots > 0 ? [...next.filter(t => t.tone !== 'error').slice(-slots), ...errors] : errors;
+    });
   }, []);
   const confirm = useCallback((c: ConfirmSpec) => {
     setConfirmSpec(c);

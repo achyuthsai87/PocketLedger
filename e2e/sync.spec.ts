@@ -120,9 +120,18 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   await page.getByLabel('Backup password (at least 10 characters)').fill('a long backup password');
   await page.getByLabel('Repeat backup password').fill('a long backup password');
   await page.getByLabel(/I’ve saved this password/).check();
-  await page.getByRole('button', { name: 'Turn on daily backups' }).click();
-  await expect(page.getByText('Backup saved to Google Drive')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('Backup completed').first()).toBeVisible();
+  const before = [...await page.getByRole('status').allInnerTexts(), ...await page.getByRole('alert').allInnerTexts()].join(' | ');
+  const turnOn = page.getByRole('button', { name: 'Turn on daily backups' });
+  const box = await turnOn.boundingBox();
+  await turnOn.click();
+  const afterOne = [...await page.getByRole('status').allInnerTexts(), ...await page.getByRole('alert').allInnerTexts()].join(' | ');
+  // The status line stays; the "Backup saved" notice goes after a few seconds, and on a busy runner the encryption
+  // can hold the page up long enough for it to come and go between checks. So wait for what stays.
+  await expect(page.getByText('Backup completed').first()).toBeVisible({ timeout: 30_000 }).catch(async (e: Error) => {
+    // Say what the page showed, so a failure on a runner we can't open is still readable.
+    const body = await page.locator('body').innerText();
+    throw new Error(`${e.message}\n--- before click: [${before}] button box ${JSON.stringify(box)} viewport ${JSON.stringify(page.viewportSize())}; right after: [${afterOne}] ---\n--- page text ---\n${(() => { const t = body; const i = t.indexOf('Daily encrypted'); return t.slice(Math.max(i, 0), Math.max(i, 0) + 2500) + '\n--- notices ---\n' + t.slice(-600); })()}`);
+  });
   const files = script.drive.live(/^PocketLedger_/).map((f) => f.name);
   expect(files.filter((n) => /^PocketLedger_\d{4}-\d{2}-\d{2}\.json$/.test(n))).toHaveLength(1);
   expect(files).toContain('PocketLedger_latest.json');
@@ -150,7 +159,7 @@ test('a second device loads the sheet; a record changed on both asks which to ke
   await b.getByLabel('Name for this device').fill('Laptop');
   await b.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(b.getByText('Connected. Review the sheet’s data below before downloading it.')).toBeVisible();
-  await b.getByRole('button', { name: 'Review the sheet’s data' }).click();
+  await b.getByRole('button', { name: 'Review the sheet’s data', exact: true }).click();
   await expect(b.getByText(/including 1 credit card/)).toBeVisible();
   await b.getByRole('button', { name: 'Download to this device' }).click();
   await b.getByRole('alertdialog').getByRole('button', { name: 'Download', exact: true }).click();
@@ -227,7 +236,7 @@ test('changing the secret on one device: the other asks for the new one and carr
   await connect(a);
   await expect(a.getByText('Connected. Your records are now in the sheet.')).toBeVisible();
   await connect(b);
-  await b.getByRole('button', { name: 'Review the sheet’s data' }).click();
+  await b.getByRole('button', { name: 'Review the sheet’s data', exact: true }).click();
   await b.getByRole('button', { name: 'Download to this device' }).click();
   await b.getByRole('alertdialog').getByRole('button', { name: 'Download', exact: true }).click();
   await expect(b.getByRole('status').getByText('This device now matches the sheet')).toBeVisible();
