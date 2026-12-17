@@ -36,6 +36,25 @@ describe('money parsing uses integer minor units and currency precision', () => 
     expect(ok('99999999999999999')).toBe('too_large');
   });
 
+  it('refuses letters inside a number instead of dropping them', () => {
+    expect(ok('1e3')).toBe('invalid');
+    expect(ok('1O0')).toBe('invalid'); // letter O typed for a zero
+    expect(ok('10O')).toBe('invalid');
+    expect(ok('CHF 12.50', 'CHF')).toBe(1250);
+    expect(ok('12.50 EUR', 'EUR', 'en-US')).toBe(1250);
+    expect(ok('US$5')).toBe(500);
+    expect(ok('12€', 'EUR', 'de-DE')).toBe(1200);
+  });
+
+  it('reads Indian lakh grouping and Swiss apostrophes', () => {
+    expect(ok('1,23,456', 'INR', 'en-IN')).toBe(12345600);
+    expect(ok('₹1,23,456.50', 'INR', 'en-IN')).toBe(12345650);
+    expect(ok('12,34,56,789', 'INR', 'en-IN')).toBe(123456789_00);
+    expect(ok('1,23,45', 'INR', 'en-IN')).toBe('invalid');
+    expect(ok('CHF 1’234.50', 'CHF', 'de-CH')).toBe(123450);
+    expect(ok("1'234.50", 'CHF', 'de-CH')).toBe(123450);
+  });
+
   it('formats from exact decimal strings', () => {
     expect(toDecimalString(-1999, 'USD')).toBe('-19.99');
     expect(toDecimalString(5, 'USD')).toBe('0.05');

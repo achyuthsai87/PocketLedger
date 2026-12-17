@@ -91,10 +91,12 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
     };
   }, []);
   const now = useClock();
+  const settings = useMemo(() => (data ? viewSettings(data.settings) : null), [data]);
+  // The clock ticks every minute, but balances and totals only need recomputing when the date changes.
+  const today = settings ? todayIn(settings.timeZone, new Date(now)) : null;
 
   const value = useMemo<Ledger | null>(() => {
-    if (!data) return null;
-    const settings = viewSettings(data.settings);
+    if (!data || !settings || !today) return null;
     const tracking = settings.tracking;
     const state = tracking ? trackedState(data.state, tracking) : data.state;
     const plans = tracking ? trackedPlans(data.plans, tracking) : data.plans;
@@ -102,7 +104,6 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
     const recurring = !tracking ? data.recurring : data.recurring.filter(r => ids.has(r.accountId) && (!r.toAccountId || ids.has(r.toAccountId)));
     const holdings = !tracking ? data.holdings : data.holdings.filter(h => ids.has(h.accountId));
     const savedFilters = data.savedFilters;
-    const today = todayIn(settings.timeZone, new Date(now));
     return {
       state,
       fullState: data.state,
@@ -121,7 +122,7 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
       totals: totalsByCurrency(state),
       sampleActive: state.accounts.some((a) => a.isSample),
     };
-  }, [data, now]);
+  }, [data, settings, today]);
 
   if (openFailed) throw openFailed;
   if (!value) return <>{fallback}</>;
