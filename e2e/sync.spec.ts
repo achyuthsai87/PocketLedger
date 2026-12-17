@@ -125,7 +125,8 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   // can hold the page up long enough for it to come and go between checks. So wait for what stays.
   await expect(page.getByText('Backup completed').first()).toBeVisible({ timeout: 30_000 }).catch(async (e: Error) => {
     // Say what the page showed, so a failure on a runner we can't open is still readable.
-    throw new Error(`${e.message}\n--- page text ---\n${(await page.locator('body').innerText()).slice(0, 3000)}`);
+    const body = await page.locator('body').innerText();
+    throw new Error(`${e.message}\n--- page text ---\n${(() => { const t = body; const i = t.indexOf('Daily encrypted'); return t.slice(Math.max(i, 0), Math.max(i, 0) + 2500) + '\n--- notices ---\n' + t.slice(-600); })()}`);
   });
   const files = script.drive.live(/^PocketLedger_/).map((f) => f.name);
   expect(files.filter((n) => /^PocketLedger_\d{4}-\d{2}-\d{2}\.json$/.test(n))).toHaveLength(1);
