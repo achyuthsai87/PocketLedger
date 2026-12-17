@@ -4,10 +4,12 @@ import { useNavigate, useParams } from 'react-router';
 import { Archive, ArchiveRestore, LineChart, Pencil, Plus, Receipt, Scale, Trash2, Wallet } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Card, EmptyState, Page, ProgressBar, Stat, StatusBadge } from '@/components/ui';
+import { Card, EmptyState, Page, Stat, StatusBadge } from '@/components/ui';
+import { HeroAmount } from '@/components/HeroAmount';
+import { HeroStat } from '@/components/HeroStat';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { cardSnapshot, chargesForDebt, utilizationLevel, paymentsToDebt, statementProgress, statementsFor, STATEMENT_STATUS_LABEL, type StatementStatus } from '@/domain/debt';
+import { cardSnapshot, chargesForDebt, utilizationLevel, UTILIZATION_LABEL, paymentsToDebt, statementProgress, statementsFor, STATEMENT_STATUS_LABEL, type StatementStatus } from '@/domain/debt';
 import { periodContaining } from '@/domain/dates';
 import { accountHasEntries, linesByEntry } from '@/domain/journal';
 import { balanceBreakdown } from '@/domain/ledger';
@@ -57,6 +59,9 @@ export function AccountDetail() {
   const ov = meta.liability ? cardOverview(acc, L.state, bal, L.today, L.settings.reminderLeadDays) : null;
   const used = accountHasEntries(acc.id, L.state, { includeDeleted: true });
   const owed = -bal;
+  const level = snap ? utilizationLevel(snap.utilization) : null;
+  const repaid = d.originalAmountMinor ? Math.max(0, Math.min(1, 1 - owed / d.originalAmountMinor)) : 0;
+  const heroAmount = fmt.money(meta.liability ? Math.abs(owed) : bal, cur);
   const isInvestment = meta.cls === 'investment';
   const hs = isInvestment ? holdingsSummary(L.holdings.filter((h) => h.accountId === acc.id), bal) : null;
   const syncBalance = async () => {
@@ -89,36 +94,47 @@ export function AccountDetail() {
 
   return (
     <Page title={acc.name} back="/accounts" action={<button type="button" className="btn btn-ghost px-3" onClick={() => openSheet({ kind: 'account', id: acc.id })} aria-label="Edit account"><Pencil className="size-5" aria-hidden /></button>}>
-      <Card>
-        <p className="muted text-sm">{meta.label}{acc.institutionLabel ? ` · ${acc.institutionLabel}` : ''}{d.last4 ? ` · •••• ${d.last4}` : ''}{acc.isArchived ? ' · Archived' : ''}</p>
-        <p className="muted mt-3 text-sm">{meta.liability ? (owed >= 0 ? 'Current balance owed' : 'In credit') : 'Balance'}</p>
-        <p className="tnum text-[38px] font-bold leading-tight tracking-tight">{fmt.money(meta.liability ? Math.abs(owed) : bal, cur)}</p>
-        {avail !== bal && <p className="muted text-[13px]">Including pending: {fmt.money(meta.liability ? -avail : avail, cur)}</p>}
-        {snap && (
-          <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
-            <div className="grid grid-cols-2 gap-3">
-              <Stat label="Credit limit" value={snap.limitMinor === null ? 'Not set' : fmt.money(snap.limitMinor, cur)} />
-              <Stat label="Available credit" value={snap.availableMinor === null ? '—' : fmt.money(snap.availableMinor, cur)} tone={snap.availableMinor !== null && snap.availableMinor < 0 ? 'bad' : undefined} />
-            </div>
-            <div>
-              <div className="row mb-1 text-sm"><span>Card utilization</span><span className="tnum font-semibold">{snap.utilization === null ? 'Unavailable' : fmt.pct(snap.utilization)}</span></div>
-              <ProgressBar value={snap.utilization} tone={utilizationTone(snap.utilization)} label="Card utilization" />
-              <p className="muted mt-1 text-[12px]">{snap.utilization === null ? 'Add a credit limit to see utilization.' : 'Balance ÷ credit limit for this card. It is not a credit score.'}</p>
-            </div>
+      <section className="hero" aria-labelledby="account-hero">
+        <div className="relative z-[1]">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <p id="account-hero" className="text-[13px] font-semibold text-hero-muted">{meta.liability ? (owed >= 0 ? 'Owed now' : 'In credit') : 'Balance'}</p>
+            {snap && level && <span className={`hero-chip ${level === 'very_high' ? 'bad' : level === 'high' ? 'warn' : 'good'}`}>{UTILIZATION_LABEL[level]}</span>}
           </div>
-        )}
-        {meta.liability && !isCard && d.originalAmountMinor ? (
-          <div className="mt-4 border-t border-line pt-4">
-            <div className="row mb-1 text-sm"><span>Repaid of {fmt.money(d.originalAmountMinor, cur)}</span><span className="tnum font-semibold">{fmt.pct(Math.max(0, Math.min(1, 1 - owed / d.originalAmountMinor)))}</span></div>
-            <ProgressBar tone="good" value={1 - owed / d.originalAmountMinor} label="Loan repaid" />
-          </div>
-        ) : null}
-        <div className="mt-4 flex flex-wrap gap-2">
-          {meta.liability && <button type="button" className="btn btn-primary" onClick={pay} disabled={acc.isArchived}><Wallet className="size-4" aria-hidden />Record payment</button>}
-          {isCard && <button type="button" className="btn" onClick={() => openSheet({ kind: 'statement', accountId: acc.id })}><Receipt className="size-4" aria-hidden />Add statement</button>}
-          <button type="button" className="btn" onClick={() => openSheet({ kind: 'adjust', accountId: acc.id })}><Scale className="size-4" aria-hidden />Reconcile</button>
+          <HeroAmount text={heroAmount} currency={cur} className="mt-1" />
+          <p className="mt-2 text-[14px] text-hero-muted">{meta.label}{acc.institutionLabel ? ` · ${acc.institutionLabel}` : ''}{d.last4 ? ` · •••• ${d.last4}` : ''}{acc.isArchived ? ' · Archived' : ''}</p>
+          {snap && (
+            <>
+              <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Card utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={snap.utilization === null ? undefined : Math.round(Math.min(snap.utilization, 1) * 100)}>
+                <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff8a80]' : level === 'high' ? 'bg-[#f2b867]' : 'bg-hero-muted'}`} style={{ width: `${Math.min(Math.max(snap.utilization ?? 0, 0), 1) * 100}%` }} />
+              </div>
+              <div className="mt-2 flex justify-between gap-2 text-[12px] text-hero-muted">
+                <span>Card utilization <strong className="tnum text-white">{snap.utilization === null ? 'Unavailable' : fmt.pct(snap.utilization)}</strong></span>
+                {snap.limitMinor !== null && <span className="tnum whitespace-nowrap">of {fmt.money(snap.limitMinor, cur)} limit</span>}
+              </div>
+            </>
+          )}
+          {meta.liability && !isCard && d.originalAmountMinor ? (
+            <>
+              <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Loan repaid" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(repaid * 100)}>
+                <div className="h-full rounded-full bg-[#6ad3a4]" style={{ width: `${repaid * 100}%` }} />
+              </div>
+              <p className="mt-2 text-[12px] text-hero-muted">Repaid <strong className="tnum text-white">{fmt.pct(repaid)}</strong> of {fmt.money(d.originalAmountMinor, cur)}</p>
+            </>
+          ) : null}
+          {(avail !== bal || snap) && (
+            <div className="mt-3">
+              {avail !== bal && <HeroStat label="Including pending" value={fmt.money(meta.liability ? -avail : avail, cur)} />}
+              {snap && <HeroStat label="Available credit" value={snap.availableMinor === null ? 'Set a credit limit' : fmt.money(snap.availableMinor, cur)} />}
+            </div>
+          )}
+          {snap && <p className="mt-2 text-[12px] text-hero-muted">{snap.utilization === null ? 'Add a credit limit to see utilization.' : 'Balance ÷ credit limit for this card. It is not a credit score.'}</p>}
         </div>
-      </Card>
+      </section>
+      <div className="flex flex-wrap gap-2">
+        {meta.liability && <button type="button" className="btn btn-primary" onClick={pay} disabled={acc.isArchived}><Wallet className="size-4" aria-hidden />Record payment</button>}
+        {isCard && <button type="button" className="btn" onClick={() => openSheet({ kind: 'statement', accountId: acc.id })}><Receipt className="size-4" aria-hidden />Add statement</button>}
+        <button type="button" className="btn" onClick={() => openSheet({ kind: 'adjust', accountId: acc.id })}><Scale className="size-4" aria-hidden />Reconcile</button>
+      </div>
 
       {meta.liability && (
         <Card title="Debt details">

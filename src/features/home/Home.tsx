@@ -20,6 +20,8 @@ import { SafeToSpendCard, useSafeToSpend } from './SafeToSpendCard';
 import { NotificationBell } from '@/features/notifications/Notifications';
 import { PrioritiesCard } from './PrioritiesCard';
 import { SyncNotice } from './SyncNotice';
+import { SpendSparkline } from './SpendSparkline';
+import { spendingByDay } from '@/domain/monthStory';
 
 export const REMINDER_LABEL: Record<ReminderStatus, string> = { overdue: 'Overdue', due_today: 'Due today', due_soon: 'Due soon', upcoming: 'Upcoming' };
 export const REMINDER_TONE: Record<ReminderStatus, 'bad' | 'warn' | 'neutral'> = { overdue: 'bad', due_today: 'warn', due_soon: 'warn', upcoming: 'neutral' };
@@ -74,6 +76,7 @@ export function Home() {
   const base = L.base;
   const others = [...L.totals.values()].filter((x) => x.currency !== base);
   const o = useMemo(() => financialOverview(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
+  const byDay = useMemo(() => spendingByDay(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
   const items = useMemo(() => buildItems(L), [L]);
   const r = useSafeToSpend();
   const name = L.settings.ownerName?.trim();
@@ -126,8 +129,8 @@ export function Home() {
             <span className="truncate text-[14px] font-semibold">Available cash</span>
             <HeroAmount text={fmt.money(cashMinor, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
             <dl className="tnum mt-2 space-y-0.5 text-[14px]">
-              <div className="flex justify-between gap-2"><dt className="muted">Checking</dt><dd className="min-w-0 text-right [overflow-wrap:anywhere]">{fmt.money(o.checkingMinor, base)}</dd></div>
-              <div className="flex justify-between gap-2"><dt className="muted">Cash</dt><dd className="min-w-0 text-right [overflow-wrap:anywhere]">{fmt.money(o.cashOnHandMinor, base)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Checking</dt><dd className="ml-auto max-w-full text-right break-words">{fmt.money(o.checkingMinor, base)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Cash</dt><dd className="ml-auto max-w-full text-right break-words">{fmt.money(o.cashOnHandMinor, base)}</dd></div>
             </dl>
             <span className="muted mt-auto border-t border-line pt-2 text-[13px]">Excludes savings</span>
           </Link>
@@ -135,6 +138,7 @@ export function Home() {
             <span className="truncate text-[14px] font-semibold">{monthName}</span>
             <HeroAmount text={fmt.money(o.month.spending, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
             {o.month.refunds > 0 && <span className="muted mt-1 text-[13px]">after {fmt.money(o.month.refunds, base)} in refunds</span>}
+            <SpendSparkline s={byDay} />
             <span className="mt-auto border-t border-line pt-2 text-[13px]">
               {change === null ? <span className="muted">Nothing last month to compare</span> : <>
                 <strong className={`tnum font-semibold ${change > 0 ? 'text-warn' : 'text-good'}`}>{fmt.money(change, base, { signDisplay: 'exceptZero' })}</strong>

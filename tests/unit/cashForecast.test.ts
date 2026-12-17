@@ -135,3 +135,22 @@ describe('cash forecast', () => {
     expect(addDays(f.from, 0)).toBe(TODAY);
   });
 });
+
+describe('spending by day', () => {
+  it('runs this month to today and last month by day, ending at the month totals', async () => {
+    const { spendingByDay } = await import('@/domain/monthStory');
+    const { b, chk } = setup();
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 5_000, date: '2026-12-03', categoryId: 'sys-dining' });
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 2_000, date: '2026-12-10', categoryId: 'sys-dining' });
+    const s = spendingByDay(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS);
+    expect(s.days).toBe(31);
+    expect(s.current).toHaveLength(10);
+    expect(s.current[1]).toBe(0);
+    expect(s.current[2]).toBe(5_000);
+    expect(s.current[9]).toBe(7_000);
+    expect(s.previous).toHaveLength(30);
+    expect(s.previous[18]).toBe(0);
+    expect(s.previous[19]).toBe(93_000); // groceries on Nov 20
+    expect(spendingByDay(new Book().state, 'USD', TODAY, DEFAULT_PERIOD_PREFS).previous).toEqual([]);
+  });
+});

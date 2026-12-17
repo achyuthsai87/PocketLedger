@@ -5,7 +5,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 ## Visual work
 - [x] 0A · #54, v0.20.0 · Shared light and dark tokens, type, spacing, controls and launch handoff. Review 320–430px layouts and both themes.
 - [x] 0B shell · v0.21.0, decision 50 · Home, Activity, central Add, Analytics and Budget. Avatar opens You. Old routes, scroll memory and Back order covered by the browser suites.
-- [x] 0C · v0.21.0 · Safe to Spend runway, cash and month-spending tiles, payments before month end and recent entries. Same-day items share one runway marker; overdue items sit at Today. Month-end labels kept until payday logic exists. Spending sparkline deferred: it needs a daily series in the domain layer.
+- [x] 0C · v0.21.0 · Safe to Spend runway, cash and month-spending tiles, payments before month end and recent entries. Same-day items share one runway marker; overdue items sit at Today. Month-end labels kept until payday logic exists. Spending sparkline built in v0.28.0 (decision 58).
 - [x] 0D · v0.22.0, decision 51 · Floating alert one at a time for late, due today and estimates to check; heads-up inline; bell and Notifications keep unresolved items until the journal resolves them; deferred over any open layer. Remaining amounts cover partial payments and reversals reopen reminders. No snooze. See reminder-popup component tests.
 - [x] 0E · v0.23.0, decision 52 · Activity, search, filters, entry and details. Filter sheet with chip groups and a live count, totals strip, label-left entry rows with a centred amount, detail header with status chip and merchant month stats. Cents, paise, splits, refunds, payment links and pending states unchanged. See merchant-summary unit tests.
 - [x] 0E · v0.24.0, decision 53 · Analytics explains changes inline. Insights adds evidence and actions. Remove repetitive charts. Use progress and forecasts appropriately across Budget, Goals and Plan. Plan's payday views built in v0.27.0 (decision 57). See month-story unit tests.
@@ -17,7 +17,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - Fix inconsistencies while building rather than copying them. See decision 50.
 - Keep the native number input for amounts; restyle around it.
 - Mockup copy (names, versions, sample amounts) is illustrative. The greeting uses the synced Settings name.
-- Reminders are in-app only. Face ID lock: explore. Hide amounts in app switcher and Wi-Fi-only backup: dropped. Cushion: with payday (H8), built in v0.26.0.
+- Reminders are in-app only. Face ID lock: not built (decision 58). Pinch-zoom: stays off. Hide amounts in app switcher and Wi-Fi-only backup: dropped. Cushion: with payday (H8), built in v0.26.0.
 
 ## Owner requirement · currency setup
 - [ ] Start with no mode and no currency selected. Never infer either from locale, timezone or location. Require an explicit choice before continuing personal setup.
