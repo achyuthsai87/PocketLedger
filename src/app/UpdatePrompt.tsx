@@ -1,3 +1,4 @@
+import { useLayerCount } from './modalLayer';
 import { ArrowUpCircle } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useLedger } from './ledger';
@@ -11,6 +12,7 @@ export function UpdatePrompt() {
   const u = useUpdates();
   const { settings } = useLedger();
   const reduce = useReducedMotion() || settings.reducedMotion === 'reduce';
+  if (useLayerCount()) return null;
   const show = u.ready && !u.dismissed;
   return (
     <AnimatePresence>

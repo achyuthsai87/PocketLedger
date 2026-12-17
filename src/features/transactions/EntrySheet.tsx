@@ -1,3 +1,4 @@
+import { useDirty } from '@/app/modalLayer';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronRight, FileText, Plus, SlidersHorizontal, Store, Trash2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -68,6 +69,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
       trigger.focus({ preventScroll: true });
     }
   }, [picker, trigger]);
+  const dirty = useDirty(f);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -242,7 +244,7 @@ export function EntrySheet({ init, editId, onClose }: { init?: EntryFormInit; ed
   </>;
   const extra = [f.pending && 'Pending', f.splitOn && 'Split', f.notes && 'Note', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
   return (
-    <Sheet open entry={picker ? 'picker' : 'form'} onClose={picker ? back : onClose} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
+    <Sheet open dirty={dirty} busy={busy} entry={picker ? 'picker' : 'form'} onClose={picker ? back : onClose} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
       footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
       {picker && <div tabIndex={-1} ref={panel} className="outline-none">
         {picker === 'date' ? <>

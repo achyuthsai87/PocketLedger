@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom';
+import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, Clock, Scale, Undo2, X } from 'lucide-react';
@@ -176,10 +178,20 @@ export function StatusBadge({ tone, children }: { tone: 'good' | 'warn' | 'bad' 
 
 /* ---------- overlays ---------- */
 
-export function Sheet({ open: openProp, onClose, title, children, footer, entry }: { entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry }: { dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
   const ctxOpen = useContext(SheetOpen);
   const open = openProp && ctxOpen;
   const ref = useRef<HTMLDivElement>(null);
+  const { confirm } = useUI();
+  const requestClose = async () => {
+    if (busy) return;
+    if (dirty && entry !== 'picker' && !(await confirm({
+      title: 'Discard changes?', message: 'Your unsaved changes will be lost.',
+      cancelLabel: 'Keep editing', confirmLabel: 'Discard', danger: true,
+    }))) return;
+    onClose();
+  };
+  useModalLayer(ref, open, requestClose, dirty, busy);
   const [view, setView] = useState<{ top: number; height: number } | null>(null);
   // While a sheet is open the page behind it stays put. On iPhone the keyboard doesn't shrink the page, so Safari
   // scrolls it to reveal the field: follow the visible area instead and keep the sheet inside it.
@@ -205,31 +217,24 @@ export function Sheet({ open: openProp, onClose, title, children, footer, entry 
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
     const t = window.setTimeout(() => {
       const sheet = ref.current;
-      if (!sheet || sheet.contains(document.activeElement)) return;
+      if (!sheet || sheet.closest('[inert]') || document.activeElement !== sheet) return;
       sheet.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
     }, 60);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      window.clearTimeout(t);
-      prev?.focus?.({ preventScroll: true });
-    };
-  }, [open, onClose]);
-  return (
+    return () => window.clearTimeout(t);
+  }, [open]);
+  return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-x-0 z-40 overflow-hidden" role="presentation" style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
-          <motion.div className="absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={onClose} />
-          <motion.div ref={ref} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
+        <div data-overlay className="fixed inset-x-0 z-40 overflow-hidden" role="presentation" style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
+          <motion.div className="absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={requestClose} />
+          <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
             style={entry ? { '--entry-top': `${view?.top ?? 0}px` } as CSSProperties : undefined}
             className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-card shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'tween', duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}>
             <div className="row h-14 flex-none touch-none border-b border-line px-2">
-              <button type="button" className="btn btn-ghost" onClick={onClose} aria-label={entry === "picker" ? "Back" : "Close"}>{entry === "picker" ? <ChevronLeft aria-hidden /> : <X className="size-5" aria-hidden />}</button>
+              <button type="button" className="btn btn-ghost" onClick={requestClose} aria-label={entry === "picker" ? "Back" : "Close"}>{entry === "picker" ? <ChevronLeft aria-hidden /> : <X className="size-5" aria-hidden />}</button>
               <h2 className="h2 truncate">{title}</h2>
               <span className="w-[52px]" />
             </div>
@@ -238,22 +243,24 @@ export function Sheet({ open: openProp, onClose, title, children, footer, entry 
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>, document.body
   );
 }
 
 export function ConfirmHost() {
   const { confirmSpec: c } = useUI();
-  return <AnimatePresence>{c && <ConfirmDialog key={`${c.title}|${c.message}`} c={c} />}</AnimatePresence>;
+  return c && <ConfirmDialog key={c.id} c={c} />;
 }
 
 function ConfirmDialog({ c }: { c: NonNullable<ReturnType<typeof useUI>['confirmSpec']> }) {
   const { resolveConfirm } = useUI();
+  const ref = useRef<HTMLDivElement>(null);
+  useModalLayer(ref, true, () => resolveConfirm(false));
   const [typed, setTyped] = useState('');
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center p-6" role="presentation">
+    <div data-overlay className="fixed inset-0 z-[90] grid place-items-center p-6" role="presentation">
       <motion.div className="absolute inset-0 bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => resolveConfirm(false)} />
-      <motion.div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg"
+      <motion.div ref={ref} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg"
         className="relative w-full max-w-sm rounded-[22px] bg-card p-5 shadow-2xl" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.16 }}>
         <h2 id="confirm-title" className="text-lg font-semibold">{c.title}</h2>
         <p id="confirm-msg" className="muted mt-1 text-[15px]">{c.message}</p>
@@ -264,7 +271,7 @@ function ConfirmDialog({ c }: { c: NonNullable<ReturnType<typeof useUI>['confirm
           </div>
         )}
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" className="btn" onClick={() => resolveConfirm(false)} autoFocus>Cancel</button>
+          <button type="button" className="btn" onClick={() => resolveConfirm(false)} data-initial>{c.cancelLabel ?? 'Cancel'}</button>
           <button type="button" className={`btn ${c.danger ? 'btn-danger' : 'btn-primary'}`} disabled={!!c.requireText && typed.trim().toUpperCase() !== c.requireText} onClick={() => resolveConfirm(true)}>
             {c.confirmLabel ?? 'Confirm'}
           </button>
@@ -279,23 +286,24 @@ function Notice({ item }: { item: ToastSpec }) {
   const [focused, setFocused] = useState(false);
   const { busy, run } = useAction();
   const { id, message, tone, action } = item;
+  const blocked = useLayerCount() > 0;
   const remaining = useRef(tone === 'error' ? 7000 : action ? 8000 : 3200);
   useEffect(() => {
-    if (focused) return;
+    if (focused || (blocked && action)) return;
     const start = Date.now();
     const timer = window.setTimeout(() => dismissToast(id), remaining.current);
     return () => {
       window.clearTimeout(timer);
       remaining.current -= Date.now() - start;
     };
-  }, [focused, id, dismissToast]);
+  }, [focused, id, dismissToast, blocked, action]);
 
   return (
-    <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}
+    <motion.div inert={blocked && !!action} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}
       onFocus={() => setFocused(true)}
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
       className={`pointer-events-auto flex min-h-12 max-w-md items-center gap-3 rounded-2xl px-4 py-1 shadow-xl text-btn-ink ${tone === 'error' ? 'bg-bad' : 'bg-btn'}`}>
-      <button type="button" className="min-h-11 text-left text-[15px] wrap-anywhere" aria-label={`Dismiss: ${message}`} onClick={() => dismissToast(id)}>{message}</button>
+      <button disabled={blocked} type="button" className="min-h-11 text-left text-[15px] wrap-anywhere" aria-label={`Dismiss: ${message}`} onClick={() => dismissToast(id)}>{message}</button>
       {action && (
         <button type="button" className="min-h-11 shrink-0 rounded-lg bg-white/20 px-3 font-semibold" disabled={busy}
           onClick={() => void run(async () => {

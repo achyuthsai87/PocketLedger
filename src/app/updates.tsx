@@ -1,3 +1,5 @@
+import { anyDirty, anyBusy, draftRevision } from './modalLayer';
+import { useUI } from './ui';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
@@ -116,12 +118,24 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
    * fallback, because on iPhone the page isn't always told that control
    * changed; after the reload the new version is the one that answers.
    */
+  const { confirm } = useUI();
   const apply = useCallback(async () => {
+    if (applying || anyBusy()) return;
+    if (anyDirty() && !(await confirm({
+      title: 'Discard changes and update?', message: 'Updating reloads PocketLedger and clears your unsaved changes.',
+      confirmLabel: 'Discard and update', cancelLabel: 'Keep editing', danger: true,
+    }))) return;
+    const approved = draftRevision();
     setApplying(true);
     let done = false;
     const reload = () => {
       if (done) return;
       done = true;
+      // A sheet could open while the service worker is activating.
+      if (anyBusy() || (anyDirty() && approved !== draftRevision())) {
+        setApplying(false);
+        return;
+      }
       window.location.reload();
     };
     try {
@@ -137,7 +151,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     } catch {
       reload();
     }
-  }, []);
+  }, [applying, confirm]);
 
   const ready = needRefresh || waiting;
   const value = useMemo<Updates>(() => ({
