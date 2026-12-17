@@ -73,11 +73,19 @@
 @container entry (max-width: 430px) {
   [data-entry=picker] .entry-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
-/* The keyboard can resize the viewport halfway through the sheet slide.
-   Paint the final background from frame one, keeping the tap target intact. */
-@media (max-width: 36rem) {
-  [role=presentation]:has(> [data-entry]) { background: var(--bg); }
-  [role=presentation]:has(> [data-entry]) > :first-child { background: transparent; }
+/* Keep the originating screen visible behind the sheet from the first
+   frame. The sheet itself stays opaque when it fills the keyboard viewport. */
+[data-entry-backdrop] {
+  background-color: rgb(34 25 51 / 24%);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+}
+[data-theme=dark] [data-entry-backdrop] { background-color: rgb(9 6 18 / 45%); }
+@media (prefers-reduced-transparency: reduce) {
+  [data-entry-backdrop] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 /* A floating sheet needs room above the corners. Once the keyboard
    shortens the visible phone viewport, fill it without exposing the scrim.
@@ -104,22 +112,23 @@
   [data-entry] > :nth-child(3) { padding-block: 3px 6px; }
   [data-entry] .btn-primary { min-height: 46px; }
   .entry-form { gap: 4px; }
-  .entry-form .items-baseline input { font-size: 38px; line-height: 1.2; }
-  .entry-form .entry-row { min-height: 44px; padding-block: 0; }
+  .entry-form .items-baseline :is(input, span[aria-hidden]) { font-size: 38px; }
+  .entry-form .items-baseline input { line-height: 1.2; }
+  [data-entry] .entry-form .entry-row { min-height: 44px; padding-block: 0; }
   .entry-form .entry-grid button { padding-block: 4px; gap: 3px; min-height: 55px; }
   .entry-form .entry-icon { width: 28px; height: 28px; border-radius: 9px; }
   .entry-form .entry-icon svg { width: 18px; height: 18px; }
 }
 
 /* Form rows read label-left: a muted label column, the value beside it. */
-.entry-form .entry-row { min-height: 54px; padding-inline: 16px; gap: 0; font-weight: 400; color: var(--ink2); }
+.entry-form .entry-row { min-height: 50px; padding-inline: 14px; gap: 0; font-weight: 400; color: var(--ink2); }
 .entry-form .entry-row > svg:first-child { display: none; }
 .entry-form .entry-row > strong, .entry-form .entry-row > input {
   margin-left: 0; flex: 1; max-width: none; padding-left: 12px; text-align: left;
   font-size: 16px; font-weight: 500; color: var(--ink);
 }
 .entry-form .entry-row > :is(strong, input):not(:first-child) { min-width: 0; }
-.entry-form .entry-row { display: grid; grid-template-columns: 96px minmax(0,1fr) auto; text-align: left; justify-items: start; }
+.entry-form .entry-row { display: grid; grid-template-columns: minmax(76px, 28%) minmax(0,1fr) auto; text-align: left; justify-items: start; }
 .entry-form .entry-row > svg:last-child { justify-self: end; }
 .entry-form .entry-row > .sr-only { position: absolute; }
 .entry-form .entry-row > input::placeholder { color: var(--ink2); opacity: .7; }

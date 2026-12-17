@@ -33,6 +33,7 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
   const canChoose = autoCents && exp === 2;
   const cents = canChoose && automatic;
   const instruction = hint ?? (canChoose && !value ? (automatic ? '1250 → 12.50' : '1250 → 1,250.00') : undefined);
+  const caption = big && canChoose;
   // Only shift digits that were typed into an empty field. Pasted, prefilled
   // and manually edited amounts keep their literal decimal representation.
   const typed = useRef({ digits: '', display: '' });
@@ -77,7 +78,7 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
       data-autofocus={autoFocus ? '' : undefined}
       onChange={change}
       className={big
-        ? 'tnum absolute inset-0 w-full min-w-0 bg-transparent text-[52px] font-extrabold leading-none tracking-tight caret-accent outline-none placeholder:text-ink2/40'
+        ? 'tnum absolute inset-0 w-full min-w-0 bg-transparent text-[46px] font-bold leading-none tracking-tight caret-accent outline-none placeholder:text-ink2/40'
         : 'input tnum pl-8'}
     />
   );
@@ -85,21 +86,25 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
     <div className="flex flex-col">
       <label htmlFor={fid} className={big ? 'sr-only' : 'label'}>{label}</label>
       <div className={big ? 'flex items-baseline justify-center gap-0.5 pt-4 pb-2' : 'relative'}>
-        <span aria-hidden className={big ? 'text-[52px] font-extrabold leading-none tracking-tight' : 'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink2'}>{symbolFor(currency)}</span>
+        <span aria-hidden className={big ? 'text-[46px] font-bold leading-none tracking-tight' : 'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink2'}>{symbolFor(currency)}</span>
         {big ? (
           <span className="relative inline-block max-w-[78%]">
-            <span aria-hidden className="tnum invisible block overflow-hidden whitespace-pre text-[52px] font-extrabold leading-none tracking-tight">{(value || ph) + ' '}</span>
+            <span aria-hidden className="tnum invisible block overflow-hidden whitespace-pre text-[46px] font-bold leading-none tracking-tight">{(value || ph) + ' '}</span>
             {input}
           </span>
         ) : input}
       </div>
       {big && <span className="sr-only">{label}</span>}
+      <div className={caption ? 'grid min-h-11 place-items-center' : 'contents'}>
       {canChoose && !value && !error ? (
         <button type="button" className="muted min-h-11 self-center text-[13px]" aria-pressed={automatic}
           onClick={() => { setAutomatic(!automatic); document.getElementById(fid)?.focus(); }}>
-          <span className="font-semibold underline">Auto decimal {automatic ? 'on' : 'off'}</span> · <span id={`${fid}-msg`}>{instruction}</span>
+          <span className="font-medium underline underline-offset-2">Auto decimal {automatic ? 'on' : 'off'}</span> · <span id={`${fid}-msg`}>{instruction}</span>
         </button>
+      ) : caption && value && !error ? (
+        <span className="muted text-[13px]">{currency}</span>
       ) : (error || instruction) && <p id={`${fid}-msg`} role={error ? 'alert' : undefined} className={`mt-1 text-[13px] ${error ? 'text-bad' : 'muted'} ${big ? 'text-center' : ''}`}>{error ?? instruction}</p>}
+      </div>
     </div>
   );
 }

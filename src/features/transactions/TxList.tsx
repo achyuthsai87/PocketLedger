@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { Pencil, Trash2 } from 'lucide-react';
+import { useDeleteEntry } from './useDeleteEntry';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { motion } from 'motion/react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
@@ -51,15 +53,15 @@ export function TxRow({ item }: { item: ActivityItem }) {
       }}
       className="select-none [-webkit-touch-callout:none] flex min-h-[74px] w-full items-center gap-2.5 px-[var(--card-pad)] py-2.5 text-left active:bg-chip lg:hover:bg-chip [&+&]:before:absolute [&+&]:before:inset-x-[var(--card-pad)] [&+&]:before:top-0 [&+&]:before:border-t [&+&]:before:border-line relative">
       <TxIcon kind={item.kind} pending={item.pending} />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="tx-copy flex min-w-0 flex-1 flex-col">
         <span className={`line-clamp-2 [overflow-wrap:anywhere] [font:var(--type-row)] ${item.pending ? 'text-ink2' : ''}`}>{item.title}</span>
-        <span className="muted truncate text-[13px]">
+        <span className="muted line-clamp-2 [overflow-wrap:anywhere] text-[13px]">
           {item.pending && <span className="mr-1 rounded-md bg-chip px-1.5 py-px text-[13px] font-semibold text-ink2">Pending</span>}
           {item.kind === 'refund' && <span className="font-semibold text-good">Refund · </span>}
           {item.subtitle || kindLabel(item.kind)}
         </span>
       </span>
-      <span className={`tnum whitespace-nowrap [font:var(--type-row)] ${amountClass(item)}`}>
+      <span className={`tx-value tnum max-w-[48%] text-right [overflow-wrap:anywhere] [font:var(--type-row)] ${amountClass(item)}`}>
         <span className="sr-only">{kindLabel(item.kind)}: </span>{together && <span className="muted block text-right text-xs">{item.currency}</span>}{item.sign}{fmt.money(item.amountMinor, item.currency)}
       </span>
     </button>
@@ -67,7 +69,7 @@ export function TxRow({ item }: { item: ActivityItem }) {
 }
 
 /** Rows grouped under date headings, each day in its own card with the day's net beside the date. */
-export function TxList({ items, limit, dated = true }: { items: ActivityItem[]; limit?: number; dated?: boolean }) {
+export function TxList({ items, limit, dated = true, swipe = false }: { swipe?: boolean; items: ActivityItem[]; limit?: number; dated?: boolean }) {
   const fmt = useFmt();
   const { today } = useLedger();
   const shown = limit ? items.slice(0, limit) : items;
@@ -90,10 +92,103 @@ export function TxList({ items, limit, dated = true }: { items: ActivityItem[]; 
               <span>{relative ? <><strong className="font-semibold">{relative}</strong><span className="muted"> · {fmt.date(date, 'weekday')}</span></> : <strong className="font-semibold">{fmt.date(date, 'weekday')}</strong>}</span>
               {net && <span className={`tnum ${net.amountMinor > 0 ? 'font-semibold text-good' : 'muted'}`}>{fmt.money(net.amountMinor, net.currency, { signDisplay: 'exceptZero' })}</span>}
             </h3>
-            <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{list.map((it) => <TxRow key={it.key} item={it} />)}</div>
+            <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{list.map(it => swipe ? <SwipeRow key={it.key} item={it} /> : <TxRow key={it.key} item={it} />)}</div>
           </motion.section>
         );
       })}
+    </div>
+  );
+}
+
+const REVEAL = 144;
+
+/** Horizontal movement reveals buttons only. Vertical panning stays with the browser. */
+function SwipeRow({ item }: { item: ActivityItem }) {
+  const { openSheet } = useUI();
+  const remove = useDeleteEntry();
+  const [open, setOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const gesture = useRef<{ x: number; y: number; id: number; dragging: boolean } | null>(null);
+  const suppressTap = useRef(false);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(e: Event) {
+      if (!row.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        row.current?.querySelector('button')?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('scroll', dismiss, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('scroll', dismiss, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  function finish() {
+    gesture.current = null;
+    setDragging(false);
+    row.current?.style.removeProperty('--drag');
+  }
+
+  return (
+    <div ref={row} className="activity-row" style={{ '--reveal': REVEAL + 'px' } as CSSProperties} data-open={open} data-dragging={dragging}
+      onPointerDown={e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        suppressTap.current = false;
+        if (e.clientX < 22 || e.clientX > window.innerWidth - 22) return;
+        gesture.current = { x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false };
+        const button = e.currentTarget.querySelector('button');
+        button?.setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={e => {
+        const g = gesture.current;
+        if (!g || g.id !== e.pointerId) return;
+        const dx = e.clientX - g.x;
+        const dy = e.clientY - g.y;
+        if (!g.dragging) {
+          if (Math.hypot(dx, dy) <= 10) return;
+          suppressTap.current = true;
+          if (Math.abs(dx) < Math.abs(dy) * 1.4) return finish();
+          g.dragging = true;
+          setDragging(true);
+        }
+        const offset = Math.max(-REVEAL, Math.min(0, dx - (open ? REVEAL : 0)));
+        e.currentTarget.style.setProperty('--drag', offset + 'px');
+      }}
+      onPointerCancel={finish}
+      onLostPointerCapture={finish}
+      onPointerUp={e => {
+        const g = gesture.current;
+        if (g?.id !== e.pointerId) return;
+        if (g.dragging) setOpen(open ? e.clientX - g.x < 36 : g.x - e.clientX >= 44);
+        finish();
+      }}
+      onClickCapture={e => {
+        if ((e.target as Element).closest('.activity-actions')) return;
+        if (suppressTap.current && e.detail) e.stopPropagation();
+        else if (open) { e.stopPropagation(); setOpen(false); }
+      }}>
+      <TxRow item={item} />
+      {(open || dragging) && <div className="activity-actions" inert={!open}
+        onPointerDown={e => e.stopPropagation()}>
+        <button type="button" className="bg-btn text-btn-ink" onClick={() => {
+          setOpen(false);
+          openSheet({ kind: 'entry', editId: item.entry.id });
+        }}><Pencil aria-hidden />Edit</button>
+        <button type="button" className="bg-bad-t text-bad" onClick={() => {
+          setOpen(false);
+          void remove(item.entry);
+        }}><Trash2 aria-hidden />Delete</button>
+      </div>}
     </div>
   );
 }

@@ -11,10 +11,11 @@ test('entry keeps the draft through category, account and date selection on a na
       const sheet = document.querySelector('[data-entry="form"]');
       if (sheet) {
         const host = sheet.parentElement!;
-        const bg = getComputedStyle(document.body).backgroundColor;
-        const scrim = getComputedStyle(host.firstElementChild!);
-        samples.push(getComputedStyle(host).backgroundColor === bg &&
-          scrim.backgroundColor === 'rgba(0, 0, 0, 0)');
+        const scrim = getComputedStyle(host.querySelector('[data-entry-backdrop]')!);
+        const transparent = 'rgba(0, 0, 0, 0)';
+        samples.push(getComputedStyle(host).backgroundColor === transparent &&
+          scrim.opacity === '1' && scrim.backgroundColor.startsWith('rgba(') &&
+          scrim.backgroundColor !== transparent);
         if (samples.length === 5) {
           host.dataset.stableOpening = String(samples.every(Boolean));
           return;
@@ -26,10 +27,17 @@ test('entry keeps the draft through category, account and date selection on a na
   });
   await openAdd(page);
   await expect(page.locator('[data-stable-opening]')).toHaveAttribute('data-stable-opening', 'true');
+  const backdrop = page.locator('[data-entry-backdrop]');
+  await expect(backdrop).toHaveCSS('backdrop-filter', 'blur(9px)');
   const dialog = page.getByRole('dialog');
   const button = (name: RegExp) => dialog.getByRole('button', { name });
+  const merchantTop = () => dialog.getByLabel('Merchant (optional)').evaluate(el =>
+    el.getBoundingClientRect().top - el.closest('form')!.getBoundingClientRect().top);
+  const beforeTyping = await merchantTop();
   await dialog.getByLabel('Amount', { exact: true }).pressSequentially('2480');
+  expect(await merchantTop()).toBeCloseTo(beforeTyping, 0);
   await button(/^All categories$/).click();
+  await expect(backdrop).toHaveCSS('backdrop-filter', 'blur(9px)');
   await dialog.getByRole('searchbox').fill('health');
   await button(/^Health$/).click();
   await button(/^Paid from/).click();
@@ -45,6 +53,7 @@ test('entry keeps the draft through category, account and date selection on a na
   await expect(dialog).toHaveCSS('border-top-left-radius', '0px');
   await expect(dialog).toHaveCSS('border-top-right-radius', '0px');
   await expect(dialog).toHaveCSS('box-shadow', 'none');
+  await expect(dialog).toHaveCSS('background-color', await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor));
   await expect.poll(() => dialog.evaluate(el => [0, innerWidth - 1].every(x =>
     el.contains(document.elementFromPoint(x, 0))))).toBe(true);
   await expect(button(/^Save expense.*24\.80/)).toBeInViewport();
