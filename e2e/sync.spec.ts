@@ -120,18 +120,12 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   await page.getByLabel('Backup password (at least 10 characters)').fill('a long backup password');
   await page.getByLabel('Repeat backup password').fill('a long backup password');
   await page.getByLabel(/I’ve saved this password/).check();
-  const before = [...await page.getByRole('status').allInnerTexts(), ...await page.getByRole('alert').allInnerTexts()].join(' | ');
+  // The three animated sync notices can cross the button between pointer down and up.
+  await expect(page.getByRole('button', { name: /^Dismiss: (The sheet matches|Sync paused|Sync resumed)/ })).toHaveCount(0, { timeout: 10_000 });
   const turnOn = page.getByRole('button', { name: 'Turn on daily backups' });
-  const box = await turnOn.boundingBox();
+  await turnOn.evaluate(el => el.scrollIntoView({ block: 'center' }));
   await turnOn.click();
-  const afterOne = [...await page.getByRole('status').allInnerTexts(), ...await page.getByRole('alert').allInnerTexts()].join(' | ');
-  // The status line stays; the "Backup saved" notice goes after a few seconds, and on a busy runner the encryption
-  // can hold the page up long enough for it to come and go between checks. So wait for what stays.
-  await expect(page.getByText('Backup completed').first()).toBeVisible({ timeout: 30_000 }).catch(async (e: Error) => {
-    // Say what the page showed, so a failure on a runner we can't open is still readable.
-    const body = await page.locator('body').innerText();
-    throw new Error(`${e.message}\n--- before click: [${before}] button box ${JSON.stringify(box)} viewport ${JSON.stringify(page.viewportSize())}; right after: [${afterOne}] ---\n--- page text ---\n${(() => { const t = body; const i = t.indexOf('Daily encrypted'); return t.slice(Math.max(i, 0), Math.max(i, 0) + 2500) + '\n--- notices ---\n' + t.slice(-600); })()}`);
-  });
+  await expect(page.getByText('Backup completed').first()).toBeVisible({ timeout: 30_000 });
   const files = script.drive.live(/^PocketLedger_/).map((f) => f.name);
   expect(files.filter((n) => /^PocketLedger_\d{4}-\d{2}-\d{2}\.json$/.test(n))).toHaveLength(1);
   expect(files).toContain('PocketLedger_latest.json');

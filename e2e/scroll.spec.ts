@@ -113,6 +113,9 @@ test('Edit consumes the transaction detail step without moving the list', async 
   await page.setViewportSize({ width: 390, height: 420 });
   await page.goto('/#/transactions');
   const row = page.getByRole('button', { name: /Groceries.*Checking.*85\.40/ });
+  await expect(row).toBeVisible();
+  await expect(page.locator('#main > div').first()).toHaveCSS('transform', 'none');
+  await page.evaluate(async () => { await document.fonts.ready; });
   await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
   await expect(row).toBeInViewport();
   const top = () => page.locator('#main').evaluate(el => el.scrollTop);
