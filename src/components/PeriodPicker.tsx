@@ -1,15 +1,29 @@
+import { useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { useSessionState } from '@/app/sessionState';
 import { useFmt, useLedger } from '@/app/ledger';
-import { customPeriod, periodContaining, shiftPeriod, type Period, type PeriodKind } from '@/domain/dates';
+import { isISODate, customPeriod, periodContaining, shiftPeriod, type Period, type PeriodKind } from '@/domain/dates';
 
 const KINDS: { value: PeriodKind; label: string }[] = [
   { value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'year', label: 'Year' }, { value: 'custom', label: 'Custom' },
 ];
 
-export function usePeriod(kind: PeriodKind = 'month') {
+export function usePeriod(screen: 'home' | 'analytics') {
   const { today, prefs } = useLedger();
-  const [period, setPeriod] = useState<Period>(() => (kind === 'custom' ? customPeriod(today, today) : periodContaining(kind, today, prefs)));
+  const [selection, setSelection] = useSessionState<string>(screen + '.period', 'month');
+  const period = useMemo(() => {
+    const [kind, start, end] = selection.split(':');
+    // Keep current periods relative and respect changes to the ledger calendar.
+    if (kind === 'custom' && isISODate(start) && isISODate(end)) return customPeriod(start, end);
+    if (kind === 'day' || kind === 'week' || kind === 'month' || kind === 'year') {
+      return periodContaining(kind, isISODate(start) ? start : today, prefs);
+    }
+    return periodContaining('month', today, prefs);
+  }, [selection, today, prefs]);
+  const setPeriod = (next: Period) => {
+    if (next.kind === 'custom') setSelection([next.kind, next.start, next.end].join(':'));
+    else setSelection(next.start <= today && today <= next.end ? next.kind : next.kind + ':' + next.start);
+  };
   return { period, setPeriod };
 }
 

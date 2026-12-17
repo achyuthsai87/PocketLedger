@@ -48,7 +48,7 @@ export function Home() {
   const L = useLedger();
   const fmt = useFmt();
   const { openSheet } = useUI();
-  const { period, setPeriod } = usePeriod('month');
+  const { period, setPeriod } = usePeriod('home');
   const base = L.base;
   const t = L.totals.get(base);
   const others = [...L.totals.values()].filter((x) => x.currency !== base);

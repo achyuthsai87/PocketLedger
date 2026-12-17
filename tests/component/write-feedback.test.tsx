@@ -1,3 +1,4 @@
+import { rememberView } from '@/app/sessionState';
 import * as snapshots from '@/data/upgradeSnapshot';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -72,9 +73,11 @@ it('retains the sample ledger on removal failure', async () => {
 
 it('keeps all records on a failed erase even after typed confirmation', async () => {
   await loadSampleData(db, today, 'USD');
+  rememberView('activity.q', 'sample');
   vi.spyOn(repo, 'clearAllData').mockRejectedValueOnce(failure);
   mount(<About />);
   await rejectWrite(/^Erase all data$/, 'Erase all data');
+  expect(sessionStorage.getItem('pl-views-v1')).toContain('sample');
 });
 
 it('keeps deleted entries recoverable on purge failure', async () => {
@@ -146,6 +149,7 @@ it.each([true, false])('reports which disconnect operation failed (backup failur
 
 it('distinguishes failed upgrade cleanup from a failed ledger erase', async () => {
   await loadSampleData(db, today, 'USD');
+  rememberView('activity.q', 'sample');
   vi.spyOn(snapshots, 'clearUpgradeSnapshot').mockRejectedValueOnce(failure);
   mount(<About />);
   fireEvent.click(await screen.findByRole('button', { name: 'Erase all data' }));
@@ -154,6 +158,7 @@ it('distinguishes failed upgrade cleanup from a failed ledger erase', async () =
   fireEvent.click(dialog.getByRole('button', { name: 'Erase all data' }));
   await within(screen.getByRole('alert')).findByText(/upgrade snapshot could not be removed/);
   expect(await db.accounts.count()).toBe(0);
+  expect(sessionStorage.getItem('pl-views-v1')).toBeNull();
   expect(screen.queryByText('All data erased')).toBeNull();
 });
 

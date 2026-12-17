@@ -1,0 +1,80 @@
+import { expect, test, type Page } from '@playwright/test';
+import { exploreSample } from './helpers';
+
+const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name, exact: true });
+const radio = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
+
+test('Goals keeps its own position and a repeat tab tap resets it without navigating', async ({ page }) => {
+  await exploreSample(page);
+  await page.setViewportSize({ width: 390, height: 300 });
+  await tab(page, 'Budget').click();
+  await expect(radio(page, 'Budgets')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#main > div').first()).toHaveCSS('transform', 'none');
+  await expect(page.locator('#main')).toHaveJSProperty('scrollTop', 0);
+  await radio(page, 'Goals').click();
+  await expect(page.getByRole('button', { name: 'New goal' }).first()).toBeVisible();
+  const main = page.locator('#main');
+  const top = () => main.evaluate(el => el.scrollTop);
+  await expect(main.locator(':scope > div').first()).toHaveCSS('transform', 'none');
+  await main.evaluate(async el => {
+    await document.fonts.ready;
+    el.scrollTop = 65;
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  const before = await top();
+  expect(before).toBeGreaterThan(40);
+  await tab(page, 'Transactions').click();
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  await tab(page, 'Budget').click();
+  await expect(radio(page, 'Goals')).toHaveAttribute('aria-checked', 'true');
+  // Wait before tapping so Playwright does not recenter the moving selector.
+  await expect(main.locator(':scope > div').first()).toHaveCSS('transform', 'none');
+  await expect.poll(async () => Math.abs(await top() - before)).toBeLessThanOrEqual(1);
+  await radio(page, 'Budgets').click();
+  await expect.poll(top).toBe(0);
+  await radio(page, 'Goals').click();
+  await expect.poll(async () => Math.abs(await top() - before)).toBeLessThanOrEqual(1);
+  const key = await page.evaluate(() => history.state.key);
+  await tab(page, 'Budget').click();
+  await expect.poll(top).toBe(0);
+  expect(await page.evaluate(() => history.state.key)).toBe(key);
+  await tab(page, 'Home').click();
+  await tab(page, 'Budget').click();
+  await expect(radio(page, 'Goals')).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(top).toBe(0);
+});
+
+test('search and filters survive a tab switch and reload, but stay out of URLs and new sessions', async ({ page }) => {
+  await exploreSample(page);
+  await tab(page, 'Transactions').click();
+  const search = page.getByRole('searchbox');
+  await search.fill('sample');
+  await radio(page, 'Spending').click();
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByLabel('Minimum amount').fill('12.50');
+  await tab(page, 'Home').click();
+  await tab(page, 'Transactions').click();
+  await expect(search).toHaveValue('sample');
+  await expect(page).toHaveURL(/#\/transactions$/);
+  await page.reload();
+  await expect(search).toHaveValue('sample');
+  await expect(radio(page, 'Spending')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByLabel('Minimum amount')).toHaveValue('12.50');
+  const fresh = await page.context().newPage();
+  await fresh.goto('/#/transactions');
+  await expect(fresh.getByRole('searchbox')).toHaveValue('');
+  await expect(radio(fresh, 'All')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('Analytics remembers Insights and its report period independently of Home', async ({ page }) => {
+  await exploreSample(page);
+  await tab(page, 'Analytics').click();
+  await radio(page, 'Week').click();
+  await radio(page, 'Insights').click();
+  await tab(page, 'Home').click();
+  await expect(radio(page, 'Month')).toHaveAttribute('aria-checked', 'true');
+  await tab(page, 'Analytics').click();
+  await expect(radio(page, 'Insights')).toHaveAttribute('aria-checked', 'true');
+  await radio(page, 'Overview').click();
+  await expect(radio(page, 'Week')).toHaveAttribute('aria-checked', 'true');
+});
