@@ -1,3 +1,4 @@
+import { trackedPlans, trackedState, viewSettings } from '@/domain/tracking';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { defaultSettings, getDb } from '@/data/db';
@@ -7,6 +8,8 @@ import { balancesByAccount, totalsByCurrency, type Totals } from '@/domain/ledge
 import type { Account, Category, LedgerState, Holding, PlanState, RecurringRule, SavedFilter, Settings } from '@/domain/types';
 
 export interface Ledger {
+  /** Unfiltered journal for restore warnings and integrity checks. */
+  fullState: LedgerState;
   state: LedgerState;
   /** Budgets and savings goals (read against the journal; they never change it). */
   plans: PlanState;
@@ -91,10 +94,18 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
 
   const value = useMemo<Ledger | null>(() => {
     if (!data) return null;
-    const { state, settings, plans, savedFilters, recurring, holdings } = data;
+    const settings = viewSettings(data.settings);
+    const tracking = settings.tracking;
+    const state = tracking ? trackedState(data.state, tracking) : data.state;
+    const plans = tracking ? trackedPlans(data.plans, tracking) : data.plans;
+    const ids = new Set(state.accounts.map(a => a.id));
+    const recurring = !tracking ? data.recurring : data.recurring.filter(r => ids.has(r.accountId) && (!r.toAccountId || ids.has(r.toAccountId)));
+    const holdings = !tracking ? data.holdings : data.holdings.filter(h => ids.has(h.accountId));
+    const savedFilters = data.savedFilters;
     const today = todayIn(settings.timeZone, new Date(now));
     return {
       state,
+      fullState: data.state,
       plans,
       savedFilters,
       recurring,

@@ -82,11 +82,11 @@ export function BudgetSheet({ id, onClose }: { id?: string; onClose: () => void 
           hint={existing && f.period === 'monthly' ? 'A new amount applies from this month on. Earlier months keep theirs.' : undefined} autoFocus />
         {!existing && (
           <>
-            <Field label="Currency" htmlFor="b-cur" error={errors.currencyCode}>
+            {(!L.settings.tracking || L.settings.tracking.mode === 'together') && (<Field label="Currency" htmlFor="b-cur" error={errors.currencyCode}>
               <select id="b-cur" className="input" value={f.currency} onChange={(e) => set('currency', e.target.value)}>
-                {SUPPORTED_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {(L.settings.tracking?.currencies ?? SUPPORTED_CURRENCIES).map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
-            </Field>
+            </Field>)}
             <Segmented label="Budget period" value={f.period} onChange={(v) => set('period', v)} options={[{ value: 'monthly', label: 'Every month' }, { value: 'custom', label: 'Custom dates' }]} />
           </>
         )}

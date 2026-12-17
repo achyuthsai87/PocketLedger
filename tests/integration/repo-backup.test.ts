@@ -298,3 +298,49 @@ describe('backup and restore', () => {
     expect(csv).toMatch(/Groceries,Expense,40\.00,,USD/);
   });
 });
+
+describe('currency tracking', () => {
+  it('rejects incomplete or duplicate selections without overwriting the current view', async () => {
+    const db = await freshDb();
+    for (const mode of ['single', 'together', 'separate'] as const) {
+      for (const currencies of [[], ['USD', 'USD'], ['INR'], ['USD', 'XYZ']]) {
+        await expect(repo.updateSettings(db, { tracking: { mode, active: 'USD', currencies } })).rejects.toThrow();
+      }
+    }
+    expect((await repo.getSettings(db)).tracking).toBeUndefined();
+  });
+
+  it('preserves hidden accounts, independently scheduled paydays and cash across backup restore', async () => {
+    const { viewSettings, trackedState } = await import('@/domain/tracking');
+    const { safeToSpend } = await import('@/domain/safeToSpend');
+    const db = await freshDb();
+    const today = '2026-06-10';
+    for (const currencyCode of ['USD', 'INR']) {
+      await repo.createAccount(db, { name: currencyCode, currencyCode, accountType: 'cash',
+        openingBalanceMinor: currencyCode === 'USD' ? 20000 : 500000, openingDate: today });
+    }
+    const currencies = ['USD', 'INR'];
+    await repo.updateSettings(db, { tracking: { mode: 'separate', currencies, active: 'USD' }, payday: { frequency: 'monthly', days: [20] } });
+    await repo.updateSettings(db, { tracking: { mode: 'separate', currencies, active: 'INR' } });
+    expect(viewSettings(await repo.getSettings(db)).payday).toBeUndefined();
+    await repo.updateSettings(db, { payday: { frequency: 'monthly', days: [25] } });
+    await repo.updateSettings(db, { tracking: { mode: 'single', currencies: ['INR'], active: 'INR' } });
+    const copy = await freshDb();
+    const check = await readBackup(JSON.stringify(await createBackup(db, '0.30.0')));
+    if (!check.ok) throw new Error('Restore failed');
+    await restoreBackup(copy, check.backup);
+    const state = await repo.loadState(copy);
+    expect(state.accounts).toHaveLength(2);
+    expect(trackedState(state, (await repo.getSettings(copy)).tracking!).accounts.map(a => a.currencyCode)).toEqual(['INR']);
+    for (const mode of ['together', 'separate'] as const) {
+      for (const active of currencies) {
+        await repo.updateSettings(copy, { tracking: { mode, currencies, active } });
+        const s = viewSettings(await repo.getSettings(copy));
+        expect(s.payday?.days).toEqual([active === 'USD' ? 20 : 25]);
+        const result = safeToSpend({ state, currency: s.baseCurrency, today, prefs: s, payday: s.payday ?? null,
+          recurring: [], budgets: [], goals: [], contributions: [], leadDays: 5, cushionMinor: 0 });
+        expect(result.restOfMonthMinor).toBe(active === 'USD' ? 20000 : 500000);
+      }
+    }
+  });
+});

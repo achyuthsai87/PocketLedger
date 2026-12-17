@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { useSessionState } from '@/app/sessionState';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Check, Search, SlidersHorizontal, SearchX } from 'lucide-react';
@@ -64,9 +65,11 @@ export function Activity() {
   const [to, setTo] = useSessionState<string>('activity.to', '');
   const [min, setMin] = useSessionState<string>('activity.min', '');
   const [max, setMax] = useSessionState<string>('activity.max', '');
-  const accountId = L.accountsById.has(savedAccountId) ? savedAccountId : '';
+  const separate = L.settings.tracking?.mode === 'separate';
+  const together = L.settings.tracking?.mode === 'together';
+  const accountId = L.accountsById.has(savedAccountId) && (!separate || L.accountsById.get(savedAccountId)?.currencyCode === L.base) ? savedAccountId : '';
   const categoryId = L.categoriesById.has(savedCategoryId) ? savedCategoryId : '';
-  const all = useMemo(() => buildItems(L, { accountId: accountId || undefined }), [L, accountId]);
+  const all = useMemo(() => buildItems(L, { accountId: accountId || undefined }).filter(i => !separate || i.currency === L.base), [L, accountId, separate]);
   const parse = (s: string, cur: string) => {
     const r = parseMoneyInput(s, cur, L.settings.locale);
     return r.ok ? r.minor : null;
@@ -88,7 +91,8 @@ export function Activity() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, q, type, categoryId, from, to, min, max]);
   const activeFilters = [accountId, categoryId, from || to, min, max].filter(Boolean).length;
-  const totals = listTotals(items);
+  const groups = together ? [...new Set(items.map(i => i.currency))].map(c => items.filter(i => i.currency === c)) : [items];
+  const summaries = groups.map(listTotals).filter(t => t !== null);
   const month = periodContaining('month', L.today, L.prefs);
   const presets: Record<Exclude<When, 'any' | 'custom'>, [string, string]> = {
     this: [month.start, month.end],
@@ -105,7 +109,7 @@ export function Activity() {
   const clear = () => { setAccountId(''); setCategoryId(''); setFrom(''); setTo(''); setMin(''); setMax(''); setCustomDates(false); };
 
   return (
-    <Page title="Activity" avatar>
+    <Page title="Activity" avatar action={<CurrencySwitch />}>
       <label className="relative block">
         <span className="sr-only">Search transactions</span>
         <Search className="pointer-events-none absolute left-5 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
@@ -139,7 +143,7 @@ export function Activity() {
           <ChipGroup title="Category" value={categoryId} onChange={setCategoryId}
             options={[{ value: '', label: 'All' }, ...L.state.categories.filter((c) => !c.isArchived || c.id === categoryId).sort((a, b) => a.type.localeCompare(b.type) || a.sortOrder - b.sortOrder).map((c) => ({ value: c.id, label: c.name + (c.type === 'income' ? ' (income)' : '') }))]} />
           <ChipGroup title="Account" value={accountId} onChange={setAccountId}
-            options={[{ value: '', label: 'All' }, ...L.state.accounts.filter((a) => !a.isArchived || a.id === accountId).sort((a, b) => a.sortOrder - b.sortOrder).map((a) => ({ value: a.id, label: a.name }))]} />
+            options={[{ value: '', label: 'All' }, ...L.state.accounts.filter((a) => (!separate || a.currencyCode === L.base) && (!a.isArchived || a.id === accountId)).sort((a, b) => a.sortOrder - b.sortOrder).map((a) => ({ value: a.id, label: a.name }))]} />
           <fieldset className="min-w-0">
             <legend className="mb-2.5 text-[17px] font-bold">Amount</legend>
             <div className="grid grid-cols-2 gap-3">
@@ -149,16 +153,16 @@ export function Activity() {
           </fieldset>
         </div>
       </Sheet>
-      {totals && items.length > 0 && (
-        <dl className="hero tnum -mt-2 grid grid-cols-3 gap-2 !rounded-[22px] !px-4 !py-3 text-center" aria-label={q.trim() ? `Totals for “${q.trim()}”` : 'Totals for these entries'}>
+      {summaries.map(totals => (
+        <dl key={totals.currency} className="hero tnum -mt-2 grid grid-cols-3 gap-2 !rounded-[22px] !px-4 !py-3 text-center" aria-label={q.trim() ? `Totals for “${q.trim()}”` : 'Totals for these entries'}>
           {([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-[#6ad3a4]'], ['Moved', totals.movedMinor, '']] as const).map(([label, v, cls]) => (
             <div key={label} className="relative z-[1] flex min-w-0 flex-col-reverse">
-              <dt className="text-[12px] text-hero-muted">{label}</dt>
+              <dt className="text-[12px] text-hero-muted">{together ? totals.currency + ' · ' : ''}{label}</dt>
               <dd className={`text-[17px] leading-tight [overflow-wrap:anywhere] font-bold ${cls}`}>{fmt.money(v, totals.currency)}</dd>
             </div>
           ))}
         </dl>
-      )}
+      ))}
       <p className="muted -mb-4 -mt-3 px-1 text-[13px]" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
       {items.length ? <TxList items={items} /> : (
         <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}>{all.length ? 'Try a different search or clear the filters.' : 'Tap + to record your first income, expense or transfer.'}</EmptyState></Card>

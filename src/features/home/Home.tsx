@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { DateTile } from '@/components/DateTile';
 import { useAction } from '@/app/useAction';
 import { motion } from 'motion/react';
@@ -6,7 +7,7 @@ import { Link } from 'react-router';
 import { useMemo } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Avatar, Card, EmptyState, IconTile, SectionTitle } from '@/components/ui';
+import { Avatar, Card, EmptyState, SectionTitle } from '@/components/ui';
 import { HeroAmount } from '@/components/HeroAmount';
 import { getDb } from '@/data/db';
 import { removeSampleData } from '@/data/repo';
@@ -32,12 +33,9 @@ export function SampleBanner() {
   const action = useAction();
   if (!sampleActive) return null;
   return (
-    <div className="flex items-start gap-3 rounded-[var(--radius-card)] bg-warn-t p-4 text-[15px]">
+    <div className="flex items-center gap-3 rounded-[var(--radius-card)] bg-warn-t px-4 py-2 text-[14px]">
       <FlaskConical className="mt-0.5 size-5 flex-none text-warn" aria-hidden />
-      <div className="flex-1">
-        <p className="font-semibold">You’re looking at sample data</p>
-        <p className="text-warn">The “Sample” accounts and their entries are examples, not your finances.</p>
-      </div>
+      <p className="flex-1 font-medium">Sample data · example accounts and entries</p>
       <button type="button" className="btn min-h-9 px-3 text-sm" disabled={action.busy} onClick={() => void action.run(async () => {
         if (await confirm({ title: 'Remove sample data?', message: 'All sample accounts and their entries are deleted. Anything you added to your own accounts stays.', confirmLabel: 'Remove', danger: true })) {
           await removeSampleData(getDb());
@@ -74,28 +72,29 @@ export function Home() {
   const fmt = useFmt();
   const { openSheet } = useUI();
   const base = L.base;
-  const others = [...L.totals.values()].filter((x) => x.currency !== base);
+  const others = L.settings.tracking?.mode === 'separate' ? [] : [...L.totals.values()].filter((x) => x.currency !== base);
   const o = useMemo(() => financialOverview(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
   const byDay = useMemo(() => spendingByDay(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
-  const items = useMemo(() => buildItems(L), [L]);
+  const items = useMemo(() => buildItems(L).filter(i => L.settings.tracking?.mode !== 'separate' || i.currency === base), [L, base]);
   const r = useSafeToSpend();
   const name = L.settings.ownerName?.trim();
   const header = (
     <header className="flex items-center gap-3 pb-5 pt-5">
       <div className="min-w-0 flex-1">
-        <p className="muted text-[15px]">{fmt.date(L.today, 'dayLong')}</p>
+        <p className="muted text-[15px]">{fmt.date(L.today, (L.settings.tracking?.currencies.length ?? 0) > 1 ? 'weekday' : 'dayLong')}</p>
         <h1 className="page-title">{name ? `Hi, ${name}` : 'Home'}</h1>
       </div>
+      <CurrencySwitch />
       <NotificationBell />
       <Avatar />
     </header>
   );
 
-  if (!L.state.accounts.length) {
+  if (!L.state.accounts.length || (L.settings.tracking?.mode === 'separate' && !L.state.accounts.some(a => a.currencyCode === base))) {
     return (
       <div className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40">
         {header}
-        <Card><EmptyState icon={<Landmark className="size-6" aria-hidden />} title="Add your first account" action={<button type="button" className="btn btn-primary" onClick={() => openSheet({ kind: 'account' })}>Add account</button>}>Start with the account you use most, like checking or cash. Balances are calculated from what you enter.</EmptyState></Card>
+        <Card><EmptyState icon={<Landmark className="size-6" aria-hidden />} title={L.settings.tracking ? 'Add your first ' + base + ' account' : 'Add your first account'} action={<button type="button" className="btn btn-primary" onClick={() => openSheet({ kind: 'account' })}>Add account</button>}>Start with the account you use most, like checking or cash. Balances are calculated from what you enter.</EmptyState></Card>
       </div>
     );
   }
@@ -117,13 +116,6 @@ export function Home() {
         <SyncNotice />
         <SampleBanner />
         <SafeToSpendCard r={r} />
-        {L.settings.payday === undefined && r.status !== 'none' && (
-          <Link to="/settings?section=payday" className="card -mt-2 flex items-center gap-3.5 px-4 py-3.5 active:opacity-70">
-            <IconTile><CalendarHeart className="size-5" aria-hidden /></IconTile>
-            <span className="min-w-0 flex-1"><span className="block font-semibold">Set your payday</span><span className="muted block text-[14px]">Safe to spend runs to the end of the month until you do.</span></span>
-            <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
-          </Link>
-        )}
         <div className="-mt-2 grid grid-cols-2 gap-3">
           <Link to="/accounts" className="card flex flex-col p-[18px] active:opacity-80" aria-label={`Available cash ${fmt.money(cashMinor, base)}. Open accounts.`}>
             <span className="truncate text-[14px] font-semibold">Available cash</span>
@@ -151,6 +143,13 @@ export function Home() {
           <p key={t.currency} className="muted -mt-3 px-1 text-[13px]">Also in {t.currency}: cash {fmt.money(t.cash, t.currency)} · net worth {fmt.money(t.netWorth, t.currency)} (not converted)</p>
         ))}
 
+        {L.settings.payday === undefined && r.status !== 'none' && (
+          <Link to="/settings?section=payday" className="-mt-2 flex min-h-11 items-center gap-3 px-1 text-sm active:opacity-70">
+            <CalendarHeart className="size-5 text-accent" aria-hidden />
+            <span className="min-w-0 flex-1"><span className="block font-semibold">Set your payday</span><span className="muted block text-[14px]">Currently planning through month end.</span></span>
+            <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
+          </Link>
+        )}
         <PrioritiesCard />
 
         {coming.length > 0 && (

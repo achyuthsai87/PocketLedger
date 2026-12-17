@@ -47,7 +47,7 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
       const extrasMinor = t.feeMinor + t.interestMinor;
       const toAcc = accountsById.get(dst);
       const isPayment = !!toAcc && ACCOUNT_TYPES[toAcc.accountType].liability;
-      const perspectiveDst = opts.accountId === dst;
+      const perspectiveDst = opts.accountId === dst || (!opts.accountId && !accountsById.has(src) && !!toAcc);
       const parts = [
         ...(t.feeMinor ? [`${toDecimalString(t.feeMinor, t.source.currencyCode)} fee`] : []),
         ...(t.interestMinor ? [`${toDecimalString(t.interestMinor, t.source.currencyCode)} interest`] : []),

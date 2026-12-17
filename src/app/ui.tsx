@@ -1,3 +1,4 @@
+import type { CurrencyTracking } from '@/domain/types';
 import type { EntryDraftSnapshot } from './draft';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AccountType } from '@/domain/types';
@@ -7,7 +8,7 @@ import type { EntryFormInit } from '@/features/transactions/entryForm';
 export type SheetSpec =
   | { kind: 'entry'; restored?: EntryDraftSnapshot; init?: EntryFormInit; editId?: string }
   | { kind: 'tx'; id: string; actions?: boolean }
-  | { kind: 'account'; id?: string; presetType?: AccountType }
+  | { kind: 'account'; setup?: CurrencyTracking; id?: string; presetType?: AccountType }
   | { kind: 'statement'; accountId: string; id?: string }
   | { kind: 'adjust'; accountId: string }
   | { kind: 'holding'; accountId: string; id?: string }

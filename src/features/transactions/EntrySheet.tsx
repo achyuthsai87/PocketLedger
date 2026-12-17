@@ -29,6 +29,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const { toast } = useUI();
   const { state, settings, today, accountsById } = L;
   const editing = !!editId;
+  // A reminder or refund may explicitly target a different tracked currency.
+  const targetId = init?.toAccountId ?? init?.accountId;
+  const scope = !editing && !restored && settings.tracking?.mode === 'separate'
+    ? (targetId && accountsById.get(targetId)?.currencyCode) || L.base : null;
   const description = editId ? state.entries.find(e => e.id === editId)?.description : undefined;
 
   const [baseUpdatedAt] = useState(() => restored?.baseUpdatedAt ?? (editId ? state.entries.find(e => e.id === editId)?.updatedAt : undefined));
@@ -38,7 +42,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     if (editing) return formFromRecords(state, today, editId) ?? emptyForm(today);
     const mode = init?.mode ?? 'expense';
     const last = readLastUsed()[mode] ?? {};
-    const active = state.accounts.filter((a) => !a.isArchived);
+    const active = state.accounts.filter(a => !a.isArchived && (!scope || a.currencyCode === scope));
     const okAcc = (id?: string) => (id && active.some((a) => a.id === id) ? id : '');
     const okCat = (id?: string) => (id && state.categories.some((c) => c.id === id && !c.isArchived) ? id : '');
     const only = active.length === 1 ? active[0]?.id : '';
@@ -87,10 +91,11 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     setF((p) => ({ ...p, [k]: v }));
   };
 
-  const active = state.accounts.filter((a) => !a.isArchived || a.id === f.accountId || a.id === f.toAccountId).sort((a,b) => a.sortOrder - b.sortOrder);
+  const active = state.accounts.filter(a => (!a.isArchived && (!scope || a.currencyCode === scope)) || a.id === f.accountId || a.id === f.toAccountId).sort((a,b) => a.sortOrder - b.sortOrder);
   const acc = accountsById.get(f.accountId);
   const toAcc = accountsById.get(f.toAccountId);
-  const cur = acc?.currencyCode ?? settings.baseCurrency;
+  const cur = acc?.currencyCode ?? scope ?? settings.baseCurrency;
+  const other = picker === 'toAccountId' ? acc : f.mode === 'transfer' ? toAcc : undefined;
   const catType = f.mode === 'income' ? 'income' : 'expense';
   const merchants = useMemo(() => nameSuggestions(state, 'merchant'), [state]);
   const payers = useMemo(() => nameSuggestions(state, 'payer'), [state]);
@@ -135,6 +140,9 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       if (f.mode === 'transfer') {
         const from = accountsById.get(f.accountId);
         const to = accountsById.get(f.toAccountId);
+        if (!editing && settings.tracking && from && to && from.currencyCode !== to.currencyCode) {
+          throw new Error('Choose two accounts in the same currency.');
+        }
         const fc = from?.currencyCode ?? settings.baseCurrency;
         const a = amountOf(f.amount, fc, settings.locale);
         const ta = to && from && to.currencyCode !== from.currencyCode ? amountOf(f.toAmount, to.currencyCode, settings.locale) : { minor: null };
@@ -270,7 +278,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           <input id="date" type="date" className="input" value={displayDate} min={acc?.openingDate} onChange={e => set('date', e.target.value)} />
           <button type="button" className="btn btn-primary mt-4 w-full" onClick={back}>Done</button>
         </> : picker === 'categoryId' ? <CategoryPicker items={ranked} value={f.categoryId} onPick={pick} /> :
-          <AccountPicker accounts={active.filter(a => a.id !== (picker === 'toAccountId' ? f.accountId : f.mode === 'transfer' ? f.toAccountId : ''))}
+          <AccountPicker accounts={active.filter(a => !other || (a.id !== other.id && (editing || !settings.tracking || a.currencyCode === other.currencyCode)))}
             value={f[picker]} onPick={pick} context={(f.mode === 'income' ? f.payer : f.mode === 'transfer' ? '' : f.merchant) || TITLES[f.mode]} amount={price} />}
       </div>}
       <form hidden={!!picker} className={picker ? 'hidden' : 'entry-form'} onSubmit={e => { e.preventDefault(); if (!picker) void submit(); }} noValidate>

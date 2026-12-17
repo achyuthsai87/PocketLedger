@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { rememberView, useBudgetTab, useSessionState } from '@/app/sessionState';
 import { useNavigate } from 'react-router';
 import { useState } from 'react';
@@ -15,10 +16,11 @@ import { Plan } from './Plan';
 /** Monthly budgets and savings goals. Both are read against the journal and never write to it. */
 export function Budget() {
   const [tab, setTab] = useBudgetTab();
+  const { base } = useLedger();
   return (
-    <Page title="Budget" avatar>
+    <Page title="Budget" avatar action={<CurrencySwitch />}>
       <Segmented label="Budget section" value={tab} onChange={setTab} options={[{ value: 'budgets', label: 'Budgets' }, { value: 'goals', label: 'Goals' }, { value: 'plan', label: 'Plan' }]} />
-      {tab === 'budgets' ? <Budgets /> : tab === 'goals' ? <Goals /> : <Plan />}
+      {tab === 'budgets' ? <Budgets /> : tab === 'goals' ? <Goals /> : <Plan key={base} />}
     </Page>
   );
 }

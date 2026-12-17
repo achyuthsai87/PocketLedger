@@ -13,7 +13,7 @@ import { buildItems } from '@/features/transactions/items';
 export function Books() {
   const L = useLedger();
   const fmt = useFmt();
-  const report = useMemo(() => checkBooks(L.state), [L.state]);
+  const report = useMemo(() => checkBooks(L.fullState), [L.fullState]);
   const names = useMemo(() => new Map(buildItems(L, { includeDeleted: true }).map((i) => [i.entry.id, `${i.title} · ${fmt.date(i.date, 'short')}`])), [L, fmt]);
 
   return (

@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { useAnalyticsView, useSessionState } from '@/app/sessionState';
 import { Link } from 'react-router';
 import { periodInsights } from '@/domain/analytics';
@@ -21,7 +22,7 @@ export function Analytics() {
   const { period, setPeriod } = usePeriod('analytics');
   const [picked, setPicked] = useSessionState<string>('analytics.currency', '');
   const currencies = useMemo(() => reportCurrencies(L.state.accounts, L.base), [L.state.accounts, L.base]);
-  const base = picked && currencies.includes(picked) ? picked : L.base;
+  const base = !L.settings.tracking && picked && currencies.includes(picked) ? picked : L.base;
   const [view, setView] = useAnalyticsView();
   const detailed = view === 'insights';
   const report = useMemo(() => periodInsights(L.state, period, L.today, base, L.prefs), [L.state, period, L.today, base, L.prefs]);
@@ -40,8 +41,8 @@ export function Analytics() {
   const budget = period.end >= L.today ? budgets?.urgent : null;
   const m = (value: number) => fmt.money(value, base);
   return (
-    <Page title="Analytics" avatar>
-      {currencies.length > 1 && (
+    <Page title="Analytics" avatar action={<CurrencySwitch />}>
+      {!L.settings.tracking && currencies.length > 1 && (
         <Segmented label="Currency" value={base} onChange={setPicked} options={currencies.map((c) => ({ value: c, label: c }))} />
       )}
       <Segmented label="Analytics view" value={view} onChange={setView} options={[{ value: 'overview', label: 'Overview' }, { value: 'insights', label: 'Insights' }]} />

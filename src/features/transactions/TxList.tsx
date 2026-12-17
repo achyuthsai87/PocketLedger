@@ -16,6 +16,7 @@ function amountClass(item: ActivityItem) {
 export function TxRow({ item }: { item: ActivityItem }) {
   const fmt = useFmt();
   const { openSheet } = useUI();
+  const together = useLedger().settings.tracking?.mode === 'together';
   const id = item.entry.id;
   const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
   const opened = useRef(false);
@@ -59,7 +60,7 @@ export function TxRow({ item }: { item: ActivityItem }) {
         </span>
       </span>
       <span className={`tnum whitespace-nowrap [font:var(--type-row)] ${amountClass(item)}`}>
-        <span className="sr-only">{kindLabel(item.kind)}: </span>{item.sign}{fmt.money(item.amountMinor, item.currency)}
+        <span className="sr-only">{kindLabel(item.kind)}: </span>{together && <span className="muted block text-right text-xs">{item.currency}</span>}{item.sign}{fmt.money(item.amountMinor, item.currency)}
       </span>
     </button>
   );

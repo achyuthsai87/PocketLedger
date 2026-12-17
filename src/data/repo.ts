@@ -1,3 +1,4 @@
+import { validTracking } from '@/domain/tracking';
 import { defaultCategories } from '@/domain/categories';
 import { nowISO, type ISODate } from '@/domain/dates';
 import { accountBalance } from '@/domain/ledger';
@@ -373,6 +374,7 @@ export async function getSettings(db: PocketLedgerDB): Promise<Settings> {
 }
 
 export async function updateSettings(db: PocketLedgerDB, patch: Partial<Settings>): Promise<void> {
+  if (patch.tracking !== undefined && !validTracking(patch.tracking)) fail({ tracking: 'Choose a mode and the required currencies.' });
   if (patch.baseCurrency && !isSupportedCurrency(patch.baseCurrency)) fail({ baseCurrency: 'Choose a supported currency.' });
   if (patch.monthStartDay != null && (patch.monthStartDay < 1 || patch.monthStartDay > 28)) fail({ monthStartDay: 'Choose a day from 1 to 28.' });
   if (patch.payday != null && !readPaySchedule(patch.payday)) fail({ payday: 'That payday schedule isn’t complete.' });
@@ -380,6 +382,11 @@ export async function updateSettings(db: PocketLedgerDB, patch: Partial<Settings
   await db.transaction('rw', db.settings, async () => {
     const cur = (await db.settings.get('app')) ?? defaultSettings();
     const next: SettingsRow = { ...cur, ...patch, key: 'app' };
+    if (patch.payday !== undefined && validTracking(cur.tracking) && cur.tracking.active !== cur.baseCurrency) {
+      next.otherPaydays = { ...cur.otherPaydays, [cur.tracking.active]: patch.payday };
+      if (cur.payday === undefined) delete next.payday;
+      else next.payday = cur.payday;
+    }
     await db.settings.put(next);
   });
 }

@@ -92,7 +92,7 @@ function SheetHost() {
     switch (shown.kind) {
       case 'entry': return <EntrySheet key={key} restored={shown.restored} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
       case 'tx': return <TxDetail actions={shown.actions} key={key} id={shown.id} onClose={closeSheet} />;
-      case 'account': return <AccountSheet key={key} id={shown.id} presetType={shown.presetType} onClose={closeSheet} />;
+      case 'account': return <AccountSheet setup={shown.setup} key={key} id={shown.id} presetType={shown.presetType} onClose={closeSheet} />;
       case 'statement': return <StatementSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
       case 'holding': return <HoldingSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
       case 'adjust': return <AdjustSheet key={key} accountId={shown.accountId} onClose={closeSheet} />;
@@ -123,10 +123,10 @@ function ThemeSync() {
 
 function AddButton({ className = '' }: { className?: string }) {
   const { openSheet } = useUI();
-  const { state } = useLedger();
+  const { state, settings, base } = useLedger();
   return (
     <button data-add type="button" className={`grid place-items-center rounded-full bg-btn text-btn-ink transition-transform active:scale-95 ${className}`}
-      onClick={() => openSheet(state.accounts.some((a) => !a.isArchived) ? { kind: 'entry' } : { kind: 'account' })} aria-label="Add a transaction">
+      onClick={() => openSheet(state.accounts.some(a => !a.isArchived && (settings.tracking?.mode !== 'separate' || a.currencyCode === base)) ? { kind: 'entry' } : { kind: 'account' })} aria-label="Add a transaction">
       <Plus className="size-7" aria-hidden />
     </button>
   );

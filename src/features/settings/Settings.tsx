@@ -15,7 +15,7 @@ import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { clearUpgradeSnapshot } from '@/data/upgradeSnapshot';
 import { deviceTimeZone } from '@/domain/dates';
-import { SUPPORTED_CURRENCIES } from '@/domain/money';
+import { CurrencySetup, CurrencySwitch } from '@/components/CurrencyTracking';
 import { entryAmount, entryCurrency, linesByEntry } from '@/domain/journal';
 import { isEssentialCategory } from '@/domain/planning';
 import { SCHEMA_VERSION, type CategoryType, type JournalEntry, type Settings as S } from '@/domain/types';
@@ -59,9 +59,9 @@ export function Settings() {
     <Page title="Settings" back="/more">
       <NameCard />
       <SectionTitle title="Money" />
+      <Card><CurrencySetup key={JSON.stringify(s.tracking)} initial={s.tracking} /></Card>
       <Card>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {sel('base', 'Main currency', s.baseCurrency, SUPPORTED_CURRENCIES.map((c) => [c, c]), (v) => void save({ baseCurrency: v }), 'Totals and reports use this currency. Accounts in other currencies are shown separately.')}
           {sel('locale', 'Number and date format', s.locale, [...new Set([s.locale, ...LOCALES])].map((l) => [l, l]), (v) => void save({ locale: v }))}
           {tzs.length
             ? sel('tz', 'Time zone', s.timeZone, [...new Set([s.timeZone, ...tzs])].map((z) => [z, z.replace(/_/g, ' ')]), (v) => void save({ timeZone: v }), `Decides what “today” is. This device: ${deviceTimeZone()}.`)
@@ -70,8 +70,8 @@ export function Settings() {
           {sel('month', 'Months start on day', s.monthStartDay, Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)] as [number, string]), (v) => void save({ monthStartDay: Number(v) }), 'Reports and budgets use this. Safe to spend follows your payday below.')}
         </div>
       </Card>
-      <div id="payday" className="scroll-mt-4"><PaydayCard /></div>
-      <CushionCard />
+      <div id="payday" className="scroll-mt-4"><CurrencySwitch /><PaydayCard key={L.base} /></div>
+      <CushionCard key={L.base} />
       <SectionTitle title="Reminders" />
       <Card>
         {sel('lead', 'Payment “due soon” warning', s.reminderLeadDays, [1, 2, 3, 5, 7, 10, 14].map((d) => [d, `${d} day${d > 1 ? 's' : ''} before`]), (v) => void save({ reminderLeadDays: Number(v) }), 'Reminders appear in the app when you open it.')}
