@@ -2,7 +2,7 @@ import { clearDraft, recoverDraft } from './draft';
 import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBudgetTab } from './sessionState';
 import { takeYouSheetRequest, useBackHistory } from './backDismiss';
 import { AvatarName } from './avatarName';
-import { PreviousRoute, usePreviousRoute } from './routeHistory';
+import { PreviousRoute, RouteTracker } from './routeHistory';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
 import { HashRouter, NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router';
@@ -143,7 +143,7 @@ function TabLink({ tab: t, onTap }: { tab: (typeof TABS)[number]; onTap: (event:
 
 function Shell() {
   useBackHistory();
-  const previousRoute = usePreviousRoute();
+  const previousRoute = useRef<string | undefined>(undefined);
   const L = useLedger();
   const loc = useLocation();
   useEffect(() => { void requestPersistentStorage(); }, []);
@@ -264,7 +264,7 @@ function Shell() {
           {needsOnboarding ? <><Onboarding /><SplashDone /></> : (
             <Suspense fallback={<Loading />}>
             <SplashDone />
-            <PreviousRoute.Provider value={previousRoute}><Routes>
+            <PreviousRoute.Provider value={previousRoute}><RouteTracker previousRef={previousRoute} /><Routes>
               <Route path="/" element={<Home />} />
               <Route path="/transactions" element={<Activity />} />
               <Route path="/analytics" element={<Analytics />} />

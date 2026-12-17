@@ -1,3 +1,4 @@
+import { expiredHistory, RECOVERY_DAYS } from '@/domain/historyRetention';
 import { nowISO } from '@/domain/dates';
 import { checkPlanIntegrity } from '@/domain/plans';
 import { ACCOUNT_TYPES, SCHEMA_VERSION, type LedgerState } from '@/domain/types';
@@ -116,11 +117,20 @@ const problemsOf = (d: BackupData) => [...checkLedgerIntegrity(ledgerOf(d)), ...
 
 export async function logHistory(db: PocketLedgerDB, row: Omit<SyncHistoryRow, 'id' | 'at'>): Promise<void> {
   await db.syncHistory.add({ id: crypto.randomUUID(), at: nowISO(), ...row });
+  await pruneSyncHistory(db);
   const n = await db.syncHistory.count();
   if (n > HISTORY_MAX) {
     const old = await db.syncHistory.orderBy('at').limit(n - HISTORY_MAX).primaryKeys();
     await db.syncHistory.bulkDelete(old);
   }
+}
+
+/** Drop entries older than a week (conflict versions you can still bring back: 30 days). */
+export async function pruneSyncHistory(db: PocketLedgerDB, now = new Date()): Promise<void> {
+  const rows = await db.syncHistory.toArray();
+  const dated = rows.map((r) => ({ id: r.id, at: r.at, keepDays: r.kind === 'resolution' && r.recovery && !r.recovery.recoveredAt ? RECOVERY_DAYS : undefined }));
+  const old = expiredHistory(dated, now);
+  if (old.length) await db.syncHistory.bulkDelete(old);
 }
 
 export async function recentHistory(db: PocketLedgerDB, limit = 30): Promise<SyncHistoryRow[]> {

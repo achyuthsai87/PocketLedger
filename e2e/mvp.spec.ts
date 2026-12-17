@@ -51,7 +51,7 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
 test('an encrypted backup restores into a clean installation with identical totals', async ({ page }) => {
   await setUpLedger(page);
   await page.goto('/#/backup');
-  await page.getByRole('button', { name: 'Password-protected backup file' }).click();
+  await page.getByLabel('What to export').selectOption({ label: 'Password-protected backup (.json)' });
   await page.getByLabel('Password (at least 8 characters)').fill('correct horse battery');
   await page.getByLabel('Repeat password').fill('correct horse battery');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Encrypt and save' }).click()]);

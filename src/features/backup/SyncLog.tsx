@@ -25,9 +25,11 @@ function counts(r: SyncHistoryRow): string {
 export function SyncHistoryCard() {
   const fmt = useFmt();
   const [failuresOnly, setFailuresOnly] = useState(false);
-  const rows = useLiveQuery(() => recentHistory(getDb(), 40), []);
+  const [all, setAll] = useState(false);
+  const rows = useLiveQuery(() => recentHistory(getDb(), 200), []);
   if (!rows?.length) return null;
-  const shown = rows.filter((r) => r.kind !== 'resolution' && (!failuresOnly || r.result === 'failed')).slice(0, 15);
+  const matching = rows.filter((r) => r.kind !== 'resolution' && (!failuresOnly || r.result === 'failed'));
+  const shown = all ? matching : matching.slice(0, 2);
   return (
     <Card title="Sync history" action={<button type="button" className="chip" aria-pressed={failuresOnly} onClick={() => setFailuresOnly((v) => !v)}>Failures only</button>}>
       {!shown.length ? <p className="muted text-sm">{failuresOnly ? 'No recent failures.' : 'Nothing yet.'}</p> : (
@@ -44,7 +46,8 @@ export function SyncHistoryCard() {
           ))}
         </ul>
       )}
-      <p className="muted mt-2 text-[13px]">Kept on this device only. It never includes what your transactions say.</p>
+      <ShowMore hidden={matching.length - shown.length} all={all} onToggle={() => setAll((v) => !v)} />
+      <p className="muted mt-2 text-[13px]">The last 7 days, kept on this device only. It never includes what your transactions say.</p>
     </Card>
   );
 }
@@ -84,4 +87,10 @@ export function RecoveryCard() {
       </ul>
     </Card>
   );
+}
+
+/** Toggles a history list between its latest two entries and everything kept. */
+export function ShowMore({ hidden, all, onToggle }: { hidden: number; all: boolean; onToggle: () => void }) {
+  if (!all && hidden <= 0) return null;
+  return <button type="button" className="btn btn-ghost mt-1 w-full" aria-expanded={all} onClick={onToggle}>{all ? 'Show less' : `Show ${hidden} more`}</button>;
 }

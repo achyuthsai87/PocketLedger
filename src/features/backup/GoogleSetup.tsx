@@ -1,3 +1,4 @@
+import { ShowMore } from './SyncLog';
 import { useAction } from '@/app/useAction';
 import { Fragment, useState, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Copy, Eye, EyeOff, ExternalLink, HardDriveDownload, KeyRound, Lock, Pause, Play, ShieldCheck, Unplug, Wand2 } from 'lucide-react';
@@ -25,7 +26,7 @@ export const SETUP_GUIDE_URL = 'https://github.com/achyuthsai87/PocketLedger/blo
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
-async function copy(text: string): Promise<boolean> {
+export async function copy(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -268,6 +269,7 @@ export function ConnectionCard() {
         <li>Paste the web app URL here and connect.</li>
       </ol>
       <p className="mt-3 text-sm"><strong>Adding a device or reinstalling:</strong> paste the URL and the secret from your password manager. Nothing else is needed.</p>
+      <p className="muted mt-2 text-[13px]">Step-by-step help, with the script, is in <strong>How backup and sync work</strong> at the end of this page.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className="btn" onClick={() => void copyFile(codeGs, 'Code.gs')}><Copy className="size-4" aria-hidden />Copy Code.gs</button>
         <button type="button" className="btn" onClick={() => void copyFile(manifestJson, 'appsscript.json')}><Copy className="size-4" aria-hidden />Copy appsscript.json</button>
@@ -569,9 +571,11 @@ export function DriveBackupsCard() {
   const [busy, setBusy] = useState<string | null>(null);
   const [pick, setPick] = useState<{ file: DriveFileInfo; text: string; error?: string } | null>(null);
   const [pw, setPw] = useState('');
+  const [all, setAll] = useState(false);
   if (!s.connection) return null;
   const conn = s.connection;
   const db = getDb();
+  const shown = files && !all ? files.slice(0, 2) : files ?? [];
 
   const load = async () => {
     setBusy('list');
@@ -608,7 +612,7 @@ export function DriveBackupsCard() {
         <p className="muted text-sm">No backups in Drive yet.</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line text-sm">
-          {files.map((f) => (
+          {shown.map((f) => (
             <li key={f.id} className="flex flex-col gap-2 py-2">
               <div className="row">
                 <span><strong>{f.date ? fmt.date(f.date, 'short') : f.name}</strong><span className="muted"> · {Math.max(1, Math.round(f.size / 1024))} KB · {f.device || 'device'}</span></span>
@@ -626,7 +630,8 @@ export function DriveBackupsCard() {
           ))}
         </ul>
       )}
-      <p className="muted mt-3 text-[13px]">Every backup is downloaded, checked against Drive’s checksum, decrypted and fully validated before anything here changes. A safety copy of this device’s data is kept first.</p>
+      {files && <ShowMore hidden={files.length - shown.length} all={all} onToggle={() => setAll((v) => !v)} />}
+      <p className="muted mt-3 text-[13px]">Drive keeps the last 30 daily backups, plus one a week for 12 weeks and one a month for 12 months. Every backup is downloaded, checked against Drive’s checksum, decrypted and fully validated before anything here changes. A safety copy of this device’s data is kept first.</p>
     </Card>
   );
 }

@@ -1,3 +1,4 @@
+import { expiredHistory } from '@/domain/historyRetention';
 import { nowISO } from '@/domain/dates';
 import { migrateV1 } from '@/domain/legacy/migrate';
 import type { V1Data } from '@/domain/legacy/v1';
@@ -373,5 +374,7 @@ export async function recordBackup(db: PocketLedgerDB, row: Omit<BackupLogRow, '
   await db.transaction('rw', db.backupLog, db.meta, async () => {
     await db.backupLog.add(entry);
     if (row.status === 'success') await db.meta.put({ key: `lastBackup:${row.destination}`, value: entry.createdAt });
+    const old = expiredHistory((await db.backupLog.toArray()).map((r) => ({ id: r.id, at: r.createdAt })), new Date());
+    if (old.length) await db.backupLog.bulkDelete(old);
   });
 }

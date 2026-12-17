@@ -103,7 +103,7 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
 
   // Check the sheet, pause and resume.
   await page.goto('/#/backup');
-  await expect(page.getByText('Google account')).toBeVisible();
+  await expect(page.getByText('Google account', { exact: true })).toBeVisible();
   await expect(page.getByText('me@example.com')).toBeVisible();
   await page.getByRole('button', { name: 'Check the sheet' }).click();
   await expect(page.getByRole('status').getByText('The sheet matches this device')).toBeVisible();
@@ -297,7 +297,8 @@ test('after updating from the version that sent the secret, a one-time card walk
   await page.goto('/#/backup');
   await expect(page.getByRole('heading', { name: 'One-time update: signed requests' })).toBeVisible();
   await expect(page.getByText('Needs your secret').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Copy Code.gs' })).toBeVisible();
+  const oneTime = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'One-time update: signed requests' }) });
+  await expect(oneTime.getByRole('button', { name: 'Copy Code.gs' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Generate a secret', exact: true }).click();
   const next = (await page.getByLabel('New secret', { exact: true }).textContent()) ?? '';
