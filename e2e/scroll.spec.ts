@@ -72,6 +72,9 @@ test('a screen opened by tapping into it starts at the top; the Back arrow retur
   const length = () => page.evaluate(() => history.length);
   const initial = await length();
   for (const method of ['arrow', 'system', 'arrow']) {
+    // A click retried mid-animation can make Playwright center the row before tapping it.
+    await expect(page.locator('#main > div').first()).toHaveCSS('transform', 'none');
+    expect(await top()).toBe(before);
     await links.first().click();
     await expect(page).toHaveURL(/#\/accounts\/.+/);
     await expect.poll(top).toBe(0);
