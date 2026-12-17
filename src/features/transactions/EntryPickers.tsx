@@ -16,6 +16,10 @@ const icons: Record<string, LucideIcon> = {
   percent: Percent, receipt: Receipt, briefcase: Briefcase, clock: Clock, 'hand-coins': HandCoins,
   laptop: Laptop, store: Store, landmark: Landmark, 'trending-up': TrendingUp,
 };
+/** The icon for a category's icon key, or a tag when it has none. */
+export function categoryIcon(key?: string | null): LucideIcon {
+  return (key && icons[key]) || Tag;
+}
 const palette = ['mint', 'peach', 'rose', 'gold', 'blue', 'violet'];
 
 function Tile({ icon: Icon, tone }: { icon: LucideIcon; tone?: string }) {

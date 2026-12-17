@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useFmt, useLedger } from '@/app/ledger';
-import { Card, ProgressBar, Field, StatusBadge } from '@/components/ui';
+import { Card, ProgressBar, Field, SectionTitle, StatusBadge } from '@/components/ui';
+import { DateTile } from '@/components/DateTile';
 import { MoneyField } from '@/components/MoneyField';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { parseMoneyInput } from '@/domain/money';
@@ -39,6 +40,28 @@ export function Plan() {
 
   return (
     <>
+      <SectionTitle title="Next 30 days" aside={calendar.days.length ? <span className="muted tnum text-[13px]">{m(calendar.outMinor)} out{calendar.inMinor > 0 ? ` · ${m(calendar.inMinor)} in` : ''}</span> : undefined} />
+      <section className="card" aria-label="Next 30 days">
+        {calendar.days.length ? (
+          <>
+            {calendar.unknownCount > 0 && <p className="muted mb-2 text-[13px]">{calendar.unknownCount} without a known amount.</p>}
+            <ul className="divide-y divide-line">
+              {calendar.days.flatMap((d) => d.items.map((it, i) => (
+                <li key={`${d.date}-${it.label}-${i}`} className="tnum flex min-h-[68px] items-center gap-3 py-2">
+                  <DateTile date={d.date} tone={it.overdue ? 'late' : d.date === L.today ? 'today' : 'plain'} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{it.label}</span>
+                    <span className="muted block text-[13px]">{fmt.date(d.date, 'weekday')}{it.overdue ? ' · overdue' : ''}{it.estimated ? ' · estimated' : ''}</span>
+                  </span>
+                  <span className={`font-semibold ${it.direction === 'in' ? 'text-good' : ''}`}>{it.amountMinor === null ? '—' : `${it.direction === 'in' ? '+' : '−'}${m(it.amountMinor)}`}</span>
+                </li>
+              )))}
+            </ul>
+          </>
+        ) : <p className="muted text-sm">Nothing is due in the next 30 days.</p>}
+        <p className="muted mt-2 text-[12px]">Bills and transfers come from your <Link to="/recurring" className="font-semibold text-accent">recurring list</Link>. Card and loan payments are only worked out to the end of this month.</p>
+      </section>
+      <SectionTitle title="Planning tools" />
       <Card title="Emergency fund">
         {fund.essentialMonthlyMinor > 0 ? (
           <>
@@ -56,7 +79,7 @@ export function Plan() {
         ) : (
           <p className="muted text-sm">There’s no completed month of essential spending to measure yet. Once a month has passed with spending in categories marked essential, your cushion is shown here in months.</p>
         )}
-        <p className="muted mt-3 text-[12px]">Essential spending comes from the categories marked <Link to="/categories" className="underline">Essential</Link>. It’s an estimate from what you recorded, not a recommendation.</p>
+        <p className="muted mt-3 text-[12px]">Essential spending comes from the categories marked <Link to="/categories" className="font-semibold text-accent">Essential</Link>. It’s an estimate from what you recorded, not a recommendation.</p>
       </Card>
 
       {source && <Card title="Before you buy">
@@ -122,29 +145,6 @@ export function Plan() {
 
       <SipCalculator />
 
-      <Card title="Next 30 days">
-        {calendar.days.length ? (
-          <>
-            <p className="tnum text-[15px]">{m(calendar.outMinor)} going out{calendar.inMinor > 0 ? `, ${m(calendar.inMinor)} expected in` : ''}{calendar.unknownCount ? `; ${calendar.unknownCount} without a known amount` : ''}.</p>
-            <ul className="mt-2 divide-y divide-line">
-              {calendar.days.map((d) => (
-                <li key={d.date} className="py-2">
-                  <p className="muted text-[13px]">{fmt.date(d.date, 'weekday')}</p>
-                  <ul>
-                    {d.items.map((it, i) => (
-                      <li key={`${it.label}-${i}`} className="tnum flex min-h-9 items-center justify-between gap-3 text-[15px]">
-                        <span className="min-w-0 truncate">{it.label}{it.overdue ? <span className="ml-1 text-bad text-[12px]">overdue</span> : null}{it.estimated ? <span className="muted ml-1 text-[12px]">estimated</span> : null}</span>
-                        <span className={it.direction === 'in' ? 'text-good' : ''}>{it.amountMinor === null ? '—' : `${it.direction === 'in' ? '+' : ''}${m(it.amountMinor)}`}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : <p className="muted text-sm">Nothing is due in the next 30 days.</p>}
-        <p className="muted mt-2 text-[12px]">Bills and transfers come from your <Link to="/recurring" className="underline">recurring list</Link>. Card and loan payments are only worked out to the end of this month.</p>
-      </Card>
     </>
   );
 }

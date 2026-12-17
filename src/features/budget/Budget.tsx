@@ -1,10 +1,13 @@
-import { useBudgetTab, useSessionState } from '@/app/sessionState';
+import { rememberView, useBudgetTab, useSessionState } from '@/app/sessionState';
+import { useNavigate } from 'react-router';
 import { useState } from 'react';
-import { PiggyBank, Plus, Target } from 'lucide-react';
+import { ArrowLeftRight, PiggyBank, Plus, Target } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
-import { Card, EmptyState, Page, ProgressBar, Segmented, StatusBadge } from '@/components/ui';
-import { budgetHistory, budgetPeriod, budgetProgress, daysLeft, projectBudget, spendingByCategory, type BudgetProgress } from '@/domain/budgets';
-import { goalProgress } from '@/domain/goals';
+import { Card, EmptyState, IconTile, Page, ProgressBar, SectionTitle, Segmented, StatusBadge } from '@/components/ui';
+import { HeroAmount } from '@/components/HeroAmount';
+import { categoryIcon } from '@/features/transactions/EntryPickers';
+import { budgetHistory, budgetPeriod, budgetProgress, budgetTotals, daysLeft, elapsedShare, projectBudget, spendingByCategory, unbudgetedSpending, type BudgetProgress, type BudgetTotals } from '@/domain/budgets';
+import { goalProgress, goalTotals } from '@/domain/goals';
 import { BudgetSheet } from './BudgetSheet';
 import { GoalSheet } from './GoalSheet';
 import { Plan } from './Plan';
@@ -23,9 +26,47 @@ export function Budget() {
 const TONE = { ok: 'good', near: 'warn', over: 'bad' } as const;
 const WORD = { ok: 'On track', near: 'Near the limit', over: 'Over budget' } as const;
 
+/** The month's budgets in one figure, with an even-pace mark. */
+function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: string; risky: string[] }) {
+  const fmt = useFmt();
+  const m = (n: number) => fmt.money(n, totals.currency);
+  const over = totals.remainingMinor < 0;
+  const share = totals.amountMinor > 0 ? Math.max(0, Math.min(1, totals.spentMinor / totals.amountMinor)) : 0;
+  return (
+    <section className={`hero ${over ? 'short' : ''}`} aria-labelledby="budget-hero">
+      <div className="relative z-[1]">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p id="budget-hero" className="text-[13px] font-semibold text-hero-muted">{over ? `Over budget in ${month}` : `Left to spend in ${month}`}</p>
+            <HeroAmount text={m(Math.abs(totals.remainingMinor))} currency={totals.currency} />
+          </div>
+          {totals.perDayMinor !== null && (
+            <p className="mt-6 whitespace-nowrap text-right"><span className="tnum text-[20px] font-bold">{m(totals.perDayMinor)}</span><span className="text-[13px] text-hero-muted"> /day</span><span className="block text-[12px] text-hero-muted">for {totals.daysLeft} {totals.daysLeft === 1 ? 'day' : 'days'}</span></p>
+          )}
+        </div>
+        <div className="relative mt-4">
+          <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" aria-hidden><div className={`h-full rounded-full ${over ? 'bg-[#ff8a80]' : 'bg-hero-muted'}`} style={{ width: `${share * 100}%` }} /></div>
+          <span aria-hidden className="absolute -top-1 h-[18px] w-[2px] -translate-x-1/2 rounded-full bg-white" style={{ left: `${totals.elapsedShare * 100}%` }} />
+        </div>
+        <div className="mt-2 flex justify-between text-[12px] text-hero-muted">
+          <span><strong className="tnum text-white">{m(totals.spentMinor)}</strong> of {m(totals.amountMinor)} spent</span>
+          <span className="whitespace-nowrap">{totals.daysLeft} {totals.daysLeft === 1 ? 'day' : 'days'} left</span>
+        </div>
+        {risky.length > 0 && (
+          <p className="mt-4 rounded-[16px] bg-warn-t px-4 py-3 text-[14px] text-warn">
+            {risky.length === 1 ? `${risky[0]} is` : `${risky.slice(0, -1).join(', ')} and ${risky[risky.length - 1]} are`} expected to end over the limit at the usual pace.
+          </p>
+        )}
+        <p className="mt-3 text-[12px] text-hero-muted">{totals.overall ? '' : 'Your category budgets added up. '}The white mark shows how far through the month you are: spending below it is ahead of an even pace.</p>
+      </div>
+    </section>
+  );
+}
+
 function Budgets() {
   const L = useLedger();
   const fmt = useFmt();
+  const navigate = useNavigate();
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const budgets = L.plans.budgets;
   const byCurrency = new Map<string, Map<string, number>>();
@@ -38,9 +79,51 @@ function Budgets() {
     .filter((p): p is BudgetProgress => !!p)
     .sort((a, b) => b.ratio - a.ratio);
   const name = (p: BudgetProgress) => (p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.name ?? 'Category' : 'All spending');
+  const projections = new Map(rows.map((p) => [p.budget.id, projectBudget(p, L.today, { state: L.state, recurring: L.recurring })]));
+  const needs = rows.filter((p) => p.status !== 'ok' || projections.get(p.budget.id)?.willExceed);
+  const fine = rows.filter((p) => !needs.includes(p));
+  const totals = budgetTotals(rows, L.base, L.today);
+  const monthRows = rows.filter((p) => p.budget.period === 'monthly' && p.budget.currencyCode === L.base);
+  const unbudgeted = monthRows[0] ? unbudgetedSpending(byCurrency.get(L.base) ?? new Map(), budgets, L.base) : null;
+  const seePurchases = (categoryId: string) => {
+    rememberView('activity.categoryId', categoryId);
+    navigate('/transactions');
+  };
   const add = (
     <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> New budget</button>
   );
+  const sentence = (p: BudgetProgress) => {
+    const c = p.budget.currencyCode;
+    const pr = projections.get(p.budget.id);
+    const left = daysLeft(p.period, L.today);
+    if (p.remainingMinor < 0) return <>{fmt.money(-p.remainingMinor, c)} over the limit with {left} {left === 1 ? 'day' : 'days'} to go.</>;
+    if (pr?.willExceed) return <>On pace to end about <strong className="text-warn">{fmt.money(pr.exceedByMinor, c)} over</strong> (estimate). Keep to {fmt.money(Math.floor(p.remainingMinor / Math.max(1, left)), c)} a day to land on budget.</>;
+    if (pr) return <>Expected to end near {fmt.money(pr.projectedMinor, c)} (estimate), {left} {left === 1 ? 'day' : 'days'} left.</>;
+    return <>{left} {left === 1 ? 'day' : 'days'} left.</>;
+  };
+  const head = (p: BudgetProgress, big: boolean) => {
+    const c = p.budget.currencyCode;
+    const Icon = categoryIcon(p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.iconKey : 'receipt');
+    const over = p.remainingMinor < 0;
+    return (
+      <button type="button" className="w-full text-left" onClick={() => setEditing(p.budget.id)} aria-label={`Edit budget: ${name(p)}`}>
+        <div className="flex items-center gap-3">
+          <IconTile tone={TONE[p.status]}><Icon className="size-5" aria-hidden /></IconTile>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[17px] font-semibold">{name(p)}</span>
+            <span className="tnum muted block text-[14px]">{fmt.money(p.spentMinor, c)} of {fmt.money(p.amountMinor, c)}</span>
+          </span>
+          <span className="text-right">
+            <span className={`tnum block font-bold ${big ? 'text-[20px]' : 'text-[16px]'} ${over ? 'text-bad' : ''}`}>{fmt.money(Math.abs(p.remainingMinor), c)}</span>{' '}
+            <span className="muted block text-[12px]">{over ? 'over' : 'left'}</span>
+          </span>
+        </div>
+        <div className="mt-3"><ProgressBar value={p.ratio} tone={p.status === 'over' ? 'bad' : p.status === 'near' ? 'warn' : 'good'} label={`${name(p)} used`} marker={elapsedShare(p.period, L.today)} /></div>
+        {big && <div className="mt-3 flex items-start justify-between gap-3"><p className="text-[14px]">{sentence(p)}</p><StatusBadge tone={TONE[p.status]}>{WORD[p.status]}</StatusBadge></div>}
+        {!big && <span className="sr-only">{WORD[p.status]}</span>}
+      </button>
+    );
+  };
   return (
     <>
       {rows.length === 0 ? (
@@ -51,28 +134,39 @@ function Budgets() {
         </Card>
       ) : (
         <>
-          <Card title={fmt.date(rows[0]!.period.start, 'month')} action={add}>
-            <ul className="divide-y divide-line">
-              {rows.map((p) => (
-                <li key={p.budget.id}>
-                  <button type="button" className="w-full py-3 text-left" onClick={() => setEditing(p.budget.id)} aria-label={`Edit budget: ${name(p)}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">{name(p)}</span>
-                      <StatusBadge tone={TONE[p.status]}>{WORD[p.status]}</StatusBadge>
+          {totals && <BudgetHero totals={totals} month={fmt.date(monthRows[0]?.period.start ?? L.today, 'monthName')} risky={needs.filter((p) => projections.get(p.budget.id)?.willExceed && p.remainingMinor >= 0).map(name)} />}
+          {needs.length > 0 && (
+            <>
+              <SectionTitle title="Needs attention" aside={<span className="muted text-[13px]">Riskiest first</span>} />
+              {needs.map((p) => (
+                <section key={p.budget.id} className="card">
+                  {head(p, true)}
+                  {p.budget.categoryId && (
+                    <div className="mt-4 grid grid-cols-2 gap-2">
+                      <button type="button" className="btn btn-primary" onClick={() => setEditing(p.budget.id)}>Adjust budget</button>
+                      <button type="button" className="btn" onClick={() => seePurchases(p.budget.categoryId!)}>See purchases</button>
                     </div>
-                    <div className="tnum mt-1 flex justify-between text-[15px]">
-                      <span>{fmt.money(p.spentMinor, p.budget.currencyCode)} of {fmt.money(p.amountMinor, p.budget.currencyCode)}</span>
-                      <span className={p.remainingMinor < 0 ? 'text-bad' : 'muted'}>
-                        {p.remainingMinor < 0 ? `${fmt.money(-p.remainingMinor, p.budget.currencyCode)} over` : `${fmt.money(p.remainingMinor, p.budget.currencyCode)} left`}
-                      </span>
-                    </div>
-                    <div className="mt-2"><ProgressBar value={p.ratio} tone={p.status === 'over' ? 'bad' : p.status === 'near' ? 'warn' : 'good'} label={`${name(p)} used`} /></div>
-                    <p className="muted mt-1 text-[13px]">{daysLeft(p.period, L.today)} days left{(() => { const pr = projectBudget(p, L.today, { state: L.state, recurring: L.recurring }); return pr ? ` · expected to end near ${fmt.money(pr.projectedMinor, p.budget.currencyCode)}${pr.willExceed ? ', over the limit' : ''} (estimate)` : ''; })()}</p>
-                  </button>
-                </li>
+                  )}
+                </section>
               ))}
-            </ul>
-          </Card>
+            </>
+          )}
+          {fine.length > 0 && (
+            <>
+              <SectionTitle title="On track" aside={<span className="muted text-[13px]">{fine.length} {fine.length === 1 ? 'budget' : 'budgets'}</span>} />
+              <Card><ul className="divide-y divide-line">{fine.map((p) => <li key={p.budget.id} className="py-3 first:pt-0 last:pb-0">{head(p, false)}</li>)}</ul></Card>
+            </>
+          )}
+          {unbudgeted && (
+            <section className="card flex items-center gap-3 border border-dashed border-chip-line !bg-transparent">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">{fmt.money(unbudgeted.totalMinor, L.base)} isn’t in any budget</p>
+                <p className="muted text-[13px]">{unbudgeted.categories.slice(0, 3).map((c) => `${L.categoriesById.get(c.categoryId)?.name ?? 'Category'} ${fmt.money(c.amountMinor, L.base, { whole: true })}`).join(' · ')}</p>
+              </div>
+              <button type="button" className="min-h-11 flex-none font-semibold text-accent" onClick={() => setEditing('new')}>Add budget</button>
+            </section>
+          )}
+          <div className="flex justify-center">{add}</div>
           <History />
         </>
       )}
@@ -109,6 +203,8 @@ function History() {
   );
 }
 
+const GOAL_COLORS = ['#d8cdf3', '#f2b867', '#a996e6', '#7fc8a9', '#e58fb0'];
+
 function Goals() {
   const L = useLedger();
   const fmt = useFmt();
@@ -117,26 +213,46 @@ function Goals() {
   const all = L.plans.goals.map((g) => goalProgress(g, L.plans.contributions, L.today));
   const active = all.filter((p) => !p.goal.isArchived);
   const archived = all.filter((p) => p.goal.isArchived);
+  const totals = goalTotals(all, L.base);
+  const late = active.filter((p) => p.overdue);
+  const going = active.filter((p) => !p.overdue && !p.reached);
+  const reached = active.filter((p) => p.reached);
   const add = (
     <button type="button" className="btn btn-primary" onClick={() => setOpen('new')}><Plus className="size-4" aria-hidden /> New goal</button>
   );
-  const row = (p: (typeof all)[number]) => (
-    <li key={p.goal.id}>
-      <button type="button" className="w-full py-3 text-left" onClick={() => setOpen(p.goal.id)} aria-label={`Open goal: ${p.goal.name}`}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-semibold">{p.goal.name}</span>
-          {p.reached ? <StatusBadge tone="good">Reached</StatusBadge> : p.overdue ? <StatusBadge tone="bad">Past target date</StatusBadge> : null}
-        </div>
-        <div className="tnum mt-1 flex justify-between text-[15px]">
-          <span>{fmt.money(p.savedMinor, p.goal.currencyCode)} of {fmt.money(p.goal.targetMinor, p.goal.currencyCode)}</span>
-          <span className="muted">{fmt.pct(Math.min(p.ratio, 1))}</span>
-        </div>
-        <div className="mt-2"><ProgressBar value={p.ratio} tone={p.reached ? 'good' : 'neutral'} label={`${p.goal.name} progress`} /></div>
-        {p.perMonthMinor !== null && (
-          <p className="muted mt-1 text-[13px]">About {fmt.money(p.perMonthMinor, p.goal.currencyCode)} a month to finish by {fmt.date(p.goal.targetDate as string)} (estimate)</p>
-        )}
-      </button>
-    </li>
+  const card = (p: (typeof all)[number]) => {
+    const c = p.goal.currencyCode;
+    const account = p.goal.accountId ? L.accountsById.get(p.goal.accountId)?.name : undefined;
+    return (
+      <li key={p.goal.id} className="card">
+        <button type="button" className="w-full text-left" onClick={() => setOpen(p.goal.id)} aria-label={`Open goal: ${p.goal.name}`}>
+          <div className="flex items-center gap-3">
+            <IconTile tone={p.reached ? 'good' : p.overdue ? 'bad' : 'accent'}><Target className="size-5" aria-hidden /></IconTile>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[17px] font-semibold">{p.goal.name}</span>
+              <span className="muted block truncate text-[14px]">{p.goal.targetDate ? `By ${fmt.date(p.goal.targetDate)}` : 'No date'}{account ? ` · ${account}` : ''}</span>
+            </span>
+            {p.reached ? <StatusBadge tone="good">Reached</StatusBadge> : p.overdue ? <StatusBadge tone="bad">Past target date</StatusBadge> : !p.goal.targetDate ? <StatusBadge tone="neutral">No date</StatusBadge> : null}
+          </div>
+          <div className="tnum mt-4 flex items-baseline justify-between gap-2">
+            <span className="text-[24px] font-extrabold">{fmt.money(p.savedMinor, c)}</span>
+            <span className="muted text-[14px]">of {fmt.money(p.goal.targetMinor, c)}</span>
+          </div>
+          <div className="mt-2"><ProgressBar value={p.ratio} tone={p.reached ? 'good' : 'neutral'} label={`${p.goal.name} progress`} /></div>
+          {p.perMonthMinor !== null && !p.reached && (
+            <p className="mt-3 text-[14px]"><strong>{fmt.money(p.perMonthMinor, c)} a month</strong> gets you there by {fmt.date(p.goal.targetDate as string)} (estimate).</p>
+          )}
+          {p.overdue && <p className="mt-3 text-[14px]">{fmt.money(p.remainingMinor, c)} still to go. Open the goal to set a new date.</p>}
+          {!p.goal.targetDate && !p.reached && <p className="muted mt-3 text-[14px]">{fmt.money(p.remainingMinor, c)} to go. Add a date to see a monthly amount.</p>}
+        </button>
+      </li>
+    );
+  };
+  const group = (title: string, list: typeof all) => list.length > 0 && (
+    <>
+      <SectionTitle title={title} />
+      <ul className="flex flex-col gap-3">{list.map(card)}</ul>
+    </>
   );
   return (
     <>
@@ -147,16 +263,43 @@ function Goals() {
           </EmptyState>
         </Card>
       ) : (
-        <Card title="Savings goals" action={add}>
-          {active.length ? <ul className="divide-y divide-line">{active.map(row)}</ul> : <p className="muted py-2 text-sm">All goals are archived.</p>}
-        </Card>
+        <>
+          {totals && (
+            <section className="hero" aria-labelledby="goals-hero">
+              <div className="relative z-[1]">
+                <div className="flex items-start justify-between gap-3">
+                  <p id="goals-hero" className="text-[13px] font-semibold text-hero-muted">Saved for goals</p>
+                  {late.length > 0 && <span className="hero-chip warn">{late.length} past date</span>}
+                </div>
+                <HeroAmount text={fmt.money(totals.savedMinor, L.base)} currency={L.base} />
+                <p className="mt-2 text-[15px] text-hero-muted">Across {active.length} {active.length === 1 ? 'goal' : 'goals'}, {fmt.money(totals.targetMinor, L.base)} targeted in all.</p>
+                {totals.parts.length > 0 && (
+                  <>
+                    <div className="mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-[var(--hero-track)]" aria-hidden>
+                      {totals.parts.map((g, i) => <span key={g.goalId} style={{ width: `${(g.savedMinor / Math.max(totals.targetMinor, totals.savedMinor)) * 100}%`, background: GOAL_COLORS[i % GOAL_COLORS.length] }} />)}
+                    </div>
+                    <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-hero-muted">
+                      {totals.parts.map((g, i) => <li key={g.goalId} className="flex items-center gap-1.5"><i aria-hidden className="size-2 rounded-sm" style={{ background: GOAL_COLORS[i % GOAL_COLORS.length] }} />{g.name}</li>)}
+                    </ul>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
+          {active.length === 0 && <p className="muted px-1 text-sm">All goals are archived.</p>}
+          {group('Needs attention', late)}
+          {group('In progress', going)}
+          {group('Reached', reached)}
+          <p className="muted flex gap-2 px-1 text-[13px]"><ArrowLeftRight className="mt-0.5 size-4 flex-none" aria-hidden />A goal is a label on money you already have. Setting money aside never changes your balances, income or spending.</p>
+          <button type="button" className="flex min-h-14 items-center gap-2 rounded-[20px] border border-dashed border-chip-line px-5 font-semibold" onClick={() => setOpen('new')}><Plus className="size-5 text-accent" aria-hidden />New goal</button>
+        </>
       )}
       {archived.length > 0 && (
         <Card>
           <button type="button" className="btn btn-ghost -mx-2" aria-expanded={showArchived} onClick={() => setShowArchived((v) => !v)}>
             {showArchived ? 'Hide' : 'Show'} archived goals ({archived.length})
           </button>
-          {showArchived && <ul className="divide-y divide-line">{archived.map(row)}</ul>}
+          {showArchived && <ul className="mt-2 flex flex-col gap-3">{archived.map(card)}</ul>}
         </Card>
       )}
       {open && <GoalSheet id={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}

@@ -52,7 +52,7 @@ export function reportContext(state: Pick<LedgerState, 'accounts' | 'categories'
   };
 }
 
-type ReportState = Pick<LedgerState, 'accounts' | 'categories' | 'entries' | 'postings'>;
+export type ReportState = Pick<LedgerState, 'accounts' | 'categories' | 'entries' | 'postings'>;
 
 export function periodSummary(state: ReportState, period: Period, currency: string, ctx = reportContext(state)): PeriodSummary {
   const s: PeriodSummary = { currency, income: 0, grossSpending: 0, refunds: 0, spending: 0, netCashFlow: 0, savingsRate: null, interest: 0, fees: 0, debtRepayments: 0, movedToSavings: 0, entryCount: 0 };

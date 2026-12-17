@@ -17,8 +17,8 @@
   --type-row: 600 17px/1.3 var(--font-sans);
   --type-secondary: 400 14px/1.45 var(--font-sans);
   --bg: #f5f4f8; --card: #ffffff; --ink: #211d29; --ink2: #5e5868; --line: #ece9f1; --chip: #ece9f1;
-  --income: #257de0; --expense: #f47230; --transfer: #00b894;
-  --income-t: #e4effd; --expense-t: #fdeadf; --transfer-t: #d9f5ee;
+  --income: #2f9a6c; --expense: #8f74d6; --transfer: #b07a2a;
+  --income-t: #e4f5e8; --expense-t: #ede7fa; --transfer-t: #fff3d6;
   --bad: #b3261e; --bad-t: #fdecec; --good: #197653; --good-t: #e4f5e8; --warn: #995300; --warn-t: #fff3d6;
   --hero: linear-gradient(160deg, #352a47, #4c3d63);
   --btn: #302640; --btn-ink: #ffffff; --focus: #7355bd; --scrim: rgba(0,0,0,.32);
@@ -28,8 +28,8 @@
 [data-theme=dark] {
   color-scheme: dark;
   --bg: #131118; --card: #1e1b25; --ink: #f3f1f7; --ink2: #aba5b8; --line: #2c2833; --chip: #2c2833;
-  --income: #338ced; --expense: #e76624; --transfer: #00a888;
-  --income-t: #13294a; --expense-t: #3d2113; --transfer-t: #0c332b;
+  --income: #6ad3a4; --expense: #b7a2f0; --transfer: #e8b163;
+  --income-t: #13311a; --expense-t: #2a2347; --transfer-t: #3a2c0d;
   --bad: #ff8a80; --bad-t: #3a1717; --good: #6ad3a4; --good-t: #13311a; --warn: #e8b163; --warn-t: #3a2c0d;
   --hero: linear-gradient(160deg, #41345a, #2e2640);
   --btn: #d8cdf3; --btn-ink: #211d29; --focus: #b7a2f0; --scrim: rgba(0,0,0,.6);

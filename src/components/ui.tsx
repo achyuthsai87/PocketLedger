@@ -220,12 +220,16 @@ export function kindLabel(kind: TxKind): string {
   return KIND_META[kind].label;
 }
 
-export function ProgressBar({ value, tone = 'neutral', label }: { value: number | null; tone?: 'neutral' | 'good' | 'warn' | 'bad'; label: string }) {
+/** A bar filled to `value` (0–1). `marker` draws a tick where an even pace would be. */
+export function ProgressBar({ value, tone = 'neutral', label, marker }: { value: number | null; tone?: 'neutral' | 'good' | 'warn' | 'bad'; label: string; marker?: number }) {
   const pct = value === null ? 0 : Math.max(0, Math.min(1, value)) * 100;
   const fill = { neutral: 'bg-accent', good: 'bg-good', warn: 'bg-warn', bad: 'bg-bad' }[tone];
   return (
-    <div className="h-2.5 overflow-hidden rounded-full bg-chip" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value === null ? undefined : Math.round(pct)}>
-      <motion.div className={`h-full rounded-full ${fill}`} initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }} />
+    <div className="relative">
+      <div className="h-2.5 overflow-hidden rounded-full bg-chip" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value === null ? undefined : Math.round(pct)}>
+        <motion.div className={`h-full rounded-full ${fill}`} initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }} />
+      </div>
+      {marker !== undefined && <span aria-hidden className="absolute -top-1 h-[18px] w-[2px] -translate-x-1/2 rounded-full bg-ink" style={{ left: `${Math.max(0, Math.min(1, marker)) * 100}%` }} />}
     </div>
   );
 }

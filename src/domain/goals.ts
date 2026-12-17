@@ -114,3 +114,14 @@ export function validateContribution(c: ContributionInput, goal: Goal | undefine
   if (c.note && c.note.trim().length > 120) e.note = 'Keep the note under 120 characters.';
   return e;
 }
+
+/** Money set aside across active goals in one currency, with each goal's part. */
+export function goalTotals(progress: readonly GoalProgress[], currency: string): { savedMinor: number; targetMinor: number; parts: { goalId: string; name: string; savedMinor: number }[] } | null {
+  const mine = progress.filter((p) => !p.goal.isArchived && p.goal.currencyCode === currency);
+  if (!mine.length) return null;
+  return {
+    savedMinor: mine.reduce((s, p) => s + p.savedMinor, 0),
+    targetMinor: mine.reduce((s, p) => s + p.goal.targetMinor, 0),
+    parts: mine.filter((p) => p.savedMinor > 0).map((p) => ({ goalId: p.goal.id, name: p.goal.name, savedMinor: p.savedMinor })),
+  };
+}
