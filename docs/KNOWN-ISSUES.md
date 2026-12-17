@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.20.2.
+Kept up to date as work continues. Last updated for v0.20.3.
 
 ## Open
 
@@ -9,6 +9,10 @@ Kept up to date as work continues. Last updated for v0.20.2.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+
+## Fixed in 0.20.3
+
+- Close, backdrop and Escape protect changed forms. Updates wait for modal work. Test physical iPhone VoiceOver, keyboard focus restoration and native gestures separately. Browser Back for all sheets and recovery after OS eviction remain open.
 
 ## Fixed in 0.20.2
 

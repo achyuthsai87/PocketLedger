@@ -117,7 +117,7 @@ function AddButton({ className = '' }: { className?: string }) {
   const { openSheet } = useUI();
   const { state } = useLedger();
   return (
-    <button type="button" className={`grid place-items-center rounded-full bg-btn text-btn-ink shadow-lg transition-transform active:scale-95 ${className}`}
+    <button data-add type="button" className={`grid place-items-center rounded-full bg-btn text-btn-ink shadow-lg transition-transform active:scale-95 ${className}`}
       onClick={() => openSheet(state.accounts.some((a) => !a.isArchived) ? { kind: 'entry' } : { kind: 'account' })} aria-label="Add a transaction">
       <Plus className="size-7" aria-hidden />
     </button>

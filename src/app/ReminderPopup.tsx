@@ -1,3 +1,4 @@
+import { useModalLayer } from './modalLayer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -42,27 +43,20 @@ export function ReminderPopup() {
     decided.current = true;
     setItems(unseenReminders(all, readSeen(), L.today));
   }, [all, L.today]);
-  const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const open = !!items && items.length > 0;
   const close = () => {
     if (items) writeSeen(L.today, items.map((i) => i.id));
     setItems([]);
   };
-  useEffect(() => {
-    if (!open) return;
-    btn.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  useModalLayer(panel, open, close);
 
   return (
     <AnimatePresence>
       {open && items && (
-        <motion.div className="fixed inset-0 z-[80] grid place-items-center bg-black/30 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.15 }} onClick={close}>
+        <motion.div data-overlay className="fixed inset-0 z-[80] grid place-items-center bg-black/30 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.15 }} onClick={close}>
           <motion.div
-            role="dialog" aria-modal="true" aria-labelledby="reminder-title"
+            ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="reminder-title"
             className="max-h-[80dvh] w-full max-w-md overflow-y-auto rounded-[20px] border border-line bg-card p-4 text-ink shadow-[0_6px_24px_rgba(0,0,0,0.08)]"
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? { opacity: 0 } : { opacity: 0, y: 12 }} transition={{ duration: reduce ? 0 : 0.2 }}
             onClick={(e) => e.stopPropagation()}
@@ -85,7 +79,7 @@ export function ReminderPopup() {
               ))}
             </ul>
             <p className="muted mt-2 text-[12px]">Paying or confirming happens in Recurring and your card accounts. Closing this doesn’t change anything.</p>
-            <button ref={btn} type="button" className="btn btn-primary mt-3 w-full" onClick={close}>Got it</button>
+            <button data-initial type="button" className="btn btn-primary mt-3 w-full" onClick={close}>Got it</button>
           </motion.div>
         </motion.div>
       )}

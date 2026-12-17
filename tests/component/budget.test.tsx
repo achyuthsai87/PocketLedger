@@ -84,6 +84,10 @@ describe('Budget screen', () => {
     const aside = await screen.findByRole('region', { name: 'Set money aside' });
     const entriesBefore = await getDb().entries.count();
     await user.type(within(aside).getByLabelText('Amount', { selector: 'input' }), '100');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByText('Keep editing'));
+    expect(await getDb().goalContributions.count()).toBe(0);
     await user.click(within(aside).getByRole('button', { name: 'Add to goal' }));
     await waitFor(async () => expect(await getDb().goalContributions.count()).toBe(1));
     expect(await getDb().entries.count()).toBe(entriesBefore); // a label, not a transaction

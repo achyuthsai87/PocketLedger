@@ -1,3 +1,5 @@
+import { useAction } from '@/app/useAction';
+import { useDirty } from '@/app/modalLayer';
 import { useRef, useState } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
@@ -33,6 +35,8 @@ export function HoldingSheet({ accountId, id, onClose }: { accountId: string; id
     sipStart: existing?.sip?.startDate ?? L.today,
     sipEnd: existing?.sip?.endDate ?? '',
   });
+  const deletion = useAction();
+  const dirty = useDirty(f);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -79,8 +83,8 @@ export function HoldingSheet({ accountId, id, onClose }: { accountId: string; id
   };
 
   return (
-    <Sheet open onClose={onClose} title={existing ? 'Edit holding' : `New holding · ${acc.name}`}
-      footer={<div className="flex gap-2">{existing && <button type="button" className="btn btn-danger" onClick={() => void remove()}>Delete</button>}<button type="button" className="btn btn-primary flex-1" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : existing ? 'Save holding' : 'Add holding'}</button></div>}>
+    <Sheet open dirty={dirty} busy={busy || deletion.busy} onClose={onClose} title={existing ? 'Edit holding' : `New holding · ${acc.name}`}
+      footer={<div className="flex gap-2">{existing && <button type="button" className="btn btn-danger" disabled={busy || deletion.busy} onClick={() => void deletion.run(remove)}>Delete</button>}<button type="button" className="btn btn-primary flex-1" disabled={busy || deletion.busy} onClick={() => void save()}>{busy ? 'Saving…' : existing ? 'Save holding' : 'Add holding'}</button></div>}>
       <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); void save(); }} noValidate>
         <p className="muted text-sm">Record what you hold, what you paid and what it’s worth. Update the value whenever you check it; the date shows how recent it is.</p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

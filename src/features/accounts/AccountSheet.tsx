@@ -1,3 +1,4 @@
+import { useDirty } from '@/app/modalLayer';
 import { useRef, useState } from 'react';
 import { useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
@@ -53,6 +54,7 @@ export function AccountSheet({ id, presetType, onClose }: { id?: string; presetT
     notes: d0.notes ?? '',
     stBalance: '', stMin: '', stDue: '', stClose: '',
   });
+  const dirty = useDirty(f);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -145,7 +147,7 @@ export function AccountSheet({ id, presetType, onClose }: { id?: string; presetT
   );
 
   return (
-    <Sheet open onClose={onClose} title={existing ? 'Edit account' : 'New account'}
+    <Sheet open dirty={dirty} busy={busy} onClose={onClose} title={existing ? 'Edit account' : 'New account'}
       footer={<button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : existing ? 'Save changes' : 'Add account'}</button>}>
       <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); void save(); }} noValidate>
         <Field label="Type" htmlFor="acc-type">

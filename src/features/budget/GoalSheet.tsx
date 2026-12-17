@@ -1,3 +1,4 @@
+import { useDirty } from '@/app/modalLayer';
 import { useRef, useState } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
@@ -25,6 +26,13 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
     accountId: existing?.accountId ?? '',
     description: existing?.description ?? '',
   });
+  const [dir, setDir] = useState<'in' | 'out'>('in');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(L.today);
+  const [move, setMove] = useState('');
+  const [contributing, setContributing] = useState(false);
+  const dirty = useDirty({ f, dir, amount, date, move });
+  const contribution = { dir, setDir, amount, setAmount, date, setDate, move, setMove, setContributing };
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -61,10 +69,10 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
   }
 
   return (
-    <Sheet open onClose={onClose} title={existing ? existing.name : 'New goal'}
+    <Sheet open dirty={dirty} busy={busy || contributing} onClose={onClose} title={existing ? existing.name : 'New goal'}
       footer={<div className="flex gap-2">
-        {existing && <button type="button" className="btn btn-danger" onClick={remove}>Delete</button>}
-        <button type="button" className="btn btn-primary flex-1" onClick={save} disabled={busy}>Save</button>
+        {existing && <button type="button" className="btn btn-danger" disabled={busy || contributing} onClick={() => void run(remove)}>Delete</button>}
+        <button type="button" className="btn btn-primary flex-1" onClick={save} disabled={busy || contributing || !!amount}>Save</button>
       </div>}>
       <div className="space-y-4">
         {existing && progress && (
@@ -74,7 +82,7 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
             {progress.perMonthMinor !== null && <p className="muted text-[13px]">About {fmt.money(progress.perMonthMinor, cur0)} a month to finish on time (estimate)</p>}
           </section>
         )}
-        {existing && <Contribute goalId={existing.id} />}
+        {existing && <Contribute goalId={existing.id} {...contribution} busy={busy || contributing} />}
         {existing && contributions.length > 0 && (
           <section aria-label="Set-aside history">
             <h3 className="label">History</h3>
@@ -89,6 +97,7 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
             </ul>
           </section>
         )}
+        {amount && <p className="muted text-sm">Finish or clear the contribution before saving goal details.</p>}
         <h3 className="label">{existing ? 'Details' : 'Goal'}</h3>
         <Field label="Name" htmlFor="g-name" error={errors.name}><input id="g-name" className="input" value={f.name} onChange={(e) => set('name', e.target.value)} data-autofocus={existing ? undefined : ''} /></Field>
         <MoneyField label="Target" value={f.target} onChange={(v) => set('target', v)} currency={f.currency} error={errors.targetMinor} />
@@ -113,16 +122,15 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
   );
 }
 
-function Contribute({ goalId }: { goalId: string }) {
+function Contribute({ goalId, dir, setDir, amount, setAmount, date, setDate, move, setMove, busy, setContributing }: {
+  goalId: string; dir: 'in' | 'out'; setDir: (v: 'in' | 'out') => void;
+  amount: string; setAmount: (v: string) => void; date: string; setDate: (v: string) => void;
+  move: string; setMove: (v: string) => void; busy: boolean; setContributing: (v: boolean) => void;
+}) {
   const L = useLedger();
   const { toast } = useUI();
   const goal = L.plans.goals.find((g) => g.id === goalId);
-  const [dir, setDir] = useState<'in' | 'out'>('in');
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(L.today);
-  const [move, setMove] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   if (!goal) return null;
   const others = L.state.accounts.filter((a) => !a.isArchived && !ACCOUNT_TYPES[a.accountType].liability && a.currencyCode === goal.currencyCode && a.id !== goal.accountId);
@@ -130,18 +138,21 @@ function Contribute({ goalId }: { goalId: string }) {
   async function add() {
     if (lock.current || !goal) return;
     lock.current = true;
-    setBusy(true);
+    setContributing(true);
     try {
       const r = parseMoneyInput(amount, goal.currencyCode, L.settings.locale);
       if (!r.ok) throw new ValidationError({ amountMinor: parseMoneyMessage(r.error, goal.currencyCode) });
       await addContribution(getDb(), { goalId: goal.id, date, amountMinor: dir === 'in' ? r.minor : -r.minor, moveWithAccountId: move || null });
       toast(dir === 'in' ? 'Set aside' : 'Taken out');
       setAmount('');
+      setDir('in');
+      setDate(L.today);
+      setMove('');
       setErrors({});
     } catch (e) {
       if (e instanceof ValidationError) setErrors(e.fields);
       else toast('That didn’t save. Nothing was changed.', { tone: 'error' });
-    } finally { lock.current = false; setBusy(false); }
+    } finally { lock.current = false; setContributing(false); }
   }
 
   return (

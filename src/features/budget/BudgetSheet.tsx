@@ -1,3 +1,5 @@
+import { useAction } from '@/app/useAction';
+import { useDirty } from '@/app/modalLayer';
 import { useRef, useState } from 'react';
 import { useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
@@ -24,6 +26,8 @@ export function BudgetSheet({ id, onClose }: { id?: string; onClose: () => void 
     endDate: existing?.endDate ?? '',
     notes: existing?.notes ?? '',
   });
+  const deletion = useAction();
+  const dirty = useDirty(f);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -62,10 +66,10 @@ export function BudgetSheet({ id, onClose }: { id?: string; onClose: () => void 
   }
 
   return (
-    <Sheet open onClose={onClose} title={existing ? 'Edit budget' : 'New budget'}
+    <Sheet open dirty={dirty} busy={busy || deletion.busy} onClose={onClose} title={existing ? 'Edit budget' : 'New budget'}
       footer={<div className="flex gap-2">
-        {existing && <button type="button" className="btn btn-danger" onClick={remove}>Delete</button>}
-        <button type="button" className="btn btn-primary flex-1" onClick={save} disabled={busy}>Save</button>
+        {existing && <button type="button" className="btn btn-danger" disabled={busy || deletion.busy} onClick={() => void deletion.run(remove)}>Delete</button>}
+        <button type="button" className="btn btn-primary flex-1" onClick={save} disabled={busy || deletion.busy}>Save</button>
       </div>}>
       <div className="space-y-4">
         <Field label="Applies to" htmlFor="b-cat" error={errors.categoryId} hint={existing ? 'The category can’t change. Make a new budget instead.' : undefined}>

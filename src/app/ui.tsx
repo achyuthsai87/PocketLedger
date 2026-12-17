@@ -21,6 +21,7 @@ export interface ToastSpec {
 export interface ConfirmSpec {
   title: string;
   message: string;
+  cancelLabel?: string;
   confirmLabel?: string;
   danger?: boolean;
   /** The person must type this word to enable the button (for irreversible actions). */
@@ -34,7 +35,7 @@ interface UIState {
   toasts: ToastSpec[];
   toast: (message: string, opts?: Omit<ToastSpec, 'id' | 'message'>) => void;
   dismissToast: (id: number) => void;
-  confirmSpec: ConfirmSpec | null;
+  confirmSpec: (ConfirmSpec & { id: number }) | null;
   confirm: (c: ConfirmSpec) => Promise<boolean>;
   resolveConfirm: (ok: boolean) => void;
 }
@@ -50,7 +51,7 @@ export function useUI(): UIState {
 export function UIProvider({ children }: { children: ReactNode }) {
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const [toasts, setToasts] = useState<ToastSpec[]>([]);
-  const [confirmSpec, setConfirmSpec] = useState<ConfirmSpec | null>(null);
+  const [confirmSpec, setConfirmSpec] = useState<UIState['confirmSpec']>(null);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
   const seq = useRef(0);
 
@@ -69,7 +70,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   const confirm = useCallback((c: ConfirmSpec) => {
-    setConfirmSpec(c);
+    resolver.current?.(false);
+    setConfirmSpec({ ...c, id: ++seq.current });
     return new Promise<boolean>((resolve) => {
       resolver.current = resolve;
     });

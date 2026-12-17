@@ -1,3 +1,4 @@
+import { useDirty } from '@/app/modalLayer';
 import { useAction } from '@/app/useAction';
 import { useState } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -34,6 +35,7 @@ export function StatementSheet({ accountId, id, onClose }: { accountId: string; 
     fees: existing?.feesChargedMinor ? toInputString(existing.feesChargedMinor, cur) : '',
     notes: existing?.notes ?? '',
   });
+  const dirty = useDirty(f);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { run, busy } = useAction();
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
@@ -84,7 +86,7 @@ export function StatementSheet({ accountId, id, onClose }: { accountId: string; 
   };
 
   return (
-    <Sheet open onClose={onClose} title={existing ? 'Edit statement' : `New statement · ${acc.name}`}
+    <Sheet open dirty={dirty} busy={busy} onClose={onClose} title={existing ? 'Edit statement' : `New statement · ${acc.name}`}
       footer={<div className="flex gap-2">{existing && <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void run(remove)}>Delete</button>}<button type="button" className="btn btn-primary flex-1" disabled={busy} onClick={() => void run(save)}>{busy ? 'Saving…' : 'Save statement'}</button></div>}>
       <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); void run(save); }} noValidate>
         <p className="muted text-sm">Copy these from your card statement. Earlier statements are kept as history.</p>
@@ -128,6 +130,7 @@ export function AdjustSheet({ accountId, onClose }: { accountId: string; onClose
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(L.today);
   const [cleared, setCleared] = useState<Set<string>>(new Set());
+  const dirty = useDirty({ amount, date, cleared: [...cleared] });
   const [error, setError] = useState('');
   const { run, busy } = useAction();
   if (!acc) return null;
@@ -153,7 +156,7 @@ export function AdjustSheet({ accountId, onClose }: { accountId: string; onClose
   };
   const label = !parsed ? 'Set balance' : diff === 0 ? (cleared.size ? 'Mark cleared' : 'Already matches') : `Record adjustment of ${fmt.money(Math.abs(diff), cur)}`;
   return (
-    <Sheet open onClose={onClose} title={`Reconcile ${acc.name}`} footer={<button type="button" className="btn btn-primary w-full" disabled={busy || (!!parsed && diff === 0 && cleared.size === 0)} onClick={() => void run(save)}>{label}</button>}>
+    <Sheet open dirty={dirty} busy={busy} onClose={onClose} title={`Reconcile ${acc.name}`} footer={<button type="button" className="btn btn-primary w-full" disabled={busy || (!!parsed && diff === 0 && cleared.size === 0)} onClick={() => void run(save)}>{label}</button>}>
       <div className="flex flex-col gap-4">
         <p className="muted text-sm">Enter the balance your bank shows. Anything still different is recorded as a balance adjustment, which never counts as income or spending.</p>
         <MoneyField label={liability ? 'Amount owed per your statement' : 'Balance per your bank'} value={amount} onChange={(v) => { setAmount(v); setError(''); }} currency={cur} error={error} autoFocus />

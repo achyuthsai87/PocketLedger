@@ -1,3 +1,4 @@
+import { ConfirmHost } from '@/components/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -27,6 +28,7 @@ function renderSheet(onClose = vi.fn()) {
     <UIProvider>
       <LedgerProvider fallback={<p>loading</p>}>
         <EntrySheet onClose={onClose} />
+        <ConfirmHost />
       </LedgerProvider>
     </UIProvider>,
   );
@@ -170,4 +172,26 @@ it('keeps the statement link when editing a recorded card charge', async () => {
   await user.click(screen.getByRole('button', { name: /Save changes/ }));
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect(await db.entries.get(id)).toMatchObject({ statementId, description: before!.description, notes: 'Checked' });
+});
+
+it('keeps a draft after a scrim tap, cancels only the top dialog, then discards without writing', async () => {
+  const user = userEvent.setup();
+  const close = renderSheet();
+  const amount = await screen.findByLabelText('Amount', { selector: 'input' });
+  await user.type(amount, '1250');
+  const sheet = screen.getByRole('dialog');
+  await user.click(sheet.previousElementSibling!);
+  expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Discard changes?');
+  expect(sheet.parentElement).toHaveAttribute('inert');
+  await user.click(screen.getByText('Keep editing'));
+  expect(amount).toHaveValue('12.50');
+  expect(sheet.parentElement).not.toHaveAttribute('inert');
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(close).not.toHaveBeenCalled();
+  await user.keyboard('{Escape}');
+  await user.click(screen.getByText('Discard'));
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(await recorded()).toHaveLength(0);
 });

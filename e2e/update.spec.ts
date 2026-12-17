@@ -71,6 +71,12 @@ test('Update now switches to the new version', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
     await expect(page.getByText('A new version is downloaded and ready.')).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'A new version of PocketLedger is ready.' })).toBeVisible();
+    await page.getByRole('button', { name: 'Add a transaction' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByText('Update available', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText('Update available', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Update now', exact: true }).click();
     await expect(page.getByText('PocketLedger version 2.0.0-new')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('A new version of PocketLedger is ready.')).toHaveCount(0);

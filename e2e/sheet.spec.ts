@@ -51,3 +51,26 @@ test('no scroll bar is drawn on the page or in sheets, but they still scroll', a
   expect(s.width).toBe('none');
   expect(s.bar).toBe(0);
 });
+
+test('a discard prompt keeps focus above a draft and protects the underlying screen', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await page.getByRole('button', { name: 'Add a transaction' }).click();
+  const amount = page.getByRole('dialog').getByLabel('Amount', { exact: true });
+  await amount.fill('12.50');
+  await expect(page.locator('#main')).toHaveAttribute('inert', '');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  const alert = page.getByRole('alertdialog');
+  const keep = alert.getByRole('button', { name: 'Keep editing' });
+  await expect(keep).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(alert.getByRole('button', { name: 'Discard' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(keep).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(amount).toHaveValue('12.50');
+  await page.keyboard.press('Escape');
+  await alert.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('#main')).not.toHaveAttribute('inert');
+});
