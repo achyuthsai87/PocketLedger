@@ -56,7 +56,7 @@ function HowRecorded({ lines }: { lines: Posting[] }) {
   );
 }
 
-export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
+export function TxDetail({ id, actions, onClose }: { id: string; actions?: boolean | undefined; onClose: () => void }) {
   const L = useLedger();
   const fmt = useFmt();
   const { openSheet, toast, confirm } = useUI();
@@ -131,7 +131,7 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
     : null;
   const where = acct ? acc(acct.ledgerId) : entry.kind === 'transfer' ? 'Transfer' : '';
   return (
-    <Sheet open onClose={onClose} title={item ? kindLabel(item.kind) : 'Entry'}
+    <Sheet open onClose={onClose} title={actions ? "Transaction options" : item ? kindLabel(item.kind) : 'Entry'}
       footer={
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2">
@@ -153,6 +153,9 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <StatusBadge tone={entry.status === 'pending' ? 'warn' : 'good'}>{entry.status === 'pending' ? 'Pending' : 'Posted'}</StatusBadge>
         </div>
       )}
+      {actions ? (
+        <button type="button" className="btn w-full" onClick={() => openSheet({ kind: 'tx', id })}>View details</button>
+      ) : <>
       <dl className="divide-y divide-line rounded-[20px] bg-card">
         {rows.map(([k, v]) => (
           <div key={k + v} className="flex justify-between gap-4 px-4 py-3 text-[15px]">
@@ -175,6 +178,7 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
         </section>
       )}
       <HowRecorded lines={lines} />
+      </>}
     </Sheet>
   );
 }

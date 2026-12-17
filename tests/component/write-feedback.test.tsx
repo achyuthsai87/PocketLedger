@@ -171,3 +171,11 @@ it('rolls back a backup key deletion if updating the enabled flag fails', async 
   expect(await repo.getMeta(db, 'drive:key')).toBe('test-key');
   expect((await drive.getDriveState(db)).enabled).toBe(true);
 });
+
+it('rolls back the entire sample ledger if the final statement fails', async () => {
+  vi.spyOn(repo, 'saveStatement').mockRejectedValueOnce(failure);
+  await expect(loadSampleData(db, today, 'USD')).rejects.toThrow();
+  expect(await db.accounts.count()).toBe(0);
+  expect(await db.entries.count()).toBe(0);
+  expect(await db.postings.count()).toBe(0);
+});
