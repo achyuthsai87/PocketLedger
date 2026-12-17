@@ -73,11 +73,19 @@
 @container entry (max-width: 430px) {
   [data-entry=picker] .entry-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
-/* The keyboard can resize the viewport halfway through the sheet slide.
-   Paint the final background from frame one, keeping the tap target intact. */
-@media (max-width: 36rem) {
-  [role=presentation]:has(> [data-entry]) { background: var(--bg); }
-  [role=presentation]:has(> [data-entry]) > :first-child { background: transparent; }
+/* Keep the originating screen visible behind the sheet from the first
+   frame. The sheet itself stays opaque when it fills the keyboard viewport. */
+[data-entry-backdrop] {
+  background-color: rgb(34 25 51 / 24%);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+}
+[data-theme=dark] [data-entry-backdrop] { background-color: rgb(9 6 18 / 45%); }
+@media (prefers-reduced-transparency: reduce) {
+  [data-entry-backdrop] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 /* A floating sheet needs room above the corners. Once the keyboard
    shortens the visible phone viewport, fill it without exposing the scrim.

@@ -15,6 +15,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 ## Current baseline (verify on every new session)
 Verified main at e350329 (v0.30.0) before starting v0.31.0.
 - v0.31.0 adds swipe-left Edit and Delete in Activity. A swipe alone never writes. Both actions reuse existing flows, with explicit deletion confirmation and Undo. Long press and tap remain available. Activity can clear a no-match search and all filters in one tap. Transaction entry keeps the amount area stable while typing and shows the currency code for automatic decimals.
+- Floating transaction sheets show a dimmed, blurred view of the originating screen. Compact keyboard layouts still fill the visual viewport. Verify opening and keyboard dismissal on a physical iPhone.
 - v0.30.0 adds explicit currency setup, Settings changes and a persistent active view. New personal ledgers require a mode and one or more currencies. Existing ledgers keep their old visibility until the owner opts in. See decision 59. Home now prioritizes cash and spending over the optional payday prompt.
 - v0.29.0: softer light surfaces, lighter type, moving lavender tab selection with reduced-motion support, pinned filters and transaction options on hold. Sample data now loads in a single Dexie transaction. Keep the original confirmation and recovery flow for deletes.
 - Remaining review: screen-specific layout and motion, and physical iPhone checks for touch, keyboard, glass and safe areas.
