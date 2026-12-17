@@ -27,7 +27,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 
 ## Reliability and release
 - [x] 1 · FEED-01–03. See write-feedback, notices and recurring component tests. Inject failed writes, rapid taps, partial disconnect and Undo failures. Announce errors and deduplicate feedback.
-- [ ] 2 · NAV-01/06. Match system Back and check edit history.
+- [x] 2 · NAV-01/06. See e2e/scroll.spec.ts for repeated Back, direct links and transaction Edit history.
 - [ ] 3 · NAV-03, SHEET-02–04. Guard dirty work, focus, concurrent confirmations and updates.
 - [ ] 4 · NAV-02. Close picker, then top sheet, then route across all sheet types.
 - [ ] 5 · NAV-04/05. Restore matching filters, sections and scroll. Re-tap to top.

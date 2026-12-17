@@ -1,6 +1,6 @@
 # PocketLedger: project context and assistant handover
 
-Updated 2026-12-16. This is a living orientation document, not a substitute for reading current code. Repository: https://github.com/achyuthsai87/PocketLedger. Live app: https://achyuthsai87.github.io/PocketLedger/.
+Updated 2026-12-17. This is a living orientation document, not a substitute for reading current code. Repository: https://github.com/achyuthsai87/PocketLedger. Live app: https://achyuthsai87.github.io/PocketLedger/.
 
 ## Purpose and owner preferences
 A personal-use, iPhone-first, offline-first finance PWA, not a commercial product. Keep it inexpensive, private, fast, beautiful and straightforward. GitHub hosts code, never financial records. No unnecessary features, accounts, servers, tracking, theme proliferation or visibility toggles. Preserve existing useful functionality. Prefer conclusions and actionable guidance over dashboards that require hunting for answers.
@@ -13,9 +13,10 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-Last verified production baseline before this change was v0.20.0 on 18c71aa, deployed by [run 49948620372](https://github.com/achyuthsai87/PocketLedger/actions/runs/49948620372). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
+Last verified production baseline before this change was v0.20.1 on 19a74db, deployed by [run 49960825388](https://github.com/achyuthsai87/PocketLedger/actions/runs/49960825388). Check GitHub again for the latest release. Manual iPhone checks remain outstanding.
 - GitHub Actions use Node 24-compatible releases for checks and Pages. The app build and test runtime remains Node 22.
-- v0.20.1 addresses Batch 1 (FEED-01–03). See decision 44. Next review sheet protections and navigation. Currency onboarding remains pending.
+- v0.20.2 covers Batch 2 (NAV-01 and NAV-06 probe). See decision 45. Next review dirty sheets, focus and confirmation handling. Currency onboarding remains pending.
+- v0.20.1 addresses Batch 1 (FEED-01–03). See decision 44.
 - v0.20.0 starts Batch 0A. See [redesign checklist](docs/REDESIGN.md) and decision 43. Onboarding must start with both mode and currency unset. Existing settings remain unchanged in this visual batch.
 - v0.19.2 keeps the phone entry backdrop at the app background color throughout keyboard opening. Check for a flash on a physical iPhone when tapping +.
 - v0.19.1 removes the exposed backdrop at the top corners of the compact entry sheet. Verify keyboard opening and closing below the Dynamic Island on a physical iPhone.

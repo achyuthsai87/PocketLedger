@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, Clock, Scale, Undo2, X } from 'lucide-react';
-import { Link } from 'react-router';
+import { PreviousRoute } from '@/app/routeHistory';
+import { Link, useNavigate } from 'react-router';
 import { useAction } from '@/app/useAction';
 import { useUI, type ToastSpec } from '@/app/ui';
 import { SheetOpen } from '@/app/sheetOpen';
@@ -9,15 +10,25 @@ import { BACK_STATE } from '@/app/scrollMemory';
 
 /* ---------- layout ---------- */
 
+function BackButton({ back }: { back: string }) {
+  const previous = useContext(PreviousRoute);
+  const navigate = useNavigate();
+  const goBack = () => {
+    if (previous?.current === back) void navigate(-1);
+    else void navigate(back, { replace: true, state: BACK_STATE });
+  };
+  return (
+    <button type="button" onClick={goBack} className="btn btn-ghost -ml-3 px-3" aria-label="Back">
+      <ChevronRight className="size-5 rotate-180" aria-hidden />
+    </button>
+  );
+}
+
 export function Page({ title, action, children, back }: { title: string; action?: ReactNode; children: ReactNode; back?: string }) {
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-32 pt-2 lg:pb-12">
       <header className="flex min-h-14 items-center gap-2 py-2">
-        {back && (
-          <Link to={back} state={BACK_STATE} className="btn btn-ghost -ml-3 px-3" aria-label="Back">
-            <ChevronRight className="size-5 rotate-180" aria-hidden />
-          </Link>
-        )}
+        {back && <BackButton back={back} />}
         <h1 className="page-title flex-1">{title}</h1>
         {action}
       </header>
