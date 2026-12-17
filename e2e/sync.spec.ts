@@ -123,7 +123,10 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   await page.getByRole('button', { name: 'Turn on daily backups' }).click();
   // The status line stays; the "Backup saved" notice goes after a few seconds, and on a busy runner the encryption
   // can hold the page up long enough for it to come and go between checks. So wait for what stays.
-  await expect(page.getByText('Backup completed').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Backup completed').first()).toBeVisible({ timeout: 30_000 }).catch(async (e: Error) => {
+    // Say what the page showed, so a failure on a runner we can't open is still readable.
+    throw new Error(`${e.message}\n--- page text ---\n${(await page.locator('body').innerText()).slice(0, 3000)}`);
+  });
   const files = script.drive.live(/^PocketLedger_/).map((f) => f.name);
   expect(files.filter((n) => /^PocketLedger_\d{4}-\d{2}-\d{2}\.json$/.test(n))).toHaveLength(1);
   expect(files).toContain('PocketLedger_latest.json');
