@@ -1,6 +1,6 @@
 # PocketLedger: project context and assistant handover
 
-Updated 2026-12-17. This is a living orientation document, not a substitute for reading current code. Repository: https://github.com/achyuthsai87/PocketLedger. Live app: https://achyuthsai87.github.io/PocketLedger/.
+Updated 2026-12-18. This is a living orientation document, not a substitute for reading current code. Repository: https://github.com/achyuthsai87/PocketLedger. Live app: https://achyuthsai87.github.io/PocketLedger/.
 
 ## Purpose and owner preferences
 An offline-first personal finance PWA designed for the iPhone 16 Pro (402 × 874 CSS pixels). Keep it inexpensive, private, fast, beautiful and straightforward. GitHub hosts code, never financial records. No unnecessary features, accounts, servers, tracking, theme proliferation or visibility toggles. Preserve existing useful functionality. Prefer conclusions and actionable guidance over dashboards that require hunting for answers.
@@ -13,6 +13,8 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.35.1 requests black-translucent iOS Home Screen mode with viewport-fit=cover. The app paints behind the status icons and keeps controls below the safe inset. Verify on the installed iPhone. Do not delete local app data to refresh.
+  Sheets use direct transform tweens. You tracks a pull from the top, accepts a short fast flick and finishes the remaining travel on release.
 - v0.35.0 (decision 65) rebuilds the You sheet, Recently deleted, Categories and Activity rows to the mockups, with category colours.
 - v0.34.4 replaces the floating You sheet and gradient with a full-screen view. Swipe down on the header or from the top of the list to dismiss. Done and Back remain available.
 - v0.34.3 keeps the top edge clear of You dimming even when the OS reserves its own status area and reports zero inset. WebKit covers You → Accounts at zero inset. Confirm the native bar separately on an installed iPhone. You uses a 380ms slide over an independent gradient backdrop without a full-screen mask or moving shadow. The animated backdrop starts below the protected strip. Pixel baselines wait for Home and splash dismissal.

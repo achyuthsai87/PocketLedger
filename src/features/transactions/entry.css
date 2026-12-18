@@ -92,15 +92,14 @@
    Safari may already have shifted that viewport below the status bar. */
 @container entry (max-width: 36rem) {
   [data-entry] {
-    --entry-inset: max(0px, env(safe-area-inset-top, 0px) - var(--entry-top, 0px));
-    max-height: calc(100% - var(--entry-inset) - 12px);
+    max-height: calc(100% - var(--sheet-inset) - 12px);
   }
 }
 @container entry (max-width: 36rem) and (max-height: 570px) {
   [data-entry] {
     height: 100%;
     max-height: 100%;
-    padding-top: var(--entry-inset);
+    padding-top: var(--sheet-inset);
     border-radius: 0;
     box-shadow: none;
     background: var(--bg);
