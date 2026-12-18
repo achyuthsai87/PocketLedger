@@ -130,9 +130,17 @@
    inset. Keep the very top free of animated tint in either layout, without
    adding padding. Finish the fade before the sheet's highest position. */
 [data-fixed-viewport] > .sheet-backdrop {
-  --clear-top: max(8px, var(--safe-top));
-  background: linear-gradient(to bottom, transparent,
-    var(--scrim) clamp(12px, calc(32px - var(--clear-top)), 24px)) bottom / 100% calc(100% - var(--clear-top)) no-repeat;
+  /* Keep the animated layer itself below the protected pixels, with a
+     small margin for device-pixel rounding at the compositing boundary. */
+  --clear-top: max(12px, calc(var(--safe-top) + 2px));
+  top: var(--clear-top);
+  background: linear-gradient(to bottom, transparent, var(--scrim) 20px);
+}
+[data-fixed-viewport] > .sheet-backdrop::before {
+  /* Retain tap-to-dismiss in the clear strip without painting it. */
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--clear-top)) 0 100%;
 }
 [data-fixed-viewport] > [role=dialog] {
   /* Keep the moving surface independent of the stationary gradient. */
