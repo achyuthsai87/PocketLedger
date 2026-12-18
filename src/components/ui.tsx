@@ -4,7 +4,7 @@ import { useBackDismiss } from '@/app/backDismiss';
 import { createPortal } from 'react-dom';
 import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, UserRound } from 'lucide-react';
 import { markArrowBack, PreviousRoute } from '@/app/routeHistory';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -71,23 +71,35 @@ export function Avatar({ size = 48 }: { size?: number }) {
 export function Page({ title, action, children, back, avatar, subtitle }: { title: string; action?: ReactNode; children: ReactNode; back?: string; avatar?: boolean; subtitle?: ReactNode }) {
   // No entry fade: a screen fading in from transparent shows an empty frame first (a flicker), most
   // of all behind the closing You sheet and in Safari. Screens are drawn at once.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const wide = useWide();
+  const compact = useCompactTitle(heading, bar, wide);
   return (
     <div className="page-enter mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
+      {/* Phones: a bar pinned under the status bar, as in Ice Cubes and NetNewsWire. It holds Back and
+          the screen's action, and shows the title small once the large title has scrolled under it. */}
+      {!wide && <div ref={bar} className="nav-bar pointer-events-none fixed inset-x-0 top-0 z-[36] pt-[var(--safe-top)]">
+        <div className="mx-auto grid h-[50px] max-w-3xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-[var(--gutter)]">
+          <div className="pointer-events-auto justify-self-start">{back && <BackButton back={back} />}</div>
+          <p aria-hidden className="nav-title max-w-[60vw] truncate text-[17px] font-semibold" data-shown={compact || undefined}>{title}</p>
+          <div className="pointer-events-auto justify-self-end">{back && action}</div>
+        </div>
+      </div>}
       {back ? (
         <>
           <div className="flex min-h-11 items-center justify-between gap-2">
-            <BackButton back={back} />
-            {action}
+            {wide && <><BackButton back={back} />{action}</>}
           </div>
           <header className="pb-4 pt-3">
-            <h1 className="page-title">{title}</h1>
+            <h1 ref={heading} className="page-title">{title}</h1>
             {subtitle && <p className="muted mt-1 text-[15px]">{subtitle}</p>}
           </header>
         </>
       ) : (
         <header className="flex min-h-14 items-center gap-3 pb-4 pt-5">
           <div className="min-w-0 flex-1">
-            <h1 className="page-title">{title}</h1>
+            <h1 ref={heading} className="page-title">{title}</h1>
             {subtitle && <p className="muted mt-1 text-[15px]">{subtitle}</p>}
           </div>
           {action}
@@ -97,6 +109,32 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
       <div className="flex flex-col gap-[var(--section-gap)]">{children}</div>
     </div>
   );
+}
+
+const WIDE = '(min-width: 1024px)';
+const subscribeWide = (fn: () => void) => {
+  const mq = window.matchMedia?.(WIDE);
+  mq?.addEventListener?.('change', fn);
+  return () => mq?.removeEventListener?.('change', fn);
+};
+/** The desktop layout (sidebar, no pinned bar). */
+const useWide = () => useSyncExternalStore(subscribeWide, () => !!window.matchMedia?.(WIDE).matches);
+
+/** True once the large title has scrolled up under the pinned bar. */
+function useCompactTitle(heading: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>, wide: boolean) {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const el = heading.current;
+    const main = document.getElementById('main');
+    const height = bar.current?.offsetHeight ?? 0;
+    if (!el || !main || !height || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => {
+      if (e) setCompact(!e.isIntersecting && e.boundingClientRect.top < height);
+    }, { root: main, rootMargin: `-${height}px 0px 0px 0px` });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [heading, bar, wide]);
+  return compact;
 }
 
 /** The "Add" link at the top right of a list screen, the same on every screen (as in the mockups). */
