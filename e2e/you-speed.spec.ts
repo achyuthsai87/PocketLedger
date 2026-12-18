@@ -65,9 +65,20 @@ test('Back keeps the scroll position of You and of Settings', async ({ browser }
   await page.getByRole('link', { name: /^App updates/ }).click();
   await expect(page).toHaveURL(/section=updates/);
   await page.waitForTimeout(300);
-  await page.goBack();
+  // Every frame after Back already shows the list where it was: no frame drawn at the top first.
+  const frames = await page.evaluate(() => new Promise<number[]>((resolve) => {
+    const seen: number[] = [];
+    const t0 = performance.now();
+    const tick = () => {
+      if (!location.hash.includes('section=')) seen.push(document.getElementById('main')!.scrollTop);
+      if (performance.now() - t0 < 500) requestAnimationFrame(tick); else resolve(seen);
+    };
+    requestAnimationFrame(tick);
+    history.back();
+  }));
   await expect(page).not.toHaveURL(/section=/);
-  await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBeGreaterThan(settingsTop - 5);
+  expect(frames.length).toBeGreaterThan(3);
+  expect(Math.min(...frames)).toBeGreaterThan(settingsTop - 5);
   await page.goBack();
   await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
   await expect.poll(() => page.getByRole('dialog', { name: 'You' }).locator('.overflow-y-auto').first().evaluate((el) => el.scrollTop)).toBe(youTop);
