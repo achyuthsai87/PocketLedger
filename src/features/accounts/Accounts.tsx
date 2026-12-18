@@ -1,6 +1,6 @@
 import { createElement, useMemo, useState } from 'react';
-import { Link } from 'react-router';
-import { ArrowLeftRight, ChevronRight, CreditCard, Landmark, Plus, ShoppingBag } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { Archive, ArchiveRestore, ArrowLeftRight, ChevronRight, Pencil, Trash2, CreditCard, Landmark, Plus, ShoppingBag } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { HeroAmount } from '@/components/HeroAmount';
@@ -12,6 +12,8 @@ import { financialOverview } from '@/domain/overview';
 import { ACCOUNT_TYPES, type Account, type AccountClass, type AccountType } from '@/domain/types';
 import { accountIcon } from '@/features/transactions/EntryPickers';
 import { utilizationTone } from './AccountDetail';
+import { useAccountActions } from './useAccountActions';
+import { useContextMenu } from '@/components/ContextMenu';
 
 /** Grouped by what the money is for: what you can spend, what you owe, what you keep. */
 const GROUPS: { title: string; tile: string; match: (t: AccountType, c: AccountClass) => boolean }[] = [
@@ -34,8 +36,24 @@ function AccountRow({ a, tile, note }: { a: Account; tile: string; note: string 
   const fmt = useFmt();
   const bal = L.balances.get(a.id) ?? 0;
   const liability = ACCOUNT_TYPES[a.accountType].liability;
+  const nav = useNavigate();
+  const { openSheet } = useUI();
+  const actions = useAccountActions();
+  const { trigger, menu } = useContextMenu(() => [
+    [
+      { label: 'Open', icon: <ChevronRight />, onSelect: () => nav(`/accounts/${a.id}`) },
+      { label: 'Edit', icon: <Pencil />, onSelect: () => openSheet({ kind: 'account', id: a.id }) },
+      !a.isArchived && (liability
+        ? { label: 'Record payment', icon: <ArrowLeftRight />, onSelect: () => openSheet({ kind: 'entry', init: { mode: 'transfer', toAccountId: a.id } }) }
+        : { label: 'Add transaction', icon: <Plus />, onSelect: () => openSheet({ kind: 'entry', init: { mode: 'expense', accountId: a.id } }) }),
+    ],
+    [{ label: a.isArchived ? 'Unarchive' : 'Archive', icon: a.isArchived ? <ArchiveRestore /> : <Archive />, onSelect: () => void actions.archive(a) }],
+    [{ label: 'Delete', icon: <Trash2 />, destructive: true, onSelect: () => void actions.remove(a) }],
+  ], { label: `${a.name} options`, onPreview: () => nav(`/accounts/${a.id}`), inset: true });
   return (
-    <Link to={`/accounts/${a.id}`} className="flex min-h-[78px] items-center gap-3.5 border-t border-line py-2 first:border-t-0 active:opacity-70">
+    <>
+    {menu}
+    <Link {...trigger} to={`/accounts/${a.id}`} className="flex min-h-[78px] items-center gap-3.5 border-t border-line py-2 first:border-t-0 active:opacity-70">
       <span className={`grid size-12 flex-none place-items-center rounded-[16px] ${a.isArchived ? 'bg-chip text-ink2' : tile}`}>{createElement(accountIcon(a), { className: 'size-[22px]', 'aria-hidden': true })}</span>
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-[17px] font-semibold">{a.name}</span>
@@ -46,6 +64,7 @@ function AccountRow({ a, tile, note }: { a: Account; tile: string; note: string 
         {liability && bal > 0 && <span className="muted block text-[12px]">in credit</span>}
       </span>
     </Link>
+    </>
   );
 }
 

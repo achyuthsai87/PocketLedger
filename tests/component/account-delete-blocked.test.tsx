@@ -51,3 +51,30 @@ describe('deleting an account that a recurring rule uses', () => {
     await waitFor(async () => expect(await getDb().accounts.get(spare)).toBeUndefined());
   }, 20_000);
 });
+
+describe('deleting an account that has entries', () => {
+  it('warns what goes and which other balances change, then removes the account and its entries for good', async () => {
+    const db = getDb();
+    const savings = await repo.createAccount(db, { name: 'Savings', accountType: 'savings', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
+    await repo.addEntry(db, { type: 'expense', accountId: spare, amountMinor: 2_500, date: today, categoryId: 'sys-groceries' });
+    await repo.addTransfer(db, { fromAccountId: savings, toAccountId: spare, amountMinor: 50_000, date: today });
+    const user = userEvent.setup();
+    renderScreen();
+    expect(await screen.findByText(/Deleting also deletes this account’s entries for good/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /Delete account/ }));
+    expect(await screen.findByText('Delete Spare and its entries?')).toBeInTheDocument();
+    expect(screen.getByText(/2 entries in Spare will be deleted for good/)).toBeInTheDocument();
+    expect(screen.getByText(/Savings: balance goes up by \$500\.00/)).toBeInTheDocument();
+    const go = screen.getByRole('button', { name: 'Delete for good' });
+    expect(go).toBeDisabled();
+    await user.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
+    await user.click(go);
+    expect(await screen.findByText('Accounts list')).toBeInTheDocument();
+    expect(await db.accounts.get(spare)).toBeUndefined();
+    const left = await db.postings.toArray();
+    expect(left.some((p) => p.ledgerId === spare)).toBe(false);
+    // Savings keeps only its opening balance: the transfer went with Spare.
+    expect(left.filter((p) => p.ledgerId === savings).reduce((s, p) => s + p.amountMinor, 0)).toBe(100_000);
+    expect(await db.entries.count()).toBe(1);
+  }, 20_000);
+});

@@ -105,24 +105,37 @@ export async function setAccountArchived(db: PocketLedgerDB, id: string, isArchi
 }
 
 /** Only accounts that were never used can be removed; others are archived. */
-export async function deleteAccount(db: PocketLedgerDB, id: string): Promise<void> {
-  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.holdings, db.recurring], async () => {
+/**
+ * Delete an account. Without `withEntries`, only an account with nothing but its opening balance can go.
+ * With it, every entry that touches the account goes too, for good (not to Recently deleted), including
+ * transfers to and from other accounts; the screen shows what that changes before asking.
+ */
+export async function deleteAccount(db: PocketLedgerDB, id: string, opts: { withEntries?: boolean } = {}): Promise<void> {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.goalContributions, db.holdings, db.recurring], async () => {
     const all = await entriesOnAccount(db, id);
-    if (all.some((e) => e.kind !== 'opening')) fail({ id: 'This account has entries, so it can only be archived.' });
+    if (!opts.withEntries && all.some((e) => e.kind !== 'opening')) fail({ id: 'This account has entries, so it can only be archived.' });
     // Recurring rules are never deleted behind your back: edit or remove them first.
     const rules = await db.recurring.filter((r) => r.accountId === id || r.toAccountId === id).toArray();
     if (rules.length) {
       const names = rules.slice(0, 3).map((r) => `“${r.name}”`).join(', ') + (rules.length > 3 ? ` and ${rules.length - 3} more` : '');
       fail({ id: `${rules.length === 1 ? 'A recurring rule uses' : `${rules.length} recurring rules use`} this account (${names}). Edit or delete ${rules.length === 1 ? 'it' : 'them'} under Bills & recurring first.` });
     }
+    const gone = new Set(all.map((e) => e.id));
+    const statements = new Set((await db.statements.where('accountId').equals(id).toArray()).map((s) => s.id));
+    const now = nowISO();
+    // Entries that stay lose links to what goes: a refund keeps its amount, a payment keeps its date.
+    for (const e of await db.entries.filter((x) => !gone.has(x.id) && ((!!x.refundOfId && gone.has(x.refundOfId)) || (!!x.statementId && statements.has(x.statementId)))).toArray()) {
+      await db.entries.update(e.id, { ...(e.refundOfId && gone.has(e.refundOfId) ? { refundOfId: null } : {}), ...(e.statementId && statements.has(e.statementId) ? { statementId: null } : {}), updatedAt: now });
+    }
     for (const e of all) {
       await db.postings.where('entryId').equals(e.id).delete();
       await db.entries.delete(e.id);
     }
+    // Goal contributions keep their amount; only the link to a removed transfer goes.
+    for (const c of await db.goalContributions.filter((x) => !!x.entryId && gone.has(x.entryId)).toArray()) await db.goalContributions.update(c.id, { entryId: null });
     await db.statements.where('accountId').equals(id).delete();
     await db.holdings.where('accountId').equals(id).delete();
     // Goals kept in this account stay; they just no longer name an account.
-    const now = nowISO();
     for (const g of await db.goals.filter((x) => x.accountId === id).toArray()) await db.goals.update(g.id, { accountId: null, updatedAt: now });
     await db.accounts.delete(id);
   });

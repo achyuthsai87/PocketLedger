@@ -18,17 +18,46 @@ test('Activity keeps filters visible and a hold offers safe transaction actions'
       el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }))));
   expect(await nativeActions(search)).toEqual([true, true, true, true]);
   await row.click({ delay: 600 });
-  const title = page.getByText('Transaction options');
-  await expect(title).toBeVisible();
-  await expect(title).toHaveCSS('user-select', 'none');
-  expect(await nativeActions(title)).toEqual([false, false, false, false]);
+  // A hold lifts the row with a menu beside it (no bottom sheet), and the press doesn't also open the row.
+  const menu = page.getByRole('menu', { name: /City Transit options/ });
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(menu).toHaveCSS('user-select', 'none');
+  expect(await nativeActions(menu)).toEqual([false, false, false, false]);
   expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
-  await page.getByRole('button', { name: 'Delete transaction' }).click();
+  await menu.getByRole('menuitem', { name: 'Delete' }).click();
   await expect(page.getByText('Delete this entry?')).toBeVisible();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: 'View details' }).click();
+  await expect(menu).toHaveCount(0);
+  await row.click({ delay: 600 });
+  await menu.getByRole('menuitem', { name: 'View details' }).click();
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
-  await expect(page.getByText('Transaction options')).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
+});
+
+test('a hold on an account offers Archive and Delete, and Delete warns before taking its entries', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await exploreSample(page);
+  await page.goto('/#/accounts');
+  const row = page.getByRole('link', { name: /Sample Savings/ });
+  await row.click({ delay: 600 });
+  const menu = page.getByRole('menu', { name: /Sample Savings options/ });
+  await expect(menu).toBeVisible();
+  await expect(page).toHaveURL(/#\/accounts$/);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Open', 'Edit', 'Add transaction', 'Archive', 'Delete']);
+  await menu.getByRole('menuitem', { name: 'Delete' }).click();
+  const warning = page.getByRole('alertdialog');
+  await expect(warning.getByText('Delete Sample Savings and its entries?')).toBeVisible();
+  await expect(warning.getByText(/will be deleted for good/)).toBeVisible();
+  await expect(warning.getByRole('button', { name: 'Delete for good' })).toBeDisabled();
+  await warning.getByRole('button', { name: 'Cancel' }).click();
+  await expect(row).toBeVisible();
+  // Escape closes the menu without doing anything.
+  await row.click({ delay: 600 });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/accounts$/);
 });
 
 test('Activity swipe reveals actions without writing, then delete can be undone', async ({ page }) => {
