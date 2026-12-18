@@ -1,4 +1,5 @@
 import { usePullDown } from './usePullDown';
+import { trace, traceFrames } from '@/app/trace';
 import { useBackDismiss } from '@/app/backDismiss';
 import { createPortal } from 'react-dom';
 import { useLayerCount, useModalLayer } from '@/app/modalLayer';
@@ -317,6 +318,18 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   }, [open, fullScreen]);
   useEffect(() => {
     if (!open) return;
+    const el = ref.current;
+    trace('sheet', `${title} opens${returning ? ' (returning)' : ''}`);
+    traceFrames('sheet-in', el, 30);
+    return () => {
+      trace('sheet', `${title} closes${pushing ? ' (to a screen)' : ''}`);
+      traceFrames('sheet-out', el, 30);
+    };
+    // Log only on open and close.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
     const t = window.setTimeout(() => {
       const sheet = ref.current;
       if (!sheet || sheet.closest('[inert]') || document.activeElement !== sheet) return;
@@ -341,7 +354,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
               animate={{ transform: returning ? 'translateX(0%)' : 'translateY(0%)', transitionEnd: { transform: 'none' }, transition: {
                 type: 'tween', duration: reduce ? 0 : returning ? 0.3 : (fullScreen || entry) ? 0.42 : 0.32, ease: [0.2, 0.72, 0.24, 1],
               } }}
-              exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : 'translateY(calc(100% - var(--released-y, 0px)))',
+              exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : 'translateY(100%)',
                 transition: { type: 'tween', duration: reduce ? 0 : 0.28, ease: pushing ? [0.2, 0.72, 0.24, 1] : [0.3, 0.48, 0.45, 1] } }}>
               <div className="flex-none touch-none">
                 <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />

@@ -4,6 +4,7 @@ import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Inf
 import { useFmt, useLedger } from '@/app/ledger';
 import { useSync } from '@/app/sync';
 import { afterLayersSettle, soleLayerSlot } from '@/app/backDismiss';
+import { trace } from '@/app/trace';
 import { ListLink, Page, SectionTitle, Sheet, StatusBadge } from '@/components/ui';
 import { useLastCopy } from '@/features/backup/status';
 import { checkBooks } from '@/domain/journal';
@@ -104,6 +105,7 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
     const go = () => void navigate(href.slice(1), { state: { fromYou: true, youParent: key } });
     // Replace You's history slot with the screen in one step. Rewinding the slot first and pushing
     // the screen after can take Safari seconds; the fallback keeps that path for unusual stacks.
+    trace('you', `open ${href} · ${soleLayerSlot() ? 'replace You slot' : 'wait for history first'}`);
     if (soleLayerSlot()) {
       void navigate(href.slice(1), { replace: true, state: { fromYou: true, youParent: key } });
       setPushing(true);

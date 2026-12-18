@@ -1,4 +1,5 @@
 import type { CurrencyTracking } from '@/domain/types';
+import { trace } from './trace';
 import type { EntryDraftSnapshot } from './draft';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AccountType } from '@/domain/types';
@@ -60,6 +61,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
 
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const toast = useCallback((message: string, opts: Omit<ToastSpec, 'id' | 'message'> = {}) => {
+    trace(opts.tone === 'error' ? 'TOAST-ERR' : 'toast', message);
     const id = ++seq.current;
     setToasts((current) => {
       const tone = opts.tone ?? 'default';
