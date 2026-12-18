@@ -34,6 +34,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - v0.46.0 (decision 76) pins an iOS-style title bar on phones: Back and actions stay put, a small title appears once the large one scrolls away.
 - v0.46.1 re-measures the iOS 26 viewport gap after start-up (it read 0 on the user's iPhone), so the tab bar reaches the bottom edge.
 - v0.46.2 sizes the iOS 26 installed app by the screen height and places bottom elements from the top, since iOS flips the window height.
+- v0.47.0 (decision 77) keeps your scroll place on Back: the You sheet and the Settings list no longer jump to the top.
 - v0.34.4 replaces the floating You sheet and gradient with a full-screen view. Swipe down on the header or from the top of the list to dismiss. Done and Back remain available.
 - v0.34.3 keeps the top edge clear of You dimming even when the OS reserves its own status area and reports zero inset. WebKit covers You → Accounts at zero inset. Confirm the native bar separately on an installed iPhone. You uses a 380ms slide over an independent gradient backdrop without a full-screen mask or moving shadow. The animated backdrop starts below the protected strip. Pixel baselines wait for Home and splash dismissal.
 - The mobile dock previews tabs during a slide and commits only on release over a tab. Home explains how to set up Safe to spend if only non-spendable accounts exist.

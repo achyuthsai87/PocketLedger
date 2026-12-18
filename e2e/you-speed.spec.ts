@@ -40,3 +40,36 @@ test('a tapped link opens once and Back returns to You', async ({ browser }) => 
   await expect(touch.getByRole('dialog', { name: 'You' })).toBeHidden();
   await ctx.close();
 });
+
+// Back returns to the same place: You stays scrolled to the row that was tapped, and the Settings list
+// keeps its place after one of its pages (they used to share one saved position, so Back went to the top).
+test('Back keeps the scroll position of You and of Settings', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 600 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await exploreSample(page);
+  const sheet = await openYou(page);
+  await page.waitForTimeout(800); // a person scrolls once the sheet is up
+  const body = sheet.locator('.overflow-y-auto').first();
+  await body.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await page.waitForTimeout(300);
+  const youTop = await body.evaluate((el) => el.scrollTop);
+  expect(youTop).toBeGreaterThan(50);
+  await sheet.getByRole('link', { name: /^Settings/ }).dispatchEvent('click'); // a click that doesn't scroll the list first
+  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
+  await page.waitForTimeout(800);
+  const main = page.locator('#main');
+  await main.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await page.waitForTimeout(300);
+  const settingsTop = await main.evaluate((el) => el.scrollTop);
+  expect(settingsTop).toBeGreaterThan(50);
+  await page.getByRole('link', { name: /^App updates/ }).click();
+  await expect(page).toHaveURL(/section=updates/);
+  await page.waitForTimeout(300);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/section=/);
+  await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBeGreaterThan(settingsTop - 5);
+  await page.goBack();
+  await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
+  await expect.poll(() => page.getByRole('dialog', { name: 'You' }).locator('.overflow-y-auto').first().evaluate((el) => el.scrollTop)).toBe(youTop);
+  await ctx.close();
+});
