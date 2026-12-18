@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Info, Landmark, Scale, Settings as Cog, Tags, Trash2, UserRound } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -90,11 +90,34 @@ export function More() {
   return <Page title="You"><YouContent /></Page>;
 }
 
+/** How far down You was when a screen was opened from it, so Back returns to the same row. */
+let youScrollTop = 0;
+
 /** Opened from the avatar on any main tab. Release the history slot first, but keep the panel painted until the destination commits. */
 export function YouSheet({ onClose, returning }: { onClose: () => void; returning?: boolean }) {
   const { key } = useLocation();
   const [pushing, setPushing] = useState(false);
   const navigate = useNavigate();
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const body = list.current?.parentElement;
+    if (!body) return;
+    const target = returning ? youScrollTop : 0;
+    body.scrollTop = target;
+    // The rows fill in over the first frames (counts, balances): keep placing until there is room, up to ~1 s.
+    let frame = 0;
+    let tries = 0;
+    const place = () => {
+      if (body.scrollTop >= target - 1 || tries++ > 60) return;
+      body.scrollTop = target;
+      frame = requestAnimationFrame(place);
+    };
+    frame = requestAnimationFrame(place);
+    const stop = () => { tries = 99; };
+    body.addEventListener('touchstart', stop, { passive: true, once: true });
+    body.addEventListener('wheel', stop, { passive: true, once: true });
+    return () => { cancelAnimationFrame(frame); body.removeEventListener('touchstart', stop); body.removeEventListener('wheel', stop); };
+  }, [returning]);
   const follow = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest('a');
     const href = link?.getAttribute('href');
@@ -104,12 +127,13 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
     // Push the screen on top of You's own history entry. Back (the arrow or the iPhone edge swipe)
     // then lands on that entry, whose snapshot shows You, and You is drawn there in place.
     trace('you', `open ${href} on top of You`);
+    youScrollTop = list.current?.parentElement?.scrollTop ?? 0;
     void navigate(href.slice(1), { state: { fromYou: true, youParent: key } });
     setPushing(true);
   };
   return (
     <Sheet open onClose={onClose} title="You" done fullScreen returning={returning} pushing={pushing}>
-      <div onClickCapture={follow}><YouContent /></div>
+      <div ref={list} onClickCapture={follow}><YouContent /></div>
     </Sheet>
   );
 }

@@ -47,6 +47,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] Full screen on iOS 26 · v0.44.0, decision 74 · stretch past the short viewport.
 - [x] Native motion · v0.45.0, decision 75 · spring sheets, short dismissals (references: Dime, Ice Cubes, NetNewsWire).
 - [x] Pinned title bar · v0.46.0, decision 76 · Back and actions pinned, compact title on scroll.
+- [x] Back keeps your place · v0.47.0, decision 77 · You and Settings return scrolled where you left them.
 - [x] Quality fixes · v0.33.2, decision 64 · One "Add" header link, names wrap instead of truncating, You sheet details wrap, themed checkboxes and radios, grey disabled buttons, "Backup & sync".
 - [x] Flicker · v0.33.1, decision 63 · No fade-in on screens; split screens preloaded so first open never shows "Loading…".
 - [x] Audit · v0.33.0, decision 62 · Date formatter reuse, forecast card bills and later entries, card opening in credit, reopened Add starts empty (back.spec flake), CSP, PDF Unicode font, failed-sync banner test, unused payment calendar removed.

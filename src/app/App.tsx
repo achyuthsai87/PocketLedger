@@ -210,7 +210,7 @@ function Shell() {
   const [budgetTab] = useBudgetTab();
   const [analyticsView] = useAnalyticsView();
   const scrollKey = loc.pathname === '/budget' ? '/budget#' + budgetTab
-    : loc.pathname === '/analytics' ? '/analytics#' + analyticsView : loc.pathname;
+    : loc.pathname === '/analytics' ? '/analytics#' + analyticsView : loc.pathname + loc.search; // a Settings page and its list keep separate places
   const stopRestore = useRef<(() => void) | null>(null);
   useEffect(() => onSessionReset(() => {
     stopRestore.current?.();
@@ -232,13 +232,13 @@ function Shell() {
     const main = document.getElementById('main');
     if (!main) return;
     const onScroll = () => {
-      if (pathOfHash(location.hash) === loc.pathname) memory.current.record(scrollKey, main.scrollTop);
+      if (pathOfHash(location.hash) + (location.hash.match(/\?.*/)?.[0] ?? '') === loc.pathname + loc.search) memory.current.record(scrollKey, main.scrollTop);
       markScrolled(main);
     };
     markScrolled(main);
     main.addEventListener('scroll', onScroll, { passive: true });
     return () => main.removeEventListener('scroll', onScroll);
-  }, [loc.pathname, scrollKey]);
+  }, [loc.pathname, loc.search, scrollKey]);
   useEffect(() => {
     const main = document.getElementById('main');
     const path = scrollKey;
