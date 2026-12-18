@@ -85,3 +85,35 @@ test('Analytics remembers Insights and its report period independently of Home',
   await picker.click();
   await expect(radio(page, 'Week')).toHaveAttribute('aria-checked', 'true');
 });
+
+test('dock slide previews before release, crosses Add safely and cancels outside', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await exploreSample(page);
+  const dock = page.locator('.dock');
+  const point = (selector: string) => dock.locator(selector).evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  const home = await point('a:first-child');
+  const analytics = await point('a:nth-child(4)');
+  const add = await point('button');
+  await page.mouse.move(home.x, home.y);
+  await page.mouse.down();
+  await page.mouse.move(analytics.x, analytics.y, { steps: 8 });
+  await expect(dock.locator('[data-preview]')).toHaveText('Analytics');
+  await expect(dock.locator('[aria-current]')).toHaveText('Home');
+  await page.mouse.up();
+  await expect(dock.locator('[aria-current]')).toHaveText('Analytics');
+  for (const end of [add, { x: home.x, y: home.y - 100 }]) {
+    await page.mouse.move(analytics.x, analytics.y);
+    await page.mouse.down();
+    await page.mouse.move(home.x, home.y, { steps: 5 });
+    await page.mouse.move(end.x, end.y);
+    await page.mouse.up();
+    await expect(dock.locator('[data-preview]')).toHaveCount(0);
+    await expect(dock.locator('[aria-current]')).toHaveText('Analytics');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await dock.locator('button').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});

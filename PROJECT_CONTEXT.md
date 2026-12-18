@@ -3,7 +3,7 @@
 Updated 2026-12-17. This is a living orientation document, not a substitute for reading current code. Repository: https://github.com/achyuthsai87/PocketLedger. Live app: https://achyuthsai87.github.io/PocketLedger/.
 
 ## Purpose and owner preferences
-A personal-use, iPhone-first, offline-first finance PWA, not a commercial product. Keep it inexpensive, private, fast, beautiful and straightforward. GitHub hosts code, never financial records. No unnecessary features, accounts, servers, tracking, theme proliferation or visibility toggles. Preserve existing useful functionality. Prefer conclusions and actionable guidance over dashboards that require hunting for answers.
+An offline-first personal finance PWA designed for the iPhone 16 Pro (402 × 874 CSS pixels). Keep it inexpensive, private, fast, beautiful and straightforward. GitHub hosts code, never financial records. No unnecessary features, accounts, servers, tracking, theme proliferation or visibility toggles. Preserve existing useful functionality. Prefer conclusions and actionable guidance over dashboards that require hunting for answers.
 
 ## Architecture and invariants
 React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md, docs/ARCHITECTURE.md and docs/KNOWN-ISSUES.md first. Domain functions in src/domain are pure; persistence and atomic writes in src/data; providers in src/app; UI in src/features and src/components. Keep calculations out of presentation. Backup schema v5, database v7 as documented at this snapshot; verify before changes.
@@ -13,7 +13,8 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-- v0.34.3 keeps the top edge clear of You dimming even when the OS reserves its own status area and reports zero inset. WebKit covers You → Accounts at zero inset. Confirm the native bar separately on an installed iPhone.
+- v0.34.3 keeps the top edge clear of You dimming even when the OS reserves its own status area and reports zero inset. WebKit covers You → Accounts at zero inset. Confirm the native bar separately on an installed iPhone. You uses a 380ms slide over an independent gradient backdrop without a full-screen mask or moving shadow.
+- The mobile dock previews tabs during a slide and commits only on release over a tab. Home explains how to set up Safe to spend if only non-spendable accounts exist.
 - v0.34.2 masks the You backdrop and sheet shadow above the top safe inset throughout the transition. Regression coverage compares status-area pixels with You open and after entering Settings.
 - v0.34.1 keeps the top safe area outside the scrolling screen. You uses a fixed overlay without keyboard viewport resizing. Form sheets retain keyboard handling.
 - v0.34.0, based on 7234e84. Analytics groups period choices under the date. Money flow uses the selected report currency. Insights shows pattern count and evidence for every repeating charge. One short movement on page entry keeps content fully opaque. Progress bars use transforms and formatters are shared per ledger snapshot. No calculation, storage or sync changes.

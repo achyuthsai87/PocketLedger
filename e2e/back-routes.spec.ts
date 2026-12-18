@@ -73,9 +73,9 @@ test('You and its destinations keep the status area clear throughout navigation'
 });
 
 test('You leaves the top edge unchanged when iOS reserves its own status bar', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 402, height: 874 });
   await page.addStyleTag({ content: ':root { --safe-top: 0px !important; }' });
-  const edge = () => page.screenshot({ clip: { x: 0, y: 0, width: 390, height: 8 } });
+  const edge = () => page.screenshot({ clip: { x: 0, y: 0, width: 402, height: 8 } });
   const before = await edge();
   const sheet = await openYou(page);
   await expect(sheet).toHaveCSS('transform', 'none');
