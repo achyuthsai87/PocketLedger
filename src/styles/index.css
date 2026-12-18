@@ -126,6 +126,15 @@
 /* Keep the status area outside the scroll and route animation layers. */
 :root { --safe-top: env(safe-area-inset-top, 0px); }
 .app-frame { padding-top: var(--safe-top); }
+/* You slides below the status bar, but its scrim and moving shadow also
+   paint above the panel. Feather both below the inset, keeping the entire
+   overlay interactive. With no inset both stops collapse to zero. */
+[data-fixed-viewport] {
+  --you-mask: linear-gradient(to bottom, transparent var(--safe-top),
+    black calc(var(--safe-top) + min(12px, var(--safe-top))));
+  -webkit-mask-image: var(--you-mask);
+  mask-image: var(--you-mask);
+}
 [data-fixed-viewport] > [role=dialog] {
   max-height: min(92%, calc(100% - var(--safe-top) - 12px));
 }
