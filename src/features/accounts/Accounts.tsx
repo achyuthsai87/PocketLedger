@@ -1,72 +1,72 @@
-import { createElement, Fragment, useMemo, useState } from 'react';
+import { createElement, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { ChevronRight, CreditCard, Landmark, Plus } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, CreditCard, Landmark, Plus, ShoppingBag } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { HeroAmount } from '@/components/HeroAmount';
-import { HeroStat } from '@/components/HeroStat';
 import { Card, EmptyState, HeaderAdd, IconTile, Page, ProgressBar, SectionTitle } from '@/components/ui';
-import { cardSnapshot, overallUtilization, utilizationLevel, UTILIZATION_LABEL } from '@/domain/debt';
+import { cardSnapshot, overallUtilization, paymentRequired, STATEMENT_STATUS_LABEL, statementProgress, statementsFor, upcomingPayments, utilizationLevel, UTILIZATION_LABEL, type UpcomingPayment } from '@/domain/debt';
+import { cardOverview } from '@/domain/cardOverview';
+import { buildItems } from '@/features/transactions/items';
 import { financialOverview } from '@/domain/overview';
 import { ACCOUNT_TYPES, type Account, type AccountClass, type AccountType } from '@/domain/types';
 import { accountIcon } from '@/features/transactions/EntryPickers';
 import { utilizationTone } from './AccountDetail';
 
 /** Grouped by what the money is for: what you can spend, what you owe, what you keep. */
-const GROUPS: { title: string; tone: 'accent' | 'good' | 'warn' | 'neutral'; match: (t: AccountType, c: AccountClass) => boolean }[] = [
-  { title: 'Spendable', tone: 'accent', match: (t) => t === 'checking' || t === 'cash' },
-  { title: 'Owed', tone: 'warn', match: (_t, c) => c === 'credit_card' || c === 'loan' || c === 'other_debt' },
-  { title: 'Saved', tone: 'good', match: (t, c) => t === 'savings' || c === 'investment' || c === 'other_asset' },
+const GROUPS: { title: string; tile: string; match: (t: AccountType, c: AccountClass) => boolean }[] = [
+  { title: 'Spendable', tile: 'bg-accent-t text-accent', match: (t) => t === 'checking' || t === 'cash' },
+  { title: 'Owed', tile: 'bg-chip text-ink2', match: (_t, c) => c === 'credit_card' || c === 'loan' || c === 'other_debt' },
+  { title: 'Saved', tile: 'bg-chip text-ink2', match: (t, c) => t === 'savings' || c === 'investment' || c === 'other_asset' },
 ];
 
 
-function AccountRow({ a, tone }: { a: Account; tone: 'accent' | 'good' | 'warn' | 'neutral' }) {
+/** What the line under an account's name says: its next payment for a debt, else when it last moved. */
+function accountNote(a: Account, due: UpcomingPayment | undefined, lastDate: string | undefined, fmt: ReturnType<typeof useFmt>) {
+  if (a.isArchived) return 'Archived';
+  if (due?.amountMinor) return `${fmt.money(due.amountMinor, due.currency)} due ${fmt.date(due.dueDate, 'short')}`;
+  if (lastDate) return `Last entry ${fmt.date(lastDate, 'short')}`;
+  return ACCOUNT_TYPES[a.accountType].label;
+}
+
+function AccountRow({ a, tile, note }: { a: Account; tile: string; note: string }) {
   const L = useLedger();
   const fmt = useFmt();
   const bal = L.balances.get(a.id) ?? 0;
   const liability = ACCOUNT_TYPES[a.accountType].liability;
   return (
-    <Link to={`/accounts/${a.id}`} className="flex min-h-[64px] items-center gap-3.5 border-t border-line py-2 first:border-t-0 active:opacity-70">
-      <IconTile tone={a.isArchived ? 'neutral' : tone}>{createElement(accountIcon(a), { className: 'size-5', 'aria-hidden': true })}</IconTile>
+    <Link to={`/accounts/${a.id}`} className="flex min-h-[78px] items-center gap-3.5 border-t border-line py-2 first:border-t-0 active:opacity-70">
+      <span className={`grid size-12 flex-none place-items-center rounded-[16px] ${a.isArchived ? 'bg-chip text-ink2' : tile}`}>{createElement(accountIcon(a), { className: 'size-[22px]', 'aria-hidden': true })}</span>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 break-words [font:var(--type-row)]">{a.name}</span>
-        <span className="muted block truncate text-[13px]">{a.isSample ? <span className="mr-1.5 rounded-md bg-warn-t px-1.5 py-0.5 text-[11px] font-semibold text-warn">Sample</span> : null}{ACCOUNT_TYPES[a.accountType].label}{a.institutionLabel ? ` · ${a.institutionLabel}` : ''}{a.debt?.last4 ? ` · •••• ${a.debt.last4}` : ''}{a.isArchived ? ' · Archived' : ''}</span>
+        <span className="line-clamp-2 break-words text-[17px] font-semibold">{a.name}</span>
+        <span className="muted mt-0.5 block text-[14px] leading-snug">{a.isSample ? <span className="mr-1.5 rounded-md bg-warn-t px-1.5 py-0.5 text-[11px] font-semibold text-warn">Sample</span> : null}{note}</span>
       </span>
       <span className="flex-none text-right">
-        <span className="tnum block font-semibold">{fmt.money(liability ? Math.abs(bal) : bal, a.currencyCode)}</span>
-        {liability && <span className="muted block text-[12px]">{bal <= 0 ? 'owed' : 'in credit'}</span>}
+        <span className="tnum block whitespace-nowrap text-[17px] font-semibold">{fmt.money(liability ? Math.abs(bal) : bal, a.currencyCode)}</span>
+        {liability && bal > 0 && <span className="muted block text-[12px]">in credit</span>}
       </span>
-      <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
     </Link>
   );
 }
 
-/** What used to sit at the top of Home: every account's money in one place, per currency, never converted. */
+/** Available cash first, with what is owed on cards and what is saved beside it, never added in. */
 function AccountsHero() {
   const L = useLedger();
   const fmt = useFmt();
   const o = useMemo(() => financialOverview(L.state, L.base, L.today, L.prefs), [L.state, L.base, L.today, L.prefs]);
   const t = L.totals.get(L.base);
-  const others = [...L.totals.values()].filter((x) => x.currency !== L.base);
   if (!t) return null;
   const m = (n: number) => fmt.money(n, L.base);
   return (
     <section className="hero" aria-labelledby="accounts-hero">
-      <div className="relative z-[1]">
-        <p id="accounts-hero" className="text-[13px] font-semibold text-hero-muted">Available cash</p>
+      <div className="relative z-[1] flex flex-col gap-3">
+        <p id="accounts-hero" className="text-[16px] font-semibold text-hero-muted">Available cash</p>
         <HeroAmount text={m(o.checkingMinor + o.cashOnHandMinor)} currency={L.base} />
-        <p className="mt-1 text-[13px] text-hero-muted">Checking and cash on hand, without savings</p>
-        <div className="mt-4 rounded-[16px] bg-white/10 px-4 py-1">
-          <HeroStat label="In savings" value={m(o.savingsMinor)} />
-          <HeroStat label="Card balances owed" value={m(t.creditCardDebt)} />
-          <HeroStat label="Cash and bank" value={m(t.cash)} />
-          <HeroStat label="Net worth" value={m(t.netWorth)} />
-          {t.liabilities !== t.creditCardDebt && <HeroStat label="All debts" value={m(t.liabilities)} />}
+        <p className="text-[16px] leading-snug text-hero-muted">Checking and cash. Savings and what you owe on cards are kept apart.</p>
+        <div className="tnum mt-1.5 grid grid-cols-2 gap-2.5">
+          <div className="rounded-[16px] bg-white/10 px-3.5 py-3"><p className="text-[13px] text-hero-muted">Owed on cards</p><p className="mt-0.5 text-[19px] font-bold">{m(t.creditCardDebt)}</p></div>
+          <div className="rounded-[16px] bg-white/10 px-3.5 py-3"><p className="text-[13px] text-hero-muted">In savings</p><p className="mt-0.5 text-[19px] font-bold">{m(o.savingsMinor)}</p></div>
         </div>
-        <p className="mt-3 text-[12px] text-hero-muted">Cash and bank adds checking, savings and cash. Net worth is everything you own minus everything you owe.</p>
-        {others.map((x) => (
-          <p key={x.currency} className="mt-2 text-[12px] text-hero-muted">Also in {x.currency}: cash {fmt.money(x.cash, x.currency)} · net worth {fmt.money(x.netWorth, x.currency)} (not converted)</p>
-        ))}
       </div>
     </section>
   );
@@ -74,26 +74,121 @@ function AccountsHero() {
 
 export function Accounts() {
   const L = useLedger();
+  const fmt = useFmt();
   const { openSheet } = useUI();
   const [showArchived, setShowArchived] = useState(false);
   const list = L.state.accounts.filter((a) => showArchived || !a.isArchived).sort((a, b) => a.sortOrder - b.sortOrder);
   const archivedCount = L.state.accounts.filter((a) => a.isArchived).length;
+  const due = useMemo(() => {
+    const m = new Map<string, UpcomingPayment>();
+    for (const p of upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 60).filter(paymentRequired)) if (!m.has(p.accountId)) m.set(p.accountId, p);
+    return m;
+  }, [L.state, L.today, L.settings.reminderLeadDays]);
+  const lastDate = useMemo(() => {
+    const live = new Map(L.state.entries.filter((e) => !e.deletedAt && e.kind !== 'opening').map((e) => [e.id, e.date]));
+    const m = new Map<string, string>();
+    for (const p of L.state.postings) {
+      const d = p.ledgerKind === 'account' ? live.get(p.entryId) : undefined;
+      if (d && d <= L.today && (m.get(p.ledgerId) ?? '') < d) m.set(p.ledgerId, d);
+    }
+    return m;
+  }, [L.state.entries, L.state.postings, L.today]);
+  const t = L.totals.get(L.base);
+  const others = [...L.totals.values()].filter((x) => x.currency !== L.base);
   return (
     <Page title="Accounts" back="/more" action={<HeaderAdd onClick={() => openSheet({ kind: 'account' })} />}>
       {list.length > 0 && <AccountsHero />}
       {!list.length && <Card><EmptyState icon={<Landmark className="size-6" aria-hidden />} title="No accounts yet">Add checking, savings, cash, credit cards and loans. Balances come from what you record.</EmptyState></Card>}
       {GROUPS.map((g) => {
         const rows = list.filter((a) => g.match(a.accountType, ACCOUNT_TYPES[a.accountType].cls));
+        const total = rows.filter((a) => !a.isArchived && a.currencyCode === L.base).reduce((n, a) => n + (L.balances.get(a.id) ?? 0), 0);
         return rows.length ? (
-          <Fragment key={g.title}>
-            <SectionTitle title={g.title} />
-            <div className="card px-4 py-1">{rows.map((a) => <AccountRow key={a.id} a={a} tone={g.tone} />)}</div>
-          </Fragment>
+          <section key={g.title} className="flex flex-col gap-3">
+            <SectionTitle title={g.title} aside={<span className="tnum">{fmt.money(g.title === 'Owed' ? Math.max(-total, 0) : total, L.base)}</span>} />
+            <div className="card py-0">{rows.map((a) => <AccountRow key={a.id} a={a} tile={g.tile} note={accountNote(a, due.get(a.id), lastDate.get(a.id), fmt)} />)}</div>
+          </section>
         ) : null;
       })}
       {archivedCount > 0 && <button type="button" className="btn btn-ghost self-start" onClick={() => setShowArchived((v) => !v)}>{showArchived ? 'Hide' : 'Show'} archived ({archivedCount})</button>}
-      {list.length > 0 && <p className="muted px-1 text-[13px]">Balances come from what you record. Tap an account to see its history, reconcile it or change its details.</p>}
+      {list.length > 0 && (
+        <div className="muted flex flex-col gap-2 px-1.5 text-[14px] leading-normal">
+          <p>Card balances are what you owe, not money you spent twice. Paying a card is a transfer, so it never shows up as spending.</p>
+          {t && <p>Cash and bank <strong data-stat="cash" className="tnum font-semibold text-ink">{fmt.money(t.cash, L.base)}</strong> adds checking, savings and cash. Net worth <strong data-stat="worth" className="tnum font-semibold text-ink">{fmt.money(t.netWorth, L.base)}</strong> is everything you own minus everything you owe{t.liabilities !== t.creditCardDebt ? <>, including <span className="tnum">{fmt.money(t.liabilities, L.base)}</span> in all debts</> : null}.</p>}
+          {others.map((x) => <p key={x.currency}>Also in {x.currency}: cash {fmt.money(x.cash, x.currency)} · net worth {fmt.money(x.netWorth, x.currency)} (not converted).</p>)}
+        </div>
+      )}
     </Page>
+  );
+}
+
+/** One card: the mockup's card screen. Balance, the latest statement, and what has been spent since. */
+function CardFocus({ card }: { card: Account }) {
+  const L = useLedger();
+  const fmt = useFmt();
+  const { openSheet } = useUI();
+  const cur = card.currencyCode;
+  const ov = cardOverview(card, L.state, L.balances.get(card.id) ?? 0, L.today, L.settings.reminderLeadDays);
+  const latest = statementsFor(card.id, L.state.statements)[0];
+  const prog = latest ? statementProgress(latest, L.state, L.today, L.settings.reminderLeadDays) : null;
+  const sinceList = buildItems(L, { accountId: card.id }).filter((i) => i.date > (latest?.statementDate ?? '') && i.date <= L.today && (i.kind === 'expense' || i.kind === 'refund'));
+  const since = { count: sinceList.filter((i) => i.kind === 'expense').length, totalMinor: sinceList.reduce((n, i) => n + (i.kind === 'refund' ? -i.amountMinor : i.amountMinor), 0) };
+  const level = utilizationLevel(ov.utilization);
+  const m = (n: number) => fmt.money(n, cur);
+  const chip = prog
+    ? { text: STATEMENT_STATUS_LABEL[prog.status] === 'Paid' ? 'Paid in full' : STATEMENT_STATUS_LABEL[prog.status], tone: prog.status === 'paid' ? 'good' : prog.status === 'overdue' ? 'bad' : prog.status === 'upcoming' ? 'good' : 'warn' }
+    : level ? { text: UTILIZATION_LABEL[level], tone: level === 'very_high' ? 'bad' : level === 'high' ? 'warn' : 'good' } : null;
+  const pay = () => openSheet({ kind: 'entry', init: { mode: 'transfer', toAccountId: card.id, statementId: prog && prog.status !== 'paid' ? latest?.id : undefined } });
+  return (
+    <>
+      <section className="hero" aria-labelledby="card-hero">
+        <div className="relative z-[1] flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <p id="card-hero" className="min-w-0 truncate text-[16px] font-semibold text-hero-muted">{card.name} · balance</p>
+            {chip && <span className={`hero-chip ${chip.tone}`}>{chip.text}</span>}
+          </div>
+          <HeroAmount text={m(Math.max(ov.owedMinor, 0))} currency={cur} />
+          {prog && prog.remainingMinor > 0 && <p className="text-[16px] leading-snug text-hero-muted">Statement <strong className="font-semibold text-white">{m(prog.remainingMinor)} due {fmt.date(latest!.dueDate, 'short')}</strong>.{prog.remainingMinimumMinor > 0 ? ` At least ${m(prog.remainingMinimumMinor)} keeps it in good standing.` : ''}</p>}
+          {prog && prog.remainingMinor <= 0 && <p className="text-[16px] leading-snug text-hero-muted">Your {fmt.date(latest!.statementDate, 'short')} statement is paid. What you owe now is newer spending.</p>}
+          {ov.limitMinor !== null && (
+            <div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Card utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ov.utilization === null ? undefined : Math.round(Math.min(Math.max(ov.utilization, 0), 1) * 100)}>
+                <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff8a80]' : level === 'high' ? 'bg-[#f2b867]' : 'bg-white'}`} style={{ width: `${Math.min(Math.max(ov.utilization ?? 0, 0), 1) * 100}%` }} />
+              </div>
+              <div className="tnum mt-2 flex justify-between gap-2 text-[13px] text-hero-muted">
+                <span>{ov.utilization === null ? '' : `${fmt.pct(ov.utilization)} of your ${m(ov.limitMinor)} limit`}</span>
+                {ov.availableMinor !== null && <span className="whitespace-nowrap">{m(ov.availableMinor)} open</span>}
+              </div>
+            </div>
+          )}
+          {(level === 'high' || level === 'very_high') && <p role="status" className="rounded-[16px] bg-warn-t px-4 py-3 text-[14px] text-warn">{UTILIZATION_LABEL[level]} utilization: you are using {fmt.pct(ov.utilization)} of this card’s limit.</p>}
+          <div className="mt-1 grid grid-cols-2 gap-2.5">
+            <button type="button" className="min-h-12 rounded-[15px] bg-white text-[15px] font-semibold text-[#211d29] active:scale-[.97] disabled:opacity-50" onClick={pay} disabled={card.isArchived}>Record payment</button>
+            <Link to={`/accounts/${card.id}`} className="grid min-h-12 place-items-center rounded-[15px] bg-white/10 text-[15px] font-semibold text-white active:scale-[.97]">Card details</Link>
+          </div>
+        </div>
+      </section>
+
+      {latest && prog && (
+        <section className="flex flex-col gap-3">
+          <SectionTitle title="This statement" aside={`Closed ${fmt.date(latest.statementDate, 'short')}`} />
+          <div className="card py-0">
+            <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line"><span className="text-[16px]">Statement balance</span><span className="tnum font-semibold">{m(latest.statementBalanceMinor)}</span></div>
+            <div className="flex min-h-[64px] items-center justify-between gap-3 border-b border-line py-2"><span><span className="block text-[16px]">Minimum due</span>{prog.remainingMinor > 0 && <span className="muted block text-[13px]">Pay the full {m(prog.remainingMinor)} to avoid interest</span>}</span><span className="tnum font-semibold">{m(prog.remainingMinimumMinor)}</span></div>
+            <div className="flex min-h-[56px] items-center justify-between gap-3"><span className="text-[16px]">Due</span><span className="tnum font-semibold">{fmt.date(latest.dueDate, 'short')}</span></div>
+          </div>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-3">
+        <SectionTitle title={latest ? 'Since the statement' : 'Recent spending'} aside={ov.nextClosingDate ? `Next statement ${fmt.date(ov.nextClosingDate, 'short')}` : undefined} />
+        <Link to={`/accounts/${card.id}`} className="card flex min-h-[72px] items-center gap-3.5 active:opacity-70">
+          <span className="tone-gold grid size-11 flex-none place-items-center rounded-[14px] bg-[var(--tone-bg)] text-[var(--tone-ink)]"><ShoppingBag className="size-5" aria-hidden /></span>
+          <span className="min-w-0 flex-1"><span className="block text-[16px] font-semibold">{since.count} new purchase{since.count === 1 ? '' : 's'}</span><span className="muted block text-[13px]">Counted when you bought them</span></span>
+          <span className="tnum font-semibold">{m(since.totalMinor)}</span>
+          <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
+        </Link>
+      </section>
+    </>
   );
 }
 
@@ -110,7 +205,13 @@ export function CreditCards() {
   const addCard = () => openSheet({ kind: 'account', presetType: 'credit_card' });
   return (
     <Page title="Credit cards" back="/more" action={<HeaderAdd onClick={addCard} />}>
-      {!cards.length ? (
+      {cards.length === 1 ? (
+        <>
+          <CardFocus card={cards[0] as Account} />
+          <p className="muted flex items-start gap-3 px-1.5 text-[14px] leading-normal"><ArrowLeftRight className="mt-0.5 size-[18px] flex-none" aria-hidden />Paying a card moves money from checking to the card. It is a transfer, so it never counts as spending twice.</p>
+          <button type="button" className="flex min-h-14 items-center justify-center gap-2 rounded-[20px] border-2 border-dashed border-chip-line text-[15px] font-semibold text-accent active:opacity-70" onClick={addCard}><Plus className="size-4" aria-hidden />Add a card</button>
+        </>
+      ) : !cards.length ? (
         <Card><EmptyState icon={<CreditCard className="size-6" aria-hidden />} title="No credit cards yet">Add a card to track what you owe, your statement, minimum payment, due date, available credit and utilization.</EmptyState></Card>
       ) : (
         <>

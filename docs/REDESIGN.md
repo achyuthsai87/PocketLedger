@@ -36,6 +36,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] Owner requests · v0.32.0, decision 61 · Back follows real history; Export picker with PDF statement; 7-day history with Show more; Backup setup guide with copyable Apps Script.
 - [x] Audit · v0.31.1, decision 60 · Strict amount parsing (no dropped letters), lakh grouping, Swiss apostrophe, ledger recomputed per day not per minute.
 - [x] Mockups part 1 · v0.35.0, decision 65 · Category colours, You sheet values and bare icons, Recently deleted, grouped Categories, Activity chips and totals.
+- [x] Mockups part 2 · v0.36.0, decision 66 · Accounts, single-card view, Debt overview, Payoff planner.
 - [x] Quality fixes · v0.33.2, decision 64 · One "Add" header link, names wrap instead of truncating, You sheet details wrap, themed checkboxes and radios, grey disabled buttons, "Backup & sync".
 - [x] Flicker · v0.33.1, decision 63 · No fade-in on screens; split screens preloaded so first open never shows "Loading…".
 - [x] Audit · v0.33.0, decision 62 · Date formatter reuse, forecast card bills and later entries, card opening in credit, reopened Add starts empty (back.spec flake), CSP, PDF Unicode font, failed-sync banner test, unused payment calendar removed.
