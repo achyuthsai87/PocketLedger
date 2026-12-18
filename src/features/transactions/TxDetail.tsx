@@ -3,6 +3,7 @@ import { Check, CheckCircle2, Copy, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Sheet, StatusBadge, TxIcon, kindLabel } from '@/components/ui';
+import { categoryLook } from './TxList';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { accountLine, categoryLines, LINE_CLASS_LABEL, ledgerName, lineClass, sumsByCurrency, transferParts } from '@/domain/journal';
@@ -136,7 +137,7 @@ export function TxDetail({ id, actions, onClose }: { id: string; actions?: boole
       }>
       {item && (
         <div className="mb-5 flex flex-col items-center gap-1.5 text-center">
-          <TxIcon kind={item.kind} pending={item.pending} />
+          <TxIcon kind={item.kind} pending={item.pending} category={categoryLook(L, item)} />
           <p className="mt-1 max-w-full truncate text-[17px] font-semibold">{item.title}</p>
           <p className="tnum text-[40px] leading-tight font-extrabold tracking-tight">{item.sign}{fmt.money(item.amountMinor, item.currency)}</p>
           <p className="muted text-sm">{fmt.date(entry.date, 'short')}{where && ` · ${where}`}</p>

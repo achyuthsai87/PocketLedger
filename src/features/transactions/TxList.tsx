@@ -1,9 +1,11 @@
 import { Pencil, Trash2 } from 'lucide-react';
 import { useDeleteEntry } from './useDeleteEntry';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { useFmt, useLedger } from '@/app/ledger';
+import { useFmt, useLedger, type Ledger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { TxIcon, kindLabel } from '@/components/ui';
+import { categoryTone } from '@/components/categoryTone';
+import { categoryIcon } from './EntryPickers';
 import { addDays } from '@/domain/dates';
 import { dayNet, type ActivityItem } from './items';
 
@@ -14,10 +16,17 @@ function amountClass(item: ActivityItem) {
   return item.sign === '+' ? 'text-good' : '';
 }
 
+/** The icon and colour of an entry with one category, as its row shows it. */
+export function categoryLook(L: Pick<Ledger, 'categoriesById'>, item: Pick<ActivityItem, 'categoryIds'>) {
+  const cat = item.categoryIds.length === 1 ? L.categoriesById.get(item.categoryIds[0] as string) : undefined;
+  return cat ? { icon: categoryIcon(cat.iconKey), tone: categoryTone(cat) } : undefined;
+}
+
 export function TxRow({ item }: { item: ActivityItem }) {
   const fmt = useFmt();
   const { openSheet } = useUI();
-  const together = useLedger().settings.tracking?.mode === 'together';
+  const L = useLedger();
+  const together = L.settings.tracking?.mode === 'together';
   const id = item.entry.id;
   const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
   const opened = useRef(false);
@@ -51,7 +60,7 @@ export function TxRow({ item }: { item: ActivityItem }) {
         if (!opened.current || !e.detail) openSheet({ kind: 'tx', id });
       }}
       className="select-none [-webkit-touch-callout:none] flex min-h-[74px] w-full items-center gap-2.5 px-[var(--card-pad)] py-2.5 text-left active:bg-chip lg:hover:bg-chip [&+&]:before:absolute [&+&]:before:inset-x-[var(--card-pad)] [&+&]:before:top-0 [&+&]:before:border-t [&+&]:before:border-line relative">
-      <TxIcon kind={item.kind} pending={item.pending} />
+      <TxIcon kind={item.kind} pending={item.pending} category={categoryLook(L, item)} />
       <span className="tx-copy flex min-w-0 flex-1 flex-col">
         <span className={`line-clamp-2 [overflow-wrap:anywhere] [font:var(--type-row)] ${item.pending ? 'text-ink2' : ''}`}>{item.title}</span>
         <span className="muted line-clamp-2 [overflow-wrap:anywhere] text-[13px]">

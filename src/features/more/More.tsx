@@ -11,6 +11,11 @@ import { getMeta } from '@/data/repo';
 import { checkBooks } from '@/domain/journal';
 import { dueOccurrences } from '@/domain/recurring';
 import { paymentRequired, upcomingPayments } from '@/domain/debt';
+import { financialOverview } from '@/domain/overview';
+import { currentPlan } from '@/domain/payoff';
+import { nextPayday, readPaySchedule } from '@/domain/payday';
+import { upcomingOccurrences } from '@/domain/recurring';
+import { ACCOUNT_TYPES } from '@/domain/types';
 
 /** Everything that used to be the More tab: money screens, data and safety, preferences. */
 function YouContent() {
@@ -38,6 +43,19 @@ function YouContent() {
     .find((r) => L.accountsById.get(r.accountId)?.accountType === 'credit_card'), [L.state, L.today, L.settings.reminderLeadDays, L.accountsById]);
   const t = L.totals.get(L.base);
   const name = L.settings.ownerName?.trim();
+  const cashMinor = useMemo(() => { const o = financialOverview(L.state, L.base, L.today, L.prefs); return o.checkingMinor + o.cashOnHandMinor; }, [L.state, L.base, L.today, L.prefs]);
+  // Bills: what is due now, else how many land before payday, else how many there are.
+  const billsDetail = useMemo(() => {
+    if (dueCount) return `${dueCount} due`;
+    const schedule = readPaySchedule(L.settings.payday);
+    const payday = schedule ? nextPayday(schedule, L.today) : null;
+    const before = payday ? upcomingOccurrences(L.recurring, L.today, 60).filter((o) => o.date <= payday && o.rule.kind !== 'income').length : 0;
+    return before ? `${before} before payday` : L.recurring.length ? String(L.recurring.length) : undefined;
+  }, [dueCount, L.settings.payday, L.today, L.recurring]);
+  // Payoff: the month every debt is gone, paying the recorded minimums (only when every debt has its terms).
+  const debtFree = useMemo(() => currentPlan(L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode === L.base)
+    .map((a) => ({ id: a.id, name: a.name, owedMinor: -(L.balances.get(a.id) ?? 0), aprBp: a.debt?.aprBp, minimumMinor: a.debt?.minimumPaymentMinor })), L.today)?.debtFreeDate ?? null, [L.state.accounts, L.balances, L.base, L.today]);
+  const settingsDetail = `${L.base} · ${L.settings.theme === 'dark' ? 'Dark' : L.settings.theme === 'light' ? 'Light' : 'System'} look`;
   return (
     <div className="flex flex-col gap-[var(--section-gap)]">
       <div className="card flex items-center gap-4">
@@ -53,26 +71,26 @@ function YouContent() {
 
       <SectionTitle title="Money" />
       <div className="card py-1">
-        <ListLink to="/accounts" icon={<Landmark className="size-5" aria-hidden />} label="Accounts" detail={String(open.length)} />
-        <ListLink to="/cards" icon={<CreditCard className="size-5" aria-hidden />} label="Credit cards"
+        <ListLink plain to="/accounts" icon={<Landmark className="size-5" aria-hidden />} label="Accounts" detail={open.length ? `${open.length} · ${fmt.money(cashMinor, L.base)}` : undefined} />
+        <ListLink plain to="/cards" icon={<CreditCard className="size-5" aria-hidden />} label="Credit cards"
           detail={nextCard?.amountMinor ? `${fmt.money(nextCard.amountMinor, nextCard.currency)} due ${fmt.date(nextCard.dueDate, 'short')}` : cards ? String(cards) : undefined} />
-        <ListLink to="/recurring" icon={<CalendarSync className="size-5" aria-hidden />} label="Bills & recurring" detail={dueCount ? `${dueCount} due` : L.recurring.length ? String(L.recurring.length) : undefined} />
-        <ListLink to="/debt" icon={<Scale className="size-5" aria-hidden />} label="Debt overview" detail={t?.liabilities ? `${fmt.money(t.liabilities, L.base)} owed` : undefined} />
-        <ListLink to="/planner" icon={<CalendarClock className="size-5" aria-hidden />} label="Payoff planner" />
+        <ListLink plain to="/recurring" icon={<CalendarSync className="size-5" aria-hidden />} label="Bills & recurring" detail={billsDetail} />
+        <ListLink plain to="/debt" icon={<Scale className="size-5" aria-hidden />} label="Debt overview" detail={t?.liabilities ? `${fmt.money(t.liabilities, L.base)} owed` : undefined} />
+        <ListLink plain to="/planner" icon={<CalendarClock className="size-5" aria-hidden />} label="Payoff planner" detail={debtFree ? `Debt-free ${fmt.date(debtFree, 'monthShort')} ${debtFree.slice(0, 4)}` : undefined} />
       </div>
 
       <SectionTitle title="Data & safety" />
       <div className="card py-1">
-        <ListLink to="/backup" icon={<DatabaseBackup className="size-5" aria-hidden />} label="Backup & sync" detail={backupDetail} />
-        <ListLink to="/books" icon={<BookCheck className="size-5" aria-hidden />} label="Books check" detail={<span className={`font-semibold ${booksOk ? 'text-good' : 'text-warn'}`}>{booksOk ? 'Balanced' : 'Needs attention'}</span>} />
-        <ListLink to="/deleted" icon={<Trash2 className="size-5" aria-hidden />} label="Recently deleted" detail={deleted ? `${deleted} ${deleted === 1 ? 'item' : 'items'}` : undefined} />
+        <ListLink plain to="/backup" icon={<DatabaseBackup className="size-5" aria-hidden />} label="Backup & sync" detail={newest ? <span className="font-semibold text-good">{backupDetail}</span> : backupDetail} />
+        <ListLink plain to="/books" icon={<BookCheck className="size-5" aria-hidden />} label="Books check" detail={<span className={`font-semibold ${booksOk ? 'text-good' : 'text-warn'}`}>{booksOk ? 'Accounts match' : 'Needs attention'}</span>} />
+        <ListLink plain to="/deleted" icon={<Trash2 className="size-5" aria-hidden />} label="Recently deleted" detail={deleted ? `${deleted} ${deleted === 1 ? 'item' : 'items'}` : undefined} />
       </div>
 
       <SectionTitle title="Preferences" />
       <div className="card py-1">
-        <ListLink to="/categories" icon={<Tags className="size-5" aria-hidden />} label="Categories" detail={String(L.state.categories.filter((c) => !c.isArchived).length)} />
-        <ListLink to="/settings" icon={<Cog className="size-5" aria-hidden />} label="Settings" />
-        <ListLink to="/about" icon={<Info className="size-5" aria-hidden />} label="Privacy & about" detail={`v${__APP_VERSION__}`} />
+        <ListLink plain to="/categories" icon={<Tags className="size-5" aria-hidden />} label="Categories" detail={String(L.state.categories.filter((c) => !c.isArchived).length)} />
+        <ListLink plain to="/settings" icon={<Cog className="size-5" aria-hidden />} label="Settings" detail={settingsDetail} />
+        <ListLink plain to="/about" icon={<Info className="size-5" aria-hidden />} label="Privacy & about" detail={`v${__APP_VERSION__}`} />
       </div>
       <p className="muted px-1 text-[13px]">Your data lives only in this browser on this device.</p>
     </div>
