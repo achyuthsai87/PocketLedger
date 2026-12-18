@@ -63,7 +63,7 @@ test('no field is small enough to make an iPhone zoom in when you tap it', async
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
   await page.getByRole('navigation', { name: 'Main' }).last().waitFor();
   let checked = 0;
-  for (const path of ['/#/', '/#/transactions', '/#/budget', '/#/settings', '/#/backup', '/#/categories', '/#/accounts']) {
+  for (const path of ['/#/', '/#/transactions', '/#/budget', '/#/settings?section=region', '/#/settings?section=payday', '/#/settings?section=cushion', '/#/backup?section=google', '/#/backup?section=export', '/#/categories', '/#/accounts']) {
     await page.goto(path);
     // Settings and Backup load on demand: count their fields only once the screen's title is in.
     await page.locator('#main h1').first().waitFor();

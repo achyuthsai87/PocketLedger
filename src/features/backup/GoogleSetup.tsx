@@ -269,7 +269,7 @@ export function ConnectionCard() {
         <li>Paste the web app URL here and connect.</li>
       </ol>
       <p className="mt-3 text-sm"><strong>Adding a device or reinstalling:</strong> paste the URL and the secret from your password manager. Nothing else is needed.</p>
-      <p className="muted mt-2 text-[13px]">Step-by-step help, with the script, is in <strong>How backup and sync work</strong> at the end of this page.</p>
+      <p className="muted mt-2 text-[13px]">Step-by-step help, with the script, is in <strong>How backup and sync work</strong>, under Checks on the Backup & sync page.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className="btn" onClick={() => void copyFile(codeGs, 'Code.gs')}><Copy className="size-4" aria-hidden />Copy Code.gs</button>
         <button type="button" className="btn" onClick={() => void copyFile(manifestJson, 'appsscript.json')}><Copy className="size-4" aria-hidden />Copy appsscript.json</button>

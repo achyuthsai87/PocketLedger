@@ -46,14 +46,14 @@ test('Together shows labelled totals and changing to one currency keeps the othe
   await page.goto('/#/transactions');
   await expect(page.getByText('USD · Spent')).toBeVisible();
   await expect(page.getByText('INR · Spent')).toBeVisible();
-  await page.goto('/#/settings');
+  await page.goto('/#/settings?section=currency');
   await page.getByRole('radio', { name: /One currency/ }).check();
   await page.getByRole('button', { name: 'Save currencies' }).click();
   await expect(page.getByText('Currency preferences saved')).toBeVisible();
   await page.goto('/#/accounts');
   await expect(page.getByRole('link', { name: /Bank/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Wallet/ })).toHaveCount(0);
-  await page.goto('/#/settings');
+  await page.goto('/#/settings?section=currency');
   await page.getByRole('radio', { name: /Together/ }).check();
   await page.getByLabel('Other currencies').selectOption('INR');
   await page.getByRole('button', { name: 'Save currencies' }).click();

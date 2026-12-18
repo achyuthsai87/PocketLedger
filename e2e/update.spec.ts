@@ -57,7 +57,7 @@ test('Update now switches to the new version', async ({ page }) => {
     await exploreSample(page);
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
     await page.reload(); // like reopening the app: the page is now run by the installed version
-    await page.goto(`http://localhost:${PORT}/#/settings`);
+    await page.goto(`http://localhost:${PORT}/#/settings?section=updates`);
     await expect(page.getByText('PocketLedger version 1.0.0-old')).toBeVisible();
 
     // Publish a newer version.
