@@ -82,3 +82,18 @@ test('the installed app fills the screen when iOS reports a short viewport', asy
   expect(overlay.y + overlay.height).toBe(874);
   await ctx.close();
 });
+
+// On the iPhone the short viewport arrives after start-up with no resize event; the gap is still found.
+test('the iOS 26 gap is found when the viewport shrinks after start-up without a resize', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, screen: { width: 402, height: 874 } });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { get: () => true });
+    let h = 874;
+    Object.defineProperty(window, 'innerHeight', { get: () => h, configurable: true });
+    setTimeout(() => { h = 812; }, 300);
+  });
+  await exploreSample(page);
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--vp-gap'))).toBe('62px');
+  await ctx.close();
+});
