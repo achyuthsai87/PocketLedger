@@ -71,3 +71,17 @@ test('You and its destinations keep the status area clear throughout navigation'
   expect((await main.boundingBox())!.y).toBe(59);
   expect((await statusArea()).equals(before), 'Settings changed the status area').toBe(true);
 });
+
+test('You leaves the top edge unchanged when iOS reserves its own status bar', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addStyleTag({ content: ':root { --safe-top: 0px !important; }' });
+  const edge = () => page.screenshot({ clip: { x: 0, y: 0, width: 390, height: 8 } });
+  const before = await edge();
+  const sheet = await openYou(page);
+  await expect(sheet).toHaveCSS('transform', 'none');
+  expect((await edge()).equals(before), 'You tinted the top edge').toBe(true);
+  await sheet.getByRole('link', { name: /^Accounts/ }).click();
+  await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
+  await expect(sheet).toBeHidden();
+  expect((await edge()).equals(before), 'Accounts changed the top edge').toBe(true);
+});

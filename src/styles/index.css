@@ -126,12 +126,12 @@
 /* Keep the status area outside the scroll and route animation layers. */
 :root { --safe-top: env(safe-area-inset-top, 0px); }
 .app-frame { padding-top: var(--safe-top); }
-/* You slides below the status bar, but its scrim and moving shadow also
-   paint above the panel. Feather both below the inset, keeping the entire
-   overlay interactive. With no inset both stops collapse to zero. */
+/* iOS can reserve the status bar outside the viewport and report zero
+   inset. Keep the very top free of animated tint in either layout, without
+   adding padding. Finish the fade before the sheet's highest position. */
 [data-fixed-viewport] {
-  --you-mask: linear-gradient(to bottom, transparent var(--safe-top),
-    black calc(var(--safe-top) + min(12px, var(--safe-top))));
+  --you-mask: linear-gradient(to bottom, transparent max(8px, var(--safe-top)),
+    black max(min(32px, 8%), calc(var(--safe-top) + 12px)));
   -webkit-mask-image: var(--you-mask);
   mask-image: var(--you-mask);
 }
