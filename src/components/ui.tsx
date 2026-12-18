@@ -308,6 +308,14 @@ export function StatusBadge({ tone, children }: { tone: 'good' | 'warn' | 'bad' 
 
 /* ---------- overlays ---------- */
 
+/** Where a sheet's panel may sit: the visible area (above the keyboard when it is up). With the iOS 26
+ * short page box and no keyboard, that is the whole screen, whatever height iOS reports this moment. */
+function sheetBounds(view: { top: number; height: number }): CSSProperties {
+  const root = document.documentElement;
+  if (root.hasAttribute('data-ios-full') && view.height >= root.clientHeight - 1) return { top: 0, height: 'var(--app-h)' };
+  return { top: view.top, height: view.height };
+}
+
 export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done, returning, pushing, fullScreen = false }: { returning?: boolean; pushing?: boolean; fullScreen?: boolean; dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; done?: boolean }) {
   const ctxOpen = useContext(SheetOpen);
   const open = openProp && ctxOpen;
@@ -383,7 +391,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
           {/* Only the panel follows the keyboard. Keep the scrim on the entire layout viewport. */}
           <div data-sheet-viewport data-full-screen={fullScreen || undefined} role="presentation"
             className="pointer-events-none absolute inset-x-0"
-            style={view ? { top: view.top, height: `calc(${view.height}px + var(--vp-gap, 0px))` } : { top: 0, bottom: 0 }}>
+            style={view ? sheetBounds(view) : { top: 0, bottom: 0 }}>
             <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
               style={{ '--sheet-offset': `${view?.top ?? 0}px`, '--sheet-inset': `max(0px, var(--safe-top) - ${view?.top ?? 0}px)` } as CSSProperties}
               className="pointer-events-auto absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-bg shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
@@ -497,7 +505,7 @@ export function Toaster() {
   const { toasts } = useUI();
   const visible = toasts.slice(0, 3);
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+112px-var(--vp-gap,0px))] z-[60] flex flex-col gap-2 px-4 lg:bottom-6">
+    <div className="toaster pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+112px)] z-[60] flex flex-col gap-2 px-4 lg:bottom-6">
       <div className="flex flex-col items-center gap-2" role="status">
         {visible.filter(t => t.tone !== 'error').map(t => <Notice key={t.id} item={t} />)}
       </div>

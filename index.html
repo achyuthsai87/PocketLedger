@@ -28,21 +28,25 @@
       })();
     </script>
     <script>
-      // iOS 26 bug (WebKit 301994): a home-screen app that draws under the status bar gets a layout
-      // viewport short by the status bar's height, leaving an empty strip at the bottom. Measure the
-      // shortfall against the screen and stretch the app (and everything pinned to the bottom) by it.
-      // It measures 0 everywhere else, and once iOS is fixed.
+      // iOS 26 bug (WebKit 301994): a home-screen app that draws under the status bar gets a page
+      // box (the root's 100%, documentElement.clientHeight) short by the status bar's height, and a
+      // window height (innerHeight, which bottom-pinned elements follow) that flips between the short
+      // and the full height without always sending a resize. The screen height is the one stable
+      // number: when the page box is short of it by a status bar's worth, size the app to the screen
+      // and place everything pinned to the bottom from the top, by the screen height.
       (function () {
         var root = document.documentElement;
         var fit = function () {
           var standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-          var gap = 0;
-          if (standalone && window.innerHeight > window.innerWidth && Math.abs(screen.width - window.innerWidth) < 2) {
-            gap = screen.height - window.innerHeight;
-            // Only a status bar's worth (or no shortfall); anything else is a half-sized first frame.
-            if (gap < 0 || gap > 80) gap = 0;
+          var full = 0;
+          if (standalone && screen.height > screen.width && Math.abs(screen.width - window.innerWidth) < 2) {
+            var gap = screen.height - root.clientHeight;
+            if (gap > 0 && gap <= 80) full = screen.height;
           }
-          if (root.style.getPropertyValue('--vp-gap') !== gap + 'px') root.style.setProperty('--vp-gap', gap + 'px');
+          var value = full ? full + 'px' : '';
+          if (root.style.getPropertyValue('--app-h') === value) return;
+          if (full) { root.style.setProperty('--app-h', value); root.setAttribute('data-ios-full', ''); }
+          else { root.style.removeProperty('--app-h'); root.removeAttribute('data-ios-full'); }
         };
         // iOS sizes the app after this script runs and does not always send a resize, so measure
         // again as the page loads, on each of the first frames, and whenever the app comes back.
@@ -104,13 +108,14 @@
       :root[data-theme=dark] { background: var(--bg, #131118); }
       #splash {
         --s-bg: #f3f2f6; --s-ink: #25212e; --s-ink2: #686273; --s-line: #e7e5ec;
-        position: fixed; inset: 0; bottom: calc(-1 * var(--vp-gap, 0px)); z-index: 2147483000;
+        position: fixed; inset: 0; z-index: 2147483000;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         background: var(--s-bg); color: var(--s-ink);
         font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; cursor: default;
         transition: opacity 340ms cubic-bezier(.5, 0, .75, 0);
       }
+      :root[data-ios-full] #splash { bottom: auto; height: var(--app-h); }
       [data-theme=dark] #splash { --s-bg: #131118; --s-ink: #f3f1f7; --s-ink2: #aba5b8; --s-line: #2c2833; }
       #splash[data-state=leaving] { opacity: 0; pointer-events: none; }
       :root[data-launch=resume] #splash:not([data-show]) { display: none; }

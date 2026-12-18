@@ -66,34 +66,37 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-// iOS 26 gives a home-screen app a viewport short by the status bar (WebKit 301994). The app
-// stretches to the real screen so nothing stops short of the bottom edge.
-test('the installed app fills the screen when iOS reports a short viewport', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 402, height: 812 }, screen: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
-  const page = await ctx.newPage();
-  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
-  await exploreSample(page);
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--vp-gap'))).toBe('62px');
-  expect((await page.locator('#root').boundingBox())!.height).toBe(874);
-  const dock = (await page.locator('nav.dock').boundingBox())!;
-  expect(dock.y + dock.height).toBe(874 - 14);
-  await page.locator('.dock [data-add]').click();
-  const overlay = (await page.locator('[data-overlay]').boundingBox())!;
-  expect(overlay.y + overlay.height).toBe(874);
-  await ctx.close();
-});
-
-// On the iPhone the short viewport arrives after start-up with no resize event; the gap is still found.
-test('the iOS 26 gap is found when the viewport shrinks after start-up without a resize', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, screen: { width: 402, height: 874 } });
-  const page = await ctx.newPage();
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'standalone', { get: () => true });
-    let h = 874;
-    Object.defineProperty(window, 'innerHeight', { get: () => h, configurable: true });
-    setTimeout(() => { h = 812; }, 300);
+// iOS 26 gives a home-screen app a page box short by the status bar (WebKit 301994), and a window
+// height that flips between short and full. The app takes the screen's height and places everything
+// pinned to the bottom from the top, so it reaches the bottom edge whatever the window reports.
+for (const flip of [false, true]) {
+  test(`the installed app fills the screen on iOS 26${flip ? ' while the window height flips' : ''}`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 402, height: 812 }, screen: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.addInitScript((flipping) => {
+      Object.defineProperty(navigator, 'standalone', { get: () => true });
+      if (flipping) Object.defineProperty(window, 'innerHeight', { get: () => 874, configurable: true });
+    }, flip);
+    await exploreSample(page);
+    await expect(page.locator('html')).toHaveAttribute('data-ios-full', '');
+    expect((await page.locator('#root').boundingBox())!.height).toBe(874);
+    const dock = (await page.locator('nav.dock').boundingBox())!;
+    expect(dock.y + dock.height).toBe(874 - 14);
+    await page.locator('.dock [data-add]').click();
+    const overlay = (await page.locator('[data-overlay]').boundingBox())!;
+    expect(overlay.y + overlay.height).toBe(874);
+    await expect(page.getByRole('dialog')).toHaveCSS('transform', 'none');
+    const sheet = (await page.getByRole('dialog').boundingBox())!;
+    expect(Math.round(sheet.y + sheet.height)).toBeLessThanOrEqual(874);
+    expect(Math.round(sheet.y + sheet.height)).toBeGreaterThan(812);
+    await ctx.close();
   });
+}
+
+test('a browser tab is left alone', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 402, height: 812 }, screen: { width: 402, height: 874 } });
+  const page = await ctx.newPage();
   await exploreSample(page);
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--vp-gap'))).toBe('62px');
+  await expect(page.locator('html')).not.toHaveAttribute('data-ios-full', /.*/);
   await ctx.close();
 });
