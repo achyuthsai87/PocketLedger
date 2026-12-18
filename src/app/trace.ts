@@ -82,7 +82,7 @@ function header() {
   const standalone = (navigator as { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches;
   lines.push(`PocketLedger ${__APP_VERSION__} · ${new Date().toISOString()}`);
   lines.push(`${navigator.userAgent}`);
-  lines.push(`screen ${screen.width}x${screen.height} @${devicePixelRatio} · viewport ${innerWidth}x${innerHeight} · ${standalone ? 'installed app' : 'browser tab'}`);
+  lines.push(`screen ${screen.width}x${screen.height} @${devicePixelRatio} · viewport ${innerWidth}x${innerHeight} · ${standalone ? 'installed app' : 'browser tab'} · iOS gap fix ${getComputedStyle(document.documentElement).getPropertyValue('--vp-gap') || 'none'}`);
   lines.push(`motion ${document.documentElement.dataset.motion ?? 'system'} · theme ${document.documentElement.dataset.theme ?? '?'}`);
   lines.push('   ms   kind       detail');
 }
