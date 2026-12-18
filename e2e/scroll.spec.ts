@@ -7,8 +7,9 @@ import { expect, test, type Page } from '@playwright/test';
  */
 async function dismissToasts(page: Page) {
   const toasts = page.getByRole('button', { name: /^Dismiss: / });
-  while (await toasts.count()) await toasts.first().click().catch(() => undefined);
-  await expect(toasts).toHaveCount(0);
+  // A notice can expire between count and click, leaving the click waiting for
+  // a replacement that never appears. Wait for expiry without moving focus.
+  await expect(toasts).toHaveCount(0, { timeout: 10_000 });
 }
 
 /**

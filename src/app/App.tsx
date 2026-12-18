@@ -267,7 +267,7 @@ function Shell() {
     <MotionConfig reducedMotion={L.settings.reducedMotion === 'reduce' ? 'always' : 'user'}>
       <AvatarName.Provider value={L.settings.ownerName ?? ''}>
       <ThemeSync />
-      <div className="flex h-full">
+      <div className="app-frame flex h-full">
         {!needsOnboarding && (
           <nav aria-label="Main" className="hidden w-60 flex-none flex-col gap-1 border-r border-line bg-card p-4 lg:flex">
             <p className="px-3 pb-4 pt-2 text-lg font-bold tracking-tight">PocketLedger</p>
@@ -282,7 +282,7 @@ function Shell() {
             </NavLink>
           </nav>
         )}
-        <main id="main" className="h-full flex-1 overflow-y-auto pt-[env(safe-area-inset-top)]">
+        <main id="main" className="h-full flex-1 overflow-y-auto">
           {needsOnboarding ? <><Onboarding /><SplashDone /></> : (
             <Suspense fallback={<Loading />}>
             <SplashDone />

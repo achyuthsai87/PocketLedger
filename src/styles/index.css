@@ -123,6 +123,13 @@
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 :root[data-motion=reduce] *, :root[data-motion=reduce] *::before, :root[data-motion=reduce] *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 
+/* Keep the status area outside the scroll and route animation layers. */
+:root { --safe-top: env(safe-area-inset-top, 0px); }
+.app-frame { padding-top: var(--safe-top); }
+[data-fixed-viewport] > [role=dialog] {
+  max-height: min(92%, calc(100% - var(--safe-top) - 12px));
+}
+
 /* One page entrance, independent of the number of rows on screen. */
 @keyframes page-enter {
   from { transform: translateY(5px); }
