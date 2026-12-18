@@ -1,3 +1,5 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { getMeta } from '@/data/repo';
 import { Cloud, CloudOff, HardDriveUpload, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router';
 import { useFmt } from '@/app/ledger';
@@ -29,6 +31,21 @@ export const BACKUP_LABEL: Record<BackupStatus, { text: string; tone: 'good' | '
   running: { text: 'Backing up…', tone: 'neutral' },
   failed: { text: 'Backup failed', tone: 'bad' },
 };
+
+/** The newest copy of your data anywhere: a file you saved, a Drive backup or a sheet sync. */
+export function useLastCopy(): { at: string; what: string } | null {
+  const cloud = useSync();
+  const last = useLiveQuery(async () => {
+    const db = getDb();
+    const [a, b] = await Promise.all([getMeta<string>(db, 'lastBackup:json'), getMeta<string>(db, 'lastBackup:json-encrypted')]);
+    return [a, b].filter(Boolean).sort().pop() ?? null;
+  }, []);
+  return [
+    last ? { at: last, what: 'Backup' } : null,
+    cloud.drive?.lastSuccessAt ? { at: cloud.drive.lastSuccessAt, what: 'Drive backup' } : null,
+    cloud.sync?.lastSuccessAt ? { at: cloud.sync.lastSuccessAt, what: 'Synced' } : null,
+  ].filter((x): x is { at: string; what: string } => !!x).sort((x, y) => x.at.localeCompare(y.at)).pop() ?? null;
+}
 
 /** Sheet sync and Drive backup at a glance, with the two manual buttons. */
 export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {

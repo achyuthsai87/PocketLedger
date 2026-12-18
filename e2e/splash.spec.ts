@@ -304,7 +304,7 @@ test('opens in your theme from the first frame; the logo itself never changes co
   await page.addInitScript(watchSplash);
   await setUpLedger(page);
   await page.goto('/#/settings');
-  await page.getByLabel('Theme').selectOption('dark');
+  await page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: 'Dark' }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('pl-theme'))).toBe('dark');
   const next = await ctx.newPage(); // opening the app again
   await next.addInitScript(watchSplash);

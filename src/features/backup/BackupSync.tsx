@@ -1,10 +1,13 @@
 import { SetupGuideCard } from './SetupGuide';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
-import { AlertTriangle, History, ShieldCheck, Upload } from 'lucide-react';
-import { useFmt } from '@/app/ledger';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
+import { AlertTriangle, BookCheck, CircleCheck, CircleHelp, CloudOff, Download, History, Lock, RotateCcw, Sheet, ShieldCheck, Upload } from 'lucide-react';
+import { useFmt, useLedger } from '@/app/ledger';
+import { useSync } from '@/app/sync';
+import { checkBooks } from '@/domain/journal';
 import { useUI } from '@/app/ui';
-import { Card, Field, Page, SectionTitle, StatusBadge } from '@/components/ui';
+import { Card, Field, ListLink, Page, SectionTitle, StatusBadge } from '@/components/ui';
 import { getDb, requestPersistentStorage } from '@/data/db';
 import { readBackup, type BackupFile } from '@/data/backup';
 import { getSafetySnapshot, undoFromSafetySnapshot } from '@/data/safety';
@@ -13,34 +16,93 @@ import { FileBackupCard, useRun } from './FileBackupCard';
 import { ConflictsCard, ConnectionCard, DriveBackupsCard, DriveCard, HoldCard, SecretCard } from './GoogleSetup';
 import { RecoveryCard, ShowMore, SyncHistoryCard } from './SyncLog';
 import { useRestore } from './restore';
-import { SyncStatusPanel } from './status';
+import { BACKUP_LABEL, SYNC_LABEL, SyncStatusPanel, useLastCopy } from './status';
 
 const DEST: Record<string, string> = { 'json-encrypted': 'Encrypted file', json: 'File', 'google-sheets': 'Google Sheets', 'google-drive': 'Google Drive' };
 
-/** The full Backup & sync screen (loaded on demand). */
+type SectionId = 'google' | 'export' | 'restore' | 'history' | 'help';
+const SECTION_TITLE: Record<SectionId, string> = {
+  google: 'Google Sheets & Drive', export: 'Export', restore: 'Restore from a backup', history: 'History', help: 'How backup and sync work',
+};
+
+/** The full Backup & sync screen (loaded on demand): a status, then rows that open each part (`?section=`). */
 export default function BackupSync() {
+  const [search] = useSearchParams();
+  const section = search.get('section') as SectionId | null;
+  if (section && section in SECTION_TITLE) {
+    return (
+      <Page title={SECTION_TITLE[section]} back="/backup">
+        {section === 'google' && <GoogleSection />}
+        {section === 'export' && <FileBackupCard />}
+        {section === 'restore' && <><FileRestoreCard /><SafetyCopyCard /><RecoveryCard /></>}
+        {section === 'history' && <><WhereCard /><SyncHistoryCard /><HistoryCard /></>}
+        {section === 'help' && <SetupGuideCard />}
+      </Page>
+    );
+  }
+  return <BackupIndex />;
+}
+
+/** Connecting and running sync and Drive backups; the status and anything that needs you stay in view here too. */
+function GoogleSection() {
+  const s = useSync();
   return (
-    <Page title="Backup & sync" back="/more">
-      <Card title="Status"><SyncStatusPanel /></Card>
+    <>
+      {s.connection && <Card title="Status"><SyncStatusPanel /></Card>}
       <SecretCard />
       <HoldCard />
       <ConflictsCard />
-      <SectionTitle title="Where it goes" />
       <ConnectionCard />
       <DriveCard />
       <DriveBackupsCard />
-      <SectionTitle title="Copies you can take" />
-      <FileBackupCard />
-      <FileRestoreCard />
+    </>
+  );
+}
+
+function BackupIndex() {
+  const s = useSync();
+  const fmt = useFmt();
+  const L = useLedger();
+  const newest = useLastCopy();
+  const problem = !!s.connection && ['failed', 'secret', 'setup', 'conflict', 'attention'].includes(s.syncStatus);
+  const books = useMemo(() => checkBooks(L.fullState), [L.fullState]);
+  const tone = problem ? 'warn' : newest ? 'good' : 'neutral';
+  const row = (id: SectionId, icon: ReactNode, sub: ReactNode) =>
+    <ListLink to={`/backup?section=${id}`} icon={icon} label={SECTION_TITLE[id]} sub={sub} />;
+  return (
+    <Page title="Backup & sync" back="/more">
+      <section className="card" aria-label="Status">
+        <div className="flex items-center gap-4">
+          <span className={`grid size-14 flex-none place-items-center rounded-full ${tone === 'good' ? 'bg-good-t text-good' : tone === 'warn' ? 'bg-warn-t text-warn' : 'bg-chip text-ink2'}`}>
+            {tone === 'good' ? <CircleCheck className="size-7" aria-hidden /> : tone === 'warn' ? <AlertTriangle className="size-7" aria-hidden /> : <CloudOff className="size-7" aria-hidden />}
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-[20px] font-semibold leading-tight">{problem ? 'Sync needs you' : newest ? 'Backed up' : 'Only on this device'}</h2>
+            <p className="muted mt-0.5 text-[15px]">{newest ? `Last copy ${fmt.time(newest.at)} · ${newest.what}` : 'Google Sheets sync and Drive backups are off. Your data is only on this device.'}</p>
+          </div>
+        </div>
+        {s.connection && <div className="mt-4 border-t border-line pt-3"><SyncStatusPanel /></div>}
+      </section>
+      <SecretCard />
+      <HoldCard />
+      <ConflictsCard />
       <SafetyCopyCard />
-      <RecoveryCard />
+      <SectionTitle title="Where it goes" />
+      <Card>
+        {row('google', <Sheet className="size-5" aria-hidden />, s.connection ? `${SYNC_LABEL[s.syncStatus].text} · Drive: ${BACKUP_LABEL[s.backupStatus].text}` : 'A sheet you can read, plus encrypted daily backups')}
+      </Card>
+      <SectionTitle title="Copies you can take" />
+      <Card>
+        {row('export', <Download className="size-5" aria-hidden />, 'A backup file, a CSV or a PDF statement')}
+        {row('restore', <RotateCcw className="size-5" aria-hidden />, 'Replaces what is on this device')}
+      </Card>
       <SectionTitle title="Checks" />
-      <WhereCard />
-      <SyncHistoryCard />
-      <HistoryCard />
-      <SectionTitle title="Help" />
-      <SetupGuideCard />
-      <p className="muted px-1 text-[13px]">Every change is saved on this device first. Backups and the Google Sheet are copies, so you can always get your records back.</p>
+      <Card>
+        <ListLink to="/books" icon={<BookCheck className="size-5" aria-hidden />} label="Books check" sub={books.ok ? 'Account totals match' : 'Something doesn’t add up'} />
+        {row('history', <History className="size-5" aria-hidden />, 'Syncs and backups from the last 7 days')}
+        {row('help', <CircleHelp className="size-5" aria-hidden />, 'Step-by-step setup, with the script')}
+      </Card>
+      <p className="muted flex gap-2 px-1 text-[14px]"><Lock className="mt-0.5 size-4 flex-none" aria-hidden />Every change is saved on this device first. Backups and the Google Sheet are copies you own, so you can always get your records back.</p>
     </Page>
   );
 }

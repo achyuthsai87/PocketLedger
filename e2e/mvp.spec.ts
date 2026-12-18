@@ -50,7 +50,7 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
 
 test('an encrypted backup restores into a clean installation with identical totals', async ({ page }) => {
   await setUpLedger(page);
-  await page.goto('/#/backup');
+  await page.goto('/#/backup?section=export');
   await page.getByLabel('What to export').selectOption({ label: 'Password-protected backup (.json)' });
   await page.getByLabel('Password (at least 8 characters)').fill('correct horse battery');
   await page.getByLabel('Repeat password').fill('correct horse battery');
@@ -65,6 +65,7 @@ test('an encrypted backup restores into a clean installation with identical tota
   await expect(page.getByRole('heading', { name: 'Welcome to PocketLedger' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Restore a backup' }).click();
+  await page.getByRole('link', { name: /^Restore from a backup/ }).click();
   await page.locator('#restore-file').setInputFiles(file!);
   await page.getByLabel('Backup password').fill('wrong password!');
   await page.getByRole('button', { name: 'Unlock' }).click();
