@@ -125,7 +125,7 @@ function SheetHost() {
 
 function ThemeSync() {
   const { settings } = useLedger();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
     const apply = () => {
