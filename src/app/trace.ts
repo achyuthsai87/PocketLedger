@@ -82,7 +82,7 @@ function header() {
   const standalone = (navigator as { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches;
   lines.push(`PocketLedger ${__APP_VERSION__} · ${new Date().toISOString()}`);
   lines.push(`${navigator.userAgent}`);
-  lines.push(`screen ${screen.width}x${screen.height} @${devicePixelRatio} · viewport ${innerWidth}x${innerHeight} · ${standalone ? 'installed app' : 'browser tab'} · iOS full-screen fix ${document.documentElement.hasAttribute('data-ios-full') ? 'on' : 'off'}`);
+  lines.push(`screen ${screen.width}x${screen.height} @${devicePixelRatio} · viewport ${innerWidth}x${innerHeight} · ${standalone ? 'installed app' : 'browser tab'} · iOS 100vh fix ${document.documentElement.hasAttribute('data-ios-app') ? 'on' : 'off'}`);
   lines.push(`motion ${document.documentElement.dataset.motion ?? 'system'} · theme ${document.documentElement.dataset.theme ?? '?'}`);
   lines.push(geometry());
   lines.push('   ms   kind       detail');
@@ -95,13 +95,15 @@ export function geometry() {
   document.body.append(probe);
   const cs = getComputedStyle(probe);
   const safe = `${parseFloat(cs.paddingTop)}/${parseFloat(cs.paddingBottom)}`;
+  probe.style.cssText = 'position:fixed;visibility:hidden;top:0;height:100vh';
+  const vh = Math.round(probe.getBoundingClientRect().height);
   probe.remove();
   const root = document.documentElement;
   const dock = document.querySelector('nav.dock')?.getBoundingClientRect();
   const app = document.getElementById('root')?.getBoundingClientRect();
   const vv = window.visualViewport;
   return `geometry · theme ${root.dataset.theme} · screen ${screen.height} · inner ${innerHeight} · client ${root.clientHeight} · visual ${vv ? Math.round(vv.height) + '@' + Math.round(vv.offsetTop) : '?'}`
-    + ` · safe top/bottom ${safe} · app-h ${root.style.getPropertyValue('--app-h') || 'off'}`
+    + ` · safe top/bottom ${safe} · 100vh ${vh}`
     + ` · app ${app ? Math.round(app.top) + '..' + Math.round(app.bottom) : '?'} · dock ${dock ? Math.round(dock.top) + '..' + Math.round(dock.bottom) : 'none'}`;
 }
 

@@ -66,19 +66,22 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-// iOS 26 gives a home-screen app a page box short by the status bar (WebKit 301994), and a window
-// height that flips between short and full. The app takes the screen's height and places everything
-// pinned to the bottom from the top, so it reaches the bottom edge whatever the window reports.
+// iOS gives a home-screen app that draws under the status bar a page box short by the status bar
+// (WebKit 301994, the "chin gap"), and a window height that flips between short and full. The
+// installed app is sized by 100vh, the full screen there, and everything pinned to the bottom is
+// placed from the top by that height. Chromium can't make the page box short, so this checks that
+// the rules apply and place things by 100vh, with the window height faked to flip.
 for (const flip of [false, true]) {
-  test(`the installed app fills the screen on iOS 26${flip ? ' while the window height flips' : ''}`, async ({ browser }) => {
-    const ctx = await browser.newContext({ viewport: { width: 402, height: 812 }, screen: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
+  test(`the installed iOS app is sized by 100vh${flip ? ' while the window height flips' : ''}`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, screen: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
     const page = await ctx.newPage();
     await page.addInitScript((flipping) => {
       Object.defineProperty(navigator, 'standalone', { get: () => true });
-      if (flipping) Object.defineProperty(window, 'innerHeight', { get: () => 874, configurable: true });
+      if (flipping) Object.defineProperty(window, 'innerHeight', { get: () => 812, configurable: true });
     }, flip);
     await exploreSample(page);
-    await expect(page.locator('html')).toHaveAttribute('data-ios-full', '');
+    await expect(page.locator('html')).toHaveAttribute('data-ios-app', '');
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).height)).toBe('874px');
     expect((await page.locator('#root').boundingBox())!.height).toBe(874);
     const dock = (await page.locator('nav.dock').boundingBox())!;
     expect(dock.y + dock.height).toBe(874 - 14);
@@ -97,6 +100,6 @@ test('a browser tab is left alone', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 402, height: 812 }, screen: { width: 402, height: 874 } });
   const page = await ctx.newPage();
   await exploreSample(page);
-  await expect(page.locator('html')).not.toHaveAttribute('data-ios-full', /.*/);
+  await expect(page.locator('html')).not.toHaveAttribute('data-ios-app', /.*/);
   await ctx.close();
 });

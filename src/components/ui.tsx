@@ -308,11 +308,11 @@ export function StatusBadge({ tone, children }: { tone: 'good' | 'warn' | 'bad' 
 
 /* ---------- overlays ---------- */
 
-/** Where a sheet's panel may sit: the visible area (above the keyboard when it is up). With the iOS 26
- * short page box and no keyboard, that is the whole screen, whatever height iOS reports this moment. */
+/** Where a sheet's panel may sit: the visible area (above the keyboard when it is up). In the installed
+ * iOS app with no keyboard, that is the whole screen (100vh), whatever height iOS reports this moment. */
 function sheetBounds(view: { top: number; height: number }): CSSProperties {
   const root = document.documentElement;
-  if (root.hasAttribute('data-ios-full') && view.height >= root.clientHeight - 1) return { top: 0, height: 'var(--app-h)' };
+  if (root.hasAttribute('data-ios-app') && view.top <= 0 && view.height >= root.clientHeight - 1) return { top: 0, height: 'var(--app-h)' };
   return { top: view.top, height: view.height };
 }
 
