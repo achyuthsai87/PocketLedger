@@ -62,9 +62,9 @@ export async function setUpLedger(page: Page) {
 /** Home's money figures now live where they are explained: account totals on Accounts, the month on Analytics. */
 export async function expectHome(page: Page, v: { cash: string; owed: string; worth: string; income: string; spending: string; flow: string; rate: string }) {
   await page.goto('/#/accounts');
-  await expect(stat(page, 'Cash and bank')).toHaveText(v.cash);
-  await expect(stat(page, 'Card balances owed')).toHaveText(v.owed);
-  await expect(stat(page, 'Net worth')).toHaveText(v.worth);
+  await expect(page.locator('[data-stat=cash]')).toHaveText(v.cash);
+  await expect(stat(page, 'Owed on cards')).toHaveText(v.owed);
+  await expect(page.locator('[data-stat=worth]')).toHaveText(v.worth);
   await page.goto('/#/analytics');
   await expect(stat(page, 'Income')).toHaveText(v.income);
   await expect(stat(page, 'Net spending')).toHaveText(v.spending);

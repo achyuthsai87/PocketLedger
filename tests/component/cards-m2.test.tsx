@@ -46,7 +46,7 @@ describe('payoff planner extras', () => {
     await repo.createAccount(getDb(), { name: 'Store card', accountType: 'credit_card', currencyCode: 'USD', openingBalanceMinor: -40_000, openingDate: '2020-01-01', debt: { aprBp: 1299, minimumPaymentMinor: 2_500 } } as never);
     const user = userEvent.setup();
     wrap(<Planner />);
-    await screen.findByText('Your plan');
+    await screen.findByLabelText(/Extra each month/);
     await user.type(screen.getByLabelText(/Extra each month/), '100');
     expect(await screen.findByRole('heading', { name: 'This month’s payments' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: /extra monthly payments/ })).toBeInTheDocument();
