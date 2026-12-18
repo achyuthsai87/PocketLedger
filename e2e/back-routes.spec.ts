@@ -114,11 +114,12 @@ test('You follows a pull, cancels short pulls and never takes over a scrolled li
   await page.setViewportSize({ width: 402, height: 874 });
   const sheet = await openYou(page);
   await expect(sheet).toHaveCSS('transform', 'none');
-  const pull = (scroll: number, delta: number, cancel = false) => sheet.evaluate((panel, args) => {
+  const pull = (scroll: number, delta: number, cancel = false, duration = 200) => sheet.evaluate((panel, args) => {
     const list = panel.querySelector<HTMLElement>('.overflow-y-auto')!;
     list.scrollTop = args.scroll;
     const dispatch = (type: string, y: number) => {
       const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, "timeStamp", { value: type === "touchstart" ? 0 : args.duration });
       Object.defineProperty(e, 'touches', { value: [{ clientX: 160, clientY: y }] });
       list.dispatchEvent(e);
       return e.defaultPrevented;
@@ -128,14 +129,20 @@ test('You follows a pull, cancels short pulls and never takes over a scrolled li
     const offset = panel.getBoundingClientRect().top;
     dispatch(args.cancel ? 'touchcancel' : 'touchend', 200 + args.delta);
     return { captured, offset };
-  }, { scroll, delta, cancel });
+  }, { scroll, delta, cancel, duration });
   expect(await pull(100, 150)).toEqual({ captured: false, offset: 0 });
   expect(await pull(0, -70)).toEqual({ captured: false, offset: 0 });
   for (const delta of [40, 140]) {
     expect(await pull(0, delta, delta === 140)).toEqual({ captured: true, offset: delta });
     await expect.poll(async () => (await sheet.boundingBox())?.y).toBe(0);
   }
+  expect(await pull(0, 60)).toEqual({ captured: true, offset: 60 });
+  await expect.poll(async () => (await sheet.boundingBox())?.y).toBe(0);
   expect(await pull(0, 150)).toEqual({ captured: true, offset: 150 });
   await expect(sheet).toBeHidden();
   await expect(page.locator('#main')).not.toHaveAttribute('inert', '');
+  const reopened = await openYou(page);
+  await expect(reopened).toHaveCSS('transform', 'none');
+  expect(await pull(0, 60, false, 50)).toEqual({ captured: true, offset: 60 });
+  await expect(reopened).toBeHidden();
 });

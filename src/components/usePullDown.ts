@@ -12,9 +12,13 @@ export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boole
     let start: Touch | undefined;
     let distance = 0;
 
+    let lastY = 0;
+    let lastTime = 0;
+    let speed = 0;
     const reset = () => {
       start = undefined;
-      distance = 0;
+      distance = lastY = speed = 0;
+      el.style.removeProperty('--released-y');
       el.removeAttribute('data-pulling');
       el.style.removeProperty('translate');
     };
@@ -22,6 +26,7 @@ export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boole
       reset();
       if (e.touches.length !== 1 || (body.contains(e.target as Node) && body.scrollTop > 0)) return;
       start = e.touches[0];
+      lastTime = e.timeStamp;
     };
     const move = (e: TouchEvent) => {
       if (!start) return;
@@ -34,13 +39,21 @@ export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boole
       }
       e.preventDefault();
       distance = Math.max(0, y);
+      const elapsed = e.timeStamp - lastTime;
+      if (elapsed >= 8) {
+        speed = (distance - lastY) / elapsed;
+        lastTime = e.timeStamp;
+        lastY = distance;
+      }
       el.style.translate = `0 ${distance}px`;
     };
     const end = (e: TouchEvent) => {
-      if (distance < Math.min(100, el.clientHeight * 0.15)) return reset();
+      const flick = distance >= 48 && speed > 0.7 && e.timeStamp - lastTime < 80;
+      if (!flick && distance < Math.min(100, el.clientHeight * 0.15)) return reset();
       if (e.cancelable) e.preventDefault();
       start = undefined;
       // Keep the drag offset while the exit transform finishes the slide.
+      el.style.setProperty('--released-y', distance + 'px');
       dismiss();
     };
     el.addEventListener('touchstart', begin, { passive: true });

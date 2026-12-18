@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#131118" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="PocketLedger — private, offline-first personal finance: accounts, spending, income, transfers, credit cards and debt." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="PocketLedger" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -28,6 +28,8 @@
       })();
     </script>
     <script>
+      // Only the installed iOS app draws under the system status icons.
+      if (navigator.standalone === true) document.documentElement.setAttribute('data-ios-standalone', '');
       // Theme and motion settings before the first paint, so the launch splash and the app
       // open in the theme you chose. The app keeps these two values in step with Settings.
       (function () {
@@ -69,6 +71,20 @@
         is drawn complete from the start and two strokes in the tile's colour cover it; they
         pull back along the letter, so the P appears written: the stem, then the bowl.
       */
+      /* iOS uses light status icons in translucent mode. Keep contrast
+         independent of sheets and route transitions from first paint. */
+      :root { --safe-top: env(safe-area-inset-top, 0px); }
+      html[data-ios-standalone]::after {
+        content: '';
+        position: fixed;
+        inset: 0 0 auto;
+        height: var(--safe-top);
+        pointer-events: none;
+        z-index: 2147483647;
+        transform: translateZ(0);
+        background: linear-gradient(#483d5c, #655a78 58%, #958ca5 74%, #dedbe5 92%, #f3f2f6);
+      }
+      html[data-ios-standalone][data-theme=dark]::after { background: #131118; }
       #splash {
         --s-bg: #f3f2f6; --s-ink: #25212e; --s-ink2: #686273; --s-line: #e7e5ec;
         position: fixed; inset: 0; z-index: 2147483000;
