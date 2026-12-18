@@ -126,26 +126,24 @@
 /* Keep the status area outside the scroll and route animation layers. */
 :root { --safe-top: env(safe-area-inset-top, 0px); }
 .app-frame { padding-top: var(--safe-top); }
-/* iOS can reserve the status bar outside the viewport and report zero
-   inset. Keep the very top free of animated tint in either layout, without
-   adding padding. Finish the fade before the sheet's highest position. */
-[data-fixed-viewport] > .sheet-backdrop {
-  /* Keep the animated layer itself below the protected pixels, with a
-     small margin for device-pixel rounding at the compositing boundary. */
-  --clear-top: max(12px, calc(var(--safe-top) + 2px));
-  top: var(--clear-top);
-  background: linear-gradient(to bottom, transparent, var(--scrim) 20px);
-}
-[data-fixed-viewport] > .sheet-backdrop::before {
-  /* Retain tap-to-dismiss in the clear strip without painting it. */
-  content: '';
-  position: absolute;
-  inset: calc(-1 * var(--clear-top)) 0 100%;
-}
-[data-fixed-viewport] > [role=dialog] {
-  /* Keep the moving surface independent of the stationary gradient. */
+/* You covers the viewport. Only its controls sit below the status bar. */
+[data-full-screen] > [role=dialog] {
+  inset: 0;
+  height: 100%;
+  max-height: none;
+  max-width: none;
+  border-radius: 0;
   box-shadow: none;
-  max-height: min(92%, calc(100% - var(--safe-top) - 12px));
+  padding-top: var(--safe-top);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+[data-full-screen] > [role=dialog] > div {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+}
+[data-full-screen] > [role=dialog]:not([data-pulling]) {
+  transition: translate 180ms ease-out;
 }
 
 /* One page entrance, independent of the number of rows on screen. */
