@@ -171,7 +171,13 @@
   to { transform: translateY(0); }
 }
 @keyframes progress-enter { from { transform: scaleX(0); } }
+/* The spending ring draws itself clockwise once, then its legend rows settle in after it. */
+@keyframes donut-reveal { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes donut-row { from { transform: translateY(6px); } }
 @media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .donut-wait .donut-reveal { stroke-dashoffset: 100; }
+  :root:not([data-motion=reduce]) .donut-play .donut-reveal { animation: donut-reveal 800ms cubic-bezier(.3,.7,.2,1) both; }
+  :root:not([data-motion=reduce]) .donut-play .donut-row { animation: donut-row 320ms ease-out both; }
   :root:not([data-motion=reduce]) .page-enter { animation: page-enter 180ms ease-out; }
   :root:not([data-motion=reduce]) .progress-fill {
     animation: progress-enter 360ms ease-out;
