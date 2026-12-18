@@ -10,7 +10,7 @@ import { useFmt, useLedger } from '@/app/ledger';
 import { Card, Page, Segmented } from '@/components/ui';
 import { CategoryBars } from '@/components/CategoryBars';
 import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
-import { InsightFeed } from './InsightFeed';
+import { InsightFeed, useInsightItems } from './InsightFeed';
 import { SavingsRateCard } from './SavingsRateCard';
 import { InvestmentsCard } from './InvestmentsCard';
 import { WhatIfCard } from './WhatIfCard';
@@ -24,6 +24,7 @@ export function Analytics() {
   const currencies = useMemo(() => reportCurrencies(L.state.accounts, L.base), [L.state.accounts, L.base]);
   const base = !L.settings.tracking && picked && currencies.includes(picked) ? picked : L.base;
   const [view, setView] = useAnalyticsView();
+  const items = useInsightItems(base);
   const detailed = view === 'insights';
   const report = useMemo(() => periodInsights(L.state, period, L.today, base, L.prefs), [L.state, period, L.today, base, L.prefs]);
   const s = report.summary;
@@ -45,10 +46,10 @@ export function Analytics() {
       {!L.settings.tracking && currencies.length > 1 && (
         <Segmented label="Currency" value={base} onChange={setPicked} options={currencies.map((c) => ({ value: c, label: c }))} />
       )}
-      <Segmented label="Analytics view" value={view} onChange={setView} options={[{ value: 'overview', label: 'Overview' }, { value: 'insights', label: 'Insights' }]} />
+      <Segmented label="Analytics view" value={view} onChange={setView} options={[{ value: 'overview', label: 'Overview' }, { value: 'insights', label: <>Insights{items.length > 0 && <span aria-hidden className="rounded-full bg-[#ffbf68] px-1.5 text-xs text-[#302236]">{items.length}</span>}</> }]} />
       {detailed ? (
         <div className="flex flex-col gap-4">
-          <InsightFeed currency={base} />
+          <InsightFeed items={items} currency={base} />
           <SavingsRateCard currency={base} />
           <WhatIfCard key={base} currency={base} />
           <p className="muted hidden px-1 text-sm only:block">No patterns to review yet. Check Overview for individual transactions.</p>

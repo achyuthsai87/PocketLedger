@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useSessionState } from '@/app/sessionState';
 import { useFmt, useLedger } from '@/app/ledger';
 import { isISODate, customPeriod, periodContaining, shiftPeriod, type Period, type PeriodKind } from '@/domain/dates';
@@ -30,6 +30,7 @@ export function usePeriod(screen: 'home' | 'analytics') {
 export function PeriodPicker({ period, onChange }: { period: Period; onChange: (p: Period) => void }) {
   const { today, prefs } = useLedger();
   const fmt = useFmt();
+  const [open, setOpen] = useState(false);
   const label =
     period.kind === 'day' ? fmt.date(period.start, 'weekday')
       : period.kind === 'month' && prefs.monthStartDay === 1 ? fmt.date(period.start, 'month')
@@ -37,27 +38,41 @@ export function PeriodPicker({ period, onChange }: { period: Period; onChange: (
           : `${fmt.date(period.start, 'short')} – ${fmt.date(period.end, 'short')}`;
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-5 gap-1 rounded-full bg-chip p-1" role="radiogroup" aria-label="Period length">
-        {KINDS.map((k) => (
-          <button key={k.value} type="button" role="radio" aria-checked={period.kind === k.value}
-            className={`min-h-9 rounded-full px-1 text-[13px] font-semibold transition-colors ${period.kind === k.value ? 'bg-btn text-btn-ink' : 'text-ink2'}`}
-            onClick={() => onChange(k.value === 'custom' ? customPeriod(period.start, period.end) : periodContaining(k.value, today, prefs))}>
-            {k.label}
-          </button>
-        ))}
+      <div className="flex items-center gap-1">
+        {period.kind !== 'custom' && <button type="button" className="grid size-11 place-items-center rounded-full bg-card" aria-label="Previous period" onClick={() => onChange(shiftPeriod(period, -1, prefs))}><ChevronLeft className="size-5" aria-hidden /></button>}
+        <button type="button" className="flex min-h-11 flex-1 items-center justify-center gap-1 text-[17px] font-semibold"
+          aria-label={`Change period, ${label}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {label}<ChevronDown aria-hidden className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {period.kind !== 'custom' && <button type="button" className="grid size-11 place-items-center rounded-full bg-card" aria-label="Next period" onClick={() => onChange(shiftPeriod(period, 1, prefs))}><ChevronRight className="size-5" aria-hidden /></button>}
       </div>
-      {period.kind === 'custom' ? (
-        <div className="grid grid-cols-2 gap-2">
-          <label className="flex flex-col"><span className="label">From</span><input type="date" className="input" value={period.start} onChange={(e) => e.target.value && onChange(customPeriod(e.target.value, period.end))} /></label>
-          <label className="flex flex-col"><span className="label">To</span><input type="date" className="input" value={period.end} onChange={(e) => e.target.value && onChange(customPeriod(period.start, e.target.value))} /></label>
+      {open && <>
+        <div className="grid grid-cols-5 gap-1 rounded-full bg-chip p-1" role="radiogroup" aria-label="Period length">
+          {KINDS.map((k) => (
+            <button key={k.value} type="button" role="radio" aria-checked={period.kind === k.value}
+              className={`min-h-9 rounded-full px-1 text-[13px] font-semibold transition-colors ${period.kind === k.value ? 'bg-btn text-btn-ink' : 'text-ink2'}`}
+              onClick={() => {
+                setOpen(k.value === 'custom');
+                onChange(k.value === 'custom' ? customPeriod(period.start, period.end) : periodContaining(k.value, today, prefs));
+              }}>
+              {k.label}
+            </button>
+          ))}
         </div>
-      ) : (
-        <div className="flex items-center gap-1">
-          <button type="button" className="grid size-11 place-items-center rounded-full bg-card" aria-label="Previous period" onClick={() => onChange(shiftPeriod(period, -1, prefs))}><ChevronLeft className="size-5" aria-hidden /></button>
-          <button type="button" className="min-h-11 flex-1 rounded-xl text-center text-[19px] font-bold" onClick={() => onChange(periodContaining(period.kind as Exclude<PeriodKind, 'custom'>, today, prefs))} aria-label={`${label}. Tap to return to the current period`}>{label}</button>
-          <button type="button" className="grid size-11 place-items-center rounded-full bg-card" aria-label="Next period" onClick={() => onChange(shiftPeriod(period, 1, prefs))}><ChevronRight className="size-5" aria-hidden /></button>
-        </div>
-      )}
+        {period.kind === 'custom' && (
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex flex-col"><span className="label">From</span><input type="date" className="input" value={period.start} onChange={(e) => e.target.value && onChange(customPeriod(e.target.value, period.end))} /></label>
+            <label className="flex flex-col"><span className="label">To</span><input type="date" className="input" value={period.end} onChange={(e) => e.target.value && onChange(customPeriod(period.start, e.target.value))} /></label>
+          </div>
+        )}
+        {period.kind !== 'custom' && (period.start > today || period.end < today) && (
+          <button type="button" className="min-h-11 text-sm font-semibold text-accent"
+            onClick={() => {
+              if (period.kind !== 'custom') onChange(periodContaining(period.kind, today, prefs));
+              setOpen(false);
+            }}>Return to current {period.kind}</button>
+        )}
+      </>}
     </div>
   );
 }

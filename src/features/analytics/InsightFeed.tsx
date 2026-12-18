@@ -32,9 +32,9 @@ function InsightCard({ item, currency }: { item: Item; currency: string }) {
     <section className="card" aria-label={`${item.tag}: ${item.title}`}>
       <div className="flex items-center justify-between gap-3">
         <StatusBadge tone={item.tone}>{item.tag}</StatusBadge>
-        {item.impactMinor > 0 && !item.hideImpact && <span className="muted text-[13px]">Affects <strong className="tnum text-ink">{fmt.money(item.impactMinor, currency, { whole: true })}</strong>{item.impactNote ? ` ${item.impactNote}` : ''}</span>}
+        {item.impactMinor > 0 && !item.hideImpact && <span className="muted text-[13px]"><strong className="tnum text-ink">{fmt.money(item.impactMinor, currency)}</strong>{item.impactNote ? ` ${item.impactNote}` : ''}</span>}
       </div>
-      <h2 className="mt-3 text-[19px] font-bold leading-snug">{item.title}</h2>
+      <h2 className="mt-3 text-[17px] font-semibold leading-snug [overflow-wrap:anywhere]">{item.title}</h2>
       {item.body && <div className="mt-2 text-[15px]">{item.body}</div>}
       {item.evidence && <div className="mt-3">{item.evidence}</div>}
       {item.actions && <div className="mt-4 flex flex-wrap gap-2">{item.actions}</div>}
@@ -45,7 +45,7 @@ function InsightCard({ item, currency }: { item: Item; currency: string }) {
 const linkAction = 'flex min-h-11 items-center gap-1 text-[15px] font-semibold text-accent';
 
 /** Patterns across months, ranked by how much money they affect, each with the entries that show it. */
-export function InsightFeed({ currency }: { currency: string }) {
+export function useInsightItems(currency: string) {
   const L = useLedger();
   const fmt = useFmt();
   const { openSheet } = useUI();
@@ -98,9 +98,16 @@ export function InsightFeed({ currency }: { currency: string }) {
       key: 'subs', tag: 'Repeating charges', tone: 'accent', impactMinor: subs.reduce((s, x) => s + Math.max(0, x.amountMinor), 0), hideImpact: true,
       title: `${subs.length === 1 ? 'One charge repeats' : `${subs.length} charges repeat`} with no recurring bill set up.`,
       evidence: (
-        <ul className="divide-y divide-line text-[15px]">
-          {subs.slice(0, 4).map((x) => <li key={x.merchant} className="flex justify-between gap-3 py-2"><span className="truncate">{x.merchant}</span><span className="tnum font-semibold">{x.yearlyMinor === null ? `${m(x.netTotalMinor)} total` : m(x.amountMinor)}</span></li>)}
-          {subs.length > 4 && <li className="muted py-2 text-[14px]">and {subs.length - 4} more</li>}
+        <ul className="divide-y divide-line text-[14px]">
+          {subs.map((x) => (
+            <li key={x.merchant} className="flex justify-between gap-2 py-2 [overflow-wrap:anywhere]">
+              <div>{x.merchant}<p className="muted text-xs">{x.count} charges · Last {fmt.date(x.lastDate, 'short')}</p></div>
+              <div className="tnum text-right font-semibold">
+                {m(x.yearlyMinor === null ? x.netTotalMinor : x.amountMinor)}
+                <p className="muted text-xs font-normal">{x.yearlyMinor === null ? 'Net total' : 'Typical charge'}</p>
+              </div>
+            </li>
+          ))}
         </ul>
       ),
       actions: <Link className={linkAction} to="/recurring">Review recurring bills<ChevronRight className="size-4" aria-hidden /></Link>,
@@ -124,10 +131,14 @@ export function InsightFeed({ currency }: { currency: string }) {
     }
   }
   items.sort((a, b) => b.impactMinor - a.impactMinor);
+  return items;
+}
+
+export function InsightFeed({ items, currency }: { items: Item[]; currency: string }) {
   if (!items.length) return null;
   return (
     <>
-      <p className="muted -mb-1 px-1 text-[15px]">Patterns across months, ranked by how much money they affect. Each one shows its evidence and is something to check, not a verdict.</p>
+      <p className="muted -mb-1 px-1 text-[13px]">Patterns across months, largest amounts first.</p>
       {items.map((item) => <InsightCard key={item.key} item={item} currency={currency} />)}
     </>
   );

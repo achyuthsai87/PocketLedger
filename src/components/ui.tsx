@@ -72,7 +72,7 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
   // No entry fade: a screen fading in from transparent shows an empty frame first (a flicker), most
   // of all behind the closing You sheet and in Safari. Screens are drawn at once.
   return (
-    <div className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
+    <div className="page-enter mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
       {back ? (
         <>
           <div className="flex min-h-11 items-center justify-between gap-2">
@@ -248,7 +248,7 @@ export function ProgressBar({ value, tone = 'neutral', label, marker }: { value:
   return (
     <div className="relative">
       <div className="h-2.5 overflow-hidden rounded-full bg-chip" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value === null ? undefined : Math.round(pct)}>
-        <motion.div className={`h-full rounded-full ${fill}`} initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }} />
+        <div className={`progress-fill h-full origin-left rounded-full ${fill}`} style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
       {marker !== undefined && <span aria-hidden className="absolute -top-1 h-[18px] w-[2px] -translate-x-1/2 rounded-full bg-ink" style={{ left: `${Math.max(0, Math.min(1, marker)) * 100}%` }} />}
     </div>
