@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo, type MouseEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useMemo, useState, type MouseEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Info, Landmark, Scale, Settings as Cog, Tags, Trash2, UserRound } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useSync } from '@/app/sync';
 import { afterLayersSettle } from '@/app/backDismiss';
-import { FROM_YOU, ListLink, Page, SectionTitle, Sheet, StatusBadge } from '@/components/ui';
+import { ListLink, Page, SectionTitle, Sheet, StatusBadge } from '@/components/ui';
 import { getDb } from '@/data/db';
 import { getMeta } from '@/data/repo';
 import { checkBooks } from '@/domain/journal';
@@ -102,19 +102,22 @@ export function More() {
   return <Page title="You"><YouContent /></Page>;
 }
 
-/** Opened from the avatar on any main tab. A link inside closes the sheet first, then opens its screen. */
-export function YouSheet({ onClose }: { onClose: () => void }) {
+/** Opened from the avatar on any main tab. Release the history slot first, but keep the panel painted until the destination commits. */
+export function YouSheet({ onClose, returning }: { onClose: () => void; returning?: boolean }) {
+  const { key } = useLocation();
+  const [pushing, setPushing] = useState(false);
   const navigate = useNavigate();
   const follow = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest('a');
     const href = link?.getAttribute('href');
     if (!href?.startsWith('#/') || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    onClose();
-    afterLayersSettle(() => void navigate(href.slice(1), { state: FROM_YOU }));
+    if (pushing) return;
+    setPushing(true);
+    afterLayersSettle(() => void navigate(href.slice(1), { state: { fromYou: true, youParent: key } }));
   };
   return (
-    <Sheet open onClose={onClose} title="You" done fullScreen>
+    <Sheet open onClose={onClose} title="You" done fullScreen returning={returning} pushing={pushing}>
       <div onClickCapture={follow}><YouContent /></div>
     </Sheet>
   );

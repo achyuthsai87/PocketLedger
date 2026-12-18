@@ -1,5 +1,5 @@
 import { usePullDown } from './usePullDown';
-import { requestYouSheet, useBackDismiss } from '@/app/backDismiss';
+import { useBackDismiss } from '@/app/backDismiss';
 import { createPortal } from 'react-dom';
 import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
@@ -24,9 +24,6 @@ const BACK_LABEL: Record<string, string> = {
 };
 const labelFor = (path: string) => BACK_LABEL[path] ?? (path.startsWith('/accounts/') ? 'Account' : 'Back');
 
-/** Marks a screen opened from the You sheet, so its Back reopens the sheet. */
-export const FROM_YOU = { fromYou: true } as const;
-
 /**
  * Back returns to the screen you came from, by its name. Only when this app instance never saw an
  * earlier screen (a direct link or a fresh launch) does it replace this one with the screen's parent.
@@ -41,7 +38,6 @@ function BackButton({ back }: { back: string }) {
   const fromYou = !!(location.state as { fromYou?: boolean } | null)?.fromYou;
   const goBack = () => {
     if (previousRef?.current) {
-      if (fromYou) requestYouSheet();
       void navigate(-1);
     } else void navigate(back, { replace: true, state: BACK_STATE });
   };
@@ -272,13 +268,14 @@ export function StatusBadge({ tone, children }: { tone: 'good' | 'warn' | 'bad' 
 
 /* ---------- overlays ---------- */
 
-export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done, fullScreen = false }: { fullScreen?: boolean; dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; done?: boolean }) {
+export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done, returning, pushing, fullScreen = false }: { returning?: boolean; pushing?: boolean; fullScreen?: boolean; dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; done?: boolean }) {
+  const [coverTab, setCoverTab] = useState(!!returning);
   const ctxOpen = useContext(SheetOpen);
   const open = openProp && ctxOpen;
   const ref = useRef<HTMLDivElement>(null);
   const { confirm } = useUI();
   const requestClose = async () => {
-    if (busy) return;
+    if (busy || pushing) return;
     if (dirty && entry !== 'picker' && !(await confirm({
       title: 'Discard changes?', message: 'Your unsaved changes will be lost.',
       cancelLabel: 'Keep editing', confirmLabel: 'Discard', danger: true,
@@ -289,9 +286,9 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   // MotionConfig only auto-reduces individual axes such as y.
   const reduce = document.documentElement.dataset.motion === 'reduce'
     || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const scrollBody = usePullDown(ref, open && fullScreen, requestClose);
+  const scrollBody = usePullDown(ref, open && fullScreen && !pushing, requestClose);
   useModalLayer(ref, open, requestClose, dirty, busy);
-  useBackDismiss(open, requestClose, dirty || busy);
+  useBackDismiss(open && !pushing, requestClose, dirty || busy);
   useBackDismiss(open && entry === 'picker', requestClose, busy);
   const [view, setView] = useState<{ top: number; height: number } | null>(null);
   // While a sheet is open the page behind it stays put. On iPhone the keyboard doesn't shrink the page, so Safari
@@ -330,17 +327,18 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div data-overlay data-full-screen={fullScreen || undefined} className="fixed inset-x-0 z-40 overflow-hidden" role="presentation" style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
+        <div data-overlay data-cover-tab={coverTab || undefined} data-full-screen={fullScreen || undefined} className="fixed inset-x-0 z-40 overflow-hidden" role="presentation" style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
           {!fullScreen && <motion.div data-entry-backdrop={entry ? true : undefined} className="sheet-backdrop absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: entry ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={requestClose} />}
           <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
             style={{ '--sheet-inset': `max(0px, var(--safe-top) - ${view?.top ?? 0}px)` } as CSSProperties}
             className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-bg shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
-            initial={{ transform: reduce ? 'none' : 'translateY(100%)' }}
-            animate={{ transform: 'translateY(0%)', transitionEnd: { transform: 'none' }, transition: {
-              type: 'tween', duration: reduce ? 0 : fullScreen ? 0.42 : 0.32, ease: [0.2, 0.72, 0.24, 1],
+            onAnimationComplete={() => { if (coverTab) setCoverTab(false); }}
+            initial={{ transform: reduce ? 'none' : returning ? 'translateX(-28%)' : 'translateY(100%)' }}
+            animate={{ transform: returning ? 'translateX(0%)' : 'translateY(0%)', transitionEnd: { transform: 'none' }, transition: {
+              type: 'tween', duration: reduce ? 0 : returning ? 0.3 : (fullScreen || entry) ? 0.42 : 0.32, ease: [0.2, 0.72, 0.24, 1],
             } }}
-            exit={{ transform: reduce ? 'none' : 'translateY(calc(100% - var(--released-y, 0px)))',
-              transition: { type: 'tween', duration: reduce ? 0 : 0.28, ease: [0.3, 0.48, 0.45, 1] } }}>
+            exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : 'translateY(calc(100% - var(--released-y, 0px)))',
+              transition: { type: 'tween', duration: reduce ? 0 : 0.28, ease: pushing ? [0.2, 0.72, 0.24, 1] : [0.3, 0.48, 0.45, 1] } }}>
             <div className="flex-none touch-none">
               <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />
               {done ? (

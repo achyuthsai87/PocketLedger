@@ -114,7 +114,7 @@ function NewSecret({ value, onCopied }: { value: string; onCopied?: () => void }
       <code className="block rounded-xl bg-chip p-2 font-mono text-[14px] leading-6" aria-label="New secret">{value.split('-').map((g, i) => <Fragment key={i}>{i ? '-' : ''}{g}<wbr /></Fragment>)}</code>
       <button type="button" className="btn" onClick={async () => {
         if (await copy(value)) { toast('Secret copied. Save it in your password manager now.'); onCopied?.(); }
-        else toast('Couldn’t copy here. Select the text and copy it.', { tone: 'error' });
+        else toast('Couldn’t copy here. Enter the secret in your password manager manually.', { tone: 'error' });
       }}><Copy className="size-4" aria-hidden />Copy secret</button>
       <p className="muted text-[13px]">Save it in your password manager (iPhone: Passwords app) before you continue. It is never stored on this device as text and never sent anywhere.</p>
     </div>

@@ -1,6 +1,8 @@
 import { createContext, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 
+import { isBackState, TAB_PATHS } from './scrollMemory';
+
 type Entry = { key: string; path: string };
 export const PreviousRoute = createContext<{ current: string | undefined } | null>(null);
 
@@ -10,12 +12,14 @@ export const PreviousRoute = createContext<{ current: string | undefined } | nul
  * Back button reads the route it actually came from on its first commit.
  */
 export function RouteTracker({ previousRef }: { previousRef: RefObject<string | undefined> }) {
-  const { key, pathname } = useLocation();
+  const { key, pathname, state } = useLocation();
   const action = useNavigationType();
   const entries = useRef<Entry[]>([]);
   const index = useRef(-1);
   useLayoutEffect(() => {
     const stack = entries.current;
+    const before = index.current;
+    const source = stack[before];
     const entry = { key, path: pathname };
     if (action === 'PUSH') {
       stack.splice(++index.current, Infinity, entry);
@@ -30,6 +34,13 @@ export function RouteTracker({ previousRef }: { previousRef: RefObject<string | 
       }
     }
     previousRef.current = stack[index.current - 1]?.path;
-  }, [key, pathname, action, previousRef]);
+
+    // Set direction before paint. Browser Forward is a POP too.
+    const main = document.getElementById('main');
+    if (!main || source?.path === pathname) return;
+    const back = isBackState(state) || (action === 'POP' && index.current < before);
+    if (!source || (TAB_PATHS.includes(pathname) && !back)) delete main.dataset.travel;
+    else main.dataset.travel = back ? 'back' : 'forward';
+  }, [key, pathname, action, previousRef, state]);
   return null;
 }

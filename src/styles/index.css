@@ -69,6 +69,19 @@
 
 @layer base {
   html, body, #root { height: 100%; }
+  /* A long press can land on a newly mounted portal while the finger is down. */
+  body, body * {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+  }
+  body :is(input, textarea):read-write, body [contenteditable=true], body [contenteditable=true] * {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+    -webkit-user-drag: auto;
+  }
   body { font-size: 16px; line-height: 1.45; margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
   /* touch-action: fingers scroll the page up and down but never zoom it, by pinching or by two quick taps
      (iPhone also gets a pinch guard in index.html). Sideways is allowed only inside things that scroll sideways
@@ -165,6 +178,13 @@
   transition: translate 300ms cubic-bezier(.2,.72,.24,1);
 }
 
+/* Cover the original tab until the returning panel fills the viewport.
+   Remove the cover at rest so pulling down can reveal the tab again. */
+[data-cover-tab] { background: var(--bg); }
+#main { overflow-x: hidden; }
+@keyframes page-push { from { transform: translateX(28%); } }
+@keyframes page-back { from { transform: translateX(-28%); } }
+
 /* One page entrance, independent of the number of rows on screen. */
 @keyframes page-enter {
   from { transform: translateY(5px); }
@@ -173,6 +193,12 @@
 @keyframes progress-enter { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduce]) .page-enter { animation: page-enter 180ms ease-out; }
+  :root:not([data-motion=reduce]) #main[data-travel] > .page-enter {
+    animation: page-push 280ms cubic-bezier(.2,.72,.24,1);
+  }
+  :root:not([data-motion=reduce]) #main[data-travel=back] > .page-enter {
+    animation-name: page-back;
+  }
   :root:not([data-motion=reduce]) .progress-fill {
     animation: progress-enter 360ms ease-out;
     transition: transform 240ms ease-out;

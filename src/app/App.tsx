@@ -1,7 +1,7 @@
 import { useDockSlide } from './useDockSlide';
 import { clearDraft, recoverDraft } from './draft';
 import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBudgetTab } from './sessionState';
-import { takeYouSheetRequest, useBackHistory } from './backDismiss';
+import { useBackHistory } from './backDismiss';
 import { AvatarName } from './avatarName';
 import { PreviousRoute, RouteTracker } from './routeHistory';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
@@ -117,7 +117,7 @@ function SheetHost() {
       case 'statement': return <StatementSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
       case 'holding': return <HoldingSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
       case 'adjust': return <AdjustSheet key={key} accountId={shown.accountId} onClose={closeSheet} />;
-      case 'you': return <YouSheet key={key} onClose={closeSheet} />;
+      case 'you': return <YouSheet returning={shown.returning} key={key} onClose={closeSheet} />;
     }
   })();
   return <SheetOpen.Provider value={!!sheet}>{body}</SheetOpen.Provider>;
@@ -173,19 +173,22 @@ function Shell() {
   useEffect(() => { const t = window.setTimeout(preloadScreens, 800); return () => window.clearTimeout(t); }, []);
   const { openSheet, closeSheet, sheet } = useUI();
   const youOpen = sheet?.kind === 'you';
-  const youRoute = useRef(loc.key);
-  useEffect(() => {
-    if (takeYouSheetRequest()) openSheet({ kind: 'you' });
-  }, [loc.key, openSheet]);
-  // The You sheet belongs to the screen it was opened on: leaving that screen closes it.
-  useEffect(() => {
-    if (youOpen && youRoute.current !== loc.key) closeSheet();
-    youRoute.current = loc.key;
-  }, [loc.key, youOpen, closeSheet]);
+  // Reopen before paint only when Back reaches the exact tab that launched You.
+  // The system gesture and the in-app arrow both produce the same POP.
+  const lastLocation = useRef(loc);
+  const navType = useNavigationType();
+  useLayoutEffect(() => {
+    const previous = lastLocation.current;
+    lastLocation.current = loc;
+    if (previous.key === loc.key) return;
+    if (youOpen) closeSheet();
+    else if (navType === 'POP' && previous.state?.youParent === loc.key) {
+      openSheet({ kind: 'you', returning: true });
+    }
+  }, [loc, navType, youOpen, closeSheet, openSheet]);
   // Each screen remembers how far down you were. Coming back to it (a tab, a list, or Back) puts you
   // there; opening an account's page fresh starts at the top. After iOS reloads the app, the same
   // screen is restored from the saved place.
-  const navType = useNavigationType();
   const memory = useRef(new ScrollMemory());
   const [budgetTab] = useBudgetTab();
   const [analyticsView] = useAnalyticsView();
