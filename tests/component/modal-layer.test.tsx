@@ -47,7 +47,7 @@ it('ignores Escape, Close and scrim taps during a write', async () => {
   await user.click(screen.getByText('Open'));
   await user.keyboard('{Escape}');
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
-  await user.click(screen.getByRole('dialog').previousElementSibling!);
+  await user.click(screen.getByRole('dialog').closest('[data-overlay]')!.querySelector('.sheet-backdrop')!);
   expect(anyBusy()).toBe(true);
   expect(screen.queryByRole('alertdialog')).toBeNull();
 });

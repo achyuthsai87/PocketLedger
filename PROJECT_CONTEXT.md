@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.38.1 removes the standalone status gradient. The root canvas shares the theme background, and sheet backdrops stay edge to edge while the keyboard moves the form. Verify icon contrast and transitions on a physical Home Screen install.
 - v0.37.1 keeps You above its tab until the destination commits. Push detail pages from the right and restore from the left on Back. You and Add transaction share a 420ms upward entrance and downward dismissal.
   Animate the scroll container inside the clipped app frame to keep the document and content widths stable throughout iPhone navigation.
   Native selection and clipboard menus are restricted to editors, including when a held transaction opens a sheet.

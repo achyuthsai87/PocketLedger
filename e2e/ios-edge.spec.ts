@@ -13,7 +13,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addStyleTag({ content: ':root { --safe-top: 62px !important; }' });
     await expect(page.locator('#splash')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await expect(page.locator('html')).toHaveAttribute('data-ios-standalone', '');
+    const canvas = theme === 'light' ? 'rgb(243, 242, 246)' : 'rgb(19, 17, 24)';
+    await expect(page.locator('html')).toHaveCSS('background-color', canvas);
+    await expect(page.locator('body')).toHaveCSS('background-color', canvas);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement, '::after').content)).toBe('none');
     const strip = () => page.screenshot({ clip: { x: 0, y: 0, width: 402, height: 62 } });
     const home = await strip();
     expect((await page.locator('#main').boundingBox())!.y).toBe(62);
@@ -29,9 +32,31 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('.dock [data-add]').click();
     const entry = page.getByRole('dialog');
     await expect(entry).toHaveCSS('transform', 'none');
-    expect((await strip()).equals(home)).toBe(true);
+    // A floating form must dim the entire canvas, including the safe area.
+    const backdrop = page.locator('[data-entry-backdrop]');
+    expect(await backdrop.boundingBox()).toMatchObject({ x: 0, y: 0, width: 402, height: 874 });
+    const dimmed = await strip();
+    expect(dimmed.equals(home)).toBe(false);
+    // Pan only the visual viewport. The dimming must stay attached to the layout viewport.
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport!, 'offsetTop', { configurable: true, value: 26 });
+      visualViewport!.dispatchEvent(new Event('scroll'));
+    });
+    await expect(page.locator('[data-sheet-viewport]')).toHaveCSS('top', '26px');
+    expect((await strip()).equals(dimmed)).toBe(true);
     await page.setViewportSize({ width: 402, height: 510 });
     await expect(entry).toHaveCSS('padding-top', '62px');
+    expect((await entry.boundingBox())!.y).toBe(0);
+    expect((await strip()).equals(home)).toBe(true);
+    await page.evaluate(() => {
+      Reflect.deleteProperty(visualViewport!, 'offsetTop');
+      visualViewport!.dispatchEvent(new Event('scroll'));
+    });
+    await page.setViewportSize({ width: 402, height: 874 });
+    await expect(entry).toHaveCSS('padding-top', '0px');
+    expect((await strip()).equals(dimmed)).toBe(true);
+    await entry.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(entry).toBeHidden();
     expect((await strip()).equals(home)).toBe(true);
   });
 }

@@ -10,10 +10,13 @@ test('entry keeps the draft through category, account and date selection on a na
     const sample = () => {
       const sheet = document.querySelector('[data-entry="form"]');
       if (sheet) {
-        const host = sheet.parentElement!;
-        const scrim = getComputedStyle(host.querySelector('[data-entry-backdrop]')!);
+        const host = sheet.closest<HTMLElement>('[data-overlay]')!;
+        const layer = host.querySelector('[data-entry-backdrop]')!;
+        const bounds = layer.getBoundingClientRect();
+        const scrim = getComputedStyle(layer);
         const transparent = 'rgba(0, 0, 0, 0)';
-        samples.push(getComputedStyle(host).backgroundColor === transparent &&
+        samples.push(bounds.top === 0 && bounds.bottom >= document.documentElement.clientHeight &&
+          getComputedStyle(host).backgroundColor === transparent &&
           scrim.opacity === '1' && scrim.backgroundColor.startsWith('rgba(') &&
           scrim.backgroundColor !== transparent);
         if (samples.length === 5) {

@@ -97,9 +97,10 @@
 }
 @container entry (max-width: 36rem) and (max-height: 570px) {
   [data-entry] {
-    height: 100%;
-    max-height: 100%;
-    padding-top: var(--sheet-inset);
+    /* Extend the same panel to the canvas edge when Safari pans the keyboard. */
+    height: calc(100% + var(--sheet-offset));
+    max-height: none;
+    padding-top: max(var(--safe-top), var(--sheet-offset));
     border-radius: 0;
     box-shadow: none;
     background: var(--bg);
