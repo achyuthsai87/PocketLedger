@@ -69,8 +69,8 @@
 
 @layer base {
   html, body, #root { height: 100%; }
-  /* iOS 26 short page box (see index.html): the app takes the screen's height instead. */
-  :root[data-ios-full] { height: var(--app-h); }
+  /* Installed iOS app (see index.html): 100vh, not 100%, so the app reaches the bottom edge. */
+  :root[data-ios-app] { --app-h: 100vh; height: 100vh; }
   /* A long press can land on a newly mounted portal while the finger is down. */
   body, body * {
     -webkit-user-select: none;
@@ -156,11 +156,11 @@
 
 /* Full screen: reserve the inset once at rest. Scrolling content paints all the way to the edge. */
 .app-frame { overflow: clip; }
-/* iOS 26 short page box: overlays, the tab bar and toasts are placed from the top by the screen's
-   height, never from the window's bottom, which iOS moves between two heights. */
-:root[data-ios-full] .fixed.inset-0 { bottom: auto; height: var(--app-h); }
-:root[data-ios-full] .dock { bottom: auto !important; top: calc(var(--app-h) - 70px - max(14px, env(safe-area-inset-bottom) - 6px)); }
-:root[data-ios-full] .toaster { bottom: auto !important; top: calc(var(--app-h) - env(safe-area-inset-bottom) - 112px); transform: translateY(-100%); }
+/* Installed iOS app: overlays, the tab bar and toasts are placed from the top by 100vh, never from
+   the window's bottom, which iOS moves between two heights. */
+:root[data-ios-app] .fixed.inset-0 { bottom: auto; height: var(--app-h); }
+:root[data-ios-app] .dock { bottom: auto !important; top: calc(var(--app-h) - 70px - max(14px, env(safe-area-inset-bottom) - 6px)); }
+:root[data-ios-app] .toaster { bottom: auto !important; top: calc(var(--app-h) - env(safe-area-inset-bottom) - 112px); transform: translateY(-100%); }
 #main { padding-top: var(--safe-top); }
 .app-frame > nav { padding-top: calc(1rem + var(--safe-top)); }
 /* Only the small title and controls need contrast. Leave the canvas visible around them. */
