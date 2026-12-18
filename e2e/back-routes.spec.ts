@@ -81,7 +81,8 @@ test('You and its destinations keep the status area clear throughout navigation'
   await expect(main).toHaveCSS('overflow-y', 'auto');
   await expect(sheet).toHaveCSS('transform', 'none');
   expect((await statusArea()).equals(before), 'You changed the status area').toBe(true);
-  expect((await sheet.boundingBox())!.y).toBeGreaterThanOrEqual(71);
+  expect(await sheet.boundingBox()).toMatchObject({ y: 0, height: 780 });
+  expect((await sheet.getByRole('button', { name: 'Done' }).boundingBox())!.y).toBeGreaterThanOrEqual(59);
   await expect.poll(() => main.evaluate(el => el.getBoundingClientRect().top)).toBe(59);
   await sheet.getByRole('link', { name: /^Settings/ }).click();
   await expect(sheet).toBeHidden();
@@ -100,11 +101,41 @@ test('You leaves the top edge unchanged when iOS reserves its own status bar', a
   const before = await edge();
   const sheet = await openYou(page);
   await expect(sheet).toHaveCSS('transform', 'none');
-  const backdrop = page.locator('[data-fixed-viewport] > .sheet-backdrop');
-  expect((await backdrop.boundingBox())!.y).toBeGreaterThanOrEqual(8);
+  await expect(page.locator('.sheet-backdrop')).toHaveCount(0);
+  expect(await sheet.boundingBox()).toMatchObject({ x: 0, y: 0, width: 402, height: 874 });
   expect((await edge()).equals(before), 'You tinted the top edge').toBe(true);
   await sheet.getByRole('link', { name: /^Accounts/ }).click();
   await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
   await expect(sheet).toBeHidden();
   expect((await edge()).equals(before), 'Accounts changed the top edge').toBe(true);
+});
+
+test('You follows a pull, cancels short pulls and never takes over a scrolled list', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  const sheet = await openYou(page);
+  await expect(sheet).toHaveCSS('transform', 'none');
+  const pull = (scroll: number, delta: number, cancel = false) => sheet.evaluate((panel, args) => {
+    const list = panel.querySelector<HTMLElement>('.overflow-y-auto')!;
+    list.scrollTop = args.scroll;
+    const dispatch = (type: string, y: number) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'touches', { value: [{ clientX: 160, clientY: y }] });
+      list.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    dispatch('touchstart', 200);
+    const captured = dispatch('touchmove', 200 + args.delta);
+    const offset = panel.getBoundingClientRect().top;
+    dispatch(args.cancel ? 'touchcancel' : 'touchend', 200 + args.delta);
+    return { captured, offset };
+  }, { scroll, delta, cancel });
+  expect(await pull(100, 150)).toEqual({ captured: false, offset: 0 });
+  expect(await pull(0, -70)).toEqual({ captured: false, offset: 0 });
+  for (const delta of [40, 140]) {
+    expect(await pull(0, delta, delta === 140)).toEqual({ captured: true, offset: delta });
+    await expect.poll(async () => (await sheet.boundingBox())?.y).toBe(0);
+  }
+  expect(await pull(0, 150)).toEqual({ captured: true, offset: 150 });
+  await expect(sheet).toBeHidden();
+  await expect(page.locator('#main')).not.toHaveAttribute('inert', '');
 });
