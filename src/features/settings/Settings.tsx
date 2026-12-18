@@ -1,13 +1,13 @@
 import { clearSessionState } from '@/app/sessionState';
 import { useAction } from '@/app/useAction';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Archive, ArchiveRestore, Download, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronRight, Download, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { useUpdates } from '@/app/updates';
-import { Card, EmptyState, Field, IconTile, Page, SectionTitle, Segmented, StatusBadge } from '@/components/ui';
-import { categoryIcon } from '@/features/transactions/EntryPickers';
+import { Card, EmptyState, Field, HeaderAdd, Page, SectionTitle, Segmented, StatusBadge, Switch } from '@/components/ui';
+import { categoryTone } from '@/components/categoryTone';
 import { CushionCard, PaydayCard } from './PaydayCard';
 import { FileBackupCard } from '@/features/backup/FileBackupCard';
 import { SyncStatusPanel } from '@/features/backup/status';
@@ -18,8 +18,9 @@ import { deviceTimeZone } from '@/domain/dates';
 import { CurrencySetup, CurrencySwitch } from '@/components/CurrencyTracking';
 import { entryAmount, entryCurrency, linesByEntry } from '@/domain/journal';
 import { isEssentialCategory } from '@/domain/planning';
-import { SCHEMA_VERSION, type CategoryType, type JournalEntry, type Settings as S } from '@/domain/types';
+import { SCHEMA_VERSION, type Category, type CategoryType, type JournalEntry, type Settings as S } from '@/domain/types';
 import { buildItems } from '@/features/transactions/items';
+import { categoryLook } from '@/features/transactions/TxList';
 
 const LOCALES = ['en-US', 'en-IN', 'en-GB', 'en-CA', 'en-AU', 'hi-IN', 'te-IN', 'de-DE', 'fr-FR', 'es-ES', 'ja-JP'];
 
@@ -162,58 +163,97 @@ function UpdatesCard() {
   );
 }
 
-export function Categories() {
-  const L = useLedger();
+/** Built-in spending categories grouped as in the mockup; custom ones join "Other". */
+const CATEGORY_GROUPS: { title: string; ids: string[] }[] = [
+  { title: 'Everyday', ids: ['sys-groceries', 'sys-dining', 'sys-transport', 'sys-shopping', 'sys-health', 'sys-personal', 'sys-entertainment'] },
+  { title: 'Home and bills', ids: ['sys-housing', 'sys-utilities', 'sys-household', 'sys-subscriptions', 'sys-interest', 'sys-fees'] },
+];
+
+function CategoryRow({ c, count, open, onToggle }: { c: Category; count: number; open: boolean; onToggle: () => void }) {
   const { toast } = useUI();
-  const [type, setType] = useState<CategoryType>('expense');
-  const [name, setName] = useState('');
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
-  const list = L.state.categories.filter((c) => c.type === type).sort((a, b) => Number(a.isArchived) - Number(b.isArchived) || a.sortOrder - b.sortOrder);
+  const [name, setName] = useState(c.name);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); toast(ok); } catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t save.', { tone: 'error' }); }
   };
+  const essential = isEssentialCategory(c);
   return (
-    <Page title="Categories" back="/more">
-      <Segmented label="Category type" value={type} onChange={setType} options={[{ value: 'expense', label: 'Spending' }, { value: 'income', label: 'Income' }]} />
-      <Card>
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void act(async () => { await repo.addCategory(getDb(), name, type); setName(''); }, 'Category added'); }}>
-          <label className="sr-only" htmlFor="newcat">New category name</label>
-          <input id="newcat" className="input" placeholder="New category" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-          <button type="submit" className="btn btn-primary" disabled={!name.trim()}><Plus className="size-4" aria-hidden />Add</button>
-        </form>
-      </Card>
-      <SectionTitle title={type === 'expense' ? 'Spending categories' : 'Income categories'} aside={`${list.filter((c) => !c.isArchived).length} in use`} />
-      <Card>
-        <ul className="flex flex-col divide-y divide-line">
-          {list.map((c) => {
-            const Icon = categoryIcon(c.iconKey);
-            return (
-            <li key={c.id} className="flex min-h-[60px] items-center gap-3 py-1.5">
-              {editing?.id === c.id ? (
-                <form className="flex flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); void act(async () => { await repo.renameCategory(getDb(), c.id, editing.name); setEditing(null); }, 'Renamed'); }}>
-                  <input className="input" aria-label="Category name" value={editing.name} maxLength={40} onChange={(e) => setEditing({ id: c.id, name: e.target.value })} autoFocus />
-                  <button type="submit" className="btn btn-primary">Save</button>
-                </form>
-              ) : (
-                <>
-                  <IconTile tone={c.isArchived ? 'neutral' : c.type === 'income' ? 'good' : 'accent'}><Icon className="size-5" aria-hidden /></IconTile>
-                  <button type="button" className={`min-w-0 flex-1 text-left [font:var(--type-row)] ${c.isArchived ? 'muted line-through' : ''}`} onClick={() => setEditing({ id: c.id, name: c.name })} aria-label={`Rename ${c.name}`}><span className="block break-words">{c.name}</span>{c.systemKey ? <span className="muted block text-[12px]">Used for debt reports</span> : null}</button>
-                  {c.type === 'expense' && (
-                    <button type="button" role="switch" aria-checked={isEssentialCategory(c)} className={`min-h-10 rounded-full border px-3 text-[13px] font-semibold ${isEssentialCategory(c) ? 'border-accent bg-accent/10 text-accent' : 'border-line text-ink2'}`} onClick={() => void act(() => repo.setCategoryEssential(getDb(), c.id, !isEssentialCategory(c)), isEssentialCategory(c) ? `${c.name} is no longer essential` : `${c.name} marked essential`)} aria-label={`${c.name}: essential spending`}>
-                      Essential
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-ghost px-3" onClick={() => void act(() => repo.setCategoryArchived(getDb(), c.id, !c.isArchived), c.isArchived ? 'Category restored' : 'Category archived')} aria-label={c.isArchived ? `Restore ${c.name}` : `Archive ${c.name}`}>
-                    {c.isArchived ? <ArchiveRestore className="size-4" aria-hidden /> : <Archive className="size-4" aria-hidden />}
-                  </button>
-                </>
-              )}
-            </li>
-            );
-          })}
-        </ul>
-        <p className="muted mt-2 text-[12px]">Archived categories stay on past entries but aren’t offered for new ones. Tap a name to rename it. “Essential” marks the spending that has to be paid (rent, groceries…); it sets the size of your emergency-fund target.</p>
-      </Card>
+    <li className="border-t border-line first:border-t-0">
+      <button type="button" className="flex min-h-[60px] w-full items-center gap-3.5 text-left active:opacity-70" aria-expanded={open} onClick={onToggle}>
+        <span className={`tone-${categoryTone(c)} size-3.5 flex-none rounded-full bg-[var(--tone-dot)] ${c.isArchived ? 'opacity-40' : ''}`} aria-hidden />
+        <span className={`min-w-0 flex-1 break-words text-[17px] ${c.isArchived ? 'muted line-through' : ''}`}>{c.name}</span>
+        <span className="muted tnum text-[14px]" aria-label={`${count} this month`}>{count}</span>
+        <ChevronRight className={`size-4 flex-none text-ink2 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden />
+      </button>
+      {open && (
+        <div className="flex flex-col gap-3 pb-4">
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void act(() => repo.renameCategory(getDb(), c.id, name), 'Renamed'); }}>
+            <input className="input" aria-label="Category name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+            <button type="submit" className="btn btn-primary" disabled={!name.trim() || name.trim() === c.name}>Save</button>
+          </form>
+          {c.type === 'expense' && (
+            <Switch label="Essential spending" hint={c.systemKey ? 'Used for debt reports. Essential spending sets your emergency-fund target.' : 'Has to be paid (rent, groceries…). It sets your emergency-fund target.'}
+              checked={essential} onChange={(v) => void act(() => repo.setCategoryEssential(getDb(), c.id, v), v ? `${c.name} marked essential` : `${c.name} is no longer essential`)} />
+          )}
+          <button type="button" className="btn justify-start" onClick={() => void act(() => repo.setCategoryArchived(getDb(), c.id, !c.isArchived), c.isArchived ? 'Category restored' : 'Category archived')}>
+            {c.isArchived ? <><ArchiveRestore className="size-4" aria-hidden />Restore {c.name}</> : <><Archive className="size-4" aria-hidden />Archive {c.name}</>}
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function Categories() {
+  const L = useLedger();
+  const fmt = useFmt();
+  const { toast } = useUI();
+  const [adding, setAdding] = useState(false);
+  const [type, setType] = useState<CategoryType>('expense');
+  const [name, setName] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const month = L.today.slice(0, 7);
+  // How many of this month's entries use each category.
+  const counts = useMemo(() => {
+    const inMonth = new Set(L.state.entries.filter((e) => !e.deletedAt && e.date.slice(0, 7) === month).map((e) => e.id));
+    const seen = new Map<string, Set<string>>();
+    for (const p of L.state.postings) if (p.ledgerKind === 'category' && inMonth.has(p.entryId)) seen.set(p.ledgerId, (seen.get(p.ledgerId) ?? new Set()).add(p.entryId));
+    return new Map([...seen].map(([id, set]) => [id, set.size]));
+  }, [L.state.entries, L.state.postings, month]);
+  const live = L.state.categories.filter((c) => !c.isArchived).sort((a, b) => a.sortOrder - b.sortOrder);
+  const grouped = new Set(CATEGORY_GROUPS.flatMap((g) => g.ids));
+  const groups = [
+    ...CATEGORY_GROUPS.map((g) => ({ title: g.title, list: live.filter((c) => c.type === 'expense' && g.ids.includes(c.id)) })),
+    { title: 'Other spending', list: live.filter((c) => c.type === 'expense' && !grouped.has(c.id)) },
+    { title: 'Money in', list: live.filter((c) => c.type === 'income') },
+    { title: 'Archived', list: L.state.categories.filter((c) => c.isArchived) },
+  ].filter((g) => g.list.length);
+  const add = async () => {
+    try { await repo.addCategory(getDb(), name, type); toast('Category added'); setName(''); setAdding(false); }
+    catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t save.', { tone: 'error' }); }
+  };
+  return (
+    <Page title="Categories" back="/more" action={<HeaderAdd onClick={() => setAdding((v) => !v)} />} subtitle={`${live.length} categories · ${fmt.date(L.today, 'monthName')} counts`}>
+      {adding && (
+        <Card title="New category">
+          <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+            <Segmented label="Category type" value={type} onChange={setType} options={[{ value: 'expense', label: 'Spending' }, { value: 'income', label: 'Money in' }]} />
+            <div className="flex gap-2">
+              <label className="sr-only" htmlFor="newcat">New category name</label>
+              <input id="newcat" className="input" placeholder="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoFocus />
+              <button type="submit" className="btn btn-primary" disabled={!name.trim()}>Add</button>
+            </div>
+          </form>
+        </Card>
+      )}
+      {groups.map((g) => (
+        <section key={g.title} className="flex flex-col gap-3">
+          <SectionTitle title={g.title} aside={<span className="tnum">{g.list.length}</span>} />
+          <ul className="card py-0">
+            {g.list.map((c) => <CategoryRow key={c.id} c={c} count={counts.get(c.id) ?? 0} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} />)}
+          </ul>
+        </section>
+      ))}
+      <p className="muted px-1 text-[13px]">Tap a category to rename it, mark it essential or archive it. Archived categories stay on past entries but aren’t offered for new ones.</p>
     </Page>
   );
 }
@@ -234,33 +274,42 @@ export function Deleted() {
       toast(err instanceof Error ? err.message : 'Couldn’t restore that entry.', { tone: 'error' });
     }
   };
-  const names = new Map(buildItems(L, { includeDeleted: true }).map((i) => [i.entry.id, i.title]));
+  const items = new Map(buildItems(L, { includeDeleted: true }).map((i) => [i.entry.id, i]));
   return (
-    <Page title="Recently deleted" back="/more">
+    <Page title="Recently deleted" back="/more" subtitle="Kept until you delete them for good">
       {deleted.length ? (
         <>
-          <p className="muted px-1 text-[14px]">Deleted entries are left out of every total. Restore one to put it back exactly as it was.</p>
-          <Card>
-          <ul className="flex flex-col divide-y divide-line">
-            {deleted.map((e) => (
-              <li key={e.id} className="flex min-h-[64px] items-center gap-3 py-2">
-                <IconTile tone="neutral"><Trash2 className="size-5" aria-hidden /></IconTile>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{names.get(e.id) ?? 'Entry'}</span>
-                  <span className="muted block text-[13px]">{fmt.money(entryAmount(e, lines.get(e.id) ?? []), entryCurrency(e, lines.get(e.id) ?? []))} · {fmt.date(e.date, 'short')} · deleted {fmt.time(e.deletedAt as string)}</span>
-                </span>
-                <button type="button" className="btn" disabled={action.busy} onClick={() => void action.run(() => restore(e))}><RotateCcw className="size-4" aria-hidden />Restore</button>
-              </li>
-            ))}
-          </ul>
-          </Card>
+          <div className="card py-0">
+            {deleted.map((e) => {
+              const it = items.get(e.id);
+              const look = it ? categoryLook(L, it) : undefined;
+              const Icon = look?.icon ?? Trash2;
+              const l = lines.get(e.id) ?? [];
+              return (
+                <div key={e.id} className="flex flex-col gap-3 border-t border-line py-[18px] first:border-t-0">
+                  <div className="flex items-center gap-3.5">
+                    <span className="grid size-[46px] flex-none place-items-center rounded-[15px] bg-chip text-ink2"><Icon className="size-5" aria-hidden /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-[17px] font-semibold">{it?.title ?? 'Entry'}</span>
+                      <span className="muted mt-0.5 block text-[14px]">{fmt.date(e.date, 'short')} · deleted {fmt.date((e.deletedAt as string).slice(0, 10), 'short')}</span>
+                    </span>
+                    <span className="tnum flex-none text-[16px] font-semibold">{it?.sign ?? ''}{fmt.money(it?.amountMinor ?? entryAmount(e, l), it?.currency ?? entryCurrency(e, l))}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="muted text-[13px]">Left out of every total</span>
+                    <button type="button" className="flex min-h-[38px] items-center gap-1.5 rounded-full bg-accent-t px-4 text-[15px] font-semibold text-selected-ink active:opacity-70 disabled:opacity-50" disabled={action.busy} onClick={() => void action.run(() => restore(e))} aria-label={`Restore ${it?.title ?? 'entry'}`}>Restore</button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="muted flex items-start gap-3 px-1.5 text-[14px] leading-normal"><RotateCcw className="mt-0.5 size-[18px] flex-none" aria-hidden />Restoring puts a transaction back in every total it was part of, including budgets and Safe to spend.</p>
           <button type="button" className="btn btn-danger w-full" disabled={action.busy} onClick={() => void action.run(async () => {
-            if (await confirm({ title: 'Delete these permanently?', message: 'They can’t be restored afterwards. Everything else is unaffected.', confirmLabel: 'Delete permanently', danger: true })) {
+            if (await confirm({ title: `Delete ${deleted.length === 1 ? 'this' : `all ${deleted.length}`} for good?`, message: 'They can’t be restored afterwards. Everything else is unaffected.', confirmLabel: 'Delete permanently', danger: true })) {
               const n = await repo.purgeDeleted(getDb());
               toast(`${n} ${n === 1 ? 'entry' : 'entries'} permanently deleted`);
             }
-          })}><Trash2 className="size-4" aria-hidden />Delete permanently</button>
-          <p className="muted -mt-2 px-1 text-center text-[13px]">Removes all {deleted.length} for good. Everything else is unaffected.</p>
+          })}>Delete all now</button>
         </>
       ) : <Card><EmptyState icon={<Trash2 className="size-6" aria-hidden />} title="Nothing deleted">Deleted entries stay here, out of every total, until you remove them permanently.</EmptyState></Card>}
     </Page>

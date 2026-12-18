@@ -99,7 +99,7 @@ it('keeps deleted entries recoverable on purge failure', async () => {
   await repo.deleteEntry(db, expense.id);
   vi.spyOn(repo, 'purgeDeleted').mockRejectedValueOnce(failure);
   mount(<Deleted />);
-  await rejectWrite(/^Delete permanently$/, 'Delete permanently');
+  await rejectWrite(/^Delete all now$/, 'Delete permanently');
 });
 
 it('keeps a statement open and linked after deletion fails', async () => {
