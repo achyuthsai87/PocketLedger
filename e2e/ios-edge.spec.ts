@@ -65,3 +65,20 @@ for (const theme of ['light', 'dark'] as const) {
     expect((await strip()).equals(home)).toBe(true);
   });
 }
+
+// iOS 26 gives a home-screen app a viewport short by the status bar (WebKit 301994). The app
+// stretches to the real screen so nothing stops short of the bottom edge.
+test('the installed app fills the screen when iOS reports a short viewport', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 402, height: 812 }, screen: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+  await exploreSample(page);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--vp-gap'))).toBe('62px');
+  expect((await page.locator('#root').boundingBox())!.height).toBe(874);
+  const dock = (await page.locator('nav.dock').boundingBox())!;
+  expect(dock.y + dock.height).toBe(874 - 14);
+  await page.locator('.dock [data-add]').click();
+  const overlay = (await page.locator('[data-overlay]').boundingBox())!;
+  expect(overlay.y + overlay.height).toBe(874);
+  await ctx.close();
+});

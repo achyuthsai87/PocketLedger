@@ -28,6 +28,27 @@
       })();
     </script>
     <script>
+      // iOS 26 bug (WebKit 301994): a home-screen app that draws under the status bar gets a layout
+      // viewport short by the status bar's height, leaving an empty strip at the bottom. Measure the
+      // shortfall against the screen and stretch the app (and everything pinned to the bottom) by it.
+      // It measures 0 everywhere else, and once iOS is fixed.
+      (function () {
+        var root = document.documentElement;
+        var fit = function () {
+          var standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+          var gap = 0;
+          if (standalone && window.innerHeight > window.innerWidth && Math.abs(screen.width - window.innerWidth) < 2) {
+            gap = screen.height - window.innerHeight;
+            if (gap < 0 || gap > 80) gap = 0;
+          }
+          root.style.setProperty('--vp-gap', gap + 'px');
+        };
+        fit();
+        window.addEventListener('resize', fit);
+        window.addEventListener('orientationchange', fit);
+      })();
+    </script>
+    <script>
       // Theme and motion settings before the first paint, so the launch splash and the app
       // open in the theme you chose. The app keeps these two values in step with Settings.
       (function () {
@@ -74,7 +95,7 @@
       :root[data-theme=dark] { background: var(--bg, #131118); }
       #splash {
         --s-bg: #f3f2f6; --s-ink: #25212e; --s-ink2: #686273; --s-line: #e7e5ec;
-        position: fixed; inset: 0; z-index: 2147483000;
+        position: fixed; inset: 0; bottom: calc(-1 * var(--vp-gap, 0px)); z-index: 2147483000;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         background: var(--s-bg); color: var(--s-ink);
         font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
