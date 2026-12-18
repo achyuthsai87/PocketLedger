@@ -14,6 +14,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 
 ## Current baseline (verify on every new session)
 - v0.36.1 keeps You above its tab until the destination commits. Push detail pages from the right and restore from the left on Back. You and Add transaction share a 420ms upward entrance and downward dismissal.
+  Animate the scroll container inside the clipped app frame to keep the document and content widths stable throughout iPhone navigation.
   Native selection and clipboard menus are restricted to editors, including when a held transaction opens a sheet.
 - v0.35.1 requests black-translucent iOS Home Screen mode with viewport-fit=cover. The app paints behind the status icons and keeps controls below the safe inset. Verify on the installed iPhone. Do not delete local app data to refresh.
   Sheets use direct transform tweens. You tracks a pull from the top, accepts a short fast flick and finishes the remaining travel on release.

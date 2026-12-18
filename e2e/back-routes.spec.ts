@@ -157,6 +157,10 @@ test('Activity stays covered while You pushes a screen and returns via browser B
     root.dataset.watchTab = 'true';
     const sample = () => {
       if (!root.dataset.watchTab) return;
+      const main = document.getElementById('main')!;
+      if (main.scrollWidth > main.clientWidth + 1 || root.scrollWidth > innerWidth + 1) {
+        root.dataset.overflowed = 'true';
+      }
       const panel = document.querySelector('[data-full-screen] [role=dialog]');
       const box = panel?.getBoundingClientRect();
       const cover = document.querySelector('[data-cover-tab]');
@@ -178,6 +182,7 @@ test('Activity stays covered while You pushes a screen and returns via browser B
   await expect(page.locator('[data-cover-tab]')).toHaveCount(0);
   await page.evaluate(() => { delete document.documentElement.dataset.watchTab; });
   await expect(page.locator('html')).not.toHaveAttribute('data-exposed', 'true');
+  await expect(page.locator('html')).not.toHaveAttribute('data-overflowed', 'true');
   await you.getByRole('button', { name: 'Done' }).click();
   await expect(you).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();

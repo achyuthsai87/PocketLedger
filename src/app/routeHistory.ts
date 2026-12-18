@@ -40,7 +40,17 @@ export function RouteTracker({ previousRef }: { previousRef: RefObject<string | 
     if (!main || source?.path === pathname) return;
     const back = isBackState(state) || (action === 'POP' && index.current < before);
     if (!source || (TAB_PATHS.includes(pathname) && !back)) delete main.dataset.travel;
-    else main.dataset.travel = back ? 'back' : 'forward';
+    else {
+      main.dataset.travel = back ? 'back' : 'forward';
+      // Move the scrollport itself. Translating its children increases scrollWidth in WebKit.
+      if (document.documentElement.dataset.motion === 'reduce' ||
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      const slide = main.animate?.([
+        { transform: back ? 'translateX(-28%)' : 'translateX(28%)' },
+        { transform: 'none' },
+      ], { duration: 280, easing: 'cubic-bezier(.2,.72,.24,1)' });
+      return () => slide?.cancel();
+    }
   }, [key, pathname, action, previousRef, state]);
   return null;
 }
