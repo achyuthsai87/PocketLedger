@@ -20,7 +20,7 @@ for (const theme of ['light', 'dark'] as const) {
     const strip = () => page.screenshot({ clip: { x: 0, y: 0, width: 402, height: 62 } });
     // Resizing after setup can leave Home scrolled; compare frames from the top.
     await page.locator('#main').evaluate(el => { el.scrollTop = 0; });
-    await expect(page.locator('.status-strip')).toBeHidden();
+    await expect(page.locator('.status-strip')).toHaveCount(0);
     const home = await strip();
     // The page runs under the status bar; its content starts below it.
     expect((await page.locator('#main').boundingBox())!.y).toBe(0);
@@ -102,4 +102,34 @@ test('a browser tab is left alone', async ({ browser }) => {
   await exploreSample(page);
   await expect(page.locator('html')).not.toHaveAttribute('data-ios-app', /.*/);
   await ctx.close();
+});
+
+test('Home and Activity paint scrolling content through the entire status inset', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  await exploreSample(page);
+  await page.addStyleTag({ content: ':root { --safe-top: 62px !important; }' });
+  await expect(page.locator('#splash')).toHaveCount(0);
+  const main = page.locator('#main');
+  for (const title of ['Home', 'Activity']) {
+    if (title === 'Activity') await page.locator('.dock a[href="#/transactions"]').click();
+    await expect(main.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expect(main.locator('.page-enter').first()).toHaveCSS('transform', 'none');
+    // Compare identical pixels from a scrolling pattern at rest and at the very top.
+    // A solid, tinted or blurred layer over the safe area must all fail this check.
+    await main.evaluate(el => {
+      const target = document.createElement('div');
+      target.dataset.edgeSample = '';
+      target.style.cssText = 'height:320px;background:repeating-linear-gradient(90deg,#614586 0 8px,#97dcca 8px 16px)';
+      el.prepend(target);
+      el.scrollTop = 0;
+    });
+    const sample = (y: number) => page.screenshot({ clip: { x: 20, y, width: 360, height: 62 } });
+    const reference = await sample(160);
+    await main.evaluate(el => { el.scrollTop = 150; });
+    await expect(main).toHaveJSProperty('scrollTop', 150);
+    expect((await sample(0)).equals(reference), title).toBe(true);
+    await main.evaluate(el => { el.querySelector('[data-edge-sample]')!.remove(); el.scrollTop = 0; });
+  }
 });
