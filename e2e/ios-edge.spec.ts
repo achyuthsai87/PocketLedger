@@ -18,8 +18,13 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('body')).toHaveCSS('background-color', canvas);
     expect(await page.evaluate(() => getComputedStyle(document.documentElement, '::after').content)).toBe('none');
     const strip = () => page.screenshot({ clip: { x: 0, y: 0, width: 402, height: 62 } });
+    // Resizing after setup can leave Home scrolled; compare frames from the top.
+    await page.locator('#main').evaluate(el => { el.scrollTop = 0; });
+    await expect(page.locator('.status-strip')).toBeHidden();
     const home = await strip();
-    expect((await page.locator('#main').boundingBox())!.y).toBe(62);
+    // The page runs under the status bar; its content starts below it.
+    expect((await page.locator('#main').boundingBox())!.y).toBe(0);
+    await expect(page.locator('#main')).toHaveCSS('padding-top', '62px');
     const you = await openYou(page);
     await expect(you).toHaveCSS('transform', 'none');
     expect((await you.boundingBox())!.y).toBe(0);

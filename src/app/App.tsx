@@ -52,6 +52,15 @@ function screen(load: Loader) {
   };
 }
 /** Fetches every split screen once, so opening one later never waits. */
+/** The frosted strip under the status bar shows only once a page has scrolled up beneath it. */
+function markScrolled(main: HTMLElement) {
+  const under = main.scrollTop > 0;
+  if (under !== ('scrolled' in main.dataset)) {
+    if (under) main.dataset.scrolled = '';
+    else delete main.dataset.scrolled;
+  }
+}
+
 export function preloadScreens() { for (const load of preloads) void load().catch(() => undefined); }
 const settings = () => import('@/features/settings/Settings');
 const BackupSync = screen(() => import('@/features/backup/BackupSync').then((m) => m.default));
@@ -216,7 +225,9 @@ function Shell() {
     if (!main) return;
     const onScroll = () => {
       if (pathOfHash(location.hash) === loc.pathname) memory.current.record(scrollKey, main.scrollTop);
+      markScrolled(main);
     };
+    markScrolled(main);
     main.addEventListener('scroll', onScroll, { passive: true });
     return () => main.removeEventListener('scroll', onScroll);
   }, [loc.pathname, scrollKey]);
@@ -315,6 +326,7 @@ function Shell() {
             </Suspense>
           )}
         </main>
+        <div className="status-strip" aria-hidden />
       </div>
       {!needsOnboarding && (
         <>

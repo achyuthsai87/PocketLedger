@@ -152,8 +152,21 @@
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 :root[data-motion=reduce] *, :root[data-motion=reduce] *::before, :root[data-motion=reduce] *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 
-/* Keep the status area outside the scroll and route animation layers. */
-.app-frame { padding-top: var(--safe-top); overflow: clip; }
+/* Full screen: pages start below the status bar but scroll up under it, behind a thin frosted strip. */
+.app-frame { overflow: clip; }
+#main { padding-top: var(--safe-top); }
+.app-frame > nav { padding-top: calc(1rem + var(--safe-top)); }
+.status-strip { position: fixed; inset: 0 0 auto; height: var(--safe-top); z-index: 35; pointer-events: none; background: var(--bg); visibility: hidden; }
+#main[data-scrolled] ~ .status-strip { visibility: visible; }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .status-strip {
+      background: color-mix(in srgb, var(--bg) 72%, transparent);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      backdrop-filter: blur(16px) saturate(160%);
+    }
+  }
+}
 /* Use the visible viewport offset once when iOS pans for a keyboard. */
 [data-sheet-viewport] > [role=dialog]:not([data-entry]) {
   max-height: min(92%, calc(100% - var(--sheet-inset, 0px)));
