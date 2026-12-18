@@ -24,6 +24,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - v0.37.0 (decision 67) turns Settings and Backup & sync into row lists whose rows open sub-pages (`?section=`). Face ID is abandoned for good.
 - v0.38.0 (decision 68) adds the spending ring to Analytics, right after "What changed"; it sweeps in once per app launch.
 - v0.39.0 (decision 69) replaces the long-press bottom sheet with iOS-style context menus on transactions and accounts, and lets an account with entries be deleted after a warning that lists what changes.
+- v0.40.0 (decision 70) draws Activity and account lists in pages of 60 and defers search, so large ledgers open and search quickly.
 - v0.34.4 replaces the floating You sheet and gradient with a full-screen view. Swipe down on the header or from the top of the list to dismiss. Done and Back remain available.
 - v0.34.3 keeps the top edge clear of You dimming even when the OS reserves its own status area and reports zero inset. WebKit covers You → Accounts at zero inset. Confirm the native bar separately on an installed iPhone. You uses a 380ms slide over an independent gradient backdrop without a full-screen mask or moving shadow. The animated backdrop starts below the protected strip. Pixel baselines wait for Home and splash dismissal.
 - The mobile dock previews tabs during a slide and commits only on release over a tab. Home explains how to set up Safe to spend if only non-spendable accounts exist.
