@@ -112,7 +112,7 @@ function SheetHost() {
   const body = (() => {
     switch (shown.kind) {
       case 'entry': return <EntrySheet key={key} restored={shown.restored} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
-      case 'tx': return <TxDetail actions={shown.actions} key={key} id={shown.id} onClose={closeSheet} />;
+      case 'tx': return <TxDetail key={key} id={shown.id} onClose={closeSheet} />;
       case 'account': return <AccountSheet setup={shown.setup} key={key} id={shown.id} presetType={shown.presetType} onClose={closeSheet} />;
       case 'statement': return <StatementSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;
       case 'holding': return <HoldingSheet key={key} accountId={shown.accountId} id={shown.id} onClose={closeSheet} />;

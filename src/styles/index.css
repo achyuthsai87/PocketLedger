@@ -186,6 +186,12 @@
   from { transform: translateY(5px); }
   to { transform: translateY(0); }
 }
+/* Long-press menus: the row sinks slightly while held, then lifts with a blurred menu beside it. */
+:root { --menu-bg: rgb(250 249 252 / 0.86); --menu-line: rgb(60 50 80 / 0.12); --menu-gap: rgb(60 50 80 / 0.07); --menu-press: rgb(60 50 80 / 0.09); }
+[data-theme=dark] { --menu-bg: rgb(40 36 48 / 0.86); --menu-line: rgb(255 255 255 / 0.1); --menu-gap: rgb(0 0 0 / 0.3); --menu-press: rgb(255 255 255 / 0.08); }
+.context-menu { background: var(--menu-bg); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); }
+[data-context-menu] { transition: transform 380ms cubic-bezier(.2,.7,.2,1); }
+[data-context-menu][data-pressing] { transform: scale(.975); }
 @keyframes progress-enter { from { transform: scaleX(0); } }
 /* The spending ring draws itself clockwise once, then its legend rows settle in after it. */
 @keyframes donut-reveal { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }

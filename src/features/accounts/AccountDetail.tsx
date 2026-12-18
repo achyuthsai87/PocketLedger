@@ -20,6 +20,7 @@ import { formatBasisPoints } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { TxList } from '@/features/transactions/TxList';
 import { InterestCard } from './InterestCard';
+import { useAccountActions } from './useAccountActions';
 import { cardOverview } from '@/domain/cardOverview';
 import { buildItems } from '@/features/transactions/items';
 
@@ -36,6 +37,7 @@ export function AccountDetail() {
   const fmt = useFmt();
   const nav = useNavigate();
   const { openSheet, confirm, toast } = useUI();
+  const actions = useAccountActions();
   const action = useAction();
   const acc = L.accountsById.get(id);
   const items = useMemo(() => (acc ? buildItems(L, { accountId: acc.id }) : []), [L, acc]);
@@ -71,26 +73,8 @@ export function AccountDetail() {
   };
 
   const pay = () => openSheet({ kind: 'entry', init: { mode: 'transfer', toAccountId: acc.id, statementId: statements.find((s) => s.status !== 'paid')?.statement.id } });
-  const archive = async () => {
-    if (!acc.isArchived && bal !== 0 && !(await confirm({ title: 'Archive with a balance?', message: `${acc.name} still shows ${fmt.money(Math.abs(bal), cur)}. Archived accounts stay in your totals and history but disappear from new entries.`, confirmLabel: 'Archive' }))) return;
-    await repo.setAccountArchived(getDb(), acc.id, !acc.isArchived);
-    toast(acc.isArchived ? 'Account restored' : 'Account archived');
-  };
-  const usedByRules = L.recurring.filter((r) => r.accountId === acc.id || r.toAccountId === acc.id);
-  const remove = async () => {
-    if (usedByRules.length) {
-      toast(`Can’t delete: ${usedByRules.length === 1 ? 'a recurring rule uses' : `${usedByRules.length} recurring rules use`} this account (${usedByRules.slice(0, 3).map((r) => `“${r.name}”`).join(', ')}). Edit or delete ${usedByRules.length === 1 ? 'it' : 'them'} under Bills & recurring first.`, { tone: 'error' });
-      return;
-    }
-    if (!(await confirm({ title: 'Delete this account?', message: 'It has no entries other than its opening balance, so nothing else changes.', confirmLabel: 'Delete', danger: true }))) return;
-    try {
-      await repo.deleteAccount(getDb(), acc.id);
-      toast('Account deleted');
-      nav('/accounts');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Couldn’t delete the account.', { tone: 'error' });
-    }
-  };
+  const archive = () => actions.archive(acc);
+  const remove = async () => { if (await actions.remove(acc)) nav('/accounts'); };
 
   return (
     <Page title={acc.name} back="/accounts" action={<button type="button" className="btn btn-ghost px-3" onClick={() => openSheet({ kind: 'account', id: acc.id })} aria-label="Edit account"><Pencil className="size-5" aria-hidden /></button>}>
@@ -258,8 +242,9 @@ export function AccountDetail() {
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn" disabled={action.busy} onClick={() => void action.run(archive)}>{acc.isArchived ? <ArchiveRestore className="size-4" aria-hidden /> : <Archive className="size-4" aria-hidden />}{acc.isArchived ? 'Unarchive' : 'Archive'}</button>
-        {!used && <button type="button" className="btn btn-danger" disabled={action.busy} onClick={() => void action.run(remove)}><Trash2 className="size-4" aria-hidden />Delete account</button>}
+        <button type="button" className="btn btn-danger" disabled={action.busy} onClick={() => void action.run(remove)}><Trash2 className="size-4" aria-hidden />Delete account</button>
       </div>
+      {used && <p className="muted -mt-2 px-1 text-[13px]">Deleting also deletes this account’s entries for good. Archive hides it and keeps your history.</p>}
     </Page>
   );
 }

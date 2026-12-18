@@ -7,7 +7,7 @@ import type { EntryFormInit } from '@/features/transactions/entryForm';
 /** Which bottom sheet is open. One at a time keeps navigation predictable. */
 export type SheetSpec =
   | { kind: 'entry'; restored?: EntryDraftSnapshot; init?: EntryFormInit; editId?: string }
-  | { kind: 'tx'; id: string; actions?: boolean }
+  | { kind: 'tx'; id: string }
   | { kind: 'account'; setup?: CurrencyTracking; id?: string; presetType?: AccountType }
   | { kind: 'statement'; accountId: string; id?: string }
   | { kind: 'adjust'; accountId: string }

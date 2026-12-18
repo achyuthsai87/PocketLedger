@@ -161,3 +161,24 @@ export function totalsByCurrency(state: Pick<LedgerState, 'accounts' | 'entries'
 export function isLiability(account: Account): boolean {
   return isLiabilityType(account.accountType);
 }
+
+/** What deleting an account together with its entries would take away. */
+export interface AccountDeleteImpact {
+  /** Entries that touch the account, opening balance aside; `inTrash` of them are already in Recently deleted. */
+  entries: number;
+  inTrash: number;
+  /** Other accounts whose balance changes, because a transfer between the two goes with it. */
+  others: { accountId: string; currency: string; balanceChangeMinor: number }[];
+}
+
+export function accountDeleteImpact(accountId: string, state: Pick<LedgerState, 'accounts' | 'entries' | 'postings'>): AccountDeleteImpact {
+  const touching = new Set(state.postings.filter((p) => p.ledgerKind === 'account' && p.ledgerId === accountId).map((p) => p.entryId));
+  const entries = state.entries.filter((e) => touching.has(e.id) && e.kind !== 'opening');
+  const before = balancesByAccount(state);
+  const after = balancesByAccount({ ...state, entries: state.entries.filter((e) => !touching.has(e.id)), postings: state.postings.filter((p) => !touching.has(p.entryId)) });
+  const others = state.accounts
+    .filter((a) => a.id !== accountId)
+    .map((a) => ({ accountId: a.id, currency: a.currencyCode, balanceChangeMinor: (after.get(a.id) ?? 0) - (before.get(a.id) ?? 0) }))
+    .filter((o) => o.balanceChangeMinor !== 0);
+  return { entries: entries.length, inTrash: entries.filter((e) => !!e.deletedAt).length, others };
+}

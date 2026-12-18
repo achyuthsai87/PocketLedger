@@ -7,12 +7,12 @@ import { categoryLook } from './TxList';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { accountLine, categoryLines, LINE_CLASS_LABEL, ledgerName, lineClass, sumsByCurrency, transferParts } from '@/domain/journal';
-import { toInputString } from '@/domain/money';
 import { periodContaining } from '@/domain/dates';
 import { merchantSummary } from '@/domain/purchases';
-import { impliedRate, refundableRemaining } from '@/domain/validation';
+import { impliedRate } from '@/domain/validation';
 import type { Posting } from '@/domain/types';
 import { buildItems } from './items';
+import { entryActions } from './entryActions';
 
 /** The entry's debit and credit lines, in plain words, with proof they match. */
 function HowRecorded({ lines }: { lines: Posting[] }) {
@@ -58,7 +58,7 @@ function HowRecorded({ lines }: { lines: Posting[] }) {
   );
 }
 
-export function TxDetail({ id, actions, onClose }: { id: string; actions?: boolean | undefined; onClose: () => void }) {
+export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const L = useLedger();
   const fmt = useFmt();
   const { openSheet, toast } = useUI();
@@ -112,24 +112,21 @@ export function TxDetail({ id, actions, onClose }: { id: string; actions?: boole
     }
   };
 
-  /** Income and expenses with one account and one category can be copied as a new entry dated today. */
-  const canCopy = (entry.kind === 'expense' || entry.kind === 'income') && !!acct && cats.length <= 1 && !entry.refundOfId && !entry.deletedAt;
-  const copy = () => openSheet({ kind: 'entry', init: { mode: entry.kind as 'expense' | 'income', accountId: acct?.ledgerId, categoryId: cats[0]?.ledgerId, amount: acct ? toInputString(Math.abs(acct.amountMinor), acct.currencyCode) : undefined, merchant: entry.merchant ?? undefined, payer: entry.payer ?? undefined, notes: entry.notes ?? undefined } });
-  const canRefund = entry.kind === 'expense' && !!acct && refundableRemaining(entry, L.state) > 0;
+  const quick = entryActions(entry, L.state);
   const month = periodContaining('month', entry.date, L.prefs);
   const atMerchant = entry.kind === 'expense' && entry.merchant && acct
     ? merchantSummary(L.state, entry.merchant, acct.currencyCode, month.start, month.end)
     : null;
   const where = acct ? acc(acct.ledgerId) : entry.kind === 'transfer' ? 'Transfer' : '';
   return (
-    <Sheet open onClose={onClose} title={actions ? "Transaction options" : item ? kindLabel(item.kind) : 'Entry'}
+    <Sheet open onClose={onClose} title={item ? kindLabel(item.kind) : 'Entry'}
       footer={
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-primary flex-1" onClick={() => openSheet({ kind: 'entry', editId: entry.id })}><Pencil className="size-4" aria-hidden />Edit</button>
-            {entry.status === 'pending' && !entry.deletedAt && <button type="button" className="btn flex-1" onClick={() => void markCleared()}><Check className="size-4" aria-hidden />Mark as cleared</button>}
-            {canCopy && <button type="button" className="btn flex-1" onClick={copy}><Copy className="size-4" aria-hidden />Copy</button>}
-            {canRefund && acct && <button type="button" className="btn flex-1" onClick={() => openSheet({ kind: 'entry', init: { mode: 'refund', accountId: acct.ledgerId, categoryId: cats[0]?.ledgerId, refundOfId: entry.id } })}><Undo2 className="size-4" aria-hidden />Record refund</button>}
+            {quick.canClear && <button type="button" className="btn flex-1" onClick={() => void markCleared()}><Check className="size-4" aria-hidden />Mark as cleared</button>}
+            {quick.copy && <button type="button" className="btn flex-1" onClick={() => quick.copy && openSheet(quick.copy)}><Copy className="size-4" aria-hidden />Copy</button>}
+            {quick.refund && <button type="button" className="btn flex-1" onClick={() => quick.refund && openSheet(quick.refund)}><Undo2 className="size-4" aria-hidden />Record refund</button>}
           </div>
           <button type="button" className="btn btn-danger w-full" onClick={() => void remove(entry, onClose)}><Trash2 className="size-4" aria-hidden />Delete transaction</button>
           <p className="muted text-center text-xs">You can restore it from Recently deleted.</p>
@@ -144,9 +141,6 @@ export function TxDetail({ id, actions, onClose }: { id: string; actions?: boole
           <StatusBadge tone={entry.status === 'pending' ? 'warn' : 'good'}>{entry.status === 'pending' ? 'Pending' : 'Posted'}</StatusBadge>
         </div>
       )}
-      {actions ? (
-        <button type="button" className="btn w-full" onClick={() => openSheet({ kind: 'tx', id })}>View details</button>
-      ) : <>
       <dl className="divide-y divide-line rounded-[20px] bg-card">
         {rows.map(([k, v]) => (
           <div key={k + v} className="flex justify-between gap-4 px-4 py-3 text-[15px]">
@@ -169,7 +163,6 @@ export function TxDetail({ id, actions, onClose }: { id: string; actions?: boole
         </section>
       )}
       <HowRecorded lines={lines} />
-      </>}
     </Sheet>
   );
 }
