@@ -35,7 +35,7 @@ import { UpdateProvider } from './updates';
 import { SyncProvider } from './sync';
 import { geometry, trace, tracing } from './trace';
 import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from './splash';
-import { isBackState, ScrollMemory, shouldRestore } from './scrollMemory';
+import { isBackState, pathOfHash, ScrollMemory, shouldRestore } from './scrollMemory';
 
 // Screens split into their own files (all precached, so they still open offline). Each is fetched in
 // the background soon after start, and once fetched it renders straight away: a screen that had to
@@ -232,7 +232,7 @@ function Shell() {
     const main = document.getElementById('main');
     if (!main) return;
     const onScroll = () => {
-      if (location.hash.replace(/^#/, '') === loc.pathname + loc.search) memory.current.record(scrollKey, main.scrollTop);
+      if (pathOfHash(location.hash) + (location.hash.match(/\?.*/)?.[0] ?? '') === loc.pathname + loc.search) memory.current.record(scrollKey, main.scrollTop);
       markScrolled(main);
     };
     markScrolled(main);
