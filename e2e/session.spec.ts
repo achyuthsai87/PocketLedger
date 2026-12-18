@@ -97,6 +97,11 @@ test('dock slide previews before release, crosses Add safely and cancels outside
   const home = await point('a:first-child');
   const analytics = await point('a:nth-child(4)');
   const add = await point('button');
+  const bounds = (await dock.boundingBox())!;
+  expect(bounds).toMatchObject({ x: 20, width: 362, height: 62 });
+  expect(add.x).toBeCloseTo(201, 0);
+  expect(add.y).toBeCloseTo(bounds.y + 31, 0);
+  expect(await dock.evaluate(el => getComputedStyle(el, "::before").height)).toBe("52px");
   await page.mouse.move(home.x, home.y);
   await page.mouse.down();
   await page.mouse.move(analytics.x, analytics.y, { steps: 8 });
