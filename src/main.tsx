@@ -4,8 +4,10 @@ import App from './app/App';
 import './styles/index.css';
 import { snapshotBeforeUpgrade } from './data/upgradeSnapshot';
 import { initTrace } from './app/trace';
+import { installFastTap } from './app/fastTap';
 
 initTrace();
+installFastTap();
 
 // Keep browser menus and text selection inside editors, including in sheet portals.
 // Let events bubble so app gestures such as transaction options still run.

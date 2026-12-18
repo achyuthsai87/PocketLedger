@@ -270,7 +270,6 @@ export function StatusBadge({ tone, children }: { tone: 'good' | 'warn' | 'bad' 
 /* ---------- overlays ---------- */
 
 export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done, returning, pushing, fullScreen = false }: { returning?: boolean; pushing?: boolean; fullScreen?: boolean; dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; done?: boolean }) {
-  const [coverTab, setCoverTab] = useState(!!returning);
   const ctxOpen = useContext(SheetOpen);
   const open = openProp && ctxOpen;
   const ref = useRef<HTMLDivElement>(null);
@@ -340,7 +339,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div data-overlay data-cover-tab={coverTab || undefined} className="fixed inset-0 z-40 overflow-hidden" role="presentation">
+        <div data-overlay className="fixed inset-0 z-40 overflow-hidden" role="presentation">
           {!fullScreen && <motion.div data-entry-backdrop={entry ? true : undefined} className="sheet-backdrop absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: entry ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={requestClose} />}
           {/* Only the panel follows the keyboard. Keep the scrim on the entire layout viewport. */}
           <div data-sheet-viewport data-full-screen={fullScreen || undefined} role="presentation"
@@ -349,9 +348,10 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
             <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
               style={{ '--sheet-offset': `${view?.top ?? 0}px`, '--sheet-inset': `max(0px, var(--safe-top) - ${view?.top ?? 0}px)` } as CSSProperties}
               className="pointer-events-auto absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-bg shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
-              onAnimationComplete={() => { if (coverTab) setCoverTab(false); }}
-              initial={{ transform: reduce ? 'none' : returning ? 'translateX(-28%)' : 'translateY(100%)' }}
-              animate={{ transform: returning ? 'translateX(0%)' : 'translateY(0%)', transitionEnd: { transform: 'none' }, transition: {
+              // Coming back to You (Back from a screen opened in it) draws it in place: the iPhone's own back
+              // swipe has already shown it, and sliding it in again read as a flicker.
+              initial={{ transform: reduce || returning ? 'none' : 'translateY(100%)' }}
+              animate={{ transform: returning ? 'none' : 'translateY(0%)', transitionEnd: { transform: 'none' }, transition: {
                 type: 'tween', duration: reduce ? 0 : returning ? 0.3 : (fullScreen || entry) ? 0.42 : 0.32, ease: [0.2, 0.72, 0.24, 1],
               } }}
               exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : 'translateY(100%)',
