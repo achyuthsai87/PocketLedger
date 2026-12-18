@@ -96,7 +96,7 @@ export function YouSheet({ onClose }: { onClose: () => void }) {
     afterLayersSettle(() => void navigate(href.slice(1), { state: FROM_YOU }));
   };
   return (
-    <Sheet open onClose={onClose} title="You" done>
+    <Sheet open onClose={onClose} title="You" done fixedViewport>
       <div onClickCapture={follow}><YouContent /></div>
     </Sheet>
   );

@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.34.1 keeps the top safe area outside the scrolling screen. You uses a fixed overlay without keyboard viewport resizing. Form sheets retain keyboard handling.
 - v0.34.0, based on 7234e84. Analytics groups period choices under the date. Money flow uses the selected report currency. Insights shows pattern count and evidence for every repeating charge. One short movement on page entry keeps content fully opaque. Progress bars use transforms and formatters are shared per ledger snapshot. No calculation, storage or sync changes.
 - v0.33.2 (decision 64): design-audit quality fixes (one "Add" header link, no cut-off names or amounts, themed checkboxes and radios, grey disabled buttons, "Backup & sync").
 - v0.33.1 (decision 63): no screen flicker. Pages, Home and Activity day groups no longer fade in from transparent; split screens are preloaded after start so none shows "Loading…" on first open.

@@ -48,3 +48,22 @@ test('a direct link with no earlier screen falls back to the parent', async ({ p
   await back(page, 'You');
   await expect.poll(() => path(page)).toBe('/more');
 });
+
+test('You and its destinations keep the status area clear throughout navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.addStyleTag({ content: ':root { --safe-top: 59px !important; }' });
+  const main = page.locator('#main');
+  await expect(main).toHaveCSS('overflow-y', 'auto');
+  const sheet = await openYou(page);
+  await expect(main).toHaveAttribute('inert', '');
+  await expect(main).toHaveCSS('overflow-y', 'auto');
+  await expect(sheet).toHaveCSS('transform', 'none');
+  expect((await sheet.boundingBox())!.y).toBeGreaterThanOrEqual(71);
+  await expect.poll(() => main.evaluate(el => el.getBoundingClientRect().top)).toBe(59);
+  await sheet.getByRole('link', { name: /^Settings/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
+  await main.evaluate(el => { el.scrollTop = 120; });
+  await expect.poll(() => main.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  expect((await main.boundingBox())!.y).toBe(59);
+});

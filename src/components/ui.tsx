@@ -266,7 +266,7 @@ export function StatusBadge({ tone, children }: { tone: 'good' | 'warn' | 'bad' 
 
 /* ---------- overlays ---------- */
 
-export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done }: { dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; done?: boolean }) {
+export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done, fixedViewport = false }: { fixedViewport?: boolean; dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; done?: boolean }) {
   const ctxOpen = useContext(SheetOpen);
   const open = openProp && ctxOpen;
   const ref = useRef<HTMLDivElement>(null);
@@ -286,7 +286,9 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   // While a sheet is open the page behind it stays put. On iPhone the keyboard doesn't shrink the page, so Safari
   // scrolls it to reveal the field: follow the visible area instead and keep the sheet inside it.
   useEffect(() => {
-    if (!open) return;
+    // Navigation sheets have no keyboard. Keep the inert scroll layer intact
+    // and the same fixed overlay bounds through both entrance and exit.
+    if (!open || fixedViewport) return;
     const main = document.getElementById('main');
     const prevOverflow = main?.style.overflow ?? '';
     if (main) main.style.overflow = 'hidden';
@@ -304,7 +306,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
       vv?.removeEventListener('scroll', sync);
       if (main) main.style.overflow = prevOverflow;
     };
-  }, [open]);
+  }, [open, fixedViewport]);
   useEffect(() => {
     if (!open) return;
     const t = window.setTimeout(() => {
@@ -317,7 +319,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div data-overlay className="fixed inset-x-0 z-40 overflow-hidden" role="presentation" style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
+        <div data-overlay data-fixed-viewport={fixedViewport || undefined} className="fixed inset-x-0 z-40 overflow-hidden" role="presentation" style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
           <motion.div data-entry-backdrop={entry ? true : undefined} className="absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: entry ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={requestClose} />
           <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
             style={entry ? { '--entry-top': `${view?.top ?? 0}px` } as CSSProperties : undefined}
