@@ -9,12 +9,15 @@ import { useMemo } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, Page, Segmented } from '@/components/ui';
 import { CategoryBars } from '@/components/CategoryBars';
+import { CategoryDonut } from '@/components/CategoryDonut';
+import { categoryTone } from '@/components/categoryTone';
 import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
 import { InsightFeed, useInsightItems } from './InsightFeed';
 import { SavingsRateCard } from './SavingsRateCard';
 import { InvestmentsCard } from './InvestmentsCard';
 import { WhatIfCard } from './WhatIfCard';
 import { reportCurrencies } from '@/domain/reports';
+import { diffDays } from '@/domain/dates';
 
 export function Analytics() {
   const L = useLedger();
@@ -32,6 +35,7 @@ export function Analytics() {
     id: c.categoryId, name: L.categoriesById.get(c.categoryId)?.name ?? 'Uncategorized', amountMinor: c.amountMinor,
   }));
   const spend = rows(report.spending), income = rows(report.income);
+  const donut = report.spending.map((c) => ({ ...rows([c])[0]!, tone: categoryTone(L.categoriesById.get(c.categoryId)) }));
   const duplicate = useMemo(() => possibleDuplicates(L.state, base, L.today)
     .find(d => d.firstDate >= period.start && d.secondDate <= period.end), [L.state, base, L.today, period]);
   const windowPeriod = report.current;
@@ -58,7 +62,12 @@ export function Analytics() {
         <>
           <div>
             <PeriodPicker period={period} onChange={setPeriod} />
-            {report.current.end < period.end && period.start <= L.today && <p className="muted mt-1 text-center text-xs">Through {fmt.date(L.today)}</p>}
+            {report.current.end < period.end && period.start <= L.today && (
+              <p className="muted mt-1 text-center text-xs">
+                Day {diffDays(period.start, L.today) + 1} of {diffDays(period.start, period.end) + 1}
+                {report.before ? ` · compared with ${fmt.date(report.previous.start, 'short')} – ${fmt.date(report.previous.end, 'short')}` : ''}
+              </p>
+            )}
           </div>
           <FlowHero key={base + period.start + period.end} report={report} title={period.kind === 'month' ? 'Monthly report' : 'This period'} />
           {!!(s.interest || s.fees) && <p className="-mt-2 px-1 text-sm">{[s.interest && m(s.interest) + ' interest', s.fees && m(s.fees) + ' fees'].filter(Boolean).join(' and ')} before refunds. <Link to="/debt" className="font-semibold text-accent">Review debts</Link></p>}
@@ -69,11 +78,11 @@ export function Analytics() {
           )}
           {duplicate && <button className="card text-left text-sm" onClick={() => setView('insights')}><strong>Possible double charge</strong> · {duplicate.merchant} · {m(duplicate.amountMinor)} twice {duplicate.firstDate === duplicate.secondDate ? `on ${fmt.date(duplicate.firstDate, 'short')}` : `on ${fmt.date(duplicate.firstDate, 'short')} and ${fmt.date(duplicate.secondDate, 'short')}`}. <span className="font-semibold text-accent">Check both</span></button>}
           <ChangesCard key={'c' + base + period.start + period.end} report={report} budgets={budgets} />
+          {spend.length > 0 && <Card title="Spending by category"><CategoryDonut key={base + period.start + period.end} rows={donut} currency={base} /></Card>}
           {period.kind === 'month' && period.start <= L.today && L.today <= period.end && <WeekCard currency={base} />}
           {period.kind !== 'day' && <RegularsCard report={report} />}
           {period.kind !== 'day' && <RecordsSection report={report} title={period.kind === 'month' ? `${fmt.date(period.start, 'monthName')}’s records` : 'Records this period'} />}
           <LongView currency={base} />
-          {spend.length > 0 && <Card title="Spending by category"><CategoryBars rows={spend} currency={base} emptyText="" /></Card>}
           {income.length > 0 && <Card title="Income by category"><CategoryBars rows={income} currency={base} emptyText="" negativeLabel="Net reversal" /></Card>}
           <InvestmentsCard currency={base} />
         </>
