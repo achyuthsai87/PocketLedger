@@ -51,6 +51,22 @@
   --color-hero-muted: var(--hero-muted);
 }
 
+/* Category colours (from the Activity and Categories mockups): tile background, icon ink, list dot. */
+.tone-mint { --tone-bg: #e3f2ea; --tone-ink: #197653; --tone-dot: #7cc49b; }
+.tone-rose { --tone-bg: #fbe3ec; --tone-ink: #a8325e; --tone-dot: #f08aa8; }
+.tone-gold { --tone-bg: #fbeedc; --tone-ink: #995300; --tone-dot: #e8a64f; }
+.tone-peach { --tone-bg: #fdebdd; --tone-ink: #a64c14; --tone-dot: #efa66b; }
+.tone-blue { --tone-bg: #e2eefa; --tone-ink: #1f5f99; --tone-dot: #8dbcf0; }
+.tone-violet { --tone-bg: #ede7fa; --tone-ink: #7355bd; --tone-dot: #b9a8f5; }
+.tone-grey { --tone-bg: #ece9f1; --tone-ink: #5a5670; --tone-dot: #d7d2df; }
+[data-theme=dark] .tone-mint { --tone-bg: #173226; --tone-ink: #6ad3a4; }
+[data-theme=dark] .tone-rose { --tone-bg: #3e1e2b; --tone-ink: #f49ab8; }
+[data-theme=dark] .tone-gold { --tone-bg: #3a2c17; --tone-ink: #e8b163; }
+[data-theme=dark] .tone-peach { --tone-bg: #3a2416; --tone-ink: #f2a874; }
+[data-theme=dark] .tone-blue { --tone-bg: #1a2a3b; --tone-ink: #8dbcf0; }
+[data-theme=dark] .tone-violet { --tone-bg: #2e2840; --tone-ink: #b7a2f0; }
+[data-theme=dark] .tone-grey { --tone-bg: #2c2833; --tone-ink: #aba5b8; --tone-dot: #5a5568; }
+
 @layer base {
   html, body, #root { height: 100%; }
   body { font-size: 16px; line-height: 1.45; margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }

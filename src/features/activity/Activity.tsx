@@ -32,7 +32,7 @@ type TypeFilter = 'all' | 'income' | 'spending' | 'transfers' | 'refunds' | 'pen
 
 const TYPE_OPTIONS: { value: TypeFilter; label: string }[] = [
   { value: 'all', label: 'All' }, { value: 'spending', label: 'Spending' }, { value: 'income', label: 'Income' },
-  { value: 'transfers', label: 'Transfers & payments' }, { value: 'refunds', label: 'Refunds' }, { value: 'pending', label: 'Pending' },
+  { value: 'pending', label: 'Pending' }, { value: 'transfers', label: 'Transfers & payments' }, { value: 'refunds', label: 'Refunds' },
 ];
 
 type When = 'any' | 'this' | 'last' | 'three' | 'custom';
@@ -155,15 +155,15 @@ export function Activity() {
       </Sheet>
       {summaries.map(totals => (
         <dl key={totals.currency} className="hero tnum -mt-2 grid grid-cols-3 gap-2 !rounded-[22px] !px-4 !py-3 text-center" aria-label={q.trim() ? `Totals for “${q.trim()}”` : 'Totals for these entries'}>
-          {([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-[#6ad3a4]'], ['Moved', totals.movedMinor, '']] as const).map(([label, v, cls]) => (
-            <div key={label} className="relative z-[1] flex min-w-0 flex-col-reverse">
+          {([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-[#6ad3a4]'], ['Moved', totals.movedMinor, 'text-[#d8cdf3]']] as const).map(([label, v, cls]) => (
+            <div key={label} className="relative z-[1] flex min-w-0 flex-col border-white/10 [&+&]:border-l">
               <dt className="text-[12px] text-hero-muted">{together ? totals.currency + ' · ' : ''}{label}</dt>
               <dd className={`text-[17px] leading-tight [overflow-wrap:anywhere] font-bold ${cls}`}>{fmt.money(v, totals.currency)}</dd>
             </div>
           ))}
         </dl>
       ))}
-      <p className="muted -mb-4 -mt-3 px-1 text-[13px]" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
+      <p className="sr-only" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
       {items.length ? <TxList items={items} swipe /> : (
         <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}
           action={all.length && (q || type !== 'all' || activeFilters) ? (

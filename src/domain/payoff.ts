@@ -296,3 +296,18 @@ export function focusOutcomes(input: Omit<PayoffInput, 'strategy' | 'order'>): F
     return { debtId: d.id, clearedMonth: r.payoffs.find((p) => p.debtId === d.id)?.month ?? null, monthsToFree: r.monthsToFree, totalInterestMinor: done ? r.totalInterestMinor : null };
   });
 }
+
+/** What a debt account needs for the payoff projection: what is owed, its rate and its minimum. */
+export interface DebtTerms { id: string; name: string; owedMinor: number; aprBp?: number | null; minimumMinor?: number | null; minimumRateBp?: number | null }
+
+/**
+ * Your debts paid as recorded: every minimum, nothing extra. Null when any debt with a balance
+ * lacks a rate or a minimum, since a date from guessed terms would mislead.
+ */
+export function currentPlan(debts: readonly DebtTerms[], start: ISODate, extraMinor = 0): PayoffResult | null {
+  const owing = debts.filter((d) => d.owedMinor > 0);
+  if (!owing.length || owing.some((d) => d.aprBp == null || !d.minimumMinor)) return null;
+  const list: PayoffDebt[] = owing.map((d) => ({ id: d.id, name: d.name, balanceMinor: d.owedMinor, aprBp: d.aprBp as number, minimumMinor: d.minimumMinor as number, minimumRateBp: d.minimumRateBp ?? undefined }));
+  if (list.some((d) => validatePayoffDebt(d))) return null;
+  return projectPayoff({ debts: list, extraMinor, strategy: 'avalanche', start });
+}

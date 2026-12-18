@@ -11,6 +11,7 @@ import { useUI, type ToastSpec } from '@/app/ui';
 import { SheetOpen } from '@/app/sheetOpen';
 import { AvatarName } from '@/app/avatarName';
 import { BACK_STATE } from '@/app/scrollMemory';
+import type { Tone } from './categoryTone';
 
 /* ---------- layout ---------- */
 
@@ -134,17 +135,18 @@ export function IconTile({ children, tone = 'accent' }: { children: ReactNode; t
   return <span className={`grid size-11 flex-none place-items-center rounded-[14px] ${cls}`}>{children}</span>;
 }
 
-export function ListLink({ to, icon, label, detail, sub }: { to: string; icon: ReactNode; label: string; detail?: ReactNode; sub?: ReactNode }) {
+/** A row that opens a screen. `plain` draws the icon bare in the accent colour (the You sheet in the mockups). */
+export function ListLink({ to, icon, label, detail, sub, plain }: { to: string; icon: ReactNode; label: string; detail?: ReactNode; sub?: ReactNode; plain?: boolean }) {
   return (
-    <Link to={to} className="flex min-h-[60px] items-center gap-3.5 border-t border-line py-2 first:border-t-0 active:opacity-70">
-      <IconTile>{icon}</IconTile>
+    <Link to={to} className={`flex items-center gap-3.5 border-t border-line first:border-t-0 active:opacity-70 ${plain ? 'min-h-[54px] py-1.5' : 'min-h-[60px] py-2'}`}>
+      {plain ? <span className="flex-none text-accent [&_svg]:size-[22px] [&_svg]:stroke-[1.5]">{icon}</span> : <IconTile>{icon}</IconTile>}
       {/* The name stays on one line; a long detail wraps instead (amounts are never cut short). */}
       <span className={sub ? 'min-w-0 flex-1' : 'flex-none'}>
-        <span className="block whitespace-nowrap [font:var(--type-row)]">{label}</span>
+        <span className={`block whitespace-nowrap ${plain ? 'text-[16px]' : '[font:var(--type-row)]'}`}>{label}</span>
         {sub && <span className="muted block text-[14px]">{sub}</span>}
       </span>
       {!sub && <span className="min-w-0 flex-1" aria-hidden />}
-      {detail && <span className="muted min-w-0 text-right text-[14px] leading-tight">{detail}</span>}
+      {detail && <span className={`muted min-w-0 text-right leading-tight ${plain ? 'text-[13px]' : 'text-[14px]'}`}>{detail}</span>}
       <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
     </Link>
   );
@@ -227,11 +229,14 @@ const KIND_META: Record<TxKind, { icon: typeof ArrowUpRight; cls: string; label:
 };
 
 /** Type is shown by icon shape and an accessible label, never by colour alone. */
-export function TxIcon({ kind, pending }: { kind: TxKind; pending?: boolean }) {
+export function TxIcon({ kind, pending, category }: { kind: TxKind; pending?: boolean; category?: { icon: typeof ArrowUpRight; tone: Tone } }) {
   const m = KIND_META[kind];
-  const Icon = pending ? Clock : m.icon;
+  // Spending, refunds and income show their category's icon in its colour, as in the Activity mockup.
+  const own = category && (kind === 'expense' || kind === 'refund' || kind === 'income') ? category : null;
+  const Icon = pending ? Clock : own ? own.icon : m.icon;
+  const look = pending ? 'border border-dashed border-ink2/50 bg-card text-ink2' : own ? `tone-${own.tone} bg-[var(--tone-bg)] text-[var(--tone-ink)]` : m.cls;
   return (
-    <span className={`grid size-11 flex-none place-items-center rounded-full ${pending ? 'border border-dashed border-ink2/50 bg-card text-ink2' : m.cls}`} role="img" aria-label={pending ? `${m.label}, pending` : m.label}>
+    <span className={`grid size-11 flex-none place-items-center rounded-full ${look}`} role="img" aria-label={pending ? `${m.label}, pending` : m.label}>
       <Icon className="size-5" aria-hidden />
     </span>
   );
