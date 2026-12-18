@@ -39,13 +39,22 @@
           var gap = 0;
           if (standalone && window.innerHeight > window.innerWidth && Math.abs(screen.width - window.innerWidth) < 2) {
             gap = screen.height - window.innerHeight;
+            // Only a status bar's worth (or no shortfall); anything else is a half-sized first frame.
             if (gap < 0 || gap > 80) gap = 0;
           }
-          root.style.setProperty('--vp-gap', gap + 'px');
+          if (root.style.getPropertyValue('--vp-gap') !== gap + 'px') root.style.setProperty('--vp-gap', gap + 'px');
         };
+        // iOS sizes the app after this script runs and does not always send a resize, so measure
+        // again as the page loads, on each of the first frames, and whenever the app comes back.
         fit();
         window.addEventListener('resize', fit);
         window.addEventListener('orientationchange', fit);
+        window.addEventListener('load', fit);
+        window.addEventListener('pageshow', fit);
+        document.addEventListener('visibilitychange', fit);
+        var frames = 0;
+        (function poll() { fit(); if (++frames < 120) requestAnimationFrame(poll); })();
+        setTimeout(fit, 2500);
       })();
     </script>
     <script>

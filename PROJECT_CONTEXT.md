@@ -32,6 +32,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - v0.44.1 stops the app sliding a page a second time after the iPhone back swipe.
 - v0.45.0 (decision 75) follows Dime, Ice Cubes and NetNewsWire for motion: sheets open on a spring and close with a short ease.
 - v0.46.0 (decision 76) pins an iOS-style title bar on phones: Back and actions stay put, a small title appears once the large one scrolls away.
+- v0.46.1 re-measures the iOS 26 viewport gap after start-up (it read 0 on the user's iPhone), so the tab bar reaches the bottom edge.
 - v0.34.4 replaces the floating You sheet and gradient with a full-screen view. Swipe down on the header or from the top of the list to dismiss. Done and Back remain available.
 - v0.34.3 keeps the top edge clear of You dimming even when the OS reserves its own status area and reports zero inset. WebKit covers You → Accounts at zero inset. Confirm the native bar separately on an installed iPhone. You uses a 380ms slide over an independent gradient backdrop without a full-screen mask or moving shadow. The animated backdrop starts below the protected strip. Pixel baselines wait for Home and splash dismissal.
 - The mobile dock previews tabs during a slide and commits only on release over a tab. Home explains how to set up Safe to spend if only non-spendable accounts exist.
