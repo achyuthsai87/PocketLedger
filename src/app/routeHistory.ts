@@ -21,7 +21,9 @@ export function RouteTracker({ previousRef }: { previousRef: RefObject<string | 
     const before = index.current;
     const source = stack[before];
     const entry = { key, path: pathname };
-    if (action === 'PUSH') {
+    // A screen opened from the You sheet replaces the sheet's history slot: it is still a step forward.
+    const fromYou = action === 'REPLACE' && !!(state as { fromYou?: boolean } | null)?.fromYou;
+    if (action === 'PUSH' || fromYou) {
       stack.splice(++index.current, Infinity, entry);
     } else if (action === 'REPLACE' && index.current >= 0) {
       stack[index.current] = entry;

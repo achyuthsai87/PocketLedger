@@ -68,7 +68,7 @@ async function readyForEdgeCapture(page: Page) {
   await expect(main).toHaveJSProperty('scrollTop', 0);
 }
 
-test('You and its destinations keep the status area clear throughout navigation', async ({ page }) => {
+test('You and its destinations keep the status area clear until a page scrolls up beneath it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.addStyleTag({ content: ':root { --safe-top: 59px !important; }' });
   const main = page.locator('#main');
@@ -83,14 +83,22 @@ test('You and its destinations keep the status area clear throughout navigation'
   expect((await statusArea()).equals(before), 'You changed the status area').toBe(true);
   expect(await sheet.boundingBox()).toMatchObject({ y: 0, height: 780 });
   expect((await sheet.getByRole('button', { name: 'Done' }).boundingBox())!.y).toBeGreaterThanOrEqual(59);
-  await expect.poll(() => main.evaluate(el => el.getBoundingClientRect().top)).toBe(59);
+  // Pages run to the very top of the screen; their content starts below the status bar.
+  await expect.poll(() => main.evaluate(el => el.getBoundingClientRect().top)).toBe(0);
+  await expect(main).toHaveCSS('padding-top', '59px');
   await sheet.getByRole('link', { name: /^Settings/ }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
   await main.evaluate(el => { el.scrollTop = 120; });
   await expect.poll(() => main.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-  expect((await main.boundingBox())!.y).toBe(59);
-  expect((await statusArea()).equals(before), 'Settings changed the status area').toBe(true);
+  expect((await main.boundingBox())!.y).toBe(0);
+  // Scrolled content passes under the status bar, behind a frosted strip.
+  await expect(page.locator('.status-strip')).toBeVisible();
+  // (Compared by position: without backdrop blur the strip falls back to a solid colour.)
+  expect((await page.locator('#main h1').boundingBox())!.y).toBeLessThan(59);
+  await main.evaluate(el => { el.scrollTop = 0; });
+  await expect(page.locator('.status-strip')).toBeHidden();
+  expect((await statusArea()).equals(before), 'Settings at rest changed the status area').toBe(true);
 });
 
 test('You leaves the top edge unchanged when iOS reserves its own status bar', async ({ page }) => {

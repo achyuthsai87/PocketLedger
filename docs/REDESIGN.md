@@ -41,6 +41,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] Mockups part 4 · v0.38.0, decision 68 · Analytics period line, spending ring with a once-per-launch sweep.
 - [x] Long-press menus · v0.39.0, decision 69 · iOS-style menus on transactions and accounts; delete an account with its entries after a warning.
 - [x] Speed with large ledgers · v0.40.0, decision 70 · paged lists, deferred search, menus mounted only while open.
+- [x] Full screen and instant You links · v0.41.0, decision 71 · pages scroll under the status bar; You opens screens in one history step.
 - [x] Quality fixes · v0.33.2, decision 64 · One "Add" header link, names wrap instead of truncating, You sheet details wrap, themed checkboxes and radios, grey disabled buttons, "Backup & sync".
 - [x] Flicker · v0.33.1, decision 63 · No fade-in on screens; split screens preloaded so first open never shows "Loading…".
 - [x] Audit · v0.33.0, decision 62 · Date formatter reuse, forecast card bills and later entries, card opening in credit, reopened Add starts empty (back.spec flake), CSP, PDF Unicode font, failed-sync banner test, unused payment calendar removed.

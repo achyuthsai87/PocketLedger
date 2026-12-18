@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Info, Landmark, Scale, Settings as Cog, Tags, Trash2, UserRound } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useSync } from '@/app/sync';
-import { afterLayersSettle } from '@/app/backDismiss';
+import { afterLayersSettle, soleLayerSlot } from '@/app/backDismiss';
 import { ListLink, Page, SectionTitle, Sheet, StatusBadge } from '@/components/ui';
 import { useLastCopy } from '@/features/backup/status';
 import { checkBooks } from '@/domain/journal';
@@ -101,8 +101,16 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
     if (!href?.startsWith('#/') || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (pushing) return;
+    const go = () => void navigate(href.slice(1), { state: { fromYou: true, youParent: key } });
+    // Replace You's history slot with the screen in one step. Rewinding the slot first and pushing
+    // the screen after can take Safari seconds; the fallback keeps that path for unusual stacks.
+    if (soleLayerSlot()) {
+      void navigate(href.slice(1), { replace: true, state: { fromYou: true, youParent: key } });
+      setPushing(true);
+      return;
+    }
     setPushing(true);
-    afterLayersSettle(() => void navigate(href.slice(1), { state: { fromYou: true, youParent: key } }));
+    afterLayersSettle(go);
   };
   return (
     <Sheet open onClose={onClose} title="You" done fullScreen returning={returning} pushing={pushing}>

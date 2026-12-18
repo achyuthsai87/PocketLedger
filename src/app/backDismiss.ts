@@ -91,6 +91,15 @@ export function layersSettled() {
 }
 
 /**
+ * True when exactly one layer is open and the current history entry is its slot. A route opened
+ * from that layer can then replace the slot instead of waiting for it to be rewound first (which
+ * Safari can take seconds to do); Back still returns to the page the layer was opened on.
+ */
+export function soleLayerSlot() {
+  return active && expected === null && stack.length === 1 && marker() === 1 && depth === 1 && route === location.href;
+}
+
+/**
  * Run `fn` once the history slots of closed layers are gone, so a route pushed from inside a sheet
  * lands after the page the sheet was opened on and Back returns there.
  */
