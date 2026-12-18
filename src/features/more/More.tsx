@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router';
 import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Info, Landmark, Scale, Settings as Cog, Tags, Trash2, UserRound } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useSync } from '@/app/sync';
-import { afterLayersSettle, soleLayerSlot } from '@/app/backDismiss';
 import { trace } from '@/app/trace';
 import { ListLink, Page, SectionTitle, Sheet, StatusBadge } from '@/components/ui';
 import { useLastCopy } from '@/features/backup/status';
@@ -102,17 +101,11 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
     if (!href?.startsWith('#/') || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (pushing) return;
-    const go = () => void navigate(href.slice(1), { state: { fromYou: true, youParent: key } });
-    // Replace You's history slot with the screen in one step. Rewinding the slot first and pushing
-    // the screen after can take Safari seconds; the fallback keeps that path for unusual stacks.
-    trace('you', `open ${href} · ${soleLayerSlot() ? 'replace You slot' : 'wait for history first'}`);
-    if (soleLayerSlot()) {
-      void navigate(href.slice(1), { replace: true, state: { fromYou: true, youParent: key } });
-      setPushing(true);
-      return;
-    }
+    // Push the screen on top of You's own history entry. Back (the arrow or the iPhone edge swipe)
+    // then lands on that entry, whose snapshot shows You, and You is drawn there in place.
+    trace('you', `open ${href} on top of You`);
+    void navigate(href.slice(1), { state: { fromYou: true, youParent: key } });
     setPushing(true);
-    afterLayersSettle(go);
   };
   return (
     <Sheet open onClose={onClose} title="You" done fullScreen returning={returning} pushing={pushing}>

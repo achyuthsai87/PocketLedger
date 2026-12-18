@@ -21,3 +21,22 @@ test('screens open from the You sheet without waiting', async ({ page }) => {
   console.log(`[you-speed] ${test.info().project.name}: ${times.join(', ')} ms`);
   for (const t of times) expect(t).toBeLessThan(1500);
 });
+
+// A touch on a link is followed when the finger lifts (iPhone delays the click itself), exactly once,
+// and the screen sits on top of You's history entry so Back returns to You.
+test('a tapped link opens once and Back returns to You', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true });
+  const touch = await ctx.newPage();
+  await exploreSample(touch);
+  const sheet = await openYou(touch);
+  const before = await touch.evaluate(() => history.length);
+  await sheet.getByRole('link', { name: /^Settings/ }).tap();
+  await expect(touch.getByRole('button', { name: 'Back to You' })).toBeVisible();
+  expect(await touch.evaluate(() => history.length)).toBe(before + 1);
+  await touch.goBack();
+  await expect(touch.getByRole('dialog', { name: 'You' })).toBeVisible();
+  await expect(touch.getByRole('dialog', { name: 'You' })).toHaveCSS('transform', 'none');
+  await touch.goBack();
+  await expect(touch.getByRole('dialog', { name: 'You' })).toBeHidden();
+  await ctx.close();
+});
