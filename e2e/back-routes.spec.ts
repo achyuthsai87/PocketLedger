@@ -94,7 +94,8 @@ test('You and its destinations keep the status area clear until a page scrolls u
   expect((await main.boundingBox())!.y).toBe(0);
   // Scrolled content passes under the status bar, behind a frosted strip.
   await expect(page.locator('.status-strip')).toBeVisible();
-  expect((await statusArea()).equals(before), 'Settings content should show under the status bar').toBe(false);
+  // (Compared by position: without backdrop blur the strip falls back to a solid colour.)
+  expect((await page.locator('#main h1').boundingBox())!.y).toBeLessThan(59);
   await main.evaluate(el => { el.scrollTop = 0; });
   await expect(page.locator('.status-strip')).toBeHidden();
   expect((await statusArea()).equals(before), 'Settings at rest changed the status area').toBe(true);
