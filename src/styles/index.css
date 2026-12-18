@@ -68,9 +68,9 @@
 [data-theme=dark] .tone-grey { --tone-bg: #2c2833; --tone-ink: #aba5b8; --tone-dot: #5a5568; }
 
 @layer base {
-  /* --vp-gap: the iOS 26 viewport shortfall measured in index.html (0 elsewhere). */
-  html { height: calc(100% + var(--vp-gap, 0px)); }
-  body, #root { height: 100%; }
+  html, body, #root { height: 100%; }
+  /* iOS 26 short page box (see index.html): the app takes the screen's height instead. */
+  :root[data-ios-full] { height: var(--app-h); }
   /* A long press can land on a newly mounted portal while the finger is down. */
   body, body * {
     -webkit-user-select: none;
@@ -156,9 +156,11 @@
 
 /* Full screen: pages start below the status bar but scroll up under it, behind a thin frosted strip. */
 .app-frame { overflow: clip; }
-/* Overlays reach the real bottom edge, past the short iOS 26 viewport. */
-.fixed.inset-0 { bottom: calc(-1 * var(--vp-gap, 0px)); }
-.dock { bottom: calc(max(14px, env(safe-area-inset-bottom) - 6px) - var(--vp-gap, 0px)) !important; }
+/* iOS 26 short page box: overlays, the tab bar and toasts are placed from the top by the screen's
+   height, never from the window's bottom, which iOS moves between two heights. */
+:root[data-ios-full] .fixed.inset-0 { bottom: auto; height: var(--app-h); }
+:root[data-ios-full] .dock { bottom: auto !important; top: calc(var(--app-h) - 70px - max(14px, env(safe-area-inset-bottom) - 6px)); }
+:root[data-ios-full] .toaster { bottom: auto !important; top: calc(var(--app-h) - env(safe-area-inset-bottom) - 112px); transform: translateY(-100%); }
 #main { padding-top: var(--safe-top); }
 .app-frame > nav { padding-top: calc(1rem + var(--safe-top)); }
 .status-strip { position: fixed; inset: 0 0 auto; height: var(--safe-top); z-index: 35; pointer-events: none; background: var(--bg); visibility: hidden; }

@@ -82,7 +82,7 @@ function header() {
   const standalone = (navigator as { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches;
   lines.push(`PocketLedger ${__APP_VERSION__} · ${new Date().toISOString()}`);
   lines.push(`${navigator.userAgent}`);
-  lines.push(`screen ${screen.width}x${screen.height} @${devicePixelRatio} · viewport ${innerWidth}x${innerHeight} · ${standalone ? 'installed app' : 'browser tab'} · iOS gap fix ${getComputedStyle(document.documentElement).getPropertyValue('--vp-gap') || 'none'}`);
+  lines.push(`screen ${screen.width}x${screen.height} @${devicePixelRatio} · viewport ${innerWidth}x${innerHeight} · ${standalone ? 'installed app' : 'browser tab'} · iOS full-screen fix ${document.documentElement.hasAttribute('data-ios-full') ? 'on' : 'off'}`);
   lines.push(`motion ${document.documentElement.dataset.motion ?? 'system'} · theme ${document.documentElement.dataset.theme ?? '?'}`);
   lines.push(geometry());
   lines.push('   ms   kind       detail');
@@ -101,7 +101,7 @@ export function geometry() {
   const app = document.getElementById('root')?.getBoundingClientRect();
   const vv = window.visualViewport;
   return `geometry · theme ${root.dataset.theme} · screen ${screen.height} · inner ${innerHeight} · client ${root.clientHeight} · visual ${vv ? Math.round(vv.height) + '@' + Math.round(vv.offsetTop) : '?'}`
-    + ` · safe top/bottom ${safe} · gap ${getComputedStyle(root).getPropertyValue('--vp-gap') || 'none'}`
+    + ` · safe top/bottom ${safe} · app-h ${root.style.getPropertyValue('--app-h') || 'off'}`
     + ` · app ${app ? Math.round(app.top) + '..' + Math.round(app.bottom) : '?'} · dock ${dock ? Math.round(dock.top) + '..' + Math.round(dock.bottom) : 'none'}`;
 }
 
