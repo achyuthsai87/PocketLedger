@@ -1,6 +1,6 @@
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { useSessionState } from '@/app/sessionState';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { Check, Search, SlidersHorizontal, SearchX } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, EmptyState, Page, Sheet } from '@/components/ui';
@@ -74,8 +74,10 @@ export function Activity() {
     const r = parseMoneyInput(s, cur, L.settings.locale);
     return r.ok ? r.minor : null;
   };
+  // Typing stays instant; the list catches up a moment later.
+  const query = useDeferredValue(q);
   const items = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = query.trim().toLowerCase();
     return all.filter((i) => {
       if (!matchesType(i, type)) return false;
       if (needle && !i.search.includes(needle)) return false;
@@ -89,7 +91,7 @@ export function Activity() {
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, q, type, categoryId, from, to, min, max]);
+  }, [all, query, type, categoryId, from, to, min, max]);
   const activeFilters = [accountId, categoryId, from || to, min, max].filter(Boolean).length;
   const groups = together ? [...new Set(items.map(i => i.currency))].map(c => items.filter(i => i.currency === c)) : [items];
   const summaries = groups.map(listTotals).filter(t => t !== null);
@@ -164,7 +166,7 @@ export function Activity() {
         </dl>
       ))}
       <p className="sr-only" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
-      {items.length ? <TxList items={items} swipe /> : (
+      {items.length ? <TxList items={items} swipe pageKey="activity" /> : (
         <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}
           action={all.length && (q || type !== 'all' || activeFilters) ? (
             <button type="button" className="btn" onClick={() => { setQ(''); setType('all'); clear(); }}>Show all transactions</button>

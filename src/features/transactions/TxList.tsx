@@ -72,11 +72,33 @@ export function TxRow({ item }: { item: ActivityItem }) {
   );
 }
 
+/** Rows drawn at first, and added each time the end of the list comes near. */
+const PAGE = 60;
+/** How many rows each list had drawn, kept while the app is open, so coming back restores the same depth. */
+const drawn = new Map<string, number>();
+
+/** Draw `items` a page at a time: thousands of rows at once froze the screen for seconds. */
+function usePaged(total: number, key: string | undefined) {
+  const [count, setCount] = useState(() => Math.max(PAGE, (key && drawn.get(key)) || 0));
+  const end = useRef<HTMLDivElement>(null);
+  const more = count < total;
+  useEffect(() => { if (key) drawn.set(key, count); }, [key, count]);
+  useEffect(() => {
+    const el = end.current;
+    if (!more || !el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setCount((c) => c + PAGE); }, { rootMargin: '1200px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [more, count]);
+  return { count, more, end, showAll: () => setCount(total) };
+}
+
 /** Rows grouped under date headings, each day in its own card with the day's net beside the date. */
-export function TxList({ items, limit, dated = true, swipe = false }: { swipe?: boolean; items: ActivityItem[]; limit?: number; dated?: boolean }) {
+export function TxList({ items, limit, dated = true, swipe = false, pageKey }: { swipe?: boolean; items: ActivityItem[]; limit?: number; dated?: boolean; pageKey?: string }) {
   const fmt = useFmt();
   const { today } = useLedger();
-  const shown = limit ? items.slice(0, limit) : items;
+  const { count, more, end, showAll } = usePaged(items.length, pageKey);
+  const shown = items.slice(0, limit ?? count);
   if (!dated) return <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{shown.map((it) => <TxRow key={it.key} item={it} />)}</div>;
   const groups: [string, ActivityItem[]][] = [];
   for (const it of shown) {
@@ -100,6 +122,11 @@ export function TxList({ items, limit, dated = true, swipe = false }: { swipe?: 
           </section>
         );
       })}
+      {!limit && more && (
+        <div ref={end} className="flex justify-center py-4">
+          <button type="button" className="btn btn-ghost text-accent" onClick={showAll}>Show all {items.length} entries</button>
+        </div>
+      )}
     </div>
   );
 }

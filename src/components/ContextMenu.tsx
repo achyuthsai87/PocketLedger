@@ -89,10 +89,13 @@ export function useContextMenu(build: () => MenuGroups, opts: { label: string; o
   };
 
   const close = useCallback(() => setOpen(null), []);
-  const menu = createPortal(
-    <AnimatePresence>{open && <MenuLayer key="menu" open={open} close={close} onPreview={opts.onPreview} />}</AnimatePresence>,
+  // Mounted only while open or closing: a list of thousands of rows must not carry a portal each.
+  const [mounted, setMounted] = useState(false);
+  if (open && !mounted) setMounted(true);
+  const menu = mounted ? createPortal(
+    <AnimatePresence onExitComplete={() => setMounted(false)}>{open && <MenuLayer key="menu" open={open} close={close} onPreview={opts.onPreview} />}</AnimatePresence>,
     document.body,
-  );
+  ) : null;
   return { trigger, menu };
 }
 

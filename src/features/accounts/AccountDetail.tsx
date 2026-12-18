@@ -237,7 +237,7 @@ export function AccountDetail() {
       </Card>
 
       <Card title="Activity">
-        {items.length ? <TxList items={items} /> : <p className="muted text-sm">No entries for this account yet.</p>}
+        {items.length ? <TxList items={items} pageKey={`account:${acc.id}`} /> : <p className="muted text-sm">No entries for this account yet.</p>}
       </Card>
 
       <div className="flex flex-wrap gap-2">
