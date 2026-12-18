@@ -262,7 +262,7 @@
 .dock-tab[aria-current] svg { transform: scale(1.06); }
 @supports selector(:has(*)) {
   .dock-tab[aria-current] { background: transparent; }
-  .dock:has([aria-current])::before, .dock[data-sliding]::before {
+  .dock:has([aria-current])::before, .dock[data-pressed]::before, .dock[data-sliding]::before {
     content: '';
     position: absolute;
     inset: 5px auto 5px 6px;
@@ -271,12 +271,21 @@
     background: var(--selection);
     box-shadow: inset 0 1px 1px rgb(255 255 255 / 35%);
     transform: translateX(var(--offset, 0%));
-    transition: transform 340ms cubic-bezier(.22,.85,.28,1.08);
+    transition: transform 300ms cubic-bezier(.2,.88,.3,1.1);
     pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .dock[data-pressed]::before {
+      transform: translateX(var(--press-offset)) scale(1.08, 1.04);
+      transition: transform 180ms ease-out 100ms;
+    }
   }
   .dock[data-sliding]::before {
     transform: translateX(var(--slide)) scale(1.08, 1.04);
     transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dock[data-sliding]::before { transform: translateX(var(--slide)); }
   }
   .dock[data-sliding] .dock-tab { color: var(--ink2); font-weight: 500; }
   .dock[data-sliding] .dock-tab svg { transform: none; }

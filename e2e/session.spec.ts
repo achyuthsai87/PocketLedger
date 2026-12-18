@@ -122,3 +122,43 @@ test('dock slide previews before release, crosses Add safely and cancels outside
   await dock.locator('button').click();
   await expect(page.getByRole('dialog')).toBeVisible();
 });
+
+test('dock hold expands and a burst of moves paints only the latest position', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await exploreSample(page);
+  const dock = page.locator('.dock');
+  const home = dock.locator('a').first();
+  await home.evaluate(el => el.addEventListener('pointerdown', event => {
+    el.setAttribute('data-test-pointer', String((event as PointerEvent).pointerId));
+  }, { once: true }));
+  await home.hover();
+  await page.mouse.down();
+  await expect.poll(() => dock.evaluate(el =>
+    new DOMMatrix(getComputedStyle(el, '::before').transform).a
+  )).toBeGreaterThan(1.05);
+  const writes = await dock.evaluate(async el => {
+    const source = el.querySelector('a')!;
+    const pointerId = Number(source.getAttribute('data-test-pointer'));
+    const rect = source.getBoundingClientRect();
+    let painted = 0;
+    const observer = new MutationObserver(records => { painted += records.length; });
+    observer.observe(el, { attributes: true, attributeFilter: ['style'] });
+    for (let i = 1; i <= 120; i++) {
+      source.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, pointerId, clientY: rect.y + 20,
+        clientX: rect.x + rect.width * (0.5 + i / 80),
+      }));
+    }
+    const synchronous = observer.takeRecords().length;
+    await new Promise(requestAnimationFrame);
+    painted += observer.takeRecords().length;
+    observer.disconnect();
+    return { synchronous, painted, offset: parseFloat(el.style.getPropertyValue('--slide')) };
+  });
+  expect(writes.synchronous).toBe(0);
+  expect(writes.painted).toBe(1);
+  expect(writes.offset).toBeCloseTo(150, 0);
+  await page.mouse.up();
+  await expect(dock).not.toHaveAttribute('data-sliding');
+  await expect(dock.locator('[aria-current]')).toHaveText('Home');
+});
