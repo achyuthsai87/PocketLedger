@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { trace } from './trace';
 
 type Layer = { close: () => void; guarded: boolean };
 const stack: Layer[] = [];
@@ -24,6 +25,7 @@ function reconcile() {
   if (depth > stack.length) {
     // Serialize programmatic traversals. A new picker may open before this POP.
     expected = stack.length;
+    trace('layers', `rewind ${depth} -> ${expected} slots`);
     history.go(expected - depth);
     return;
   }
@@ -52,6 +54,7 @@ function onPop(event: PopStateEvent) {
     return;
   }
   const top = stack[stack.length - 1]!;
+  trace('layers', `Back closes the top layer (${stack.length} open)`);
   // A pending write or a discard decision keeps the form open. Restore its
   // slot immediately, before a confirmation gets its own Back step.
   if (top.guarded) reconcile();
@@ -103,11 +106,19 @@ export function soleLayerSlot() {
  * Run `fn` once the history slots of closed layers are gone, so a route pushed from inside a sheet
  * lands after the page the sheet was opened on and Back returns there.
  */
-export function afterLayersSettle(fn: () => void, frames = 40) {
-  const tick = (left: number) => {
-    if (layersSettled() || left <= 0) fn();
-    else requestAnimationFrame(() => tick(left - 1));
+export function afterLayersSettle(fn: () => void, maxMs = 3000) {
+  // Wait for the real history step: iPhone Safari can take far longer than a few frames, and a route
+  // pushed before it lands is then undone by it, sending Back somewhere else. The cap is a last resort.
+  const begun = performance.now();
+  const until = begun + maxMs;
+  const tick = () => {
+    const settled = layersSettled();
+    if (settled || performance.now() >= until) {
+      trace('settle', `${settled ? 'settled' : 'GAVE UP waiting'} after ${(performance.now() - begun).toFixed(0)}ms`);
+      fn();
+    }
+    else requestAnimationFrame(tick);
   };
   // Give React a commit to remove the closed layer first.
-  requestAnimationFrame(() => tick(frames));
+  requestAnimationFrame(tick);
 }

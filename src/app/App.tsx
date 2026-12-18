@@ -33,6 +33,7 @@ import { UpdatePrompt } from './UpdatePrompt';
 import { ReminderPopup } from './ReminderPopup';
 import { UpdateProvider } from './updates';
 import { SyncProvider } from './sync';
+import { trace, tracing } from './trace';
 import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from './splash';
 import { isBackState, pathOfHash, ScrollMemory, shouldRestore } from './scrollMemory';
 
@@ -190,6 +191,11 @@ function Shell() {
     const previous = lastLocation.current;
     lastLocation.current = loc;
     if (previous.key === loc.key) return;
+    trace('route', `${navType} ${previous.pathname} -> ${loc.pathname}${(loc.state as { fromYou?: boolean } | null)?.fromYou ? ' (from You)' : ''}`);
+    if (tracing()) {
+      const t = performance.now();
+      requestAnimationFrame(() => requestAnimationFrame(() => trace('drawn', `${loc.pathname} on screen after ${(performance.now() - t).toFixed(0)}ms`)));
+    }
     if (youOpen) closeSheet();
     else if (navType === 'POP' && previous.state?.youParent === loc.key) {
       openSheet({ kind: 'you', returning: true });

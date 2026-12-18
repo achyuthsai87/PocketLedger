@@ -1,6 +1,7 @@
 import { clearSessionState } from '@/app/sessionState';
 import { useAction } from '@/app/useAction';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { clearTrace, onTrace, setTracing, traceLines, traceText, tracing } from '@/app/trace';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Archive, ArchiveRestore, Bell, CalendarDays, ChevronRight, Coins, DatabaseBackup, Globe, Lock, UserRound, Download, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -141,7 +142,7 @@ function SettingsSection({ id }: { id: SectionId }) {
           {sel('lead', 'Payment “due soon” warning', s.reminderLeadDays, [1, 2, 3, 5, 7, 10, 14].map((d) => [d, `${d} day${d > 1 ? 's' : ''} before`]), (v) => void save({ reminderLeadDays: Number(v) }), 'Reminders appear in the app when you open it.')}
         </Card>
       )}
-      {id === 'updates' && <UpdatesCard titled={false} />}
+      {id === 'updates' && <><UpdatesCard titled={false} /><TraceCard /></>}
     </Page>
   );
 }
@@ -213,6 +214,40 @@ function UpdatesCard({ titled = true }: { titled?: boolean }) {
           : <><RefreshCw className={`size-4 ${u.checking ? 'animate-spin' : ''}`} aria-hidden />{u.checking ? 'Checking…' : 'Check for updates'}</>}
       </button>
       {!u.supported && <p className="muted mt-2 text-[13px]">Update checks need the installed app (or the website in a normal browser tab).</p>}
+    </Card>
+  );
+}
+
+/** Diagnostic log for problems seen only on a phone: record, reproduce, then share the text. */
+function TraceCard() {
+  const { toast } = useUI();
+  const on = useSyncExternalStore(onTrace, tracing);
+  const count = useSyncExternalStore(onTrace, () => traceLines().length);
+  const share = async () => {
+    const text = traceText();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'PocketLedger diagnostic log', text });
+        return;
+      }
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Log copied');
+    } catch {
+      toast('Couldn’t copy the log.', { tone: 'error' });
+    }
+  };
+  return (
+    <Card title="Diagnostic log">
+      <Switch label="Record a diagnostic log" hint="Logs taps, screen changes, sheets, slow frames and the pull-down gesture on this device. No amounts, names or notes." checked={on} onChange={setTracing} />
+      <p className="muted mt-2 text-[13px]" aria-live="polite">{on ? `Recording · ${count} lines. Do what goes wrong, then come back here.` : count ? `${count} lines kept.` : 'Turn it on, do what goes wrong, then share the log.'}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="btn btn-primary" disabled={!count} onClick={() => void share()}>Share or copy log</button>
+        <button type="button" className="btn" disabled={!count} onClick={() => { clearTrace(); toast('Log cleared'); }}>Clear</button>
+      </div>
     </Card>
   );
 }

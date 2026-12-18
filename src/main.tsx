@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import App from './app/App';
 import './styles/index.css';
 import { snapshotBeforeUpgrade } from './data/upgradeSnapshot';
+import { initTrace } from './app/trace';
+
+initTrace();
 
 // Keep browser menus and text selection inside editors, including in sheet portals.
 // Let events bubble so app gestures such as transaction options still run.
