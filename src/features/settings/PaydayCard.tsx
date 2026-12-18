@@ -23,7 +23,7 @@ const ORDER: PayFrequency[] = ['monthly', 'twice_monthly', 'every_2_weeks', 'wee
 const DAYS: [number, string][] = [...Array.from({ length: 30 }, (_, i) => [i + 1, String(i + 1)] as [number, string]), [31, 'Last day']];
 
 /** When you're paid. Safe to spend then has to last only until payday; pay is never counted before it's recorded. */
-export function PaydayCard() {
+export function PaydayCard({ titled = true }: { titled?: boolean } = {}) {
   const L = useLedger();
   const fmt = useFmt();
   const { toast } = useUI();
@@ -54,7 +54,7 @@ export function PaydayCard() {
   };
 
   return (
-    <Card title="Payday">
+    <Card title={titled ? 'Payday' : undefined}>
       <p className="muted -mt-1 mb-3 text-[14px]">Safe to spend makes your money last until payday. Your pay is never counted before you record it.</p>
       <fieldset>
         <legend className="sr-only">How often you’re paid</legend>
@@ -103,7 +103,7 @@ export function PaydayCard() {
 }
 
 /** Money you always keep in checking and cash. Held back last, so Safe to spend never offers it. */
-export function CushionCard() {
+export function CushionCard({ titled = true }: { titled?: boolean } = {}) {
   const L = useLedger();
   const { toast } = useUI();
   const cur = L.base;
@@ -130,7 +130,7 @@ export function CushionCard() {
     }
   };
   return (
-    <Card title="Cushion">
+    <Card title={titled ? 'Cushion' : undefined}>
       <p className="muted -mt-1 mb-3 text-[14px]">An amount you always want to keep in checking and cash, for surprises. Safe to spend holds it back, so it never tells you to spend it. Leave it empty for none.</p>
       <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div className="flex-1"><MoneyField id="cushion" label={`Cushion in ${cur}`} value={value} onChange={setValue} currency={cur} error={error || undefined} /></div>

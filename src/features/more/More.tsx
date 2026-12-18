@@ -1,4 +1,3 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Info, Landmark, Scale, Settings as Cog, Tags, Trash2, UserRound } from 'lucide-react';
@@ -6,8 +5,7 @@ import { useFmt, useLedger } from '@/app/ledger';
 import { useSync } from '@/app/sync';
 import { afterLayersSettle } from '@/app/backDismiss';
 import { FROM_YOU, ListLink, Page, SectionTitle, Sheet, StatusBadge } from '@/components/ui';
-import { getDb } from '@/data/db';
-import { getMeta } from '@/data/repo';
+import { useLastCopy } from '@/features/backup/status';
 import { checkBooks } from '@/domain/journal';
 import { dueOccurrences } from '@/domain/recurring';
 import { paymentRequired, upcomingPayments } from '@/domain/debt';
@@ -21,18 +19,8 @@ import { ACCOUNT_TYPES } from '@/domain/types';
 function YouContent() {
   const L = useLedger();
   const fmt = useFmt();
-  const last = useLiveQuery(async () => {
-    const db = getDb();
-    const [a, b] = await Promise.all([getMeta<string>(db, 'lastBackup:json'), getMeta<string>(db, 'lastBackup:json-encrypted')]);
-    return [a, b].filter(Boolean).sort().pop() ?? null;
-  }, []);
   const cloud = useSync();
-  // The latest of: a file you saved, a Drive backup, a sheet sync (whichever is newest).
-  const newest = [
-    last ? { at: last, what: 'Backup' } : null,
-    cloud.drive?.lastSuccessAt ? { at: cloud.drive.lastSuccessAt, what: 'Drive backup' } : null,
-    cloud.sync?.lastSuccessAt ? { at: cloud.sync.lastSuccessAt, what: 'Synced' } : null,
-  ].filter((x): x is { at: string; what: string } => !!x).sort((x, y) => x.at.localeCompare(y.at)).pop();
+  const newest = useLastCopy();
   const backupDetail = newest ? `${newest.what} ${fmt.date(newest.at.slice(0, 10), 'short')}` : cloud.connection ? 'Not synced yet' : 'Never backed up';
   const open = L.state.accounts.filter((a) => !a.isArchived);
   const cards = open.filter((a) => a.accountType === 'credit_card').length;

@@ -1,16 +1,17 @@
 import { clearSessionState } from '@/app/sessionState';
 import { useAction } from '@/app/useAction';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Archive, ArchiveRestore, ChevronRight, Download, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Bell, CalendarDays, ChevronRight, Coins, DatabaseBackup, Globe, Lock, UserRound, Download, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { useUpdates } from '@/app/updates';
-import { Card, EmptyState, Field, HeaderAdd, Page, SectionTitle, Segmented, StatusBadge, Switch } from '@/components/ui';
+import { Card, EmptyState, Field, HeaderAdd, ListLink, Page, SectionTitle, Segmented, StatusBadge, Switch } from '@/components/ui';
 import { categoryTone } from '@/components/categoryTone';
 import { CushionCard, PaydayCard } from './PaydayCard';
-import { FileBackupCard } from '@/features/backup/FileBackupCard';
-import { SyncStatusPanel } from '@/features/backup/status';
+import { SYNC_LABEL } from '@/features/backup/status';
+import { useSync } from '@/app/sync';
+import { describePaySchedule, readCushions, readPaySchedule } from '@/domain/payday';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { clearUpgradeSnapshot } from '@/data/upgradeSnapshot';
@@ -32,7 +33,73 @@ function zones(): string[] {
   }
 }
 
+type SectionId = 'name' | 'currency' | 'region' | 'payday' | 'cushion' | 'reminders' | 'updates';
+const SECTION_TITLE: Record<SectionId, string> = {
+  name: 'Your name', currency: 'Currency', region: 'Dates and numbers', payday: 'Payday', cushion: 'Cushion',
+  reminders: 'Due soon warning', updates: 'App updates',
+};
+
+/** Settings is a list of rows, as in the mockup; each row opens its own page (`?section=`). */
 export function Settings() {
+  const [search] = useSearchParams();
+  const section = search.get('section') as SectionId | null;
+  return section && section in SECTION_TITLE ? <SettingsSection id={section} /> : <SettingsIndex />;
+}
+
+function SettingsIndex() {
+  const L = useLedger();
+  const fmt = useFmt();
+  const { toast } = useUI();
+  const s = L.settings;
+  const sync = useSync();
+  const save = async (patch: Partial<S>) => {
+    try {
+      await repo.updateSettings(getDb(), patch);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Couldn’t save that setting.', { tone: 'error' });
+    }
+  };
+  const pay = readPaySchedule(s.payday);
+  const cushion = readCushions(s.cushions)[L.base] ?? 0;
+  const currencyName = (() => {
+    try { return new Intl.DisplayNames([s.locale], { type: 'currency' }).of(L.base) ?? L.base; } catch { return L.base; }
+  })();
+  const sample = fmt.money(123456, L.base).replace(/^[^\d]*/, '');
+  const mode = s.tracking?.mode === 'separate' ? 'Separate currencies' : s.tracking?.mode === 'together' ? 'Currencies together' : currencyName;
+  const syncText = sync.connection ? SYNC_LABEL[sync.syncStatus].text : 'Off';
+  const row = (id: SectionId, icon: ReactNode, sub: ReactNode, detail?: ReactNode) =>
+    <ListLink to={`/settings?section=${id}`} icon={icon} label={SECTION_TITLE[id]} sub={sub} detail={detail} />;
+  return (
+    <Page title="Settings" back="/more">
+      <SectionTitle title="Money" />
+      <Card>
+        {row('currency', <Coins className="size-5" aria-hidden />, `${mode} · ${sample}`, <span className="font-semibold text-ink">{L.base}</span>)}
+        {row('payday', <CalendarDays className="size-5" aria-hidden />, pay ? describePaySchedule(pay, (d) => fmt.date(d, 'weekdayName')) : 'Not set: Safe to spend runs to month end')}
+        {row('cushion', <Lock className="size-5" aria-hidden />, 'Kept out of Safe to spend', <span className="font-semibold text-ink tnum">{cushion ? fmt.money(cushion, L.base, { whole: cushion % 100 === 0 }) : 'None'}</span>)}
+        {row('region', <Globe className="size-5" aria-hidden />, `${s.locale} · ${s.timeZone.replace(/_/g, ' ')}`)}
+      </Card>
+      <SectionTitle title="Reminders" />
+      <Card>
+        {row('reminders', <Bell className="size-5" aria-hidden />, `${s.reminderLeadDays} day${s.reminderLeadDays === 1 ? '' : 's'} before · shown in the app`)}
+      </Card>
+      <SectionTitle title="Look" />
+      <Card>
+        <p className="muted mb-2 text-[14px]">Appearance</p>
+        <Segmented label="Theme" value={s.theme} onChange={(v) => void save({ theme: v })} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+        <div className="mt-2"><Switch label="Reduce motion" hint="Fewer animations, whatever the device says" checked={s.reducedMotion === 'reduce'} onChange={(v) => void save({ reducedMotion: v ? 'reduce' : 'system' })} /></div>
+      </Card>
+      <SectionTitle title="You and your data" />
+      <Card>
+        {row('name', <UserRound className="size-5" aria-hidden />, s.ownerName?.trim() || 'Used to greet you')}
+        <ListLink to="/backup" icon={<DatabaseBackup className="size-5" aria-hidden />} label="Backup & sync" sub={sync.connection ? `Sheet sync: ${syncText}` : 'Sheet sync and Drive backups are off'} />
+        {row('updates', <RefreshCw className="size-5" aria-hidden />, `Version ${__APP_VERSION__}`)}
+      </Card>
+      <p className="muted flex gap-2 px-1 text-[14px]"><Lock className="mt-0.5 size-4 flex-none" aria-hidden />The cushion is money Safe to spend never offers you. Leave it empty to turn it off.</p>
+    </Page>
+  );
+}
+
+function SettingsSection({ id }: { id: SectionId }) {
   const L = useLedger();
   const { toast } = useUI();
   const s = L.settings;
@@ -43,56 +110,43 @@ export function Settings() {
       toast(e instanceof Error ? e.message : 'Couldn’t save that setting.', { tone: 'error' });
     }
   };
-  const [search] = useSearchParams();
-  const section = search.get('section');
-  useEffect(() => {
-    if (section) document.getElementById(section)?.scrollIntoView({ block: 'start' });
-  }, [section]);
   const tzs = zones();
-  const sel = (id: string, label: string, value: string | number, options: [string | number, string][], onChange: (v: string) => void, hint?: string) => (
-    <Field label={label} htmlFor={id} hint={hint}>
-      <select id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+  const sel = (fid: string, label: string, value: string | number, options: [string | number, string][], onChange: (v: string) => void, hint?: string) => (
+    <Field label={label} htmlFor={fid} hint={hint}>
+      <select id={fid} className="input" value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
     </Field>
   );
   return (
-    <Page title="Settings" back="/more">
-      <NameCard />
-      <SectionTitle title="Money" />
-      <Card><CurrencySetup key={JSON.stringify(s.tracking)} initial={s.tracking} /></Card>
-      <Card>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {sel('locale', 'Number and date format', s.locale, [...new Set([s.locale, ...LOCALES])].map((l) => [l, l]), (v) => void save({ locale: v }))}
-          {tzs.length
-            ? sel('tz', 'Time zone', s.timeZone, [...new Set([s.timeZone, ...tzs])].map((z) => [z, z.replace(/_/g, ' ')]), (v) => void save({ timeZone: v }), `Decides what “today” is. This device: ${deviceTimeZone()}.`)
-            : <Field label="Time zone" htmlFor="tz"><input id="tz" className="input" defaultValue={s.timeZone} onBlur={(e) => void save({ timeZone: e.target.value })} /></Field>}
-          {sel('week', 'Weeks start on', s.weekStartsOn, [[0, 'Sunday'], [1, 'Monday'], [6, 'Saturday']], (v) => void save({ weekStartsOn: Number(v) }))}
-          {sel('month', 'Months start on day', s.monthStartDay, Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)] as [number, string]), (v) => void save({ monthStartDay: Number(v) }), 'Reports and budgets use this. Safe to spend follows your payday below.')}
-        </div>
-      </Card>
-      <div id="payday" className="scroll-mt-4"><CurrencySwitch /><PaydayCard key={L.base} /></div>
-      <CushionCard key={L.base} />
-      <SectionTitle title="Reminders" />
-      <Card>
-        {sel('lead', 'Payment “due soon” warning', s.reminderLeadDays, [1, 2, 3, 5, 7, 10, 14].map((d) => [d, `${d} day${d > 1 ? 's' : ''} before`]), (v) => void save({ reminderLeadDays: Number(v) }), 'Reminders appear in the app when you open it.')}
-      </Card>
-      <SectionTitle title="Look" />
-      <Card>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {sel('theme', 'Theme', s.theme, [['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']], (v) => void save({ theme: v as S['theme'] }))}
-          {sel('motion', 'Motion', s.reducedMotion, [['system', 'Match device'], ['reduce', 'Reduce motion']], (v) => void save({ reducedMotion: v as S['reducedMotion'] }))}
-        </div>
-      </Card>
-      <SectionTitle title="Your data" />
-      <Card title="Backup & sync"><SyncStatusPanel showLink /></Card>
-      <FileBackupCard />
-      <UpdatesCard />
+    <Page title={SECTION_TITLE[id]} back="/settings">
+      {id === 'name' && <NameCard titled={false} />}
+      {id === 'currency' && <><Card><CurrencySetup key={JSON.stringify(s.tracking)} initial={s.tracking} /></Card><CurrencySwitch /></>}
+      {id === 'region' && (
+        <Card>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {sel('locale', 'Number and date format', s.locale, [...new Set([s.locale, ...LOCALES])].map((l) => [l, l]), (v) => void save({ locale: v }))}
+            {tzs.length
+              ? sel('tz', 'Time zone', s.timeZone, [...new Set([s.timeZone, ...tzs])].map((z) => [z, z.replace(/_/g, ' ')]), (v) => void save({ timeZone: v }), `Decides what “today” is. This device: ${deviceTimeZone()}.`)
+              : <Field label="Time zone" htmlFor="tz"><input id="tz" className="input" defaultValue={s.timeZone} onBlur={(e) => void save({ timeZone: e.target.value })} /></Field>}
+            {sel('week', 'Weeks start on', s.weekStartsOn, [[0, 'Sunday'], [1, 'Monday'], [6, 'Saturday']], (v) => void save({ weekStartsOn: Number(v) }))}
+            {sel('month', 'Months start on day', s.monthStartDay, Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)] as [number, string]), (v) => void save({ monthStartDay: Number(v) }), 'Reports and budgets use this. Safe to spend follows your payday.')}
+          </div>
+        </Card>
+      )}
+      {id === 'payday' && <><CurrencySwitch /><PaydayCard key={L.base} titled={false} /></>}
+      {id === 'cushion' && <><CurrencySwitch /><CushionCard key={L.base} titled={false} /></>}
+      {id === 'reminders' && (
+        <Card>
+          {sel('lead', 'Payment “due soon” warning', s.reminderLeadDays, [1, 2, 3, 5, 7, 10, 14].map((d) => [d, `${d} day${d > 1 ? 's' : ''} before`]), (v) => void save({ reminderLeadDays: Number(v) }), 'Reminders appear in the app when you open it.')}
+        </Card>
+      )}
+      {id === 'updates' && <UpdatesCard titled={false} />}
     </Page>
   );
 }
 
-export function NameCard() {
+export function NameCard({ titled = true }: { titled?: boolean } = {}) {
   const L = useLedger();
   const { toast } = useUI();
   const [name, setName] = useState(L.settings.ownerName ?? '');
@@ -114,7 +168,7 @@ export function NameCard() {
     }
   };
   return (
-    <Card title="You">
+    <Card title={titled ? 'You' : undefined}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Field label="Your name" htmlFor="owner-name" hint="Used to greet you in the app. Kept on this device and in your backups.">
           <div className="flex gap-2">
@@ -128,7 +182,7 @@ export function NameCard() {
 }
 
 /** One button: Check for updates → (update found) Update now → Updating…, then the app reloads. */
-function UpdatesCard() {
+function UpdatesCard({ titled = true }: { titled?: boolean }) {
   const u = useUpdates();
   const fmt = useFmt();
   const { toast } = useUI();
@@ -150,7 +204,7 @@ function UpdatesCard() {
     : checked ? `Last checked ${checked}.`
     : 'Updating keeps all your data and settings; nothing is re-entered.';
   return (
-    <Card title="App updates" action={u.ready ? <StatusBadge tone="warn">Update ready</StatusBadge> : undefined}>
+    <Card title={titled ? 'App updates' : undefined} action={u.ready ? <StatusBadge tone="warn">Update ready</StatusBadge> : undefined}>
       <p className="text-sm">PocketLedger version {__APP_VERSION__}</p>
       <p className="muted mt-1 text-[13px]" aria-live="polite">{status}</p>
       <button type="button" className={`btn mt-3 ${u.ready ? 'btn-primary' : ''}`} disabled={u.checking || u.applying} onClick={() => void press()}>

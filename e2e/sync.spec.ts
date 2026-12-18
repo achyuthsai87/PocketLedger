@@ -32,7 +32,7 @@ async function google(target: Page | BrowserContext, script: FakeScript) {
 }
 
 async function connect(page: Page) {
-  await page.goto('/#/backup');
+  await page.goto('/#/backup?section=google');
   await page.getByLabel('Web app URL').fill(SCRIPT_URL);
   await page.getByLabel('Secret', { exact: true }).fill(SECRET);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -47,13 +47,15 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
 
   await page.goto('/#/settings');
   await expect(page.getByText(/sync and Drive backups are off/)).toBeVisible();
+  await page.getByRole('link', { name: /^Your name/ }).click();
   await page.getByLabel('Your name').fill('Sai');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved. Hi, Sai!')).toBeVisible();
+  await page.goto('/#/settings?section=updates');
   await expect(page.getByRole('button', { name: 'Check for updates' })).toBeVisible();
 
   // First time: the app generates the secret; you put it in Script properties as PL_SECRET.
-  await page.goto('/#/backup');
+  await page.goto('/#/backup?section=google');
   await page.getByLabel('Web app URL').fill(SCRIPT_URL);
   await page.getByRole('button', { name: /Generate a secret/ }).click();
   const secret = (await page.getByLabel('New secret', { exact: true }).textContent()) ?? '';
@@ -102,7 +104,7 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   expect(rows(script, 'Transactions').find((r) => r.Amount === 12.3)).toMatchObject({ Categories: 'Dining out', Accounts: 'Checking' });
 
   // Check the sheet, pause and resume.
-  await page.goto('/#/backup');
+  await page.goto('/#/backup?section=google');
   await expect(page.getByText('Google account', { exact: true })).toBeVisible();
   await expect(page.getByText('me@example.com')).toBeVisible();
   await page.getByRole('button', { name: 'Check the sheet' }).click();
@@ -113,10 +115,11 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   await expect(page.getByRole('button', { name: 'Sync now' })).toBeDisabled();
   await page.getByRole('button', { name: 'Resume sync' }).click();
   await expect(page.getByText('Synced', { exact: true }).first()).toBeVisible();
+  await page.goto('/#/backup?section=history');
   await expect(page.getByRole('heading', { name: 'Sync history' })).toBeVisible();
 
   // Daily encrypted backups.
-  await page.goto('/#/backup');
+  await page.goto('/#/backup?section=google');
   await page.getByLabel('Backup password (at least 10 characters)').fill('a long backup password');
   await page.getByLabel('Repeat backup password').fill('a long backup password');
   await page.getByLabel(/I’ve saved this password/).check();
@@ -148,6 +151,7 @@ test('a second device loads the sheet; a record changed on both asks which to ke
   // A brand-new device takes everything from the sheet, with identical totals.
   await b.goto('/');
   await b.getByRole('link', { name: /connect your Google Sheet/ }).click();
+  await b.getByRole('link', { name: /^Google Sheets & Drive/ }).click();
   await b.getByLabel('Web app URL').fill(SCRIPT_URL);
   await b.getByLabel('Secret', { exact: true }).fill(SECRET);
   await b.getByLabel('Name for this device').fill('Laptop');
@@ -180,6 +184,7 @@ test('a second device loads the sheet; a record changed on both asks which to ke
   await b.getByRole('button', { name: 'Keep this device’s' }).click();
   await expect(b.getByRole('status').getByText('Kept this device’s version')).toBeVisible();
   // The version not chosen is kept as a recovery copy.
+  await b.goto('/#/backup?section=restore');
   await expect(b.getByRole('heading', { name: 'Recovery copies' })).toBeVisible();
   await expect(b.getByText(/Other version: .*60\.00 USD/)).toBeVisible();
   await expect(b.getByRole('button', { name: 'Bring it back' })).toBeVisible();
@@ -198,7 +203,7 @@ test('says exactly what is wrong: a different secret, or another script’s URL'
   // Work Clock's script answers {"ok":true} and "Wrong secret", like any other script of yours.
   const WORK_CLOCK = 'https://script.google.com/macros/s/AKfycbx_WORKCLOCK_123/exec';
   await page.route(WORK_CLOCK, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: route.request().method() === 'GET' ? '{"ok":true}' : '{"ok":false,"error":"Wrong secret"}' }));
-  await page.goto('/#/backup');
+  await page.goto('/#/backup?section=google');
 
   await page.getByLabel('Web app URL').fill(SCRIPT_URL);
   await page.getByLabel('Secret', { exact: true }).fill(SECRET.replace('K7Q2', 'K7Q3')); // one character off
