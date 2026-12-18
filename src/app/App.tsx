@@ -33,7 +33,7 @@ import { UpdatePrompt } from './UpdatePrompt';
 import { ReminderPopup } from './ReminderPopup';
 import { UpdateProvider } from './updates';
 import { SyncProvider } from './sync';
-import { trace, tracing } from './trace';
+import { geometry, trace, tracing } from './trace';
 import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from './splash';
 import { isBackState, pathOfHash, ScrollMemory, shouldRestore } from './scrollMemory';
 
@@ -143,6 +143,8 @@ function ThemeSync() {
       root.dataset.theme = dark ? 'dark' : 'light';
       root.dataset.motion = settings.reducedMotion === 'reduce' ? 'reduce' : 'system';
       document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#131118' : '#f3f2f6'));
+      // iOS may lay the app out again after the status bar colour changes: record where things end up.
+      if (tracing()) window.setTimeout(() => trace('geometry', geometry()), 700);
     };
     rememberLookForLaunch(settings.theme, settings.reducedMotion);
     apply();
