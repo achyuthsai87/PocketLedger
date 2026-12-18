@@ -12,7 +12,7 @@ export type SheetSpec =
   | { kind: 'statement'; accountId: string; id?: string }
   | { kind: 'adjust'; accountId: string }
   | { kind: 'holding'; accountId: string; id?: string }
-  | { kind: 'you' };
+  | { kind: 'you'; returning?: boolean };
 
 export interface ToastSpec {
   id: number;

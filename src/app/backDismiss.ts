@@ -102,12 +102,3 @@ export function afterLayersSettle(fn: () => void, frames = 40) {
   // Give React a commit to remove the closed layer first.
   requestAnimationFrame(() => tick(frames));
 }
-
-let reopenYou = false;
-/** "< You" on a screen opened from the You sheet goes back and shows the sheet again. */
-export function requestYouSheet() { reopenYou = true; }
-export function takeYouSheetRequest() {
-  const r = reopenYou;
-  reopenYou = false;
-  return r;
-}
