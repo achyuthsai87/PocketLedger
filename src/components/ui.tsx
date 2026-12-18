@@ -6,7 +6,7 @@ import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, UserRound } from 'lucide-react';
-import { PreviousRoute } from '@/app/routeHistory';
+import { markArrowBack, PreviousRoute } from '@/app/routeHistory';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAction } from '@/app/useAction';
 import { useUI, type ToastSpec } from '@/app/ui';
@@ -38,6 +38,7 @@ function BackButton({ back }: { back: string }) {
   const navigate = useNavigate();
   const fromYou = !!(location.state as { fromYou?: boolean } | null)?.fromYou;
   const goBack = () => {
+    markArrowBack();
     if (previousRef?.current) {
       void navigate(-1);
     } else void navigate(back, { replace: true, state: BACK_STATE });

@@ -4,6 +4,11 @@ import { useLocation, useNavigationType } from 'react-router';
 import { isBackState, TAB_PATHS } from './scrollMemory';
 
 type Entry = { key: string; path: string };
+/** When the in-app Back arrow was last tapped. Any other Back (the iPhone edge swipe, the browser's
+ * Back) has already been animated by the system, so the app must not slide the page a second time. */
+let arrowBackAt = -Infinity;
+export function markArrowBack() { arrowBackAt = performance.now(); }
+
 export const PreviousRoute = createContext<{ current: string | undefined } | null>(null);
 
 /**
@@ -39,6 +44,8 @@ export function RouteTracker({ previousRef }: { previousRef: RefObject<string | 
     const main = document.getElementById('main');
     if (!main || source?.path === pathname) return;
     const back = isBackState(state) || (action === 'POP' && index.current < before);
+    const systemBack = action === 'POP' && performance.now() - arrowBackAt > 1000;
+    if (systemBack) { delete main.dataset.travel; return; }
     if (!source || (TAB_PATHS.includes(pathname) && !back)) delete main.dataset.travel;
     else {
       main.dataset.travel = back ? 'back' : 'forward';

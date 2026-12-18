@@ -29,6 +29,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - v0.42.0 (decision 72) adds a temporary diagnostic log (Settings → App updates), fixes the pull-down jump, and waits for slow history steps.
 - v0.43.0 (decision 73) follows link taps on finger lift (Safari delayed them ~400 ms) and keeps You's history entry under screens opened from it, so the iPhone back swipe returns to You without a flicker.
 - v0.44.0 (decision 74) works around the iOS 26 short-viewport bug so the installed app fills the screen to the bottom edge.
+- v0.44.1 stops the app sliding a page a second time after the iPhone back swipe.
 - v0.34.4 replaces the floating You sheet and gradient with a full-screen view. Swipe down on the header or from the top of the list to dismiss. Done and Back remain available.
 - v0.34.3 keeps the top edge clear of You dimming even when the OS reserves its own status area and reports zero inset. WebKit covers You → Accounts at zero inset. Confirm the native bar separately on an installed iPhone. You uses a 380ms slide over an independent gradient backdrop without a full-screen mask or moving shadow. The animated backdrop starts below the protected strip. Pixel baselines wait for Home and splash dismissal.
 - The mobile dock previews tabs during a slide and commits only on release over a tab. Home explains how to set up Safe to spend if only non-spendable accounts exist.

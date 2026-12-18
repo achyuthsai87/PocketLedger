@@ -84,7 +84,25 @@ function header() {
   lines.push(`${navigator.userAgent}`);
   lines.push(`screen ${screen.width}x${screen.height} @${devicePixelRatio} · viewport ${innerWidth}x${innerHeight} · ${standalone ? 'installed app' : 'browser tab'} · iOS gap fix ${getComputedStyle(document.documentElement).getPropertyValue('--vp-gap') || 'none'}`);
   lines.push(`motion ${document.documentElement.dataset.motion ?? 'system'} · theme ${document.documentElement.dataset.theme ?? '?'}`);
+  lines.push(geometry());
   lines.push('   ms   kind       detail');
+}
+
+/** Where the app and its tab bar actually sit, for layout problems seen only on a phone. */
+export function geometry() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)';
+  document.body.append(probe);
+  const cs = getComputedStyle(probe);
+  const safe = `${parseFloat(cs.paddingTop)}/${parseFloat(cs.paddingBottom)}`;
+  probe.remove();
+  const root = document.documentElement;
+  const dock = document.querySelector('nav.dock')?.getBoundingClientRect();
+  const app = document.getElementById('root')?.getBoundingClientRect();
+  const vv = window.visualViewport;
+  return `geometry · theme ${root.dataset.theme} · screen ${screen.height} · inner ${innerHeight} · client ${root.clientHeight} · visual ${vv ? Math.round(vv.height) + '@' + Math.round(vv.offsetTop) : '?'}`
+    + ` · safe top/bottom ${safe} · gap ${getComputedStyle(root).getPropertyValue('--vp-gap') || 'none'}`
+    + ` · app ${app ? Math.round(app.top) + '..' + Math.round(app.bottom) : '?'} · dock ${dock ? Math.round(dock.top) + '..' + Math.round(dock.bottom) : 'none'}`;
 }
 
 // Safari has no long-task API, so slow frames are found from the gaps between frames.
@@ -131,6 +149,8 @@ function hook() {
   addEventListener('error', (e) => trace('ERROR', `${e.message} @${e.filename?.split('/').pop()}:${e.lineno}`));
   addEventListener('unhandledrejection', (e) => trace('ERROR', `promise: ${String((e.reason as Error)?.message ?? e.reason).slice(0, 200)}`));
   document.addEventListener('visibilitychange', () => trace('visible', document.visibilityState));
+  let resized = 0;
+  addEventListener('resize', () => { clearTimeout(resized); resized = window.setTimeout(() => trace('geometry', `resize: ${geometry()}`), 300); });
 }
 
 function start() {
