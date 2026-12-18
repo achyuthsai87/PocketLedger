@@ -293,7 +293,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   const [view, setView] = useState<{ top: number; height: number } | null>(null);
   // While a sheet is open the page behind it stays put. On iPhone the keyboard doesn't shrink the page, so Safari
   // scrolls it to reveal the field: follow the visible area instead and keep the sheet inside it.
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Navigation sheets have no keyboard. Keep the inert scroll layer intact
     // and the same fixed overlay bounds through both entrance and exit.
     if (!open || fullScreen) return;
@@ -327,38 +327,43 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div data-overlay data-cover-tab={coverTab || undefined} data-full-screen={fullScreen || undefined} className="fixed inset-x-0 z-40 overflow-hidden" role="presentation" style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
+        <div data-overlay data-cover-tab={coverTab || undefined} className="fixed inset-0 z-40 overflow-hidden" role="presentation">
           {!fullScreen && <motion.div data-entry-backdrop={entry ? true : undefined} className="sheet-backdrop absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: entry ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={requestClose} />}
-          <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
-            style={{ '--sheet-inset': `max(0px, var(--safe-top) - ${view?.top ?? 0}px)` } as CSSProperties}
-            className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-bg shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
-            onAnimationComplete={() => { if (coverTab) setCoverTab(false); }}
-            initial={{ transform: reduce ? 'none' : returning ? 'translateX(-28%)' : 'translateY(100%)' }}
-            animate={{ transform: returning ? 'translateX(0%)' : 'translateY(0%)', transitionEnd: { transform: 'none' }, transition: {
-              type: 'tween', duration: reduce ? 0 : returning ? 0.3 : (fullScreen || entry) ? 0.42 : 0.32, ease: [0.2, 0.72, 0.24, 1],
-            } }}
-            exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : 'translateY(calc(100% - var(--released-y, 0px)))',
-              transition: { type: 'tween', duration: reduce ? 0 : 0.28, ease: pushing ? [0.2, 0.72, 0.24, 1] : [0.3, 0.48, 0.45, 1] } }}>
-            <div className="flex-none touch-none">
-              <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />
-              {done ? (
-                <div className="flex h-12 items-center justify-between px-5">
-                  <h2 className="text-[17px] font-semibold">{title}</h2>
-                  <button type="button" className="-mr-2 min-h-11 px-2 text-[17px] font-semibold text-accent" onClick={requestClose}>Done</button>
+          {/* Only the panel follows the keyboard. Keep the scrim on the entire layout viewport. */}
+          <div data-sheet-viewport data-full-screen={fullScreen || undefined} role="presentation"
+            className="pointer-events-none absolute inset-x-0"
+            style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
+            <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
+              style={{ '--sheet-offset': `${view?.top ?? 0}px`, '--sheet-inset': `max(0px, var(--safe-top) - ${view?.top ?? 0}px)` } as CSSProperties}
+              className="pointer-events-auto absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-bg shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
+              onAnimationComplete={() => { if (coverTab) setCoverTab(false); }}
+              initial={{ transform: reduce ? 'none' : returning ? 'translateX(-28%)' : 'translateY(100%)' }}
+              animate={{ transform: returning ? 'translateX(0%)' : 'translateY(0%)', transitionEnd: { transform: 'none' }, transition: {
+                type: 'tween', duration: reduce ? 0 : returning ? 0.3 : (fullScreen || entry) ? 0.42 : 0.32, ease: [0.2, 0.72, 0.24, 1],
+              } }}
+              exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : 'translateY(calc(100% - var(--released-y, 0px)))',
+                transition: { type: 'tween', duration: reduce ? 0 : 0.28, ease: pushing ? [0.2, 0.72, 0.24, 1] : [0.3, 0.48, 0.45, 1] } }}>
+              <div className="flex-none touch-none">
+                <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />
+                {done ? (
+                  <div className="flex h-12 items-center justify-between px-5">
+                    <h2 className="text-[17px] font-semibold">{title}</h2>
+                    <button type="button" className="-mr-2 min-h-11 px-2 text-[17px] font-semibold text-accent" onClick={requestClose}>Done</button>
+                  </div>
+                ) : (
+                <div className="grid h-12 grid-cols-[1fr_auto_1fr] items-center px-3">
+                  <button type="button" className="flex min-h-11 items-center justify-self-start px-2 text-[17px] text-accent" onClick={requestClose}>
+                    {entry === 'picker' ? <><ChevronLeft className="size-5" aria-hidden />Back</> : 'Cancel'}
+                  </button>
+                  <h2 className="truncate text-[17px] font-semibold">{title}</h2>
+                  <span />
                 </div>
-              ) : (
-              <div className="grid h-12 grid-cols-[1fr_auto_1fr] items-center px-3">
-                <button type="button" className="flex min-h-11 items-center justify-self-start px-2 text-[17px] text-accent" onClick={requestClose}>
-                  {entry === 'picker' ? <><ChevronLeft className="size-5" aria-hidden />Back</> : 'Cancel'}
-                </button>
-                <h2 className="truncate text-[17px] font-semibold">{title}</h2>
-                <span />
+                )}
               </div>
-              )}
-            </div>
-            <div ref={scrollBody} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-2">{children}</div>
-            {footer && <div className="flex-none px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">{footer}</div>}
-          </motion.div>
+              <div ref={scrollBody} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-2">{children}</div>
+              {footer && <div className="flex-none px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">{footer}</div>}
+            </motion.div>
+          </div>
         </div>
       )}
     </AnimatePresence>, document.body

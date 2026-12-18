@@ -182,12 +182,12 @@ it('keeps a draft after a scrim tap, cancels only the top dialog, then discards 
   const amount = await screen.findByLabelText('Amount', { selector: 'input' });
   await user.type(amount, '1250');
   const sheet = screen.getByRole('dialog');
-  await user.click(sheet.previousElementSibling!);
+  await user.click(sheet.closest('[data-overlay]')!.querySelector('[data-entry-backdrop]')!);
   expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Discard changes?');
-  expect(sheet.parentElement).toHaveAttribute('inert');
+  expect(sheet.closest('[data-overlay]')).toHaveAttribute('inert');
   await user.click(screen.getByText('Keep editing'));
   expect(amount).toHaveValue('12.50');
-  expect(sheet.parentElement).not.toHaveAttribute('inert');
+  expect(sheet.closest('[data-overlay]')).not.toHaveAttribute('inert');
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('alertdialog')).toBeNull();

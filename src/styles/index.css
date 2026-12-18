@@ -155,11 +155,11 @@
 /* Keep the status area outside the scroll and route animation layers. */
 .app-frame { padding-top: var(--safe-top); overflow: clip; }
 /* Use the visible viewport offset once when iOS pans for a keyboard. */
-[data-overlay] > [role=dialog]:not([data-entry]) {
+[data-sheet-viewport] > [role=dialog]:not([data-entry]) {
   max-height: min(92%, calc(100% - var(--sheet-inset, 0px)));
 }
 /* You covers the viewport. Only its controls sit below the status bar. */
-[data-overlay][data-full-screen] > [role=dialog] {
+[data-sheet-viewport][data-full-screen] > [role=dialog] {
   inset: 0;
   height: 100%;
   max-height: none;
