@@ -36,6 +36,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - v0.46.2 sizes the iOS 26 installed app by the screen height and places bottom elements from the top, since iOS flips the window height.
 - v0.47.0 (decision 77) keeps your scroll place on Back: the You sheet and the Settings list no longer jump to the top.
 - v0.47.1 applies the saved scroll place before the first frame, so Settings no longer blinks on Back.
+- v0.47.2 removes the status strip and full-width navigation blur. Content scrolls under system icons. Only the compact title and controls have individual backgrounds. Keep the initial safe inset and the iOS viewport correction.
 - v0.34.4 replaces the floating You sheet and gradient with a full-screen view. Swipe down on the header or from the top of the list to dismiss. Done and Back remain available.
 - v0.34.3 keeps the top edge clear of You dimming even when the OS reserves its own status area and reports zero inset. WebKit covers You → Accounts at zero inset. Confirm the native bar separately on an installed iPhone. You uses a 380ms slide over an independent gradient backdrop without a full-screen mask or moving shadow. The animated backdrop starts below the protected strip. Pixel baselines wait for Home and splash dismissal.
 - The mobile dock previews tabs during a slide and commits only on release over a tab. Home explains how to set up Safe to spend if only non-spendable accounts exist.
