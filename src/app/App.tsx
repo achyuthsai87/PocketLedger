@@ -239,7 +239,8 @@ function Shell() {
     main.addEventListener('scroll', onScroll, { passive: true });
     return () => main.removeEventListener('scroll', onScroll);
   }, [loc.pathname, loc.search, scrollKey]);
-  useEffect(() => {
+  // Before paint: a screen that comes back is drawn where you left it, never for a frame at the top first.
+  useLayoutEffect(() => {
     const main = document.getElementById('main');
     const path = scrollKey;
     const resumed = firstScreen.current ? scrollToRestore() : 0;
@@ -265,7 +266,7 @@ function Shell() {
     if (target > 0) {
       main?.addEventListener('touchstart', stop, { passive: true, once: true });
       main?.addEventListener('wheel', stop, { passive: true, once: true });
-      frame = requestAnimationFrame(apply);
+      apply();
     } else {
       main?.scrollTo?.(0, 0);
       memory.current.settle(path);
