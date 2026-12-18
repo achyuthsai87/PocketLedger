@@ -18,6 +18,7 @@ export interface Ledger {
   recurring: RecurringRule[];
   holdings: Holding[];
   settings: Settings;
+  fmt: Fmt;
   today: ISODate;
   prefs: PeriodPrefs;
   base: string;
@@ -112,6 +113,7 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
       recurring,
       holdings,
       settings,
+      fmt: createFormatters(settings),
       today,
       prefs: { weekStartsOn: settings.weekStartsOn, monthStartDay: settings.monthStartDay },
       base: settings.baseCurrency,
@@ -138,48 +140,60 @@ export interface Fmt {
 
 /** Locale-aware formatting bound to the user's settings. */
 export function useFmt(): Fmt {
-  const { settings } = useLedger();
-  return useMemo(() => {
-    const loc = settings.locale;
-    const dateOf = (iso: ISODate) => {
-      const [y, m, d] = iso.split('-').map(Number);
-      return new Date(Date.UTC(y as number, (m as number) - 1, d as number, 12));
-    };
-    const styles: Record<string, Intl.DateTimeFormatOptions> = {
-      short: { month: 'short', day: 'numeric' },
-      medium: { month: 'short', day: 'numeric', year: 'numeric' },
-      long: { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' },
-      month: { month: 'long', year: 'numeric' },
-      monthShort: { month: 'short' },
-      weekday: { weekday: 'short', month: 'short', day: 'numeric' },
-      dayLong: { weekday: 'long', month: 'long', day: 'numeric' },
-      day: { day: 'numeric' },
-      monthName: { month: 'long' },
-      weekdayName: { weekday: 'long' },
-      weekdayShort: { weekday: 'short' },
-    };
-    // Building an Intl formatter is slow; long lists format hundreds of dates. One per style.
-    const dateFormats = new Map<string, Intl.DateTimeFormat>();
-    const dateFormat = (style: keyof typeof styles) => {
-      let f = dateFormats.get(style);
-      if (!f) dateFormats.set(style, (f = new Intl.DateTimeFormat(loc, { ...styles[style], timeZone: 'UTC' })));
-      return f;
-    };
-    let timeFormat: Intl.DateTimeFormat | null = null;
-    return {
-      money: (minor, currency = settings.baseCurrency, opts) => formatMoney(minor, currency, loc, opts),
-      date: (iso, style = 'medium') => dateFormat(style).format(dateOf(iso)),
-      pct: (x, digits = 0) => (x === null || !Number.isFinite(x) ? 'N/A' : new Intl.NumberFormat(loc, { style: 'percent', maximumFractionDigits: digits }).format(x)),
-      time: (ts) => {
-        const d = new Date(ts);
-        if (Number.isNaN(d.getTime())) return '';
-        try {
-          timeFormat ??= new Intl.DateTimeFormat(loc, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone });
-          return timeFormat.format(d);
-        } catch {
-          return d.toLocaleString(loc);
-        }
-      },
-    };
-  }, [settings]);
+  return useLedger().fmt;
+}
+
+// Share Intl instances across rows and screens for this ledger snapshot only.
+function createFormatters(settings: Settings): Fmt {
+  const dates = new Map<string, Intl.DateTimeFormat>();
+  const percentages = new Map<number, Intl.NumberFormat>();
+  let timestamp: Intl.DateTimeFormat | undefined;
+  const loc = settings.locale;
+  const dateOf = (iso: ISODate) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y as number, (m as number) - 1, d as number, 12));
+  };
+  const styles: Record<string, Intl.DateTimeFormatOptions> = {
+    short: { month: 'short', day: 'numeric' },
+    medium: { month: 'short', day: 'numeric', year: 'numeric' },
+    long: { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' },
+    month: { month: 'long', year: 'numeric' },
+    monthShort: { month: 'short' },
+    weekday: { weekday: 'short', month: 'short', day: 'numeric' },
+    dayLong: { weekday: 'long', month: 'long', day: 'numeric' },
+    day: { day: 'numeric' },
+    monthName: { month: 'long' },
+    weekdayName: { weekday: 'long' },
+    weekdayShort: { weekday: 'short' },
+  };
+  return {
+    money: (minor, currency = settings.baseCurrency, opts) => formatMoney(minor, currency, loc, opts),
+    date: (iso, style = 'medium') => {
+      let fmt = dates.get(style);
+      if (!fmt) {
+        fmt = new Intl.DateTimeFormat(loc, { ...styles[style], timeZone: 'UTC' });
+        dates.set(style, fmt);
+      }
+      return fmt.format(dateOf(iso));
+    },
+    pct: (x, digits = 0) => {
+      if (x === null || !Number.isFinite(x)) return 'N/A';
+      let fmt = percentages.get(digits);
+      if (!fmt) {
+        fmt = new Intl.NumberFormat(loc, { style: 'percent', maximumFractionDigits: digits });
+        percentages.set(digits, fmt);
+      }
+      return fmt.format(x);
+    },
+    time: (ts) => {
+      const d = new Date(ts);
+      if (Number.isNaN(d.getTime())) return '';
+      try {
+        timestamp ??= new Intl.DateTimeFormat(loc, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone });
+        return timestamp.format(d);
+      } catch {
+        return d.toLocaleString(loc);
+      }
+    },
+  };
 }

@@ -123,6 +123,20 @@
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 :root[data-motion=reduce] *, :root[data-motion=reduce] *::before, :root[data-motion=reduce] *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 
+/* One page entrance, independent of the number of rows on screen. */
+@keyframes page-enter {
+  from { transform: translateY(5px); }
+  to { transform: translateY(0); }
+}
+@keyframes progress-enter { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .page-enter { animation: page-enter 180ms ease-out; }
+  :root:not([data-motion=reduce]) .progress-fill {
+    animation: progress-enter 360ms ease-out;
+    transition: transform 240ms ease-out;
+  }
+}
+
 /* Keep one moving surface behind the four links and the independent add button. */
 .dock {
   isolation: isolate;

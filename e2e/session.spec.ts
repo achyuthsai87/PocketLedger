@@ -71,12 +71,17 @@ test('search and filters survive a tab switch and reload, but stay out of URLs a
 test('Analytics remembers Insights and its report period independently of Home', async ({ page }) => {
   await exploreSample(page);
   await tab(page, 'Analytics').click();
+  const picker = page.getByRole('button', { name: /^Change period/ });
+  await expect(picker).toHaveAttribute('aria-expanded', 'false');
+  await picker.click();
   await radio(page, 'Week').click();
+  await expect(picker).toHaveAttribute('aria-expanded', 'false');
   await radio(page, 'Insights').click();
   await tab(page, 'Home').click();
   await expect(page.getByRole('heading', { name: 'Safe to spend' })).toBeVisible();
   await tab(page, 'Analytics').click();
   await expect(radio(page, 'Insights')).toHaveAttribute('aria-checked', 'true');
   await radio(page, 'Overview').click();
+  await picker.click();
   await expect(radio(page, 'Week')).toHaveAttribute('aria-checked', 'true');
 });

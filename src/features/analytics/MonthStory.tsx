@@ -25,7 +25,7 @@ function Story({ eyebrow, title, aside, children }: { eyebrow: string; title: Re
         <p className="muted text-[13px] font-semibold">{eyebrow}</p>
         {aside}
       </div>
-      <h2 className="mt-1 text-[20px] font-bold leading-snug">{title}</h2>
+      <h2 className="mt-1 text-[18px] font-semibold leading-snug">{title}</h2>
       {children}
     </section>
   );
@@ -36,17 +36,15 @@ function HeroStat({ label, value, tone }: { label: string; value: string; tone?:
   return (
     <div className="min-w-0">
       <p className="text-[12px] text-hero-muted">{label}</p>
-      <p className={`tnum text-[17px] leading-tight [overflow-wrap:anywhere] font-bold ${tone === 'good' ? 'text-[#6ad3a4]' : tone === 'bad' ? 'text-[#ff8a80]' : ''}`}>{value}</p>
+      <p className={`tnum text-[15px] leading-tight [overflow-wrap:anywhere] font-semibold ${tone === 'good' ? 'text-[#6ad3a4]' : tone === 'bad' ? 'text-[#ff8a80]' : ''}`}>{value}</p>
     </div>
   );
 }
 
 /** Income on the left splitting into what was kept and the largest categories. */
-function FlowChart({ flow, label }: { flow: MoneyFlow; label: (id: string | null) => string }) {
+function FlowChart({ flow, label, currency: cur }: { currency: string; flow: MoneyFlow; label: (id: string | null) => string }) {
   const fmt = useFmt();
-  const L = useLedger();
-  const cur = L.base;
-  const H = 210, GAP = 6, W = 100;
+  const H = 174, GAP = 6, W = 100;
   const items = [{ key: 'kept', name: 'Kept', amount: flow.keptMinor, color: '#6ad3a4' },
     ...flow.parts.map((p, i) => ({ key: p.categoryId ?? 'rest', name: label(p.categoryId), amount: p.amountMinor, color: FLOW_COLORS[i % FLOW_COLORS.length]! }))]
     .filter((i) => i.amount > 0);
@@ -59,16 +57,10 @@ function FlowChart({ flow, label }: { flow: MoneyFlow; label: (id: string | null
     left += lh; right += h + GAP;
     return b;
   });
-  // Labels sit beside their band, pushed apart so they never overlap.
-  const tops: number[] = [];
-  for (const b of bands) {
-    const mid = (b.r0 + b.r1) / 2;
-    tops.push(Math.max(mid, (tops[tops.length - 1] ?? -99) + (b.key === 'kept' ? 34 : 17)));
-  }
   const describe = bands.map((b) => `${b.name} ${fmt.money(b.amount, cur)}`).join(', ');
   return (
-    <div className="relative mt-4" style={{ height: Math.max(H, (tops[tops.length - 1] ?? 0) + 12) }}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute left-0 top-0 h-[210px] w-[52%]" role="img" aria-label={`Income of ${fmt.money(flow.incomeMinor, cur)} went to: ${describe}`}>
+    <div className="mt-3 grid grid-cols-[42%_minmax(0,1fr)] items-center gap-2">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full" style={{ height: H }} role="img" aria-label={`Income of ${fmt.money(flow.incomeMinor, cur)} went to: ${describe}`}>
         <rect x="0" y="0" width="3" height={H} rx="1.5" fill="#fff" />
         {bands.map((b) => (
           <g key={b.key}>
@@ -77,12 +69,14 @@ function FlowChart({ flow, label }: { flow: MoneyFlow; label: (id: string | null
           </g>
         ))}
       </svg>
-      <ul aria-hidden className="absolute inset-y-0 left-[55%] right-0">
-        {bands.map((b, i) => (
-          <li key={b.key} className="absolute left-0 right-0 flex -translate-y-1/2 gap-1 text-[12px] leading-tight" style={{ top: tops[i] }}>
-            {b.key === 'kept'
-              ? <span className="min-w-0"><span className="tnum block text-[18px] font-bold leading-tight [overflow-wrap:anywhere] text-[#6ad3a4]">{fmt.money(b.amount, cur)}</span><span className="text-hero-muted">kept</span></span>
-              : <><span className="min-w-0 truncate">{b.name}</span><span className="tnum flex-none font-bold">{fmt.money(b.amount, cur, { whole: true })}</span></>}
+      <ul aria-hidden className="flex flex-col gap-2 text-[12px] leading-tight">
+        {bands.map((b) => (
+          <li key={b.key} className="flex items-baseline gap-1">
+            <span className="size-2 shrink-0 rounded-full" style={{ background: b.color }} />
+            <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-1 [overflow-wrap:anywhere]">
+              <span>{b.name}</span>
+              <span className={`tnum font-semibold ${b.key === 'kept' ? 'text-[#6ad3a4]' : ''}`}>{fmt.money(b.amount, cur)}</span>
+            </span>
           </li>
         ))}
       </ul>
@@ -103,15 +97,15 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
     <section className="hero" aria-labelledby="flow-title">
       <div className="relative z-[1]">
         <p className="text-[13px] font-semibold text-hero-muted">{title}</p>
-        <h2 id="flow-title" className="mt-1 text-[21px] font-bold leading-snug">
+        <h2 id="flow-title" className="mt-1 text-[19px] font-semibold leading-snug">
           {flow
             ? <>Of every {fmt.money(hundred, cur, { whole: true })} that came in, you kept <span className="text-[#6ad3a4]">{fmt.money(flow.keptPerHundred * 10 ** currencyExponent(cur), cur, { whole: true })}</span>.</>
             : periodHeadline(report, L.today, m)}
         </h2>
         {flow && <p className="mt-1 text-[14px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
-        {flow && <FlowChart flow={flow} label={name} />}
+        {flow && <FlowChart currency={cur} flow={flow} label={name} />}
         {!!s.entryCount && (
-          <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/15 pt-4">
+          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-white/15 pt-3">
             <HeroStat label="Income" value={m(s.income)} />
             <HeroStat label="Net spending" value={m(s.spending)} />
             {s.savingsRate !== null && s.spending >= 0 && <HeroStat label="Savings rate" value={fmt.pct(s.savingsRate, 1)} />}
@@ -120,7 +114,7 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
             {!!s.movedToSavings && <HeroStat label={s.movedToSavings > 0 ? 'Moved to savings' : 'Moved from savings'} value={m(Math.abs(s.movedToSavings))} />}
           </div>
         )}
-        {before && <p className="mt-3 text-[12px] text-hero-muted">Same point last period: {m(before.income)} in, {m(before.spending)} out, {fmt.money(before.netCashFlow, cur, { signDisplay: 'exceptZero' })} net.</p>}
+        {before && <p className="mt-3 text-[12px] text-hero-muted">{fmt.date(report.previous.start, 'short')} – {fmt.date(report.previous.end, 'short')}: {m(before.income)} in, {m(before.spending)} out, {fmt.money(before.netCashFlow, cur, { signDisplay: 'exceptZero' })} net.</p>}
       </div>
     </section>
   );
@@ -293,7 +287,7 @@ export function LongView({ currency }: { currency: string }) {
       <Segmented label="Long view" value={shown} onChange={setMode} options={options} />
       {shown === 'spending' && (
         <>
-          <h2 className="mt-4 text-[20px] font-bold leading-snug">
+          <h2 className="mt-4 text-[18px] font-semibold leading-snug">
             {pace.typicalSoFarMinor !== null && pace.soFarMinor > 0
               ? `${m(pace.soFarMinor)} spent in ${month} so far, ${pace.soFarMinor > pace.typicalSoFarMinor ? 'more than' : pace.soFarMinor < pace.typicalSoFarMinor ? 'less than' : 'the same as'} the ${m(pace.typicalSoFarMinor)} you usually spend by this point.`
               : 'Net spending, month by month.'}

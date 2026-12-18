@@ -54,9 +54,11 @@ describe('archived accounts in reports', () => {
     await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
     const eur = await repo.createAccount(db, { name: 'Euro', accountType: 'checking', currencyCode: 'EUR', openingBalanceMinor: 50_000, openingDate: '2020-01-01' });
     await repo.addEntry(db, { type: 'expense', accountId: eur, amountMinor: 4_000, date: today, categoryId: 'sys-dining' });
+    await repo.addEntry(db, { type: 'income', accountId: eur, amountMinor: 10_000, date: today, categoryId: 'sys-salary' });
     await repo.setAccountArchived(db, eur, true);
     shell(<Analytics />);
-    expect(await screen.findByRole('radio', { name: 'EUR' })).toBeInTheDocument();
+    await userEvent.setup().click(await screen.findByRole('radio', { name: 'EUR' }));
+    expect(await screen.findByRole('img', { name: /Income of €100.00 went to: Kept €60.00/ })).toBeInTheDocument();
   }, 20_000);
 });
 
