@@ -195,3 +195,18 @@ test('Activity stays covered while You pushes a screen and returns via browser B
   await expect(you).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
 });
+
+// The iPhone edge swipe (a browser Back) is animated by the system; the app slides only for its arrow.
+test('only the Back arrow slides the page; a system Back does not slide it again', async ({ page }) => {
+  await page.goto('/#/accounts');
+  await page.locator('#main a[href^="#/accounts/"]').first().click();
+  await expect.poll(() => path(page)).toMatch(/^\/accounts\/.+/);
+  await page.goBack();
+  await expect.poll(() => path(page)).toBe('/accounts');
+  await expect(page.locator('#main')).not.toHaveAttribute('data-travel', /.*/);
+  await page.locator('#main a[href^="#/accounts/"]').first().click();
+  await expect.poll(() => path(page)).toMatch(/^\/accounts\/.+/);
+  await back(page, 'Accounts');
+  await expect.poll(() => path(page)).toBe('/accounts');
+  await expect(page.locator('#main')).toHaveAttribute('data-travel', 'back');
+});
