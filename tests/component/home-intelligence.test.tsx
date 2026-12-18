@@ -61,10 +61,13 @@ describe('Home: safe to spend and priorities', () => {
     expect(within(card).getAllByText('Short').length).toBeGreaterThan(0);
   });
 
-  it('shows no safe-to-spend card without a checking or cash account', async () => {
+  it('explains missing spendable accounts without treating savings as cash', async () => {
     await repo.createAccount(getDb(), { name: 'Savings', accountType: 'savings', currencyCode: 'USD', openingBalanceMinor: 50_000, openingDate: '2020-01-01' });
     renderHome();
     await screen.findByText('Available cash');
-    expect(screen.queryByRole('heading', { name: 'Safe to spend' })).toBeNull();
+    const card = screen.getByRole('region', { name: 'Safe to spend' });
+    expect(card).toHaveTextContent('checking or cash account in USD');
+    expect(card).not.toHaveTextContent('$');
+    expect(within(card).getByRole('link', { name: 'Manage accounts' })).toHaveAttribute('href', '/accounts');
   });
 });

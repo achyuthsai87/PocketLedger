@@ -126,16 +126,25 @@
 /* Keep the status area outside the scroll and route animation layers. */
 :root { --safe-top: env(safe-area-inset-top, 0px); }
 .app-frame { padding-top: var(--safe-top); }
-/* You slides below the status bar, but its scrim and moving shadow also
-   paint above the panel. Feather both below the inset, keeping the entire
-   overlay interactive. With no inset both stops collapse to zero. */
-[data-fixed-viewport] {
-  --you-mask: linear-gradient(to bottom, transparent var(--safe-top),
-    black calc(var(--safe-top) + min(12px, var(--safe-top))));
-  -webkit-mask-image: var(--you-mask);
-  mask-image: var(--you-mask);
+/* iOS can reserve the status bar outside the viewport and report zero
+   inset. Keep the very top free of animated tint in either layout, without
+   adding padding. Finish the fade before the sheet's highest position. */
+[data-fixed-viewport] > .sheet-backdrop {
+  /* Keep the animated layer itself below the protected pixels, with a
+     small margin for device-pixel rounding at the compositing boundary. */
+  --clear-top: max(12px, calc(var(--safe-top) + 2px));
+  top: var(--clear-top);
+  background: linear-gradient(to bottom, transparent, var(--scrim) 20px);
+}
+[data-fixed-viewport] > .sheet-backdrop::before {
+  /* Retain tap-to-dismiss in the clear strip without painting it. */
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--clear-top)) 0 100%;
 }
 [data-fixed-viewport] > [role=dialog] {
+  /* Keep the moving surface independent of the stationary gradient. */
+  box-shadow: none;
   max-height: min(92%, calc(100% - var(--safe-top) - 12px));
 }
 
@@ -169,6 +178,9 @@
   }
 }
 .dock-tab {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -187,7 +199,7 @@
 .dock-tab[aria-current] svg { transform: scale(1.06); }
 @supports selector(:has(*)) {
   .dock-tab[aria-current] { background: transparent; }
-  .dock:has([aria-current])::before {
+  .dock:has([aria-current])::before, .dock[data-sliding]::before {
     content: '';
     position: absolute;
     inset: 6px auto 6px 6px;
@@ -199,6 +211,14 @@
     transition: transform 340ms cubic-bezier(.22,.85,.28,1.08);
     pointer-events: none;
   }
+  .dock[data-sliding]::before {
+    transform: translateX(var(--slide)) scale(1.08, 1.04);
+    transition: none;
+  }
+  .dock[data-sliding] .dock-tab { color: var(--ink2); font-weight: 500; }
+  .dock[data-sliding] .dock-tab svg { transform: none; }
+  .dock[data-sliding] .dock-tab[data-preview] { color: var(--selected-ink); font-weight: 700; }
+  .dock[data-sliding] .dock-tab[data-preview] svg { transform: scale(1.1); }
   .dock:has(:nth-child(2)[aria-current]) { --offset: 100%; }
   .dock:has(:nth-child(4)[aria-current]) { --offset: 300%; }
   .dock:has(:nth-child(5)[aria-current]) { --offset: 400%; }

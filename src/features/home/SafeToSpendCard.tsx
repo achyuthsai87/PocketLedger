@@ -81,7 +81,15 @@ function summary(r: SafeToSpend, commitments: Commitment[], m: (n: number) => st
 export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
   const fmt = useFmt();
   const [open, setOpen] = useState(false);
-  if (r.status === 'none') return null;
+  if (r.status === 'none') return (
+    <section className="hero" aria-labelledby="sts-title">
+      <div className="relative z-[1]">
+        <h2 id="sts-title" className="text-[17px] font-semibold">Safe to spend</h2>
+        <p className="mt-2 text-[15px]">Add a checking or cash account in {r.currency} to see what’s available after bills. Savings and credit limits are excluded.</p>
+        <Link className="mt-3 inline-flex min-h-11 items-center rounded-full bg-white/15 px-4 text-sm font-semibold" to="/accounts">Manage accounts</Link>
+      </div>
+    </section>
+  );
   const m = (n: number) => fmt.money(n, r.currency);
   const short = r.status === 'short';
   const cushion = r.status === 'cushion';

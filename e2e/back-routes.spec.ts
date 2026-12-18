@@ -49,12 +49,32 @@ test('a direct link with no earlier screen falls back to the parent', async ({ p
   await expect.poll(() => path(page)).toBe('/more');
 });
 
+// Sample setup finishes its database write before Home necessarily paints.
+async function readyForEdgeCapture(page: Page) {
+  await expect(page.locator('#splash')).toHaveCount(0);
+  await expect(page.locator('#main [data-avatar]').first()).toBeVisible();
+  // Settle only Home's initial entrance before comparing frames. The You
+  // animation and its destination still run normally.
+  await page.locator('#main > .page-enter').evaluate(el => {
+    for (const animation of el.getAnimations()) animation.finish();
+  });
+  // Resizing from desktop to phone after setup can anchor the list 59px
+  // down. Opening the avatar would then scroll the header into view.
+  const main = page.locator('#main');
+  await main.evaluate(async el => {
+    await document.fonts.ready;
+    el.scrollTop = 0;
+  });
+  await expect(main).toHaveJSProperty('scrollTop', 0);
+}
+
 test('You and its destinations keep the status area clear throughout navigation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.addStyleTag({ content: ':root { --safe-top: 59px !important; }' });
   const main = page.locator('#main');
   await expect(main).toHaveCSS('overflow-y', 'auto');
   const statusArea = () => page.screenshot({ clip: { x: 0, y: 0, width: 390, height: 59 } });
+  await readyForEdgeCapture(page);
   const before = await statusArea();
   const sheet = await openYou(page);
   await expect(main).toHaveAttribute('inert', '');
@@ -70,4 +90,21 @@ test('You and its destinations keep the status area clear throughout navigation'
   await expect.poll(() => main.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   expect((await main.boundingBox())!.y).toBe(59);
   expect((await statusArea()).equals(before), 'Settings changed the status area').toBe(true);
+});
+
+test('You leaves the top edge unchanged when iOS reserves its own status bar', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.addStyleTag({ content: ':root { --safe-top: 0px !important; }' });
+  const edge = () => page.screenshot({ clip: { x: 0, y: 0, width: 402, height: 8 } });
+  await readyForEdgeCapture(page);
+  const before = await edge();
+  const sheet = await openYou(page);
+  await expect(sheet).toHaveCSS('transform', 'none');
+  const backdrop = page.locator('[data-fixed-viewport] > .sheet-backdrop');
+  expect((await backdrop.boundingBox())!.y).toBeGreaterThanOrEqual(8);
+  expect((await edge()).equals(before), 'You tinted the top edge').toBe(true);
+  await sheet.getByRole('link', { name: /^Accounts/ }).click();
+  await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
+  await expect(sheet).toBeHidden();
+  expect((await edge()).equals(before), 'Accounts changed the top edge').toBe(true);
 });

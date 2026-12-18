@@ -320,11 +320,15 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
     <AnimatePresence>
       {open && (
         <div data-overlay data-fixed-viewport={fixedViewport || undefined} className="fixed inset-x-0 z-40 overflow-hidden" role="presentation" style={view ? { top: view.top, height: view.height } : { top: 0, bottom: 0 }}>
-          <motion.div data-entry-backdrop={entry ? true : undefined} className="absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: entry ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={requestClose} />
+          <motion.div data-entry-backdrop={entry ? true : undefined} className="sheet-backdrop absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: entry ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={requestClose} />
           <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
             style={entry ? { '--entry-top': `${view?.top ?? 0}px` } as CSSProperties : undefined}
             className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-bg shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
-            initial={{ y: '100%' }} animate={{ y: 0, transition: { type: 'tween', duration: 0.28, ease: 'easeOut' } }} exit={{ y: '100%', transition: { type: 'tween', duration: 0.22, ease: 'easeIn' } }}>
+            initial={{ y: '100%' }}
+            animate={{ y: 0, transition: fixedViewport
+              ? { type: 'tween', duration: 0.38, ease: [0.26, 0.45, 0.26, 1] }
+              : { type: 'tween', duration: 0.28, ease: 'easeOut' } }}
+            exit={{ y: '100%', transition: { type: 'tween', duration: 0.22, ease: 'easeIn' } }}>
             <div className="flex-none touch-none">
               <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />
               {done ? (

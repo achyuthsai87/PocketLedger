@@ -1,3 +1,4 @@
+import { useDockSlide } from './useDockSlide';
 import { clearDraft, recoverDraft } from './draft';
 import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBudgetTab } from './sessionState';
 import { takeYouSheetRequest, useBackHistory } from './backDismiss';
@@ -155,13 +156,14 @@ function AddButton({ className = '' }: { className?: string }) {
 function TabLink({ tab: t, onTap }: { tab: (typeof TABS)[number]; onTap: (event: MouseEvent<HTMLAnchorElement>, to: string) => void }) {
   return (
     <NavLink replace onClick={event => onTap(event, t.to)} to={t.to} end={'end' in t}
-      className="dock-tab">
+      draggable={false} className="dock-tab">
       {({ isActive }) => (<><t.icon className="size-6" strokeWidth={isActive ? 2.2 : 1.8} aria-hidden /><span>{t.label}</span></>)}
     </NavLink>
   );
 }
 
 function Shell() {
+  const dockSlide = useDockSlide();
   useBackHistory();
   const previousRoute = useRef<string | undefined>(undefined);
   const L = useLedger();
@@ -313,7 +315,7 @@ function Shell() {
       </div>
       {!needsOnboarding && (
         <>
-          <nav aria-label="Main" className="dock fixed inset-x-3.5 bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid h-[70px] max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">
+          <nav {...dockSlide} aria-label="Main" className="dock fixed inset-x-3.5 bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid h-[70px] max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">
             {TABS.slice(0, 2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
             <AddButton className="relative mx-auto size-[52px]" />
             {TABS.slice(2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
