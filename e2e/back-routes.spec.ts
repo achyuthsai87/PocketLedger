@@ -146,3 +146,44 @@ test('You follows a pull, cancels short pulls and never takes over a scrolled li
   expect(await pull(0, 60, false, 50)).toEqual({ captured: true, offset: 60 });
   await expect(reopened).toBeHidden();
 });
+
+test('Activity stays covered while You pushes a screen and returns via browser Back', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.goto('/#/transactions');
+  const you = await openYou(page);
+  await expect(you).toHaveCSS('transform', 'none');
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    root.dataset.watchTab = 'true';
+    const sample = () => {
+      if (!root.dataset.watchTab) return;
+      const main = document.getElementById('main')!;
+      if (main.scrollWidth > main.clientWidth + 1 || root.scrollWidth > innerWidth + 1) {
+        root.dataset.overflowed = 'true';
+      }
+      const panel = document.querySelector('[data-full-screen] [role=dialog]');
+      const box = panel?.getBoundingClientRect();
+      const cover = document.querySelector('[data-cover-tab]');
+      const covered = cover && getComputedStyle(cover).backgroundColor === getComputedStyle(document.body).backgroundColor;
+      if (document.querySelector('#main [data-avatar]') && !covered &&
+        (!box || box.top > 0 || box.left > 0 || box.right < innerWidth || box.bottom < innerHeight)) {
+        root.dataset.exposed = 'true';
+      }
+      requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  await you.getByRole('link', { name: /^Accounts/ }).click();
+  await expect(you).toBeHidden();
+  await expect(page.locator('#main')).toHaveAttribute('data-travel', 'forward');
+  await page.goBack();
+  await expect(you).toBeVisible();
+  await expect(you).toHaveCSS('transform', 'none');
+  await expect(page.locator('[data-cover-tab]')).toHaveCount(0);
+  await page.evaluate(() => { delete document.documentElement.dataset.watchTab; });
+  await expect(page.locator('html')).not.toHaveAttribute('data-exposed', 'true');
+  await expect(page.locator('html')).not.toHaveAttribute('data-overflowed', 'true');
+  await you.getByRole('button', { name: 'Done' }).click();
+  await expect(you).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+});

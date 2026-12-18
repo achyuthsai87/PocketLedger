@@ -10,8 +10,19 @@ test('Activity keeps filters visible and a hold offers safe transaction actions'
   await expect(activity).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('button', { name: 'Filters' })).toBeInViewport({ ratio: 1 });
   const row = page.getByRole('button', { name: /City Transit/ }).first();
+  const search = page.getByRole('searchbox');
+  await search.fill('City Transit');
+  await expect(search).toHaveCSS('user-select', 'text');
+  const nativeActions = (target: typeof row) => target.evaluate(el =>
+    ['selectstart', 'contextmenu', 'copy', 'paste'].map(type =>
+      el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }))));
+  expect(await nativeActions(search)).toEqual([true, true, true, true]);
   await row.click({ delay: 600 });
-  await expect(page.getByText('Transaction options')).toBeVisible();
+  const title = page.getByText('Transaction options');
+  await expect(title).toBeVisible();
+  await expect(title).toHaveCSS('user-select', 'none');
+  expect(await nativeActions(title)).toEqual([false, false, false, false]);
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
   await page.getByRole('button', { name: 'Delete transaction' }).click();
   await expect(page.getByText('Delete this entry?')).toBeVisible();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
