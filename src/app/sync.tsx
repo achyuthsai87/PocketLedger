@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getDb, type SyncConflictRow } from '@/data/db';
-import { getConnection, isOffline, ScriptError, type Connection } from '@/data/google';
-import { backupDue, driveBackupNow, getBackupKey, getDriveState, type DriveBackupResult, type DriveState } from '@/data/driveBackup';
+import { connectionIssue, getConnection, isOffline, ScriptError, type Connection } from '@/data/google';
+import { backupDue, nextBackupAt, driveBackupNow, getBackupKey, getDriveState, type DriveBackupResult, type DriveState } from '@/data/driveBackup';
 import { getSyncState, pendingCount, recordSyncFailure, syncNow as runSync, type SyncOptions, type SyncResult, type SyncState } from '@/data/sync';
 import { useLedger } from './ledger';
 
@@ -17,7 +17,7 @@ const BACKOFF_MS = [15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 1_800_000
 const backoff = (attempt: number) => BACKOFF_MS[Math.min(Math.max(attempt, 1), BACKOFF_MS.length) - 1] as number;
 
 export type SyncStatus = 'off' | 'setup' | 'secret' | 'paused' | 'synced' | 'pending' | 'syncing' | 'waiting' | 'failed' | 'conflict' | 'attention';
-export type BackupStatus = 'off' | 'completed' | 'due' | 'running' | 'failed';
+export type BackupStatus = 'off' | 'completed' | 'due' | 'running' | 'waiting' | 'failed';
 
 export interface SyncCtx {
   ready: boolean;
@@ -115,9 +115,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     clearTimer();
     deferred.current = false;
     setSyncing(true);
+    let succeeded = false;
     const p = (async () => {
       try {
-        return await runSync(db, opts);
+        const result = await runSync(db, opts);
+        succeeded = !result.held && !result.paused;
+        return result;
       } catch (e) {
         const st = await recordSyncFailure(db, e);
         const offline = e instanceof ScriptError && e.code === 'offline';
@@ -136,6 +139,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       running.current = null;
       setSyncing(false);
       // Something changed during the run: go again, but only if it still needs sending.
+      if (!succeeded) again.current = false;
       if (again.current) {
         again.current = false;
         if ((await pendingCount(db).catch(() => 0)) > 0) {
@@ -190,7 +194,36 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     return () => { live = false; };
   }, [db, connected, autoOn, online, runScheduled, L.state, L.plans, L.savedFilters, L.recurring, L.holdings, L.settings]);
 
-  // On opening, coming back to the app, or getting a connection back: catch up, and back up if due.
+  // Drive has its own schedule even when Sheets is paused. Use scalar dependencies
+  // so unrelated live-query updates cannot keep postponing a due backup.
+  const driveReady = !!conn?.key && !!info?.hasBackupKey && drive?.enabled &&
+    drive.retryable !== false && st?.lastErrorCode !== 'unauthorized';
+  const dueAt = drive?.lastSuccessAt ? nextBackupAt(drive) : null;
+  const attempted = drive?.lastAttemptAt;
+  const attempt = drive?.attempt ?? 0;
+  useEffect(() => {
+    if (!driveReady || !online || backingUp) return;
+    let timerId: number;
+    const schedule = () => {
+      window.clearTimeout(timerId);
+      if (document.visibilityState !== 'visible' || isOffline()) return;
+      const retryAt = attempted && attempt ? Date.parse(attempted) + backoff(attempt) : 0;
+      const target = Math.max(retryAt, dueAt ? Date.parse(dueAt) : 0);
+      timerId = window.setTimeout(() => {
+        if (document.visibilityState === 'visible' && !isOffline() && !backupRunning.current) {
+          void doBackup().catch(() => undefined);
+        }
+      }, Math.max(2000, target - Date.now()));
+    };
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', schedule);
+    };
+  }, [driveReady, online, backingUp, dueAt, attempted, attempt, doBackup]);
+
+  // Catch up on opening, foregrounding, or regaining connectivity.
   const lastKick = useRef(0);
   useEffect(() => {
     if (!connected) return;
@@ -200,11 +233,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       if (!deferred.current && now - lastKick.current < 30_000) return;
       lastKick.current = now;
       if (autoOn) void doSync().catch(() => undefined);
-      void (async () => {
-        const [d, key] = await Promise.all([getDriveState(db), getBackupKey(db)]);
-        const waited = !d.lastAttemptAt || !d.attempt || now - Date.parse(d.lastAttemptAt) >= backoff(d.attempt);
-        if (key && backupDue(d, now) && waited && !backupRunning.current) await doBackup().catch(() => undefined);
-      })();
     };
     const visibility = () => {
       if (document.visibilityState === 'visible') return kick();
@@ -213,15 +241,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         void doSync().catch(() => undefined);
       }
     };
+    const reconnect = () => {
+      deferred.current = true;
+      kick();
+    };
     const t = window.setTimeout(kick, 2_000);
     document.addEventListener('visibilitychange', visibility);
-    window.addEventListener('online', kick);
+    window.addEventListener('online', reconnect);
     return () => {
       window.clearTimeout(t);
       document.removeEventListener('visibilitychange', visibility);
-      window.removeEventListener('online', kick);
+      window.removeEventListener('online', reconnect);
     };
-  }, [db, connected, autoOn, doSync, doBackup]);
+  }, [connected, autoOn, doSync]);
 
   useEffect(() => () => clearTimer(), []);
 
@@ -233,12 +265,14 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     : st?.hold ? 'attention'
     : conflicts.length ? 'conflict'
     : st?.paused ? 'paused'
-    : !online ? (pending ? 'waiting' : 'synced')
+    : connectionIssue(st?.lastErrorCode) ? 'waiting'
+    : !online && pending ? 'waiting'
     : st?.lastError ? 'failed'
     : pending ? 'pending'
     : 'synced';
   const backupStatus: BackupStatus = !drive?.enabled || !info?.hasBackupKey ? 'off'
     : backingUp ? 'running'
+    : connectionIssue(drive.lastErrorCode) && backupDue(drive) ? 'waiting'
     : drive.lastError && drive.attempt > 0 ? 'failed'
     : backupDue(drive) ? 'due'
     : 'completed';

@@ -195,6 +195,21 @@ describe('keeping the sheet up to date', () => {
     expect(rowsOf(script, 'Transactions').find((x) => x._id === coffee)).toMatchObject({ Amount: 5.5 });
   });
 
+  it('preserves pending entries across a Wi-Fi login page and an HTTP failure, then sends once', async () => {
+    const { script, a, chk } = await connected();
+    const id = await repo.addEntry(a.db, { type: 'expense', accountId: chk, amountMinor: 900, date: '2026-12-13', categoryId: 'sys-dining' });
+    const before = await getSyncState(a.db);
+    await expect(a.sync({ fetchImpl: async () => new Response('<html>Sign in</html>') }))
+      .rejects.toMatchObject({ code: 'network', transient: true });
+    await expect(a.sync({ fetchImpl: async () => Response.json({ ok: true }, { status: 503 }) }))
+      .rejects.toMatchObject({ code: 'busy', transient: true });
+    expect((await getSyncState(a.db)).lastSuccessAt).toBe(before.lastSuccessAt);
+    expect(await pendingCount(a.db)).toBeGreaterThan(0);
+    await a.sync();
+    expect(rowsOf(script, 'Transactions').filter((r) => r._id === id)).toHaveLength(1);
+    expect(await pendingCount(a.db)).toBe(0);
+  });
+
   it('keeps working offline and catches up when the connection returns', async () => {
     const { script, a, chk } = await connected();
     vi.stubGlobal('navigator', { ...navigator, onLine: false });

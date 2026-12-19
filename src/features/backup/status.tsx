@@ -29,6 +29,7 @@ export const BACKUP_LABEL: Record<BackupStatus, { text: string; tone: 'good' | '
   completed: { text: 'Backup completed', tone: 'good' },
   due: { text: 'Backup due', tone: 'warn' },
   running: { text: 'Backing up…', tone: 'neutral' },
+  waiting: { text: 'Waiting for connection', tone: 'warn' },
   failed: { text: 'Backup failed', tone: 'bad' },
 };
 
@@ -107,7 +108,7 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
           {s.conflicts.length > 0 && ` · ${s.conflicts.length} conflict${s.conflicts.length === 1 ? '' : 's'}`}
         </p>
         {s.syncStatus === 'failed' && s.sync?.lastError && <p role="alert" className="mt-1 text-[13px] text-bad">{s.sync.lastError} The sheet is out of date until this works; your data here is safe.</p>}
-        {s.syncStatus === 'waiting' && <p className="muted mt-1 text-[13px]">You’re offline. Changes are saved here and will sync when you’re back online.</p>}
+        {s.syncStatus === 'waiting' && <p className="muted mt-1 text-[13px]">Your changes are saved here. {s.online ? 'Google hasn’t confirmed sync. Finish Wi-Fi sign-in or try cellular.' : 'You’re offline.'} PocketLedger will retry while open.</p>}
         {s.syncStatus === 'paused' && <p className="muted mt-1 text-[13px]">Sync is paused on this device. Everything still saves here; daily Drive backups continue.</p>}
         {s.syncStatus === 'secret' && <p className="mt-1 text-[13px] text-warn">Enter your secret on this device (Backup & sync) to continue syncing. Your data here is safe.</p>}
         {s.syncStatus === 'conflict' && <p className="mt-1 text-[13px] text-warn">A record changed on two devices. Both versions are kept: choose one in Backup & sync.</p>}
@@ -135,6 +136,7 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
               {s.drive?.lastSuccessAt ? `Last backup ${fmt.time(s.drive.lastSuccessAt)}` : 'No backup yet'}
               {next && ` · next due ${s.backupStatus === 'due' ? 'now' : fmt.time(next)}`}
             </p>
+            {s.backupStatus === 'waiting' && <p className="muted mt-1 text-[13px]">Drive hasn’t confirmed this backup. Check Wi-Fi sign-in or try cellular. Due backups retry while the app is open.</p>}
             {s.backupStatus === 'failed' && s.drive?.lastError && <p role="alert" className="mt-1 text-[13px] text-bad">{s.drive.lastError}</p>}
             <button type="button" className="btn mt-2" disabled={s.backingUp} onClick={() => void backup()}>
               <HardDriveUpload className="size-4" aria-hidden />{s.backingUp ? 'Backing up…' : 'Back up now'}

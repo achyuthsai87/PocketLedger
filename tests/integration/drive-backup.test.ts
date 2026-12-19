@@ -43,6 +43,23 @@ const dated = (s: FakeScript) => s.drive.live(/^PocketLedger_\d{4}/).map((f) => 
 const latest = (s: FakeScript) => s.drive.live(/_latest\.json$/);
 
 describe('daily Drive backups', () => {
+  it('keeps the last confirmed copy through a dropped connection and clears retry state on recovery', async () => {
+    const script = loadAppsScript(SECRET);
+    const d = await device(script);
+    await driveBackupNow(d.db, d.conn, { ...d.f, today: '2026-12-13' });
+    const previous = await getDriveState(d.db);
+    const today = '2026-12-14';
+    await expect(driveBackupNow(d.db, d.conn, { today, fetchImpl: async () => { throw new TypeError('Connection lost'); } }))
+      .rejects.toMatchObject({ code: 'network' });
+    expect(await getDriveState(d.db)).toMatchObject({
+      lastFile: previous.lastFile, lastSuccessAt: previous.lastSuccessAt, retryable: true, attempt: 1,
+    });
+    await driveBackupNow(d.db, d.conn, { today, fetchImpl: async () => Response.json({ ok: false, error: 'unauthorized' }) }).catch(() => undefined);
+    expect(await getDriveState(d.db)).toMatchObject({ retryable: false, lastErrorCode: 'unauthorized' });
+    await driveBackupNow(d.db, d.conn, { ...d.f, today });
+    expect(await getDriveState(d.db)).toMatchObject({ lastErrorCode: null, lastError: null, attempt: 0 });
+  });
+
   it('uploads an encrypted, verified backup with a dated name and a latest copy', async () => {
     const script = loadAppsScript(SECRET);
     const d = await device(script);
