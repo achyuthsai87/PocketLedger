@@ -123,6 +123,19 @@ const useWide = () => useSyncExternalStore(subscribeWide, () => !!window.matchMe
 /** True once the large title has scrolled up under the pinned bar. */
 function useCompactTitle(heading: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>, wide: boolean) {
   const [compact, setCompact] = useState(false);
+  // Before paint, and again the moment the app restores a screen's scroll place: a screen that comes
+  // back scrolled shows the small title from its first frame. Waiting for the observer's first report
+  // drew one frame without it, a blink against the iPhone's swipe-back picture.
+  useLayoutEffect(() => {
+    const el = heading.current;
+    const main = document.getElementById('main');
+    const height = bar.current?.offsetHeight ?? 0;
+    if (!el || !main || !height) return;
+    const check = () => setCompact(el.getBoundingClientRect().bottom <= height);
+    check();
+    main.addEventListener('pl-scroll-placed', check);
+    return () => main.removeEventListener('pl-scroll-placed', check);
+  }, [heading, bar, wide]);
   useEffect(() => {
     const el = heading.current;
     const main = document.getElementById('main');

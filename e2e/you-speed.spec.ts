@@ -65,12 +65,16 @@ test('Back keeps the scroll position of You and of Settings', async ({ browser }
   await page.getByRole('link', { name: /^App updates/ }).click();
   await expect(page).toHaveURL(/section=updates/);
   await page.waitForTimeout(300);
-  // Every frame after Back already shows the list where it was: no frame drawn at the top first.
-  const frames = await page.evaluate(() => new Promise<number[]>((resolve) => {
-    const seen: number[] = [];
+  // Every frame after Back already shows the list where it was, with the pinned bar's small title
+  // (it is scrolled past the large one): no frame at the top first, no frame without the small title.
+  const frames = await page.evaluate(() => new Promise<{ top: number; small: boolean }[]>((resolve) => {
+    const seen: { top: number; small: boolean }[] = [];
     const t0 = performance.now();
     const tick = () => {
-      if (!location.hash.includes('section=')) seen.push(document.getElementById('main')!.scrollTop);
+      if (!location.hash.includes('section=')) seen.push({
+        top: document.getElementById('main')!.scrollTop,
+        small: !!document.querySelector('.nav-bar .nav-title[data-shown]'),
+      });
       if (performance.now() - t0 < 500) requestAnimationFrame(tick); else resolve(seen);
     };
     requestAnimationFrame(tick);
@@ -78,7 +82,8 @@ test('Back keeps the scroll position of You and of Settings', async ({ browser }
   }));
   await expect(page).not.toHaveURL(/section=/);
   expect(frames.length).toBeGreaterThan(3);
-  expect(Math.min(...frames)).toBeGreaterThan(settingsTop - 5);
+  expect(Math.min(...frames.map((f) => f.top))).toBeGreaterThan(settingsTop - 5);
+  expect(frames.map((f) => f.small)).not.toContain(false);
   await page.goBack();
   await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
   await expect.poll(() => page.getByRole('dialog', { name: 'You' }).locator('.overflow-y-auto').first().evaluate((el) => el.scrollTop)).toBe(youTop);

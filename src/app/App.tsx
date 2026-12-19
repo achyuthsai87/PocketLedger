@@ -254,6 +254,7 @@ function Shell() {
       const room = main.scrollHeight - main.clientHeight;
       if (target <= room || tries >= 120) {
         main.scrollTo?.(0, Math.min(target, Math.max(room, 0)));
+        main.dispatchEvent(new Event('pl-scroll-placed')); // the title bar matches the place before paint
         memory.current.settle(path);
         return;
       }
@@ -266,6 +267,7 @@ function Shell() {
       apply();
     } else {
       main?.scrollTo?.(0, 0);
+      main?.dispatchEvent(new Event('pl-scroll-placed'));
       memory.current.settle(path);
     }
     return () => { stopRestore.current = null; cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
