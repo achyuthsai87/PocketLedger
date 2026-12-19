@@ -29,7 +29,12 @@ export function useDockSlide() {
       if (Math.max(dx, dy) < 7) return;
       suppressClick.current = true;
       dock.removeAttribute('data-pressed');
-      if (dx < dy * 1.4) { g.cancelled = true; return; }
+      if (dx < dy * 1.4) {
+        // Let an ambiguous start settle into a horizontal slide, but never
+        // turn a vertical gesture or a diagonal release into a tap.
+        if (dy >= dx || event.type === 'pointerup') g.cancelled = true;
+        return;
+      }
       g.sliding = true;
     }
     const { clientX, clientY } = event;

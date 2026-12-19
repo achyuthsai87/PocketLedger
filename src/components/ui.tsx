@@ -442,7 +442,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
                 transition: reduce ? { duration: 0 } : { type: 'tween', duration: fullScreen || entry ? 0.46 : 0.38, ease: [0.3, 0.64, 0.24, 1] } }}
               exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : 'translateY(100%)',
                 // Dismissals are a short ease, as in Dime (easeInOut 0.2–0.3 s). When a screen slide carries
-                // the new screen in, its picture of the old screen already holds this sheet: leave at once.
+                // the new screen in, the outgoing layer already holds this sheet: leave at once.
                 transition: { type: 'tween', duration: reduce || (pushing && !!document.documentElement.dataset.vt) ? 0 : 0.26, ease: pushing ? [0.2, 0.72, 0.24, 1] : [0.42, 0, 0.58, 1] } }}>
               <div className="flex-none touch-none">
                 <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />

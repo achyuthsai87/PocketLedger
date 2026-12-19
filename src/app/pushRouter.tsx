@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
 import { Router, UNSAFE_createHashHistory as createHashHistory, type Location, NavigationType } from 'react-router';
 
 import { arrowBackRecent } from './routeHistory';
@@ -22,84 +21,102 @@ export function pushDirection(from: Location, to: Location, action: `${Navigatio
   return 'forward';
 }
 
-function canSlide() {
-  if (typeof document === 'undefined' || !('startViewTransition' in document)) return false;
-  if (document.documentElement.dataset.motion === 'reduce') return false;
-  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// WebKit can block the main thread for seconds taking a full-window view
+// transition snapshot. Keep the route change synchronous with the tap instead.
+// Only the outgoing pixels need a stand-in. Never mount a second React tree,
+// duplicate a password field, or copy a ledger-sized list to animate a page.
+function outgoingLayer() {
+  const panel = document.querySelector<HTMLElement>('[data-full-screen] > [role=dialog]');
+  const source = panel ?? document.getElementById('main');
+  if (!source || source.querySelector('input[type=password], input[autocomplete=off]')) return;
+  const walker = document.createTreeWalker(source, NodeFilter.SHOW_ELEMENT);
+  for (let count = 0; walker.nextNode(); count++) if (count >= 1200) return;
+  const layer = document.createElement('div');
+  layer.setAttribute('aria-hidden', 'true');
+  layer.dataset.outgoing = panel ? 'sheet' : 'page';
+  const copy = source.cloneNode(true) as HTMLElement;
+  // The shell catches touches over the departing page so they cannot hit a
+  // control underneath. Its contents cannot accept focus or submit anything.
+  copy.inert = true;
+  copy.removeAttribute('id');
+  copy.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+  copy.querySelectorAll('[name], [autofocus], [form]').forEach(el => {
+    el.removeAttribute('name');
+    el.removeAttribute('autofocus');
+    el.removeAttribute('form');
+  });
+  if (panel) layer.dataset.fullScreen = '';
+  else copy.classList.add('outgoing-page');
+  layer.append(copy);
+  const scroll = panel ? panel.querySelector('.overflow-y-auto') : source;
+  const scrollTop = scroll?.scrollTop ?? 0;
+  const left = source.getBoundingClientRect().left;
+  layer.style.left = left + 'px';
+  document.body.append(layer);
+  const scroller = panel ? copy.querySelector('.overflow-y-auto') : copy;
+  if (scroller) scroller.scrollTop = scrollTop;
+  return layer;
 }
 
-/**
- * HashRouter that slides whole screens. The old screen stays on screen while the new one arrives,
- * which the page-level animation in RouteTracker cannot do, since the old page is already gone.
- */
+/** Route state never waits on an animation callback. A later tap can cancel
+ * the presentation without replaying an old navigation or blocking the dock. */
 export function PushRouter({ children }: { children: ReactNode }) {
   const [h] = useState(() => createHashHistory({ window, v5Compat: true }));
   const [state, setState] = useState<State>(() => ({ action: h.action, location: h.location }));
   const current = useRef(state.location);
+  const outgoing = useRef<HTMLElement | undefined>(undefined);
+  const cancel = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     const root = document.documentElement;
-    let revision = 0;
-    let running: ViewTransition | undefined;
-    let timer: number | undefined;
-
-    function interrupt() {
-      ++revision;
-      window.clearTimeout(timer);
-      running?.skipTransition();
-      running = undefined;
-      delete root.dataset.vt;
-    }
-
     const unlisten = h.listen(({ action, location }) => {
-      // A menu's history slot is internal. Replacing it adds a new *screen*
-      // to the route trail and keeps its actual parent for the Back arrow.
+      // A menu's temporary history entry represents a new screen in the route trail.
       if (action === 'REPLACE' && location.state?.replacesMenu) action = NavigationType.Push;
-      const next = { action, location };
       const dir = pushDirection(current.current, location, action);
       current.current = location;
-      // Even an unanimated tab change or system Back supersedes pending
-      // snapshots. A skipped transition still invokes its update callback.
-      interrupt();
-      if (!dir || !canSlide()) {
-        setState(next);
-        return;
+      cancel.current();
+      if (dir && root.dataset.motion !== 'reduce' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        const layer = outgoingLayer();
+        if (layer) {
+          root.dataset.vt = dir;
+          outgoing.current = layer;
+          cancel.current = () => {
+            layer.remove();
+            outgoing.current = undefined;
+            delete root.dataset.vt;
+          };
+        }
       }
-
-      root.dataset.vt = dir;
-      const id = revision;
-      let committed = false;
-      const commit = () => {
-        if (id !== revision || committed) return;
-        committed = true;
-        flushSync(() => setState(next));
-      };
-      const finish = () => {
-        if (id !== revision) return;
-        window.clearTimeout(timer);
-        running = undefined;
-        delete root.dataset.vt;
-        commit();
-      };
-      try {
-        const transition = document.startViewTransition(commit);
-        running = transition;
-        // Bound snapshot preparation, never the slide itself. Slow captures
-        // fall back to the live screen rather than blocking input for seconds.
-        timer = window.setTimeout(() => {
-          if (revision !== id) return;
-          transition.skipTransition();
-          finish();
-        }, 180);
-        transition.ready.then(() => {
-          if (revision === id) window.clearTimeout(timer);
-        }, finish);
-        transition.finished.then(finish, finish);
-      } catch {
-        finish();
-      }
+      setState({ action, location });
     });
-    return () => { unlisten(); interrupt(); };
+    return () => { unlisten(); cancel.current(); };
   }, [h]);
+
+  useLayoutEffect(() => {
+    const layer = outgoing.current;
+    if (!layer) return;
+    const back = document.documentElement.dataset.vt === 'back';
+    const main = document.getElementById('main');
+    const incoming = (back && document.querySelector<HTMLElement>('[data-full-screen]:not([data-outgoing])')) ||
+      (window.matchMedia('(min-width: 1024px)').matches ? main : main?.parentElement);
+    if (!incoming?.animate) { cancel.current(); return; }
+    const clear = cancel.current;
+    const options = { duration: 470, easing: 'cubic-bezier(.3,.64,.24,1)', fill: 'both' } as const;
+    const right = { transform: 'translateX(100%)' };
+    const left = { transform: 'translateX(-28%)' };
+    const center = { transform: 'translateX(0)' };
+    const enter = incoming.animate([back ? left : right, center], options);
+    const exit = layer.animate([center, back ? right : left], options);
+    const finish = () => {
+      if (outgoing.current !== layer) return;
+      clear();
+      enter.cancel();
+      exit.cancel();
+      cancel.current = () => {};
+    };
+    cancel.current = finish;
+    exit.onfinish = finish;
+    exit.oncancel = finish;
+  }, [state]);
 
   return (
     <Router location={state.location} navigationType={state.action} navigator={h}>

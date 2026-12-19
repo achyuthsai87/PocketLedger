@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { exploreSample, slid } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -36,41 +36,36 @@ test('a cancelled dock gesture cannot activate a tab on release or swallow the n
   await expect(activity).toHaveAttribute('aria-current', 'page');
 });
 
-// Deliberately stall WebKit's snapshot step. Even skipped transitions are
-// permitted to invoke the captured update callback later.
-async function stallSnapshot(page: Page) {
+test('a new tab interrupts a slide and removes the inert outgoing layer', async ({ page }) => {
   const accounts = page.locator('#main a[href="#/accounts"]').first();
   await expect(accounts).toBeVisible();
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'startViewTransition', { configurable: true, value(update: () => void) {
-      document.addEventListener('resume-snapshot', () => update(), { once: true });
-      const pending = new Promise(() => {});
-      return { ready: pending, finished: pending, skipTransition: () => { document.body.dataset.skipped = 'yes'; } };
-    } });
-  });
-  return accounts;
-}
-
-test('a delayed screen cannot replace a newer tab', async ({ page }) => {
-  const accounts = await stallSnapshot(page);
-  await accounts.evaluate(el => {
+  const during = await accounts.evaluate(async el => {
     (el as HTMLElement).click();
+    await Promise.resolve();
+    const layer = document.querySelector<HTMLElement>('[data-outgoing]');
+    const result = { inert: layer?.querySelector<HTMLElement>(':scope > *')?.inert, duplicateId: !!layer?.querySelector('[id]') };
     document.querySelector<HTMLAnchorElement>('.dock a[href="#/transactions"]')!.click();
+    return result;
   });
-  await expect(page.locator('.dock a[aria-current]')).toHaveText('Activity');
-  await page.evaluate(() => document.dispatchEvent(new Event('resume-snapshot')));
+  expect(during).toEqual({ inert: true, duplicateId: false });
   await slid(page);
-  await expect(page.locator('body')).toHaveAttribute('data-skipped', 'yes');
+  await expect(page.locator('[data-outgoing]')).toHaveCount(0);
   await expect(page.locator('.dock a[aria-current]')).toHaveText('Activity');
   await expect(page).toHaveURL(/#\/transactions$/);
 });
 
-test('a stalled snapshot releases the destination without waiting for the browser', async ({ page }) => {
-  const accounts = await stallSnapshot(page);
-  await accounts.click();
-  await expect(page.locator('body')).toHaveAttribute('data-skipped', 'yes');
-  await slid(page);
+test('motion-enabled navigation never waits on a browser screenshot', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'startViewTransition', { configurable: true, value() {
+      document.body.dataset.captured = 'yes';
+      throw new Error('Blocking capture');
+    } });
+  });
+  await page.locator('#main a[href="#/accounts"]').first().click();
   await expect(page.locator('#main h1')).toHaveText('Accounts');
+  await expect(page.locator('body')).not.toHaveAttribute('data-captured', 'yes');
+  await slid(page);
+  await expect(page.locator('[data-outgoing]')).toHaveCount(0);
 });
 
 test('Open from a held account returns to Accounts in one Back step', async ({ page }) => {
