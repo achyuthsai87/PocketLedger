@@ -21,7 +21,7 @@ const TYPE_GROUPS: [string, AccountType[]][] = [
   ['Investments & assets', ['investment', 'other_asset']],
 ];
 
-export function AccountSheet({ setup, id, presetType, onClose }: { setup?: CurrencyTracking; id?: string; presetType?: AccountType; onClose: () => void }) {
+export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setup?: CurrencyTracking; id?: string; presetType?: AccountType; onClose: () => void; onSaved?: (id: string) => void }) {
   const L = useLedger();
   const { toast, openSheet } = useUI();
   const existing = id ? L.accountsById.get(id) : undefined;
@@ -122,10 +122,12 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
     try {
       if (Object.keys(e).length) throw new ValidationError({});
       const db = getDb();
+      let savedId: string | undefined;
       await db.transaction('rw', db.tables, async () => {
         let accId = existing?.id;
         if (existing) await repo.updateAccount(db, existing.id, input);
         else accId = await repo.createAccount(db, input);
+        savedId = accId;
         if (accId && wantsStatement && stBalance !== null) {
           await repo.saveStatement(db, { accountId: accId, statementDate: f.stClose || f.openingDate, statementBalanceMinor: stBalance, minimumPaymentMinor: stMin ?? 0, dueDate: f.stDue });
         }
@@ -134,6 +136,7 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
         }
       });
       toast(existing ? 'Account updated' : 'Account added');
+      if (savedId) onSaved?.(savedId);
       onClose();
     } catch (err) {
       if (err instanceof ValidationError) {

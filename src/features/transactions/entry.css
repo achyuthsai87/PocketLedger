@@ -140,3 +140,11 @@
 .entry-form .entry-row > .sr-only { position: absolute; }
 .entry-form .entry-row > input::placeholder { color: var(--ink2); opacity: .7; }
 .entry-group { border-radius: 20px; }
+/* Add cash / Add account under the account list: two tinted buttons side by side. */
+.entry-add {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; border-radius: 16px;
+  background: var(--card); box-shadow: 0 0 0 .5px var(--card-rim); color: var(--focus); font-size: 17px; font-weight: 600;
+}
+.entry-add svg { width: 20px; height: 20px; }
+.entry-add:active { opacity: .7; }
+.entry-add[aria-expanded=true] { background: var(--selection); }

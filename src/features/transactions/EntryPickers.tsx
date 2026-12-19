@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
 import {
   Briefcase, Bus, Check, Clock, CreditCard, Film, Gift, GraduationCap, HandCoins,
-  HeartPulse, House, Landmark, Laptop, LayoutGrid, Percent, PiggyBank, Plane, Receipt,
+  HeartPulse, House, Landmark, Laptop, LayoutGrid, Percent, PiggyBank, Plane, Plus, Receipt,
   Repeat, Search, ShoppingBag, ShoppingBasket, Sofa, Sparkles, Store, Tag, TrendingUp,
   Utensils, Wallet, Zap, type LucideIcon,
 } from 'lucide-react';
 import { useLedger } from '@/app/ledger';
+import { useUI } from '@/app/ui';
+import { MoneyField } from '@/components/MoneyField';
+import { parseMoneyInput, parseMoneyMessage } from '@/domain/money';
 import { ACCOUNT_TYPES, type Account, type Category } from '@/domain/types';
 import { isCounted } from '@/domain/journal';
 
@@ -36,9 +39,13 @@ export function accountIcon(a?: Account) {
   }
 }
 
-export function AccountPicker({ accounts, value, onPick, context, amount }: {
-  accounts: Account[]; value: string; onPick: (id: string) => void; context: string; amount: string;
+/** Offered in the account picker until there is a cash wallet: make one without leaving the entry. */
+export type AddCash = { currency: string; date: string; create: (openingMinor: number) => Promise<string> };
+
+export function AccountPicker({ accounts, value, onPick, context, amount, addCash, onAddAccount }: {
+  accounts: Account[]; value: string; onPick: (id: string) => void; context: string; amount: string; addCash?: AddCash; onAddAccount?: () => void;
 }) {
+  const [cashOpen, setCashOpen] = useState(false);
   const groups: [string, string[], string][] = [
     ['Credit cards', ['credit_card'], 'blue'], ['Bank accounts', ['checking', 'savings'], 'mint'],
     ['Cash', ['cash'], 'gold'], ['Loans & debts', ['loan', 'other_debt'], 'peach'],
@@ -69,7 +76,43 @@ export function AccountPicker({ accounts, value, onPick, context, amount }: {
           </div>
         </div>;
       })}
+      {(addCash || onAddAccount) && (
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          {addCash && <button type="button" className="entry-add" aria-expanded={cashOpen} onClick={() => setCashOpen(o => !o)}><Wallet aria-hidden />Add cash</button>}
+          {onAddAccount && <button type="button" className={`entry-add ${addCash ? '' : 'col-span-2'}`} onClick={onAddAccount}><Plus aria-hidden />Add account</button>}
+        </div>
+      )}
+      {addCash && cashOpen && <AddCashForm add={addCash} onPick={onPick} />}
     </>
+  );
+}
+
+function AddCashForm({ add, onPick }: { add: AddCash; onPick: (id: string) => void }) {
+  const { settings } = useLedger();
+  const { toast } = useUI();
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const r = text.trim() ? parseMoneyInput(text, add.currency, settings.locale) : { ok: true as const, minor: 0 };
+    if (!r.ok) return setError(parseMoneyMessage(r.error, add.currency));
+    if (r.minor < 0) return setError('Enter the cash you hold, 0 or more.');
+    setBusy(true);
+    try {
+      onPick(await add.create(r.minor));
+      toast('Cash wallet added');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t add the wallet.');
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="entry-group mt-2.5 flex flex-col gap-3 p-4">
+      <p className="font-semibold">New Cash wallet</p>
+      <MoneyField label="Cash you had before this" value={text} onChange={(v) => { setText(v); setError(undefined); }} currency={add.currency} error={error} />
+      <p className="muted -mt-1 text-[13px]">Leave it empty for 0. It becomes the wallet’s opening balance.</p>
+      <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void save()}>{busy ? 'Adding…' : 'Add wallet and use it'}</button>
+    </div>
   );
 }
 
