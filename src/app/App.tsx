@@ -263,7 +263,10 @@ function Shell() {
       memory.current.settle(path);
     }
     return () => { stopRestore.current = null; cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
-  }, [loc.pathname, loc.state, navType, scrollKey]);
+    // Only a different screen re-runs this. Opening or closing a sheet adds or removes a history entry
+    // for the same screen: that must leave its scroll alone (it used to move the page behind the sheet).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollKey]);
   useEffect(() => {
     const save = () => {
       rememberPlace(document.getElementById('main')?.scrollTop ?? 0);
@@ -285,7 +288,7 @@ function Shell() {
   useLayoutEffect(() => {
     if (wasOnboarding.current && !needsOnboarding) {
       document.getElementById('main')?.scrollTo?.(0, 0);
-      memory.current.record(scrollKey, 0);
+      memory.current.forget(scrollKey); // the welcome screen's place is not Home's
     }
     wasOnboarding.current = needsOnboarding;
   }, [needsOnboarding, scrollKey]);

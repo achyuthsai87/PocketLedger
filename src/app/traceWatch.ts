@@ -262,7 +262,8 @@ function endScroll(s: Scroll) {
   const dropped = gaps.filter(g => g > 25).length;
   const ms = Math.round(s.lastEvent - s.start);
   log('scroll', `${scrollName(s.el)} ${Math.round(s.from)} → ${Math.round(s.to)} (${moved > 0 ? 'down' : 'up'} ${Math.abs(moved)}) in ${ms}ms · ${s.byHand ? 'finger' : 'by the app'} · worst frame ${worst}ms${dropped ? ` · ${dropped} slow frames` : ''}`);
-  if (worst > 50 || dropped > 3) log('SCROLL-JANK', `${scrollName(s.el)} stuttered: ${dropped} slow frames, worst ${worst}ms`);
+  // Only a scroll by finger can stutter: the app's own jumps to a place are a single step.
+  if (s.byHand && (worst > 50 || dropped > 3)) log('SCROLL-JANK', `${scrollName(s.el)} stuttered: ${dropped} slow frames, worst ${worst}ms`);
 }
 
 function onScroll(e: Event) {
@@ -335,7 +336,8 @@ export function slowContext(): string {
 /** Every logged event passes through here: some start a watch for jumps and lost places. */
 export function noteEvent(kind: string, detail: string) {
   if (!active) return;
-  if (kind !== 'SLOW' && kind !== 'JUMP' && kind !== 'press') recent = { kind, detail, at: performance.now() };
+  // Context for slow frames: the last ordinary event, never another flag.
+  if (kind !== 'press' && !/^[A-Z]/.test(kind)) recent = { kind, detail, at: performance.now() };
   if (kind === 'popstate') {
     popAt = performance.now();
     const main = document.getElementById('main');
