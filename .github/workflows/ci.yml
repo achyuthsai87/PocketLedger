@@ -45,7 +45,7 @@ jobs:
         include:
           - project: iphone
             engine: webkit
-            workers: 2
+            workers: 4
           - project: desktop
             engine: chromium
             workers: 4
