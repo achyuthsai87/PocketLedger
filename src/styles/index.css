@@ -378,3 +378,21 @@
 .activity-row[data-open=true] .tx-copy { flex: none; max-width: 100%; }
 .activity-row[data-open=true] .tx-copy > :first-child { -webkit-line-clamp: 1; font-size: 14px; }
 .activity-row[data-open=true] .tx-value { max-width: 100%; text-align: left; }
+
+/* iOS push and pop. PushRouter starts a view transition and sets data-vt to its direction:
+   the new screen slides in from the right edge over the old one, which drifts left and dims,
+   and Back runs the same in reverse. The tab bar keeps its own layer, so it stays put. */
+.dock { view-transition-name: dock; }
+::view-transition-group(root) { animation-duration: 420ms; animation-timing-function: cubic-bezier(.32,.72,0,1); }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-group(dock) { animation: none; }
+::view-transition-old(dock) { display: none; }
+::view-transition-new(dock) { animation: none; }
+@keyframes vt-in-right { from { transform: translateX(100%); } }
+@keyframes vt-out-left { to { transform: translateX(-30%); filter: brightness(.82); } }
+@keyframes vt-in-left { from { transform: translateX(-30%); filter: brightness(.82); } }
+@keyframes vt-out-right { to { transform: translateX(100%); } }
+:root[data-vt=forward]::view-transition-new(root) { animation: vt-in-right 420ms cubic-bezier(.32,.72,0,1) both; box-shadow: -8px 0 24px rgb(0 0 0 / 14%); }
+:root[data-vt=forward]::view-transition-old(root) { animation: vt-out-left 420ms cubic-bezier(.32,.72,0,1) both; }
+:root[data-vt=back]::view-transition-old(root) { z-index: 1; animation: vt-out-right 420ms cubic-bezier(.32,.72,0,1) both; box-shadow: -8px 0 24px rgb(0 0 0 / 14%); }
+:root[data-vt=back]::view-transition-new(root) { animation: vt-in-left 420ms cubic-bezier(.32,.72,0,1) both; }

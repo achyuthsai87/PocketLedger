@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { exploreSample, openYou } from './helpers';
+import { exploreSample, openYou, slid, watchSlides } from './helpers';
 
 // Back returns to the screen you came from, never to a fixed parent you didn't visit.
 const path = (page: Page) => new URL(page.url()).hash.replace(/^#/, '').split('?')[0];
@@ -89,6 +89,7 @@ test('You and its destinations keep the status area clear until a page scrolls u
   await sheet.getByRole('link', { name: /^Settings/ }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
+  await slid(page);
   await main.evaluate(el => { el.scrollTop = 120; });
   await expect.poll(() => main.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   expect((await main.boundingBox())!.y).toBe(0);
@@ -116,6 +117,7 @@ test('You leaves the top edge unchanged when iOS reserves its own status bar', a
   await sheet.getByRole('link', { name: /^Accounts/ }).click();
   await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
   await expect(sheet).toBeHidden();
+  await slid(page);
   expect((await edge()).equals(before), 'Accounts changed the top edge').toBe(true);
 });
 
@@ -182,9 +184,12 @@ test('Activity stays covered while You pushes a screen and returns via browser B
     };
     sample();
   });
+  const slides = await watchSlides(page);
   await you.getByRole('link', { name: /^Accounts/ }).click();
   await expect(you).toBeHidden();
-  await expect(page.locator('#main')).toHaveAttribute('data-travel', 'forward');
+  // The new screen slides in over the old one, as a pushed screen does on iOS.
+  await slid(page);
+  expect(await slides()).toEqual(['forward']);
   await page.goBack();
   await expect(you).toBeVisible();
   await expect(you).toHaveCSS('transform', 'none');
@@ -200,14 +205,22 @@ test('Activity stays covered while You pushes a screen and returns via browser B
 // The iPhone edge swipe (a browser Back) is animated by the system; the app slides only for its arrow.
 test('only the Back arrow slides the page; a system Back does not slide it again', async ({ page }) => {
   await page.goto('/#/accounts');
+  const slides = await watchSlides(page);
   await page.locator('#main a[href^="#/accounts/"]').first().click();
   await expect.poll(() => path(page)).toMatch(/^\/accounts\/.+/);
+  await slid(page);
+  expect(await slides()).toEqual(['forward']);
   await page.goBack();
   await expect.poll(() => path(page)).toBe('/accounts');
+  await slid(page);
+  expect(await slides()).toEqual([]);
   await expect(page.locator('#main')).not.toHaveAttribute('data-travel', /.*/);
   await page.locator('#main a[href^="#/accounts/"]').first().click();
   await expect.poll(() => path(page)).toMatch(/^\/accounts\/.+/);
+  await slid(page);
+  expect(await slides()).toEqual(['forward']);
   await back(page, 'Accounts');
   await expect.poll(() => path(page)).toBe('/accounts');
-  await expect(page.locator('#main')).toHaveAttribute('data-travel', 'back');
+  await slid(page);
+  expect(await slides()).toEqual(['back']);
 });

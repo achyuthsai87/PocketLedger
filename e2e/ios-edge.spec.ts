@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { exploreSample, openYou } from './helpers';
+import { exploreSample, openYou, slid } from './helpers';
 
 for (const theme of ['light', 'dark'] as const) {
   test(`installed iPhone keeps the status area stable in ${theme} mode`, async ({ page }) => {
@@ -33,6 +33,7 @@ for (const theme of ['light', 'dark'] as const) {
     await you.getByRole('link', { name: /^Accounts/ }).click();
     await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
     await expect(you).toBeHidden();
+    await slid(page);
     expect((await strip()).equals(home)).toBe(true);
     await page.locator('.dock [data-add]').click();
     const entry = page.getByRole('dialog');
