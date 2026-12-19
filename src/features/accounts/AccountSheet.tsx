@@ -153,6 +153,16 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
     </Field>
   );
 
+  // A day of the month from iOS's wheel, not the keyboard: nothing to mistype.
+  const daySelect = (k: 'closeDay' | 'dueDay', label: string) => (
+    <Field label={label} error={errors[k]} htmlFor={`acc-${k}`} hint={Number(f[k]) >= 29 ? 'In shorter months this is the last day.' : undefined}>
+      <select id={`acc-${k}`} className="input" value={f[k]} onChange={(ev) => set(k, ev.target.value)} aria-invalid={!!errors[k]}>
+        <option value="">Not set</option>
+        {Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1)}>{ordinal(i + 1)}</option>)}
+      </select>
+    </Field>
+  );
+
   return (
     <Sheet open dirty={dirty} busy={busy} onClose={onClose} title={existing ? 'Edit account' : 'New account'}
       footer={<button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : existing ? 'Save changes' : 'Add account'}</button>}>
@@ -199,8 +209,8 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
               {existing && txt('limitDate', 'Limit changed on', { type: 'date', hint: 'Keeps past utilization accurate.' })}
               {txt('apr', 'APR % (optional)', { inputMode: 'decimal', hint: d0.aprBp != null ? `Now ${formatBasisPoints(d0.aprBp, L.settings.locale)}` : undefined })}
               <MoneyField label="Usual minimum payment (optional)" value={f.minPay} onChange={(v) => set('minPay', v)} currency={f.currencyCode} error={errors.minPay} />
-              {txt('closeDay', 'Billing cycle closes on day', { inputMode: 'numeric', max: 2 })}
-              {txt('dueDay', 'Payment due on day', { inputMode: 'numeric', max: 2 })}
+              {daySelect('closeDay', 'Billing cycle closes on the')}
+              {daySelect('dueDay', 'Payment due on the')}
             </div>
           </fieldset>
         )}
@@ -251,3 +261,7 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
     </Sheet>
   );
 }
+
+const ORDINAL = new Intl.PluralRules('en', { type: 'ordinal' });
+const SUFFIX: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' };
+const ordinal = (n: number) => `${n}${SUFFIX[ORDINAL.select(n)] ?? 'th'}`;
