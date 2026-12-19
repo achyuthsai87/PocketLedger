@@ -72,7 +72,7 @@ function sample(key: string, id: unknown, label: string, value: number | undefin
 function judge(t: Track) {
   const v = t.values;
   if (v.length < 2) return;
-  if (lastHand >= watchStarted - 50) return; // the person was scrolling or dragging
+  if (lastHand > watchStarted) return; // the person scrolled or dragged while it was watched
   const steps = v.slice(1).map((x, i) => x - v[i]!);
   const big = steps.filter(s => Math.abs(s) > 6);
   if (!big.length) return;
@@ -82,7 +82,8 @@ function judge(t: Track) {
   // back) counts. The title and the tab bar should never snap.
   const snapped = t.key !== 'scroll' && steps.length <= 2 && Math.abs(v[v.length - 1]! - v[0]!) > 20;
   if (reverses || snapped) {
-    const what = t.key === 'title' ? `title "${t.label}" top` : t.key === 'scroll' ? `page scroll ${t.label}` : 'tab bar top';
+    const what = t.key === 'title' ? `title "${t.label}" top` : t.key === 'scroll' ? `page scroll ${t.label}`
+      : t.key === 'small' ? `small title "${t.label}" shown (100) / hidden (0)` : 'tab bar top';
     log('JUMP', `${what} ${v.slice(0, 12).join(' → ')}${v.length > 12 ? ' …' : ''} · after ${watchReason}`);
   }
 }
@@ -95,6 +96,10 @@ function sampleAll() {
   sample('scroll', h ? `${route()}|${h.textContent}` : null, route(), main?.scrollTop);
   const dock = document.querySelector('nav.dock');
   sample('dock', dock, '', dock?.getBoundingClientRect().top);
+  // The small title in the pinned bar: on a screen that comes back scrolled it must be there from the
+  // first frame (100 = shown, 0 = hidden), never appear a frame late or blink.
+  const small = document.querySelector('.nav-bar .nav-title');
+  sample('small', small, (small?.textContent ?? '').trim().slice(0, 24), small ? (small.hasAttribute('data-shown') ? 100 : 0) : undefined);
   return main;
 }
 
@@ -234,6 +239,7 @@ function onUp() {
 // ---- scroll: one line per scroll, and its smoothness ----
 type Scroll = { el: Element; from: number; to: number; start: number; lastEvent: number; frames: number[]; lastFrame: number; byHand: boolean };
 let scrolling: Scroll | null = null;
+let lastScreenChange = -Infinity;
 
 function scrollName(el: Element): string {
   if (el instanceof HTMLElement && el.id === 'main') return `screen ${route()}`;
@@ -261,6 +267,7 @@ function endScroll(s: Scroll) {
   // A frame over 25 ms is at least one missed frame at 60 Hz (more on a 120 Hz iPhone).
   const dropped = gaps.filter(g => g > 25).length;
   const ms = Math.round(s.lastEvent - s.start);
+  // Timed from its first movement (the line is written once it has settled).
   log('scroll', `${scrollName(s.el)} ${Math.round(s.from)} → ${Math.round(s.to)} (${moved > 0 ? 'down' : 'up'} ${Math.abs(moved)}) in ${ms}ms · ${s.byHand ? 'finger' : 'by the app'} · worst frame ${worst}ms${dropped ? ` · ${dropped} slow frames` : ''}`);
   // Only a scroll by finger can stutter: the app's own jumps to a place are a single step.
   if (s.byHand && (worst > 50 || dropped > 3)) log('SCROLL-JANK', `${scrollName(s.el)} stuttered: ${dropped} slow frames, worst ${worst}ms`);
@@ -281,7 +288,9 @@ function onScroll(e: Event) {
   const now = performance.now();
   if (scrolling && scrolling.el !== el) endScroll(scrolling);
   if (!scrolling) {
-    scrolling = { el, from: lastTop.get(el) ?? top, to: top, start: now, lastEvent: now, frames: [], lastFrame: now, byHand: touching || now - lastHand < 1200 };
+    // Right after a screen change the scroll is the app placing the screen, whatever the finger did last.
+    const placing = now - lastScreenChange < 400;
+    scrolling = { el, from: lastTop.get(el) ?? top, to: top, start: now, lastEvent: now, frames: [], lastFrame: now, byHand: !placing && (touching || now - lastHand < 1200) };
     requestAnimationFrame(scrollFrame);
   }
   scrolling.to = top;
@@ -338,6 +347,7 @@ export function noteEvent(kind: string, detail: string) {
   if (!active) return;
   // Context for slow frames: the last ordinary event, never another flag.
   if (kind !== 'press' && !/^[A-Z]/.test(kind)) recent = { kind, detail, at: performance.now() };
+  if (kind === 'route' || kind === 'popstate') lastScreenChange = performance.now();
   if (kind === 'popstate') {
     popAt = performance.now();
     // popstate precedes React replacing the outgoing tab's scroll container.
