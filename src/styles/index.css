@@ -289,6 +289,16 @@
   }
 }
 
+@keyframes dock-return {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .dock[data-returning] {
+    animation: dock-return 320ms cubic-bezier(.3,.64,.24,1) 150ms backwards;
+  }
+}
+
 /* Keep one moving surface behind the four links and the independent add button. */
 .dock {
   --dock-height: 62px;
@@ -422,8 +432,6 @@
 :root[data-vt=back]:has([data-full-screen]:not([data-outgoing])) [data-outgoing] { z-index: 41; }
 :root[data-vt=forward]:has([data-outgoing=sheet]) .app-frame { z-index: 22; }
 [data-outgoing=sheet] { z-index: 21; }
-:root[data-vt=forward]:has([data-outgoing=sheet]) .dock { z-index: 23; }
-:root[data-vt=back]:has([data-return-you]) .dock { z-index: 42; pointer-events: none; }
 :root[data-vt] .page-enter { animation: none; }
 
 /* A picker inside a sheet is pushed like an iOS screen: it slides in from the right, and Back brings the
