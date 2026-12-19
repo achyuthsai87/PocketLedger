@@ -372,7 +372,8 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   // MotionConfig only auto-reduces individual axes such as y.
   const reduce = document.documentElement.dataset.motion === 'reduce'
     || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const scrollBody = usePullDown(ref, open && fullScreen && !pushing, requestClose);
+  // Every sheet closes with a drag down, as on iOS; a picker inside a sheet goes back with its Back button.
+  const scrollBody = usePullDown(ref, open && !pushing && entry !== 'picker', requestClose, dirty);
   useModalLayer(ref, open, requestClose, dirty, busy);
   useBackDismiss(open && !pushing, requestClose, dirty || busy);
   useBackDismiss(open && entry === 'picker', requestClose, busy);

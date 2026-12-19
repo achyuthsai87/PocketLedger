@@ -420,3 +420,13 @@
 :root[data-vt=forward]::view-transition-old(root) { animation: vt-out-left 420ms cubic-bezier(.32,.72,0,1) both; }
 :root[data-vt=back]::view-transition-old(root) { z-index: 1; animation: vt-out-right 420ms cubic-bezier(.32,.72,0,1) both; box-shadow: -8px 0 24px rgb(0 0 0 / 14%); }
 :root[data-vt=back]::view-transition-new(root) { animation: vt-in-left 420ms cubic-bezier(.32,.72,0,1) both; }
+
+/* A picker inside a sheet is pushed like an iOS screen: it slides in from the right, and Back brings the
+   form in from the left. The form replays its slide each time it is shown again (display: none restarts it). */
+@keyframes sheet-push-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes sheet-pop-in { from { transform: translateX(-30%); opacity: .4; } to { transform: none; opacity: 1; } }
+.sheet-push { animation: sheet-push-in .38s cubic-bezier(.32,.72,0,1); }
+.sheet-pop { animation: sheet-pop-in .38s cubic-bezier(.32,.72,0,1); }
+[role=dialog]:has(.sheet-push, .sheet-pop) > .overflow-y-auto { overflow-x: hidden; }
+@media (prefers-reduced-motion: reduce) { .sheet-push, .sheet-pop { animation: none; } }
+:root[data-motion=reduce] .sheet-push, :root[data-motion=reduce] .sheet-pop { animation: none; }

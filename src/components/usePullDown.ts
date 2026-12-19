@@ -3,9 +3,11 @@ import { trace, traceFrames } from '@/app/trace';
 
 /** A pull must start on the header or at the top of the list. Never take
  * over a native scroll already in progress, even if it reaches the top. */
-export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boolean, close: () => void) {
+// askFirst: unsaved changes. The panel springs back and close() asks before anything goes, as on iOS.
+export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boolean, close: () => void, askFirst = false) {
   const list = useRef<HTMLDivElement>(null);
   const dismiss = useEffectEvent(close);
+  const mustAsk = useEffectEvent(() => askFirst);
   useEffect(() => {
     const el = panel.current;
     const body = list.current;
@@ -61,8 +63,15 @@ export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boole
         if (el.hasAttribute('data-pulling')) traceFrames('pull-back', el, 20);
         return reset();
       }
-      traceFrames('pull-close', el, 30);
       if (e.cancelable) e.preventDefault();
+      if (mustAsk()) {
+        const from = distance;
+        reset();
+        el.animate?.([{ translate: `0 ${from}px` }, { translate: '0 0' }], { duration: 300, easing: 'cubic-bezier(.32,.72,0,1)' });
+        dismiss();
+        return;
+      }
+      traceFrames('pull-close', el, 30);
       start = undefined;
       // Finish the slide from where the finger let go, then close with the panel already off screen.
       // Handing the drag to the exit animation made it restart from the wrong place for a frame.

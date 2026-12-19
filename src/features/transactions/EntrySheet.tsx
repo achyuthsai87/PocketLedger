@@ -269,7 +269,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   return (
     <Sheet open dirty={dirty} busy={busy} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
       footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
-      {picker && <div tabIndex={-1} ref={panel} className="outline-none">
+      {picker && <div tabIndex={-1} ref={panel} className="sheet-push outline-none">
         {picker === 'date' ? <>
           <div className="entry-group">
             {[today, yesterday].map(d => <button type="button" key={d} className="entry-row" aria-pressed={displayDate === d} onClick={() => pick(d)}>{d === today ? 'Today' : 'Yesterday'}<strong>{fmt.date(d)}</strong></button>)}
@@ -281,7 +281,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           <AccountPicker accounts={active.filter(a => !other || (a.id !== other.id && (editing || !settings.tracking || a.currencyCode === other.currencyCode)))}
             value={f[picker]} onPick={pick} context={(f.mode === 'income' ? f.payer : f.mode === 'transfer' ? '' : f.merchant) || TITLES[f.mode]} amount={price} />}
       </div>}
-      <form hidden={!!picker} className={picker ? 'hidden' : 'entry-form'} onSubmit={e => { e.preventDefault(); if (!picker) void submit(); }} noValidate>
+      <form hidden={!!picker} className={picker ? 'hidden' : trigger ? 'entry-form sheet-pop' : 'entry-form'} onSubmit={e => { e.preventDefault(); if (!picker) void submit(); }} noValidate>
         {!editing && (f.mode === 'expense' || f.mode === 'income' || f.mode === 'transfer') && (
           <Segmented label="Entry type" value={f.mode} options={modeOptions} onChange={m => {
             if (m === f.mode) return;
