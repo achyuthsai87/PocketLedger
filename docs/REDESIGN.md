@@ -57,6 +57,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] First-launch tour · v0.53.0, decision 84 · the approved onboarding prototype runs before setup; Skip and Get started lead to setup, and setup offers it again.
 - [x] Tour paging · v0.53.2, decision 85 · swipe works on touch screens, a sliding three-dot indicator replaces ten dots, phone width on wide screens.
 - [x] iOS type scale and mobile audit · v0.54.0, decision 86 · iOS text styles, readable light-mode colours, dark pushed-page chips, 44 pt touch areas, tour replay in Privacy & about.
+- [x] Sheet motion · v0.54.1, decision 87 · drag down closes every sheet (asks first with unsaved changes); pickers in the add sheet slide in and out.
 - [x] Quality fixes · v0.33.2, decision 64 · One "Add" header link, names wrap instead of truncating, You sheet details wrap, themed checkboxes and radios, grey disabled buttons, "Backup & sync".
 - [x] Flicker · v0.33.1, decision 63 · No fade-in on screens; split screens preloaded so first open never shows "Loading…".
 - [x] Audit · v0.33.0, decision 62 · Date formatter reuse, forecast card bills and later entries, card opening in credit, reopened Add starts empty (back.spec flake), CSP, PDF Unicode font, failed-sync banner test, unused payment calendar removed.

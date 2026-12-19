@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.1 lets every sheet close with a drag down (asking first if there are unsaved changes) and slides the add sheet's account, category and date pickers in and out like iOS screens.
 - v0.54.0 moves text to the iOS type scale (34 pt titles, 22 pt section headings, 17 pt rows), fixes the mobile audit (light-mode colours, contrast, dark chips on pushed pages, 44 pt touch areas, quick-tap slides), adds tour replay to Privacy & about and removes unused code.
 - v0.53.3 aligns Plan with Safe to Spend using shared payment matching. Plan covers known debt obligations through chart end and excludes overdue unconfirmed inflows. Pending linked principal offsets required cash without clearing payment reminders. Home retains its payday cutoff. No stored data or Apps Script changes.
 - v0.53.2 makes the tour swipe on iPhone, replaces its ten dots with a sliding three-dot indicator, keeps it phone width on iPad and desktop, and stops quick taps during a slide from skipping screens.
