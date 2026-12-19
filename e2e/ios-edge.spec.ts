@@ -35,6 +35,10 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(you).toBeHidden();
     await slid(page);
     expect((await strip()).equals(home)).toBe(true);
+    await expect(page.locator('.dock')).toHaveCount(0);
+    await page.goBack();
+    await you.getByRole('button', { name: 'Done' }).click();
+    await expect(you).toBeHidden();
     await page.locator('.dock [data-add]').click();
     const entry = page.getByRole('dialog');
     await expect(entry).toHaveCSS('transform', 'none');

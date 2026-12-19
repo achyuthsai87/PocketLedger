@@ -4,7 +4,7 @@ import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBu
 import { useBackHistory } from './backDismiss';
 import { AvatarName } from './avatarName';
 import { PreviousRoute, RouteTracker, type RouteTrail } from './routeHistory';
-import { PushRouter } from './pushRouter';
+import { inYou, PushRouter } from './pushRouter';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
 import { NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router';
@@ -181,6 +181,14 @@ function Shell() {
   useEffect(() => { const t = window.setTimeout(preloadScreens, 800); return () => window.clearTimeout(t); }, []);
   const { openSheet, closeSheet, sheet } = useUI();
   const youOpen = sheet?.kind === 'you';
+  const hideDock = youOpen || inYou(loc);
+  const dock = useRef<HTMLElement>(null);
+  const wasHidden = useRef(false);
+  useLayoutEffect(() => {
+    // Let the dismissing sheet uncover the dock before its entrance finishes.
+    if (wasHidden.current && !hideDock && dock.current) dock.current.dataset.returning = '';
+    wasHidden.current = hideDock;
+  }, [hideDock]);
   // Reopen before paint only when Back reaches the exact tab that launched You.
   // The system gesture and the in-app arrow both produce the same POP.
   const lastLocation = useRef(loc);
@@ -358,9 +366,9 @@ function Shell() {
           )}
         </main>
       </div>
-      {!needsOnboarding && (
+      {!needsOnboarding && !hideDock && (
         <>
-          <nav {...dockSlide} aria-label="Main" className="dock fixed inset-x-[20px] bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">
+          <nav ref={dock} {...dockSlide} aria-label="Main" className="dock fixed inset-x-[20px] bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">
             {TABS.slice(0, 2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
             <AddButton className="relative mx-auto size-[52px]" />
             {TABS.slice(2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { closed, exploreSample, openAdd, openYou } from './helpers';
+import { closed, exploreSample, openAdd } from './helpers';
 
 const depth = (page: Page) => page.evaluate(() => history.state?.pocketLedgerLayer ?? 0);
 
@@ -41,7 +41,7 @@ test('Back closes route-owned budget, goal and rule sheets in place', async ({ p
 
 test('Back respects picker, draft, confirmation, sheet and route order', async ({ page }) => {
   await exploreSample(page);
-  await (await openYou(page)).locator('a[href="#/accounts"]').click();
+  await page.locator('#main a[href="#/accounts"]').first().click();
   await expect(page).toHaveURL(/#\/accounts$/);
   const url = page.url();
   await openAdd(page);
@@ -75,7 +75,7 @@ test('Back respects picker, draft, confirmation, sheet and route order', async (
   await closed(page);
   await expect(page).toHaveURL(url);
   await page.goBack();
-  await expect(page).toHaveURL(/\/(#\/)?$/); // Back from a screen opened from You returns to Home
+  await expect(page).toHaveURL(/\/(#\/)?$/); // Back from Accounts returns to Home
 });
 
 test('Add reopened straight after Discard starts empty', async ({ page }) => {
