@@ -6,8 +6,8 @@ import { balancesByAccount } from './ledger';
 import { dueOccurrences, upcomingOccurrences } from './recurring';
 import { paydaysBetween, type PaySchedule } from './payday';
 import { cashReserves, type SafeToSpendInput } from './safeToSpend';
-import { manualBills } from './budgets';
-import { ACCOUNT_TYPES, type Account, type LedgerState, type PaymentFrequency } from './types';
+import { linkedEntryIds } from './billQuestions';
+import { ACCOUNT_TYPES, type Account, type LedgerState, type PaymentFrequency, type RecurringRule } from './types';
 
 /**
  * Plan's payday views: where checking and cash are heading, read from the books and plans and never written
@@ -100,7 +100,7 @@ type Books = Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'categories
  * The last three completed months (fewer when the books are newer): income, bills and loan payments, money moved
  * to savings, and everything else spent. Card spending counts when it is spent, so card payments aren't counted.
  */
-export function usualMonth(state: Books, currency: string, today: ISODate, prefs: SafeToSpendInput['prefs'], count = 3): UsualMonth | null {
+export function usualMonth(state: Books, currency: string, today: ISODate, prefs: SafeToSpendInput['prefs'], recurring: readonly RecurringRule[] = [], count = 3): UsualMonth | null {
   const accounts = new Map(state.accounts.map((a) => [a.id, a]));
   const first = state.entries.reduce<ISODate | null>((m, e) => (!e.deletedAt && e.kind !== 'opening' && (!m || e.date < m) ? e.date : m), null);
   if (!first) return null;
@@ -117,8 +117,9 @@ export function usualMonth(state: Books, currency: string, today: ISODate, prefs
   const kind = new Map(state.categories.map((c) => [c.id, c.type]));
   const postings = linesByEntry(state.postings);
   let inMinor = 0, billsMinor = 0, goalsMinor = 0, everydayMinor = 0;
-  // Bills paid by hand each month (same place, about a month apart) are bills, not everyday spending.
-  const manual = manualBills(state, currency, from, to, new Set()).ids;
+  // Bills are entries linked to a recurring bill. Payments made by hand count as everyday spending until you
+  // add them to Bills (Home suggests it when they repeat monthly).
+  const billIds = linkedEntryIds(recurring);
   for (const e of state.entries) {
     if (e.deletedAt || e.status === 'void' || e.status === 'pending' || e.date < from || e.date > to) continue;
     const lines = (postings.get(e.id) ?? []).filter((p) => p.currencyCode === currency);
@@ -126,7 +127,7 @@ export function usualMonth(state: Books, currency: string, today: ISODate, prefs
     if (e.kind === 'income') inMinor += -onCategory('income');
     else if (e.kind === 'expense') {
       const spent = onCategory('expense');
-      if (e.recurringOccurrenceId || manual.has(e.id)) billsMinor += spent; else everydayMinor += spent;
+      if (e.recurringOccurrenceId || billIds.has(e.id)) billsMinor += spent; else everydayMinor += spent;
     } else if (e.kind === 'refund') everydayMinor += onCategory('expense');
     else if (e.kind === 'transfer') {
       const t = transferParts(lines);
@@ -245,8 +246,6 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
       if (nearPayday) ruleIncome.push(o.date);
       events.push({ ...common, kind: nearPayday ? 'pay' : 'income', amountMinor: rule.amountMinor });
     } else if (rule.kind === 'expense') {
-      // Already recorded as a pending or later-dated purchase: that entry is in the forecast.
-      if (reserves.recordedBills.has(`${rule.id}|${o.date}`)) continue;
       if (spendableIds.has(rule.accountId)) events.push({ ...common, kind: 'bill', amountMinor: -rule.amountMinor });
       else if (from.accountType === 'credit_card') cardCharges.push({ card: from, date: o.date, rule });
     } else {
@@ -293,7 +292,7 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
   else if (!pay && paydays.length && events.some((e) => e.kind === 'pay' && e.amountMinor === null)) limitations.push('No pay is recorded near your recent paydays yet, so upcoming paydays count as nothing.');
   if (pay && pay.lowMinor !== pay.highMinor) limitations.push('Your pay has varied, so the lowest recent paycheck is counted.');
 
-  const usual = usualMonth(state, currency, today, input.prefs);
+  const usual = usualMonth(state, currency, today, input.prefs, input.recurring);
   const paceMinor = usual && usual.everydayPerDayMinor > 0 ? usual.everydayPerDayMinor : null;
   if (!paceMinor) limitations.push('There isn’t a completed month of spending yet, so everyday spending isn’t included.');
 

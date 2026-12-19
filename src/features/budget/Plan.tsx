@@ -28,7 +28,7 @@ export function Plan() {
   const sinking = useMemo(() => sinkingFunds(L.plans.goals, L.plans.contributions, cur, L.today, L.prefs), [L.plans, cur, L.today, L.prefs]);
   const buckets = useMemo(() => savingsBuckets(L.state, L.plans.goals, L.plans.contributions, cur, L.today), [L.state, L.plans, cur, L.today]);
   const forecast = useMemo(() => cashForecast(input), [input]);
-  const usual = useMemo(() => usualMonth(L.state, cur, L.today, L.prefs), [L.state, cur, L.today, L.prefs]);
+  const usual = useMemo(() => usualMonth(L.state, cur, L.today, L.prefs, L.recurring), [L.state, cur, L.today, L.prefs, L.recurring]);
 
   const [price, setPrice] = useState('');
   const sources = useMemo(() => purchaseSources(input), [input]);

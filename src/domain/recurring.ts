@@ -154,6 +154,7 @@ export function checkRecurringIntegrity(rules: readonly RecurringRule[], ledger:
     if (seen.has(r.id)) out.push(`recurring rule: duplicate id ${r.id}`);
     seen.add(r.id);
     if (!Array.isArray(r.handled)) { out.push(`recurring rule ${r.id}: its history is damaged`); continue; }
+    if (r.notMatched != null && (!Array.isArray(r.notMatched) || r.notMatched.some((x) => typeof x !== 'string'))) out.push(`recurring rule ${r.id}: its list of other payments is damaged`);
     for (const h of r.handled) if (!isISODate(h.date) || (h.outcome !== 'posted' && h.outcome !== 'skipped')) out.push(`recurring rule ${r.id}: a past date is invalid`);
     // Existing accounts may be archived by now; only the links and shape matter here.
     for (const [k, m] of Object.entries(validateRule({ ...r, startDate: isISODate(r.startDate) ? r.startDate : '2000-01-01' }, { accounts: ledger.accounts.map((a) => ({ ...a, isArchived: false })), categories: ledger.categories }, r.startDate))) {

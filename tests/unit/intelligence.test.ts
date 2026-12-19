@@ -50,17 +50,24 @@ describe('safe to spend', () => {
     expect(r.limitations[0]).toMatch(/no checking or cash account in USD/);
   });
 
-  it('holds back a recurring bill once when it is also recorded as pending', () => {
+  it('holds back both a recurring bill and a matching pending entry until you say they are the same', () => {
     const { b, chk } = setup();
     const rent = rule({ accountId: chk.id, name: 'Rent', amountMinor: 120_000, categoryId: 'sys-housing', startDate: '2026-12-15' });
     expect(line(run(b, { recurring: [rent] }), 'bills')).toBe(120_000);
-    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 118_000, date: '2026-12-13', categoryId: 'sys-housing', status: 'pending' });
-    const r = run(b, { recurring: [rent] });
+    const paid = b.entry({ type: 'expense', accountId: chk.id, amountMinor: 118_000, date: '2026-12-13', categoryId: 'sys-housing', status: 'pending' });
+    // Not answered: both held back, and it says why.
+    let r = run(b, { recurring: [rent] });
+    expect(line(r, 'bills')).toBe(120_000);
+    expect(line(r, 'pending')).toBe(118_000);
+    expect(r.limitations.join(' ')).toMatch(/Rent may already be recorded/);
+    // No: still both, no longer asked.
+    r = run(b, { recurring: [{ ...rent, notMatched: [paid.id] }] });
+    expect(line(r, 'bills')).toBe(120_000);
+    expect(r.limitations.join(' ')).not.toMatch(/Rent may already be recorded/);
+    // Yes: linked, held back once as the pending entry.
+    r = run(b, { recurring: [{ ...rent, handled: [{ date: '2026-12-15', outcome: 'posted', entryId: paid.id }] }] });
     expect(line(r, 'bills')).toBe(0);
     expect(line(r, 'pending')).toBe(118_000);
-    // A pending purchase in another category is a different payment.
-    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 5_000, date: '2026-12-11', categoryId: 'sys-dining', status: 'pending' });
-    expect(line(run(b, { recurring: [rent] }), 'bills')).toBe(0);
   });
 
   it('holds back pending money going out, but never counts pending money coming in', () => {
@@ -705,11 +712,10 @@ describe('small manual bills', () => {
     const recurring = withRule ? [rule({ accountId: chk.id, name: 'Phone', merchant: 'Phone', categoryId: 'sys-utilities', amountMinor: 6000, startDate: '2026-12-05' })] : [];
     return projectBudget(p, today, { state: b.state, recurring });
   }
-  it('counts three matching monthly charges as one bill this month', () => {
-    expect(forecast(['2026-10-05', '2026-11-05', '2026-12-05'])?.projectedMinor).toBe(6000);
-  });
-  it('does not stretch an exact manual match or add the same occurrence again', () => {
-    expect(forecast(['2026-12-05'], true)?.projectedMinor).toBe(6000);
+  it('never treats charges paid by hand as a bill on its own', () => {
+    expect(forecast(['2026-10-05', '2026-11-05', '2026-12-05'])?.projectedMinor).toBe(18600);
+    // A bill due on the same day as a charge: both count until you link them.
+    expect(forecast(['2026-12-05'], true)?.projectedMinor).toBe(24600);
   });
   it('does not infer a monthly bill from two charges or frequent purchases', () => {
     expect(forecast(['2026-11-05', '2026-12-05'])?.projectedMinor).toBe(18600);
@@ -717,18 +723,17 @@ describe('small manual bills', () => {
   });
 });
 
-it('nets a linked bill refund without reducing the everyday pace or changing a rule', () => {
+it('nets a linked bill refund without reducing the everyday pace', () => {
   const { b, chk } = setup();
   const bud = budget(null, 200_000);
-  const phone = rule({ accountId: chk.id, name: 'Phone', amountMinor: 6000, categoryId: 'sys-utilities', startDate: '2026-12-05' });
   const bill = b.entry({ type: 'expense', accountId: chk.id, categoryId: 'sys-utilities', amountMinor: 6000, merchant: ' PHONE ', date: '2026-12-05' });
+  const phone = rule({ accountId: chk.id, name: 'Phone', amountMinor: 6000, categoryId: 'sys-utilities', startDate: '2026-12-05', handled: [{ date: '2026-12-05', outcome: 'posted', entryId: bill.id }] });
   b.entry({ type: 'refund', accountId: chk.id, categoryId: 'sys-utilities', amountMinor: 1000, refundOfId: bill.id, date: '2026-12-06' });
   b.entry({ type: 'expense', accountId: chk.id, categoryId: 'sys-dining', amountMinor: 2000, date: '2026-12-07' });
   const p = budgetProgress(bud, b.state, budgetPeriod(bud, TODAY, PREFS))!;
   expect(projectBudget(p, TODAY, { state: b.state, recurring: [phone] })).toMatchObject({
     projectedMinor: 11200, parts: { billsMinor: 5000, everydayProjectedMinor: 6200 },
   });
-  expect(phone.handled).toEqual([]);
 });
 
 it('requires the same account and posted history for a small monthly bill', () => {

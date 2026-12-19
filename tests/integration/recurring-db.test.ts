@@ -163,3 +163,50 @@ describe('backups and sync carry recurring rules', () => {
     expect(back.data.recurring).toEqual(data.recurring);
   });
 });
+
+describe('answering the bill questions', () => {
+  const spend = (db: PocketLedgerDB, accountId: string, date: string, amountMinor: number, o: { status?: 'pending'; categoryId?: string } = {}) =>
+    repo.addEntry(db, { type: 'expense', accountId, amountMinor, date, categoryId: o.categoryId ?? 'sys-housing', merchant: 'Landlord', status: o.status });
+
+  it('yes links the recorded payment to the due date without writing anything new', async () => {
+    const { db, chk } = await seeded();
+    const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+    const paid = await spend(db, chk, '2026-11-02', 120_000);
+    const before = await db.entries.count();
+    await rec.linkOccurrence(db, id, '2026-11-01', paid);
+    expect(await db.entries.count()).toBe(before);
+    expect((await db.recurring.get(id))!.handled).toEqual([{ date: '2026-11-01', outcome: 'posted', entryId: paid }]);
+    // The same payment can't pay two dates, and a handled date can't be linked again.
+    await expect(rec.linkOccurrence(db, id, '2026-12-01', paid)).rejects.toBeInstanceOf(ValidationError);
+    await expect(rec.linkOccurrence(db, id, '2026-11-01', await spend(db, chk, '2026-11-03', 1_000))).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('no remembers the payment as different, and editing the bill keeps that', async () => {
+    const { db, chk } = await seeded();
+    const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+    const paid = await spend(db, chk, '2026-12-14', 120_000, { status: 'pending' });
+    await rec.rejectMatch(db, id, paid);
+    await rec.rejectMatch(db, id, paid);
+    expect((await db.recurring.get(id))!.notMatched).toEqual([paid]);
+    await rec.saveRule(db, { ...rent(chk), amountMinor: 125_000 }, { id, today: TODAY });
+    expect((await db.recurring.get(id))!.notMatched).toEqual([paid]);
+  });
+
+  it('add to Bills makes a monthly bill and links each charge to its month', async () => {
+    const { db, chk } = await seeded();
+    const charges = [];
+    for (const [date, amount] of [['2026-09-05', 8_000], ['2026-10-06', 11_000], ['2026-11-04', 9_500]] as const) {
+      charges.push({ id: await spend(db, chk, date, amount, { categoryId: 'sys-utilities' }), date });
+    }
+    const before = await db.entries.count();
+    const id = await rec.addBillFromCharges(db, { name: 'City Power', accountId: chk, categoryId: 'sys-utilities', amountMinor: 9_500, charges }, TODAY);
+    expect(await db.entries.count()).toBe(before);
+    const r = (await db.recurring.get(id))!;
+    expect(r).toMatchObject({ name: 'City Power', kind: 'expense', frequency: 'monthly', startDate: '2026-09-05', amountMinor: 9_500 });
+    expect(r.handled).toEqual([
+      { date: '2026-09-05', outcome: 'posted', entryId: charges[0]!.id },
+      { date: '2026-10-05', outcome: 'posted', entryId: charges[1]!.id },
+      { date: '2026-11-05', outcome: 'posted', entryId: charges[2]!.id },
+    ]);
+  });
+});
