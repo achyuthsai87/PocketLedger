@@ -267,7 +267,7 @@ test('if the app never arrives, a Reload link appears after a long wait', async 
 test('opens in your theme from the first frame; the logo itself never changes colour', async ({ browser }) => {
   const cases = [
     { scheme: 'light' as const, stored: 'dark', bg: 'rgb(0, 0, 0)' },
-    { scheme: 'dark' as const, stored: 'light', bg: 'rgb(243, 242, 246)' },
+    { scheme: 'dark' as const, stored: 'light', bg: 'rgb(242, 242, 247)' },
     { scheme: 'dark' as const, stored: null, bg: 'rgb(0, 0, 0)' },
   ];
   const logos: Buffer[] = [];

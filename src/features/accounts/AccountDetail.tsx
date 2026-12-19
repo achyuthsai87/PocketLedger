@@ -89,10 +89,10 @@ export function AccountDetail() {
           {snap && (
             <>
               <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Card utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={snap.utilization === null ? undefined : Math.round(Math.min(snap.utilization, 1) * 100)}>
-                <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff453a]' : level === 'high' ? 'bg-[#ff9f0a]' : 'bg-hero-muted'}`} style={{ width: `${Math.min(Math.max(snap.utilization ?? 0, 0), 1) * 100}%` }} />
+                <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff453a]' : level === 'high' ? 'bg-[#ff9f0a]' : 'bg-btn'}`} style={{ width: `${Math.min(Math.max(snap.utilization ?? 0, 0), 1) * 100}%` }} />
               </div>
               <div className="mt-2 flex justify-between gap-2 text-[12px] text-hero-muted">
-                <span>Card utilization <strong className="tnum text-white">{snap.utilization === null ? 'Unavailable' : fmt.pct(snap.utilization)}</strong></span>
+                <span>Card utilization <strong className="tnum text-ink">{snap.utilization === null ? 'Unavailable' : fmt.pct(snap.utilization)}</strong></span>
                 {snap.limitMinor !== null && <span className="tnum whitespace-nowrap">of {fmt.money(snap.limitMinor, cur)} limit</span>}
               </div>
             </>
@@ -102,7 +102,7 @@ export function AccountDetail() {
               <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Loan repaid" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(repaid * 100)}>
                 <div className="h-full rounded-full bg-[#30d158]" style={{ width: `${repaid * 100}%` }} />
               </div>
-              <p className="mt-2 text-[12px] text-hero-muted">Repaid <strong className="tnum text-white">{fmt.pct(repaid)}</strong> of {fmt.money(d.originalAmountMinor, cur)}</p>
+              <p className="mt-2 text-[12px] text-hero-muted">Repaid <strong className="tnum text-ink">{fmt.pct(repaid)}</strong> of {fmt.money(d.originalAmountMinor, cur)}</p>
             </>
           ) : null}
           {(avail !== bal || snap) && (

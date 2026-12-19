@@ -58,7 +58,7 @@ export function Avatar({ size = 48 }: { size?: number }) {
   const initial = ledger.trim().charAt(0).toUpperCase();
   return (
     <button type="button" data-avatar onClick={() => openSheet({ kind: 'you' })} aria-label="You: accounts, backup and settings"
-      className="grid flex-none place-items-center rounded-full bg-btn text-[19px] font-semibold text-btn-ink active:scale-95" style={{ width: size, height: size }}>
+      className={`grid flex-none place-items-center rounded-full text-[19px] font-semibold active:scale-95 ${initial ? 'bg-[image:var(--avatar)] text-white' : 'glass text-ink'}`} style={{ width: size, height: size }}>
       {initial || <UserRound className="size-5" aria-hidden />}
     </button>
   );
@@ -179,17 +179,25 @@ export function Card({ title, action, children, className = '' }: { title?: Reac
   );
 }
 
-/** Lavender rounded tile holding a violet line icon: the one icon treatment used in lists. */
+/** Rounded tile holding a line icon: neutral grey with the tint colour, or a status colour. */
 export function IconTile({ children, tone = 'accent' }: { children: ReactNode; tone?: 'accent' | 'good' | 'warn' | 'bad' | 'neutral' }) {
-  const cls = { accent: 'bg-accent-t text-accent', good: 'bg-good-t text-good', warn: 'bg-warn-t text-warn', bad: 'bg-bad-t text-bad', neutral: 'bg-chip text-ink2' }[tone];
+  const cls = { accent: 'bg-accent-t text-ink2', good: 'bg-good-t text-good', warn: 'bg-warn-t text-warn', bad: 'bg-bad-t text-bad', neutral: 'bg-chip text-ink2' }[tone];
   return <span className={`grid size-11 flex-none place-items-center rounded-[14px] ${cls}`}>{children}</span>;
 }
 
-/** A row that opens a screen. `plain` draws the icon bare in the accent colour (the You sheet in the mockups). */
+/** Settings-style icon squares, as in Apple's own Settings: one system colour per kind of place, white glyph. */
+const TILE: Record<string, string> = {
+  '/accounts': '#007aff', '/cards': '#34c759', '/recurring': '#ff3b30', '/debt': '#ff9500', '/planner': '#5856d6',
+  '/backup': '#007aff', '/books': '#34c759', '/deleted': '#8e8e93', '/categories': '#ff9500', '/settings': '#8e8e93', '/about': '#8e8e93',
+  currency: '#34c759', payday: '#ff3b30', cushion: '#007aff', region: '#007aff', reminders: '#ff3b30', name: '#8e8e93', updates: '#8e8e93',
+};
+const tileColor = (to: string) => TILE[new URLSearchParams(to.split('?')[1] ?? '').get('section') ?? ''] ?? TILE[to.split('?')[0]!] ?? '#8e8e93';
+
+/** A row that opens a screen, led by a Settings-style coloured icon square. `plain` is the denser You-sheet row. */
 export function ListLink({ to, icon, label, detail, sub, plain }: { to: string; icon: ReactNode; label: string; detail?: ReactNode; sub?: ReactNode; plain?: boolean }) {
   return (
     <Link to={to} className={`flex items-center gap-3.5 border-t border-line first:border-t-0 active:opacity-70 ${plain ? 'min-h-[54px] py-1.5' : 'min-h-[60px] py-2'}`}>
-      {plain ? <span className="flex-none text-accent [&_svg]:size-[22px] [&_svg]:stroke-[1.5]">{icon}</span> : <IconTile>{icon}</IconTile>}
+      <span className="grid size-[30px] flex-none place-items-center rounded-[8px] text-white shadow-[inset_0_1px_0_rgb(255_255_255/30%)] [&_svg]:size-[19px] [&_svg]:stroke-2" style={{ background: tileColor(to) }}>{icon}</span>
       {/* The name stays on one line; a long detail wraps instead (amounts are never cut short). */}
       <span className={sub ? 'min-w-0 flex-1' : 'flex-none'}>
         <span className={`block whitespace-nowrap ${plain ? 'text-[16px]' : '[font:var(--type-row)]'}`}>{label}</span>
@@ -237,10 +245,10 @@ export function Field({ label, error, hint, children, htmlFor }: { label: string
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-chip p-1">
+    <div role="radiogroup" aria-label={label} className="segmented grid auto-cols-fr grid-flow-col gap-1 rounded-full p-[3px]">
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={`flex min-h-10 items-center justify-center gap-1.5 rounded-full px-3 text-[15px] font-semibold transition-colors ${o.value === value ? 'bg-btn text-btn-ink' : 'text-ink2'}`}>
+          className={`flex min-h-10 items-center justify-center gap-1.5 rounded-full px-3 text-[15px] text-ink transition-colors ${o.value === value ? 'segmented-on font-semibold' : 'font-medium'}`}>
           {o.label}
         </button>
       ))}
@@ -258,7 +266,7 @@ export function Switch({ checked, onChange, label, hint }: { checked: boolean; o
       </span>
       <span className="relative inline-flex h-[31px] w-[51px] flex-none">
         <input id={id} type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        <span className="absolute inset-0 rounded-full bg-chip transition-colors peer-checked:bg-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2" />
+        <span className="absolute inset-0 rounded-full bg-chip transition-colors peer-checked:bg-[var(--switch-on)] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2" />
         <span className="absolute left-0.5 top-0.5 size-[27px] rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
       </span>
     </label>
@@ -271,7 +279,7 @@ export type TxKind = 'income' | 'expense' | 'transfer' | 'refund' | 'adjustment'
 
 const KIND_META: Record<TxKind, { icon: typeof ArrowUpRight; cls: string; label: string }> = {
   income: { icon: ArrowDownLeft, cls: 'bg-good-t text-good', label: 'Income' },
-  expense: { icon: ArrowUpRight, cls: 'bg-accent-t text-accent', label: 'Spending' },
+  expense: { icon: ArrowUpRight, cls: 'bg-accent-t text-ink2', label: 'Spending' },
   transfer: { icon: ArrowLeftRight, cls: 'bg-chip text-ink2', label: 'Transfer' },
   payment: { icon: ArrowLeftRight, cls: 'bg-chip text-ink2', label: 'Debt payment' },
   refund: { icon: Undo2, cls: 'bg-good-t text-good', label: 'Refund' },
@@ -311,7 +319,7 @@ export function ProgressBar({ value, tone = 'neutral', label, marker }: { value:
 }
 
 export function StatusBadge({ tone, children }: { tone: 'good' | 'warn' | 'bad' | 'neutral' | 'accent'; children: ReactNode }) {
-  const cls = { good: 'bg-good-t text-good', warn: 'bg-warn-t text-warn', bad: 'bg-bad-t text-bad', neutral: 'bg-chip text-ink2', accent: 'bg-accent-t text-accent' }[tone];
+  const cls = { good: 'bg-good-t text-good', warn: 'bg-warn-t text-warn', bad: 'bg-bad-t text-bad', neutral: 'bg-chip text-ink2', accent: 'bg-accent-t text-ink2' }[tone];
   return (
     <span className={`inline-flex flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-semibold ${cls}`}>
       {children}

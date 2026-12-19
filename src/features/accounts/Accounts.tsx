@@ -17,7 +17,7 @@ import { useContextMenu } from '@/components/ContextMenu';
 
 /** Grouped by what the money is for: what you can spend, what you owe, what you keep. */
 const GROUPS: { title: string; tile: string; match: (t: AccountType, c: AccountClass) => boolean }[] = [
-  { title: 'Spendable', tile: 'bg-accent-t text-accent', match: (t) => t === 'checking' || t === 'cash' },
+  { title: 'Spendable', tile: 'bg-accent-t text-ink2', match: (t) => t === 'checking' || t === 'cash' },
   { title: 'Owed', tile: 'bg-chip text-ink2', match: (_t, c) => c === 'credit_card' || c === 'loan' || c === 'other_debt' },
   { title: 'Saved', tile: 'bg-chip text-ink2', match: (t, c) => t === 'savings' || c === 'investment' || c === 'other_asset' },
 ];
@@ -83,8 +83,8 @@ function AccountsHero() {
         <HeroAmount text={m(o.checkingMinor + o.cashOnHandMinor)} currency={L.base} />
         <p className="text-[16px] leading-snug text-hero-muted">Checking and cash. Savings and what you owe on cards are kept apart.</p>
         <div className="tnum mt-1.5 grid grid-cols-2 gap-2.5">
-          <div className="rounded-[16px] bg-white/10 px-3.5 py-3"><p className="text-[13px] text-hero-muted">Owed on cards</p><p className="mt-0.5 text-[19px] font-bold">{m(t.creditCardDebt)}</p></div>
-          <div className="rounded-[16px] bg-white/10 px-3.5 py-3"><p className="text-[13px] text-hero-muted">In savings</p><p className="mt-0.5 text-[19px] font-bold">{m(o.savingsMinor)}</p></div>
+          <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">Owed on cards</p><p className="mt-0.5 text-[19px] font-bold">{m(t.creditCardDebt)}</p></div>
+          <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">In savings</p><p className="mt-0.5 text-[19px] font-bold">{m(o.savingsMinor)}</p></div>
         </div>
       </div>
     </section>
@@ -166,7 +166,7 @@ function CardFocus({ card }: { card: Account }) {
             {chip && <span className={`hero-chip ${chip.tone}`}>{chip.text}</span>}
           </div>
           <HeroAmount text={m(Math.max(ov.owedMinor, 0))} currency={cur} />
-          {prog && prog.remainingMinor > 0 && <p className="text-[16px] leading-snug text-hero-muted">Statement <strong className="font-semibold text-white">{m(prog.remainingMinor)} due {fmt.date(latest!.dueDate, 'short')}</strong>.{prog.remainingMinimumMinor > 0 ? ` At least ${m(prog.remainingMinimumMinor)} keeps it in good standing.` : ''}</p>}
+          {prog && prog.remainingMinor > 0 && <p className="text-[16px] leading-snug text-hero-muted">Statement <strong className="font-semibold text-ink">{m(prog.remainingMinor)} due {fmt.date(latest!.dueDate, 'short')}</strong>.{prog.remainingMinimumMinor > 0 ? ` At least ${m(prog.remainingMinimumMinor)} keeps it in good standing.` : ''}</p>}
           {prog && prog.remainingMinor <= 0 && <p className="text-[16px] leading-snug text-hero-muted">Your {fmt.date(latest!.statementDate, 'short')} statement is paid. What you owe now is newer spending.</p>}
           {ov.limitMinor !== null && (
             <div>
@@ -181,8 +181,8 @@ function CardFocus({ card }: { card: Account }) {
           )}
           {(level === 'high' || level === 'very_high') && <p role="status" className="rounded-[16px] bg-warn-t px-4 py-3 text-[14px] text-warn">{UTILIZATION_LABEL[level]} utilization: you are using {fmt.pct(ov.utilization)} of this card’s limit.</p>}
           <div className="mt-1 grid grid-cols-2 gap-2.5">
-            <button type="button" className="min-h-12 rounded-[15px] bg-white text-[15px] font-semibold text-[#211d29] active:scale-[.97] disabled:opacity-50" onClick={pay} disabled={card.isArchived}>Record payment</button>
-            <Link to={`/accounts/${card.id}`} className="grid min-h-12 place-items-center rounded-[15px] bg-white/10 text-[15px] font-semibold text-white active:scale-[.97]">Card details</Link>
+            <button type="button" className="min-h-12 rounded-[15px] bg-btn text-[15px] font-semibold text-btn-ink active:scale-[.97] disabled:opacity-50" onClick={pay} disabled={card.isArchived}>Record payment</button>
+            <Link to={`/accounts/${card.id}`} className="grid min-h-12 place-items-center rounded-[15px] bg-chip text-[15px] font-semibold text-ink active:scale-[.97]">Card details</Link>
           </div>
         </div>
       </section>
@@ -249,10 +249,10 @@ export function CreditCards() {
                     </div>
                     <HeroAmount text={fmt.money(Math.max(o.owedMinor, 0), cur)} currency={cur} className="mt-1" />
                     <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Overall credit utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={o.utilization === null ? undefined : Math.round(Math.min(o.utilization, 1) * 100)}>
-                      <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff453a]' : level === 'high' ? 'bg-[#ff9f0a]' : 'bg-hero-muted'}`} style={{ width: `${Math.min(o.utilization ?? 0, 1) * 100}%` }} />
+                      <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff453a]' : level === 'high' ? 'bg-[#ff9f0a]' : 'bg-btn'}`} style={{ width: `${Math.min(o.utilization ?? 0, 1) * 100}%` }} />
                     </div>
                     <div className="mt-2 flex justify-between gap-2 text-[12px] text-hero-muted">
-                      <span>Overall utilization <strong className="tnum text-white">{o.utilization === null ? 'Unavailable' : fmt.pct(o.utilization)}</strong></span>
+                      <span>Overall utilization <strong className="tnum text-ink">{o.utilization === null ? 'Unavailable' : fmt.pct(o.utilization)}</strong></span>
                       <span className="tnum whitespace-nowrap">of {fmt.money(o.limitMinor, cur)} limit</span>
                     </div>
                     {warn && <p role="status" className="mt-4 rounded-[16px] bg-warn-t px-4 py-3 text-[14px] text-warn">{UTILIZATION_LABEL[level!]} utilization: you are using {fmt.pct(o.utilization)} of your available credit.</p>}

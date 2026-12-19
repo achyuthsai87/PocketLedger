@@ -64,7 +64,7 @@ function FlowChart({ flow, label, currency: cur }: { currency: string; flow: Mon
         <rect x="0" y="0" width="3" height={H} rx="1.5" fill="#fff" />
         {bands.map((b) => (
           <g key={b.key}>
-            <path d={`M3 ${b.l0} C50 ${b.l0} 50 ${b.r0} 96 ${b.r0} L96 ${b.r1} C50 ${b.r1} 50 ${b.l1} 3 ${b.l1} Z`} fill={b.color} opacity={b.key === 'kept' ? 0.35 : 0.55} />
+            <path d={`M3 ${b.l0} C50 ${b.l0} 50 ${b.r0} 96 ${b.r0} L96 ${b.r1} C50 ${b.r1} 50 ${b.l1} 3 ${b.l1} Z`} fill={b.color} opacity={b.key === 'kept' ? 0.55 : 0.8} />
             <rect x="96" y={b.r0} width="4" height={b.r1 - b.r0} rx="1.5" fill={b.color} />
           </g>
         ))}
@@ -105,7 +105,7 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
         {flow && <p className="mt-1 text-[14px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
         {flow && <FlowChart currency={cur} flow={flow} label={name} />}
         {!!s.entryCount && (
-          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-white/15 pt-3">
+          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line pt-3">
             <HeroStat label="Income" value={m(s.income)} />
             <HeroStat label="Net spending" value={m(s.spending)} />
             {s.savingsRate !== null && s.spending >= 0 && <HeroStat label="Savings rate" value={fmt.pct(s.savingsRate, 1)} />}
@@ -209,7 +209,7 @@ export function RegularsCard({ report }: { report: Report }) {
       <ul className="mt-3 divide-y divide-line">
         {rows.map((r) => (
           <li key={r.merchant} className="flex min-h-[58px] items-center gap-3">
-            <span aria-hidden className="grid size-10 flex-none place-items-center rounded-full bg-accent-t text-[15px] font-bold text-accent">{r.merchant.slice(0, 1).toLocaleUpperCase()}</span>
+            <span aria-hidden className="grid size-10 flex-none place-items-center rounded-full bg-accent-t text-[15px] font-bold text-ink2">{r.merchant.slice(0, 1).toLocaleUpperCase()}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold">{r.merchant}</span>
               <span className="muted block text-[13px]">{r.count} visits · {fmt.money(r.averageMinor, cur)} each</span>

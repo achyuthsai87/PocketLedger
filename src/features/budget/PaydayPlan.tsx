@@ -32,12 +32,12 @@ export function LowestPointHero({ f }: { f: CashForecast }) {
     <section className="hero" aria-labelledby="low-title">
       <div className="relative z-[1]">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <h2 id="low-title" className="text-[17px] font-semibold text-white/90">Lowest point ahead</h2>
+          <h2 id="low-title" className="text-[17px] font-semibold text-ink">Lowest point ahead</h2>
           {chip}
         </div>
-        <HeroAmount text={signed(m, low.balanceMinor)} currency={f.currency} className="mt-3 text-white" />
-        <p className="mt-3 text-[17px] text-white/85">
-          {low.date === L.today ? <>Checking and cash <strong className="font-semibold text-white">today</strong></> : <>Checking and cash on <strong className="font-semibold text-white">{day}</strong>{beforePayday ? ', the day before payday' : ''}</>}
+        <HeroAmount text={signed(m, low.balanceMinor)} currency={f.currency} className="mt-3 text-ink" />
+        <p className="mt-3 text-[17px] text-ink">
+          {low.date === L.today ? <>Checking and cash <strong className="font-semibold text-ink">today</strong></> : <>Checking and cash on <strong className="font-semibold text-ink">{day}</strong>{beforePayday ? ', the day before payday' : ''}</>}
           {f.paceMinor ? <>, if you keep spending about {m(f.paceMinor)} a day.</> : '.'}
           {names.length > 0 && low.date !== L.today && <> {listNames(names)} {names.length === 1 ? 'lands' : 'land'} before {payday && beforePayday ? `the ${fmt.date(payday, 'short')} payday` : 'then'}.</>}
         </p>
@@ -76,32 +76,32 @@ function ForecastChart({ f }: { f: CashForecast }) {
   return (
     <figure className="mt-5">
       <svg viewBox={`-4 0 ${W + 8} ${H}`} className="block h-[110px] w-full overflow-visible" role="img" aria-label={desc} preserveAspectRatio="none">
-        {showZero && <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="rgba(255,255,255,.45)" strokeDasharray="3 4" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
-        <path d={path} fill="none" stroke="#e9e2fb" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        {showZero && <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--ink2)" strokeDasharray="3 4" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+        <path d={path} fill="none" stroke="var(--btn)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
       {/* Dots drawn in HTML so they stay round while the line stretches to the card's width. */}
       <div className="relative -mt-[110px] h-[110px]" aria-hidden>
         {paydayIs.map((i) => <Dot key={i} left={x(i) / W} top={y(pts[i]!.balanceMinor) / H} color="#30d158" />)}
         <Dot left={x(lowI) / W} top={y(f.lowest.balanceMinor) / H} color="#ff9f0a" />
       </div>
-      <div className="relative mt-2 h-4 text-[12px] font-semibold text-white/80" aria-hidden>
+      <div className="relative mt-2 h-4 text-[12px] font-semibold text-ink2" aria-hidden>
         {ticks.map((i, k) => (
           <span key={i} className="tnum absolute whitespace-nowrap" style={k === ticks.length - 1 ? { right: 0 } : k === 0 ? { left: 0 } : { left: `${(x(i) / W) * 100}%`, transform: 'translateX(-50%)' }}>
             {fmt.date(pts[i]!.date, 'short')}
           </span>
         ))}
       </div>
-      <figcaption className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-white/80">
+      <figcaption className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink2">
         {paydayIs.length > 0 && <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#30d158]" />Payday</span>}
         <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#ff9f0a]" />Lowest</span>
-        {showZero && <span className="flex items-center gap-1.5"><span className="w-3 border-t border-dashed border-white/60" />{fmt.money(0, f.currency)}</span>}
+        {showZero && <span className="flex items-center gap-1.5"><span className="w-3 border-t border-dashed border-ink2" />{fmt.money(0, f.currency)}</span>}
       </figcaption>
     </figure>
   );
 }
 
 function Dot({ left, top, color }: { left: number; top: number; color: string }) {
-  return <span className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[#3f3254]" style={{ left: `${left * 100}%`, top: `${top * 100}%`, background: color }} />;
+  return <span className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card" style={{ left: `${left * 100}%`, top: `${top * 100}%`, background: color }} />;
 }
 
 /** Two ways to stay above zero. Buttons only open things, filled in; nothing changes until you save. */

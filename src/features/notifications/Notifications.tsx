@@ -91,7 +91,7 @@ export function NotificationBell({ size = 48 }: { size?: number }) {
   const count = urgent || unread;
   const label = urgent ? `Notifications: ${urgent} need${urgent === 1 ? 's' : ''} action` : unread ? `Notifications: ${unread} unread` : 'Notifications';
   return (
-    <Link to="/notifications" aria-label={label} className="relative grid flex-none place-items-center rounded-full bg-card text-ink active:scale-95" style={{ width: size, height: size }}>
+    <Link to="/notifications" aria-label={label} className="glass relative grid flex-none place-items-center rounded-full text-ink active:scale-95" style={{ width: size, height: size }}>
       <Bell className="size-[22px]" aria-hidden />
       {count > 0 && <span className={`absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full px-1 text-[12px] font-bold text-btn-ink ${urgent ? 'bg-bad' : 'bg-accent'}`} aria-hidden>{count}</span>}
     </Link>

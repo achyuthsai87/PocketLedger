@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.51.0 restyles both themes after iOS 26/27: answer cards are plain cards, violet is only the tint, lavender is gone, controls are Liquid Glass, Settings rows use coloured icon squares and switches are green. Light canvas is #F2F2F7.
 - v0.50.1 fixes the diagnostic log switch, which could not be turned off: the log tells its readers after a tap, never during it.
 - v0.50.0 gives dark mode iOS system colours: true black, #1C1C1E/#2C2C2E greys, a violet with white glyphs, a glass tab bar and raised grey sheets. Charts and status colours use Apple's system palette in both themes.
 - v0.38.1 removes the standalone status gradient. The root canvas shares the theme background, and sheet backdrops stay edge to edge while the keyboard moves the form. Verify icon contrast and transitions on a physical Home Screen install.

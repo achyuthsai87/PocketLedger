@@ -47,7 +47,7 @@ function YouContent() {
   return (
     <div className="flex flex-col gap-[var(--section-gap)]">
       <div className="card flex items-center gap-4">
-        <span className="grid size-16 flex-none place-items-center rounded-full bg-[image:var(--hero)] text-[26px] font-semibold text-white">
+        <span className="grid size-16 flex-none place-items-center rounded-full bg-[image:var(--avatar)] text-[26px] font-semibold text-white">
           {name ? name.charAt(0).toUpperCase() : <UserRound className="size-7" aria-hidden />}
         </span>
         <span className="min-w-0 flex-1">

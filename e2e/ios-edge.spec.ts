@@ -13,7 +13,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addStyleTag({ content: ':root { --safe-top: 62px !important; }' });
     await expect(page.locator('#splash')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const canvas = theme === 'light' ? 'rgb(243, 242, 246)' : 'rgb(0, 0, 0)';
+    const canvas = theme === 'light' ? 'rgb(242, 242, 247)' : 'rgb(0, 0, 0)';
     await expect(page.locator('html')).toHaveCSS('background-color', canvas);
     await expect(page.locator('body')).toHaveCSS('background-color', canvas);
     expect(await page.evaluate(() => getComputedStyle(document.documentElement, '::after').content)).toBe('none');

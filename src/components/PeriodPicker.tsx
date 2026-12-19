@@ -39,12 +39,12 @@ export function PeriodPicker({ period, onChange }: { period: Period; onChange: (
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-1">
-        {period.kind !== 'custom' && <button type="button" className="grid size-11 place-items-center rounded-full bg-card" aria-label="Previous period" onClick={() => onChange(shiftPeriod(period, -1, prefs))}><ChevronLeft className="size-5" aria-hidden /></button>}
+        {period.kind !== 'custom' && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Previous period" onClick={() => onChange(shiftPeriod(period, -1, prefs))}><ChevronLeft className="size-5" aria-hidden /></button>}
         <button type="button" className="flex min-h-11 flex-1 items-center justify-center gap-1 text-[17px] font-semibold"
           aria-label={`Change period, ${label}`} aria-expanded={open} onClick={() => setOpen(!open)}>
           {label}<ChevronDown aria-hidden className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
-        {period.kind !== 'custom' && <button type="button" className="grid size-11 place-items-center rounded-full bg-card" aria-label="Next period" onClick={() => onChange(shiftPeriod(period, 1, prefs))}><ChevronRight className="size-5" aria-hidden /></button>}
+        {period.kind !== 'custom' && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Next period" onClick={() => onChange(shiftPeriod(period, 1, prefs))}><ChevronRight className="size-5" aria-hidden /></button>}
       </div>
       {open && <>
         <div className="grid grid-cols-5 gap-1 rounded-full bg-chip p-1" role="radiogroup" aria-label="Period length">

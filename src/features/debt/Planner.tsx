@@ -157,14 +157,14 @@ export function Planner() {
               </div>
               <p className="tnum text-[56px] font-extrabold leading-none tracking-[-0.04em]">{fmt.date(plan.debtFreeDate as string, 'monthShort')}<span className="text-[30px] text-hero-muted">&nbsp;{(plan.debtFreeDate as string).slice(0, 4)}</span></p>
               <p className="text-[16px] leading-snug text-hero-muted">
-                <span className="font-semibold text-white">{plan.monthsToFree} month{plan.monthsToFree === 1 ? '' : 's'}</span>
+                <span className="font-semibold text-ink">{plan.monthsToFree} month{plan.monthsToFree === 1 ? '' : 's'}</span>
                 {cmp.monthsSaved && cmp.monthsSaved > 0 && cmp.minimumsOnly.debtFreeDate
-                  ? <>. <strong className="font-semibold text-white">{cmp.monthsSaved} month{cmp.monthsSaved === 1 ? '' : 's'} sooner</strong> than {fmt.date(cmp.minimumsOnly.debtFreeDate, 'month')}{cmp.interestSavedMinor ? <>, and <strong className="font-semibold text-white">{fmt.money(cmp.interestSavedMinor, currency)} less interest</strong> ({fmt.money(plan.totalInterestMinor, currency)} instead of {fmt.money(cmp.minimumsOnly.totalInterestMinor, currency)})</> : null}.</>
+                  ? <>. <strong className="font-semibold text-ink">{cmp.monthsSaved} month{cmp.monthsSaved === 1 ? '' : 's'} sooner</strong> than {fmt.date(cmp.minimumsOnly.debtFreeDate, 'month')}{cmp.interestSavedMinor ? <>, and <strong className="font-semibold text-ink">{fmt.money(cmp.interestSavedMinor, currency)} less interest</strong> ({fmt.money(plan.totalInterestMinor, currency)} instead of {fmt.money(cmp.minimumsOnly.totalInterestMinor, currency)})</> : null}.</>
                   : <>, paying {fmt.money(plan.totalInterestMinor, currency)} in interest.{cmp.minimumsOnly.monthsToFree === null ? ' Minimums alone would take over 50 years.' : ''}</>}
               </p>
               <div className="tnum mt-1 grid grid-cols-2 gap-2.5">
-                <div className="rounded-[16px] bg-white/10 px-3.5 py-3"><p className="text-[13px] text-hero-muted">Monthly payment</p><p className="mt-0.5 text-[19px] font-bold">{fmt.money(plan.months[0]?.paidMinor ?? 0, currency)}</p></div>
-                <div className="rounded-[16px] bg-white/10 px-3.5 py-3"><p className="text-[13px] text-hero-muted">Interest you’d pay</p><p className="mt-0.5 text-[19px] font-bold">{fmt.money(plan.totalInterestMinor, currency)}</p></div>
+                <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">Monthly payment</p><p className="mt-0.5 text-[19px] font-bold">{fmt.money(plan.months[0]?.paidMinor ?? 0, currency)}</p></div>
+                <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">Interest you’d pay</p><p className="mt-0.5 text-[19px] font-bold">{fmt.money(plan.totalInterestMinor, currency)}</p></div>
               </div>
             </div>
           </section>
@@ -177,7 +177,7 @@ export function Planner() {
                   const then = nextPayment(i);
                   return (
                     <li key={p.debtId} className="flex min-h-[72px] items-center gap-3.5 border-t border-line py-2 first:border-t-0">
-                      <span className="grid size-8 flex-none place-items-center rounded-full bg-accent-t text-[14px] font-bold text-accent" aria-hidden>{i + 1}</span>
+                      <span className="grid size-8 flex-none place-items-center rounded-full bg-accent-t text-[14px] font-bold text-ink2" aria-hidden>{i + 1}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block break-words text-[16px] font-semibold">{name(p.debtId)}</span>
                         <span className="muted block text-[13px]">{debt ? formatBasisPoints(debt.aprBp, L.settings.locale) : ''}{i === 0 ? (extraMinor > 0 ? ` · gets the extra ${fmt.money(extraMinor, currency, { whole: true })} first` : ' · cleared first') : then ? ` · then gets ${fmt.money(then, currency)} a month` : ''}</span>

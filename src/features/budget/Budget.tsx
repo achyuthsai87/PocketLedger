@@ -47,11 +47,11 @@ function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: str
           )}
         </div>
         <div className="relative mt-4">
-          <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" aria-hidden><div className={`h-full rounded-full ${over ? 'bg-[#ff453a]' : 'bg-hero-muted'}`} style={{ width: `${share * 100}%` }} /></div>
-          <span aria-hidden className="absolute -top-1 h-[18px] w-[2px] -translate-x-1/2 rounded-full bg-white" style={{ left: `${totals.elapsedShare * 100}%` }} />
+          <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" aria-hidden><div className={`h-full rounded-full ${over ? 'bg-[#ff453a]' : 'bg-btn'}`} style={{ width: `${share * 100}%` }} /></div>
+          <span aria-hidden className="absolute -top-1 h-[18px] w-[2px] -translate-x-1/2 rounded-full bg-ink" style={{ left: `${totals.elapsedShare * 100}%` }} />
         </div>
         <div className="mt-2 flex justify-between text-[12px] text-hero-muted">
-          <span><strong className="tnum text-white">{m(totals.spentMinor)}</strong> of {m(totals.amountMinor)} spent</span>
+          <span><strong className="tnum text-ink">{m(totals.spentMinor)}</strong> of {m(totals.amountMinor)} spent</span>
           <span className="whitespace-nowrap">{totals.daysLeft} {totals.daysLeft === 1 ? 'day' : 'days'} left</span>
         </div>
         {risky.length > 0 && (
@@ -59,7 +59,7 @@ function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: str
             {risky.length === 1 ? `${risky[0]} is` : `${risky.slice(0, -1).join(', ')} and ${risky[risky.length - 1]} are`} expected to end over the limit at the usual pace.
           </p>
         )}
-        <p className="mt-3 text-[12px] text-hero-muted">{totals.overall ? '' : 'Your category budgets added up. '}The white mark shows how far through the month you are: spending below it is ahead of an even pace.</p>
+        <p className="mt-3 text-[12px] text-hero-muted">{totals.overall ? '' : 'Your category budgets added up. '}The dark mark shows how far through the month you are: spending below it is ahead of an even pace.</p>
       </div>
     </section>
   );
