@@ -16,6 +16,7 @@ import { matchName, nameSuggestions } from '@/domain/merchants';
 import { refundableRemaining, ValidationError, type EntryDraft, type TransferDraft } from '@/domain/validation';
 import { amountOf, emptyForm, FIELD_MAP, formFromRecords, readLastUsed, rememberLastUsed, type EntryForm, type EntryFormInit, type EntryMode } from './entryForm';
 
+import { AccountSheet } from '@/features/accounts/AccountSheet';
 import { AccountPicker, accountIcon, CategoryPicker, QuickCategories, useRankedCategories } from './EntryPickers';
 import { addDays, todayIn } from '@/domain/dates';
 import './entry.css';
@@ -63,6 +64,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const displayDate = entryDate(f, today, editing || dateTouched);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [details, setDetails] = useState(false);
+  // A new account made from the picker opens over this sheet and comes back selected.
+  const [addingAccount, setAddingAccount] = useState(false);
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const back = useCallback(() => setPicker(null), []);
@@ -96,6 +99,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const toAcc = accountsById.get(f.toAccountId);
   const cur = acc?.currencyCode ?? scope ?? settings.baseCurrency;
   const other = picker === 'toAccountId' ? acc : f.mode === 'transfer' ? toAcc : undefined;
+  const hasCash = state.accounts.some(a => a.accountType === 'cash' && !a.isArchived);
   const catType = f.mode === 'income' ? 'income' : 'expense';
   const merchants = useMemo(() => nameSuggestions(state, 'merchant'), [state]);
   const payers = useMemo(() => nameSuggestions(state, 'payer'), [state]);
@@ -266,7 +270,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {errors.date && <p role="alert" className="text-sm text-bad">{errors.date}</p>}
   </>;
   const extra = [f.pending && 'Pending', f.splitOn && 'Split', f.notes && 'Note', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
-  return (
+  return (<>
     <Sheet open dirty={dirty} busy={busy} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
       footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
       {picker && <div tabIndex={-1} ref={panel} className="sheet-push outline-none">
@@ -279,7 +283,13 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           <button type="button" className="btn btn-primary mt-4 w-full" onClick={back}>Done</button>
         </> : picker === 'categoryId' ? <CategoryPicker items={ranked} value={f.categoryId} onPick={pick} /> :
           <AccountPicker accounts={active.filter(a => !other || (a.id !== other.id && (editing || !settings.tracking || a.currencyCode === other.currencyCode)))}
-            value={f[picker]} onPick={pick} context={(f.mode === 'income' ? f.payer : f.mode === 'transfer' ? '' : f.merchant) || TITLES[f.mode]} amount={price} />}
+            value={f[picker]} onPick={pick} context={(f.mode === 'income' ? f.payer : f.mode === 'transfer' ? '' : f.merchant) || TITLES[f.mode]} amount={price}
+            addCash={hasCash || editing ? undefined : {
+              currency: other?.currencyCode ?? scope ?? settings.baseCurrency,
+              date: displayDate && displayDate < today ? displayDate : today,
+              create: (openingMinor) => repo.createAccount(getDb(), { name: 'Cash', accountType: 'cash', currencyCode: other?.currencyCode ?? scope ?? settings.baseCurrency, openingBalanceMinor: openingMinor, openingDate: displayDate && displayDate < today ? displayDate : today }),
+            }}
+            onAddAccount={editing ? undefined : () => setAddingAccount(true)} />}
       </div>}
       <form hidden={!!picker} className={picker ? 'hidden' : trigger ? 'entry-form sheet-pop' : 'entry-form'} onSubmit={e => { e.preventDefault(); if (!picker) void submit(); }} noValidate>
         {!editing && (f.mode === 'expense' || f.mode === 'income' || f.mode === 'transfer') && (
@@ -414,5 +424,6 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
     </Sheet>
-  );
+    {addingAccount && <AccountSheet onClose={() => setAddingAccount(false)} onSaved={pick} />}
+  </>);
 }
