@@ -78,6 +78,13 @@ export interface DebtProfile {
   notes?: string | null;
 }
 
+export const RESERVE_SAVINGS_LABEL = 'Reserve Tier Savings';
+
+export function accountTypeLabel(account: Account) {
+  return account.accountType === 'savings' && account.savingsTier === 'reserve'
+    ? RESERVE_SAVINGS_LABEL : ACCOUNT_TYPES[account.accountType]?.label ?? account.accountType;
+}
+
 /** An asset or liability account. Its balance is the sum of its postings. */
 export interface Account {
   id: string;
@@ -88,6 +95,7 @@ export interface Account {
   openingDate: ISODate;
   /** Bank, card issuer or lender. */
   institutionLabel?: string | null;
+  savingsTier?: 'reserve' | null;
   isArchived: boolean;
   sortOrder: number;
   debt?: DebtProfile | null;

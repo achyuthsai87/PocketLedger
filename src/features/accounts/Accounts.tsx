@@ -10,7 +10,7 @@ import { cardSnapshot, overallUtilization, paymentRequired, STATEMENT_STATUS_LAB
 import { cardOverview } from '@/domain/cardOverview';
 import { buildItems } from '@/features/transactions/items';
 import { financialOverview } from '@/domain/overview';
-import { ACCOUNT_TYPES, type Account, type AccountClass, type AccountType } from '@/domain/types';
+import { accountTypeLabel, ACCOUNT_TYPES, type Account, type AccountClass, type AccountType } from '@/domain/types';
 import { accountIcon } from '@/features/transactions/EntryPickers';
 import { utilizationTone } from './AccountDetail';
 import { useAccountActions } from './useAccountActions';
@@ -29,7 +29,7 @@ function accountNote(a: Account, due: UpcomingPayment | undefined, lastDate: str
   if (a.isArchived) return 'Archived';
   if (due?.amountMinor) return `${fmt.money(due.amountMinor, due.currency)} due ${fmt.date(due.dueDate, 'short')}`;
   if (lastDate) return `Last entry ${fmt.date(lastDate, 'short')}`;
-  return ACCOUNT_TYPES[a.accountType].label;
+  return accountTypeLabel(a);
 }
 
 function AccountRow({ a, tile, note }: { a: Account; tile: string; note: string }) {

@@ -11,7 +11,7 @@ import { creditLimitOn } from '@/domain/debt';
 import { isISODate } from '@/domain/dates';
 import { accountHasEntries, openingBalanceOf } from '@/domain/journal';
 import { formatBasisPoints, parseMoneyInput, parseMoneyMessage, parsePercentToBasisPoints, SUPPORTED_CURRENCIES, toInputString } from '@/domain/money';
-import { ACCOUNT_TYPES, type AccountType, type DebtProfile, type InterestMethod, type PaymentFrequency } from '@/domain/types';
+import { ACCOUNT_TYPES, RESERVE_SAVINGS_LABEL, type AccountType, type DebtProfile, type InterestMethod, type PaymentFrequency } from '@/domain/types';
 import { ValidationError, type AccountInput } from '@/domain/validation';
 
 const TYPE_GROUPS: [string, AccountType[]][] = [
@@ -32,6 +32,7 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
   const liability0 = existing ? ACCOUNT_TYPES[existing.accountType].liability : false;
   const money0 = (m: number | null | undefined) => (m != null ? toInputString(m, cur0) : '');
   const [f, setF] = useState({
+    reserve: existing?.savingsTier === 'reserve',
     name: existing?.name ?? '',
     accountType: (existing?.accountType ?? presetType ?? 'checking') as AccountType,
     currencyCode: cur0,
@@ -117,7 +118,7 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
     const stMin = isCard && !existing ? money('stMin', f.stMin) : null;
     const wantsStatement = stBalance !== null || stMin !== null || !!f.stDue;
     if (wantsStatement && (stBalance === null || !f.stDue)) e.stDue = 'A statement needs its balance and payment due date.';
-    const input: AccountInput = { name: f.name, accountType: f.accountType, currencyCode: f.currencyCode, openingBalanceMinor: signedOpening, openingDate: f.openingDate, institutionLabel: f.institution, debt };
+    const input: AccountInput = { name: f.name, savingsTier: f.reserve ? 'reserve' : null, accountType: f.accountType, currencyCode: f.currencyCode, openingBalanceMinor: signedOpening, openingDate: f.openingDate, institutionLabel: f.institution, debt };
     try {
       if (Object.keys(e).length) throw new ValidationError({});
       const db = getDb();
@@ -167,8 +168,17 @@ export function AccountSheet({ setup, id, presetType, onClose }: { setup?: Curre
       footer={<button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : existing ? 'Save changes' : 'Add account'}</button>}>
       <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); void save(); }} noValidate>
         <Field label="Type" htmlFor="acc-type">
-          <select id="acc-type" className="input" value={f.accountType} disabled={hasEntries && meta.liability !== ACCOUNT_TYPES[f.accountType].liability} onChange={(ev) => { set('accountType', ev.target.value); set('openingNegative', false); }}>
-            {TYPE_GROUPS.map(([g, types]) => <optgroup key={g} label={g}>{types.map((t) => <option key={t} value={t} disabled={hasEntries && !!existing && ACCOUNT_TYPES[t].liability !== liability0}>{ACCOUNT_TYPES[t].label}</option>)}</optgroup>)}
+          <select id="acc-type" className="input" value={f.reserve ? 'reserve_savings' : f.accountType}
+            onChange={(ev) => {
+              const reserve = ev.target.value === 'reserve_savings';
+              const accountType = reserve ? 'savings' : ev.target.value as AccountType;
+              setF(p => ({ ...p, reserve, accountType, openingNegative: accountType === p.accountType ? p.openingNegative : false }));
+            }}>
+            {TYPE_GROUPS.map(([g, types]) => <optgroup key={g} label={g}>{types.map(t => {
+              const disabled = hasEntries && !!existing && ACCOUNT_TYPES[t].liability !== liability0;
+              const option = <option key={t} value={t} disabled={disabled}>{ACCOUNT_TYPES[t].label}</option>;
+              return t === 'savings' ? [option, <option key="reserve" value="reserve_savings" disabled={disabled}>{RESERVE_SAVINGS_LABEL}</option>] : option;
+            })}</optgroup>)}
           </select>
         </Field>
         {txt('name', isCard ? 'Card name' : isLoan ? 'Loan name' : 'Account name', { max: 60 })}

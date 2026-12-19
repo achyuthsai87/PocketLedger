@@ -13,7 +13,8 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-- v0.54.4 replaces the typed billing-cycle and payment-due days on cards with a 1st–31st picker (iOS wheel).
+- v0.54.5 replaces the typed billing-cycle and payment-due days on cards with a 1st–31st picker (iOS wheel).
+- v0.54.4 adds Reserve Tier Savings under Cash & bank. It stores an optional savingsTier on a normal savings account and retains all existing savings calculations.
 - v0.54.3 moves the dock with detail screens entering and leaving You. Other screen transitions keep it stationary.
 - v0.54.2 separates link taps from dock gestures and cancels interrupted screen transitions. Live screen slides avoid blocking WebKit snapshots. Outgoing layers are inert and bounded, with a simpler fallback for very large pages and password forms. Long-press actions hand their Back slot directly to the next screen or confirmation. Verify perceived motion and touch response on a physical iPhone as well as in WebKit.
 - v0.54.1 lets every sheet close with a drag down (asking first if there are unsaved changes) and slides the add sheet's account, category and date pickers in and out like iOS screens.
