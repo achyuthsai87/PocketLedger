@@ -9,7 +9,7 @@ import { accountIcon } from '@/features/transactions/EntryPickers';
 import { TrendChart } from '@/components/LazyChart';
 import { wealthHistory } from '@/domain/history';
 import { paymentRequired, upcomingPayments } from '@/domain/debt';
-import { currentPlan } from '@/domain/payoff';
+import { currentPlan, projectedMinimum } from '@/domain/payoff';
 import type { Tone } from '@/components/categoryTone';
 import { lastMonths, periodContaining } from '@/domain/dates';
 import { periodSummary } from '@/domain/reports';
@@ -40,9 +40,11 @@ export function DebtOverview() {
     );
   }
 
-  const terms = (list: typeof debts) => list.map((a) => ({ id: a.id, name: a.name, owedMinor: -(L.balances.get(a.id) ?? 0), aprBp: a.debt?.aprBp, minimumMinor: a.debt?.minimumPaymentMinor }));
+  const terms = (list: typeof debts) => list.map((a) => ({ id: a.id, name: a.name, owedMinor: -(L.balances.get(a.id) ?? 0), aprBp: a.debt?.aprBp, minimumMinor: a.debt?.minimumPaymentMinor, minimumRateBp: a.debt?.minimumRateBp }));
   const plan = currentPlan(terms(debts), L.today);
-  const monthlyMin = debts.reduce((n, a) => n + ((-(L.balances.get(a.id) ?? 0)) > 0 ? a.debt?.minimumPaymentMinor ?? 0 : 0), 0);
+  // This month's minimums: a card with a percentage rule pays the larger of the two, never more than it owes.
+  const monthlyMin = debts.reduce((n, a) => { const owed = -(L.balances.get(a.id) ?? 0); return n + (owed > 0 ? Math.min(owed, projectedMinimum(owed, a.debt?.minimumPaymentMinor ?? 0, a.debt?.minimumRateBp ?? undefined)) : 0); }, 0);
+  const falling = debts.some((a) => (L.balances.get(a.id) ?? 0) < 0 && !!a.debt?.minimumRateBp);
   const overdue = reminders.filter((r) => r.status === 'overdue').length;
   const owing = debts.map((a) => ({ a, owed: Math.max(-(L.balances.get(a.id) ?? 0), 0) })).filter((x) => x.owed > 0);
   const owedSum = owing.reduce((n, x) => n + x.owed, 0);
@@ -60,7 +62,7 @@ export function DebtOverview() {
           <HeroAmount text={fmt.money(owedSum, base)} currency={base} />
           <p className="text-[17px] leading-snug text-hero-muted">
             {plan?.debtFreeDate
-              ? <>Debt-free in <strong className="font-semibold text-ink">{fmt.date(plan.debtFreeDate, 'month')}</strong> at your current {fmt.money(monthlyMin, base)} a month. About {fmt.money(plan.totalInterestMinor, base)} of interest still to pay.</>
+              ? <>Debt-free in <strong className="font-semibold text-ink">{fmt.date(plan.debtFreeDate, 'month')}</strong> {falling ? <>paying only your minimums, {fmt.money(monthlyMin, base)} this month and less as balances fall</> : <>at your current {fmt.money(monthlyMin, base)} a month</>}. About {fmt.money(plan.totalInterestMinor, base)} of interest still to pay.</>
               : plan ? <>At the current minimums these debts aren’t cleared within 50 years. The payoff planner shows what extra payments would do.</>
               : missing.length ? <>Add {missing.length === 1 ? 'the rate and minimum payment' : 'rates and minimum payments'} for {new Intl.ListFormat(L.settings.locale, { type: 'conjunction' }).format(missing)} to see when you’ll be debt-free.</>
               : null}

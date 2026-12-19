@@ -46,6 +46,7 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
     limitDate: L.today,
     apr: d0.aprBp != null ? String(d0.aprBp / 100) : '',
     minPay: money0(d0.minimumPaymentMinor),
+    minRate: d0.minimumRateBp != null ? String(d0.minimumRateBp / 100) : '',
     dueDay: d0.paymentDueDay ? String(d0.paymentDueDay) : '',
     closeDay: d0.statementCloseDay ? String(d0.statementCloseDay) : '',
     original: money0(d0.originalAmountMinor),
@@ -84,6 +85,11 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
       aprBp = parsePercentToBasisPoints(f.apr);
       if (aprBp === null) e.apr = 'Enter a percentage like 24.99.';
     }
+    let minimumRateBp: number | null = null;
+    if (isCard && f.minRate.trim()) {
+      minimumRateBp = parsePercentToBasisPoints(f.minRate);
+      if (!minimumRateBp || minimumRateBp > 10_000) e.minRate = 'Enter a percentage like 5.';
+    }
     const day = (field: string, v: string) => {
       if (!v.trim()) return null;
       const n = Number(v);
@@ -104,6 +110,7 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
       creditLimits: isCard ? creditLimits : [],
       aprBp,
       minimumPaymentMinor: money('minPay', f.minPay),
+      minimumRateBp,
       paymentDueDay: isCard ? day('dueDay', f.dueDay) : null,
       statementCloseDay: isCard ? day('closeDay', f.closeDay) : null,
       originalAmountMinor: isLoan ? money('original', f.original) : null,
@@ -140,7 +147,7 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
       onClose();
     } catch (err) {
       if (err instanceof ValidationError) {
-        const map: Record<string, string> = { openingBalanceMinor: 'opening', creditLimit: 'limit', minimumPayment: 'minPay', originalAmount: 'original', nextPaymentDate: 'nextPayment', statementDate: 'stClose', dueDate: 'stDue', statementBalanceMinor: 'stBalance', minimumPaymentMinor: 'stMin', institutionLabel: 'institution' };
+        const map: Record<string, string> = { openingBalanceMinor: 'opening', creditLimit: 'limit', minimumPayment: 'minPay', minimumRate: 'minRate', originalAmount: 'original', nextPaymentDate: 'nextPayment', statementDate: 'stClose', dueDate: 'stDue', statementBalanceMinor: 'stBalance', minimumPaymentMinor: 'stMin', institutionLabel: 'institution' };
         for (const [k, v] of Object.entries(err.fields)) e[map[k] ?? k] = e[map[k] ?? k] ?? v;
         setErrors({ ...e });
       } else setErrors({ form: err instanceof Error ? err.message : 'Couldn’t save the account.' });
@@ -212,6 +219,7 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
               {existing && txt('limitDate', 'Limit changed on', { type: 'date', hint: 'Keeps past utilization accurate.' })}
               {txt('apr', 'APR % (optional)', { inputMode: 'decimal', hint: d0.aprBp != null ? `Now ${formatBasisPoints(d0.aprBp, L.settings.locale)}` : undefined })}
               <MoneyField label="Usual minimum payment (optional)" value={f.minPay} onChange={(v) => set('minPay', v)} currency={f.currencyCode} error={errors.minPay} />
+              {txt('minRate', 'Or % of the balance, if larger (optional)', { inputMode: 'decimal', hint: 'From your card terms, such as 5. The minimum then falls as you pay down.' })}
               {daySelect('closeDay', 'Billing cycle closes on the')}
               {daySelect('dueDay', 'Payment due on the')}
             </div>

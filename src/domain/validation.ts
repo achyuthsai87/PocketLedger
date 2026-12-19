@@ -97,6 +97,7 @@ function validateDebt(e: FieldErrors, d: DebtProfile | null | undefined) {
   }
   if (d.aprBp != null && (!Number.isInteger(d.aprBp) || d.aprBp < 0 || d.aprBp > 99999)) e.apr = 'Enter an APR between 0% and 999.99%.';
   if (d.minimumPaymentMinor != null && (!isMinor(d.minimumPaymentMinor) || d.minimumPaymentMinor < 0)) e.minimumPayment = 'Enter a minimum payment of zero or more.';
+  if (d.minimumRateBp != null && (!Number.isInteger(d.minimumRateBp) || d.minimumRateBp <= 0 || d.minimumRateBp > 10_000)) e.minimumRate = 'Enter a percentage above 0 and up to 100.';
   for (const [k, v] of [['paymentDueDay', d.paymentDueDay], ['statementCloseDay', d.statementCloseDay]] as const) {
     if (v != null && (!Number.isInteger(v) || v < 1 || v > 31)) e[k] = 'Choose a day from 1 to 31.';
   }

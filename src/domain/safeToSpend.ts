@@ -163,6 +163,9 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
   const reservedExpenses: { categoryId?: string | null; date: ISODate; amountMinor: number }[] = [];
   const expenseIds = new Set(state.categories.filter(c => c.type === 'expense').map(c => c.id));
   let pendingInMinor = 0;
+  // Pending or later-dated purchases already held back, to recognise a recurring bill recorded by hand.
+  const recordedBills = new Set<string>();
+  const heldPurchases: { accountId: string; categoryIds: Set<string>; date: ISODate; used: boolean }[] = [];
   for (const e of state.entries) {
     const future = e.status === 'posted' && e.date > today && e.date <= end;
     if (e.deletedAt || (!future && e.status !== 'pending')) continue;
@@ -180,6 +183,10 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     if (transfer && out && incoming) out = Math.max(0, out - incoming);
     else if (!future) pendingInMinor += incoming;
     if (!out) continue;
+    if (e.kind === 'expense') {
+      const acct = entryLines.find((p) => p.ledgerKind === 'account' && spendableIds.has(p.ledgerId));
+      if (acct) heldPurchases.push({ accountId: acct.ledgerId, categoryIds: new Set(entryLines.filter((p) => p.ledgerKind === 'category').map((p) => p.ledgerId)), date: e.date, used: false });
+    }
     if (future) {
       add('future', e.description || e.merchant || 'Recorded outflow', out, e.date);
       if (transfer && transfer.destination.currencyCode === currency) {
@@ -222,6 +229,10 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
       if (spendableIds.has(rule.accountId)) expectedIncomeMinor += rule.amountMinor;
     } else if (rule.kind === 'expense') {
       if (!spendableIds.has(rule.accountId)) continue; // on a card: counted when the card is paid
+      // The same bill already recorded as pending or for a later date (same account and category,
+      // within five days) is held back once, as that entry.
+      const recorded = heldPurchases.find((h) => !h.used && h.accountId === rule.accountId && !!rule.categoryId && h.categoryIds.has(rule.categoryId) && Math.abs(diffDays(h.date, date)) <= 5);
+      if (recorded) { recorded.used = true; recordedBills.add(`${rule.id}|${date}`); continue; }
       if (later) {
         commitments.push({ kind: 'bill', label: rule.name, date, amountMinor: rule.amountMinor, overdue: false, estimated: false, accountId: rule.accountId, afterPayday: true });
         continue;
@@ -295,7 +306,7 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     if (balanceOf(a.id) < 0) limitations.push(`${a.name} has a balance owed, but no payment due before ${end} is recorded, so none is held back.`);
   }
 
-  return { spendableIds, spendableMinor, lines, add, commitments, limitations, postings, reservedExpenses, expectedIncomeMinor, pendingInMinor, debtOutflows };
+  return { spendableIds, spendableMinor, lines, add, commitments, limitations, postings, reservedExpenses, expectedIncomeMinor, pendingInMinor, debtOutflows, recordedBills };
 }
 
 export function safeToSpend(input: SafeToSpendInput): SafeToSpend {

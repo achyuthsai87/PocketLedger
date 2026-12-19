@@ -1,17 +1,21 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.54.0.
+Kept up to date as work continues. Last updated for v0.54.11.
 
 ## Open
 
-1. **Uncertain manual bills.** Variable amounts, split transactions, missing merchants and irregular dates can still look like everyday spending.
-2. **Issuer-specific minimums.** The optional percentage and floor model does not cover fees, interest-plus-principal rules or past-due adjustments. Use the actual statement for payments.
-3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
+1. **Manual bills need a pattern.** A bill paid by hand counts as a bill once it has been paid about a month apart three times at the same place (amounts within double of each other). Split bills and irregular dates still count as everyday spending.
+2. **Issuer-specific minimums.** A card can save a percentage with a floor; fees, interest-plus-principal rules and past-due adjustments aren't modelled. Use the actual statement for payments.
+3. **Interest is an estimate (APR / 12).** The grace period is recognised (last bill paid in full on time), but the issuer's daily-balance method and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in Privacy & about.
 6. **Text size.** The app uses fixed iOS text sizes and does not yet follow the iPhone's Display & Text Size setting.
 7. **iPhone tests run in a slow simulator.** GitHub runs the iPhone tests in software-rendered WebKit, where a slide takes about half a second to start. Tests wait for slides and time the app inside the page; a failure that passes on a re-run is still worth a look.
 8. **Main bundle size.** The main script is about 1 MB (320 KB compressed) because every screen is loaded up front, so opening a screen never waits on the network. The service worker caches it after the first visit; charts and PDF export load on demand.
+
+## Fixed in 0.54.9 to 0.54.11
+
+- Balances run through today; the Debt total matches its list (0.54.9). Card payments pay the latest bill closed before them and unpaid bills carry into the next (0.54.10). A recurring bill also recorded as pending is held once; varying monthly bills are bills; a card's percentage minimum is saved; the grace period is recognised; loan installments pay interest first (0.54.11).
 
 ## Fixed in 0.54.0
 
@@ -116,12 +120,9 @@ Kept up to date as work continues. Last updated for v0.54.0.
 
 ## Remaining gaps
 
-- A pending purchase and an unconfirmed recurring bill can represent the same obligation. Without a link, both remain reserved. Equal amounts alone are insufficient evidence.
-- Loan projections use the recorded balance and installment. Future interest or fees may change the final payment.
 
-- Without a statement, the issuer’s cycle and the purpose of an unlinked payment are uncertain. A shifted due date across a month boundary can affect estimates. Check the issuer statement before relying on an estimate.
+- Without a statement, the issuer’s cycle is uncertain. A shifted due date across a month boundary can affect estimates. Check the issuer statement before relying on an estimate.
 
-- Card payments only count toward a recorded statement when the payment is linked to it. A statement paid by an unlinked transfer still shows as unpaid.
 
 - A SIP is a plan only. It isn't counted in safe to spend or the 30-day calendar unless you also set up a recurring transfer for it.
 - Holding values are typed in by hand; there are no live prices (no outside services, by design).

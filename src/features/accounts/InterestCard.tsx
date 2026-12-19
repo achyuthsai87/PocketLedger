@@ -7,7 +7,7 @@ import { cardOverview } from '@/domain/cardOverview';
 import { monthlyInterest, parseMinimumRule, projectedMinimum } from '@/domain/payoff';
 import { MinimumFields } from '../debt/MinimumFields';
 import { paymentScenarios } from '@/domain/interest';
-import { currencyExponent, parseMoneyInput, formatBasisPoints } from '@/domain/money';
+import { currencyExponent, parseMoneyInput, formatBasisPoints, toInputString } from '@/domain/money';
 import type { Account } from '@/domain/types';
 
 /**
@@ -24,7 +24,8 @@ export function InterestCard({ account }: { account: Account }) {
   const o = useMemo(() => cardOverview(account, L.state, bal, L.today, L.settings.reminderLeadDays), [account, L.state, bal, L.today, L.settings.reminderLeadDays]);
   const [custom, setCustom] = useState('');
   const owed = o.owedMinor;
-  const [draft, setDraft] = useState({ rate: '', floor: '' });
+  // Starts from the card's saved rule, if it has one; changes here are for this estimate only.
+  const [draft, setDraft] = useState(() => account.debt?.minimumRateBp && account.debt.minimumPaymentMinor ? { rate: String(account.debt.minimumRateBp / 100), floor: toInputString(account.debt.minimumPaymentMinor, cur) } : { rate: '', floor: '' });
   const rule = useMemo(() => parseMinimumRule(draft.rate, draft.floor, cur, L.settings.locale), [draft, cur, L.settings.locale]);
   const min = rule ? Math.min(owed + monthlyInterest(owed, o.aprBp ?? 0), projectedMinimum(owed, rule.floor, rule.rateBp)) : o.monthlyComparisonMinor ?? 0;
   const customParsed = custom.trim() ? parseMoneyInput(custom, cur, L.settings.locale) : null;
@@ -48,7 +49,7 @@ export function InterestCard({ account }: { account: Account }) {
         <>
           <div className="grid grid-cols-2 gap-x-3 gap-y-4">
             <div>
-              <p className="muted text-[13px]">Estimated per month</p>
+              <p className="muted text-[13px]">{o.inGrace ? 'If you carry it, per month' : 'Estimated per month'}</p>
               <p className="tnum text-lg font-semibold">{m(o.estimate?.monthlyMinor ?? 0)}</p>
               <p className="muted text-xs">Estimate · {formatBasisPoints(o.aprBp, L.settings.locale)} on {m(owed)}</p>
             </div>
@@ -65,7 +66,8 @@ export function InterestCard({ account }: { account: Account }) {
               </div>
             )}
           </div>
-          {o.statementBalanceMinor !== null && o.statementBalanceMinor !== owed && (
+          {o.inGrace && <p className="mt-3 text-[15px]">You paid your last bill in full on time, so new purchases usually aren’t charged interest. Keep paying each bill in full by its due date and this stays at zero.</p>}
+          {!o.inGrace && o.statementBalanceMinor !== null && o.statementBalanceMinor !== owed && (
             <p className="muted mt-3 text-[13px]">Your statement balance ({m(o.statementBalanceMinor)}) differs from what you owe now ({m(owed)}). The estimate uses what you owe now. Many cards charge no interest when the full statement balance is paid by the due date.</p>
           )}
 
