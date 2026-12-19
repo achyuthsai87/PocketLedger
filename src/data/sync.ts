@@ -1,3 +1,4 @@
+import { getDriveState, patchDriveState } from './driveBackup';
 import { expiredHistory, RECOVERY_DAYS } from '@/domain/historyRetention';
 import { nowISO } from '@/domain/dates';
 import { checkPlanIntegrity } from '@/domain/plans';
@@ -678,6 +679,10 @@ export async function reauthorize(db: PocketLedgerDB, secret: string, opts: { fe
   const info = await pingScript(next, opts.fetchImpl); // proves the secret is right before saving it
   await setConnection(db, next);
   await patchSyncState(db, { account: info.account || null, sheetName: info.sheet || null, devices: info.devices ?? [], lastError: null, lastErrorCode: null, attempt: 0 });
+  const drive = await getDriveState(db);
+  if (drive.lastErrorCode === 'unauthorized' || drive.lastErrorCode === 'needs_secret') {
+    await patchDriveState(db, { lastError: null, lastErrorCode: null, retryable: undefined, attempt: 0 });
+  }
   await logHistory(db, { kind: 'secret', result: 'ok', note: 'Secret entered on this device' });
 }
 

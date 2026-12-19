@@ -48,6 +48,8 @@ export interface DriveState {
   lastFile: DriveFileInfo | null;
   lastAttemptAt: string | null;
   lastError: string | null;
+  lastErrorCode?: string | null;
+  retryable?: boolean;
   attempt: number;
 }
 
@@ -142,7 +144,7 @@ export async function driveBackupNow(db: PocketLedgerDB, conn: Connection, opts:
     const confirmed = !!f && (f.sha256 ? f.sha256 === sha : f.size === byteLength(text));
     if (!confirmed) throw new ScriptError('script', 'Google Drive didn’t confirm the backup. Nothing old was removed; it will try again.');
     await recordBackup(db, { destination: 'google-drive', status: 'success', recordCounts: c });
-    await patchDriveState(db, { lastSuccessAt: nowISO(), lastFile: f, lastError: null, attempt: 0 });
+    await patchDriveState(db, { lastSuccessAt: nowISO(), lastFile: f, lastError: null, lastErrorCode: null, retryable: undefined, attempt: 0 });
     // Clean up only now, after the new backup is confirmed.
     let pruned: string[] = [];
     const plan = planRetention((res.files ?? []).map((x) => x.date ?? '').filter(Boolean), opts.today);
@@ -159,7 +161,10 @@ export async function driveBackupNow(db: PocketLedgerDB, conn: Connection, opts:
     const msg = e instanceof Error ? e.message : 'Backup failed.';
     const st = await getDriveState(db);
     const offline = e instanceof ScriptError && e.code === 'offline';
-    await patchDriveState(db, { lastError: offline ? null : msg, attempt: offline ? st.attempt : st.attempt + 1 });
+    await patchDriveState(db, {
+      lastErrorCode: e instanceof ScriptError ? e.code : null,
+      retryable: e instanceof ScriptError && e.transient,
+      lastError: offline ? null : msg, attempt: offline ? st.attempt : st.attempt + 1 });
     if (!offline) await recordBackup(db, { destination: 'google-drive', status: 'failed', errorMessage: msg });
     throw e;
   }

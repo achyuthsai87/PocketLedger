@@ -64,10 +64,12 @@ function problemFor(e: unknown): Problem | null {
     case 'outdated':
       return { title: 'Your sheet runs an older script', steps: ['Paste the latest Code.gs and appsscript.json from the setup guide.', REDEPLOY] };
     case 'bad_response':
+    case 'timeout':
     case 'network':
       return {
         title: 'The URL didn’t answer like your web app',
         steps: [
+          'On public Wi-Fi, complete sign-in or try cellular before changing your setup.',
           'In Apps Script: Deploy › Manage deployments. It must be a Web app with Execute as “Me” and Who has access “Anyone”.',
           'Copy the Web app URL that ends in /exec (not the editor’s address).',
           'Check you’re online, then try again.',
