@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { UIProvider } from '@/app/ui';
 import { LedgerProvider } from '@/app/ledger';
@@ -21,7 +21,8 @@ beforeEach(async () => {
   await db.open();
   await repo.clearAllData(db);
 });
-afterEach(() => vi.unstubAllGlobals());
+// Unmount first: a late render after the stub is gone would build a real observer that jsdom lacks.
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const rows: DonutRow[] = [
   { id: 'a', name: 'Rent', amountMinor: 90_000, tone: 'violet' },
@@ -31,9 +32,12 @@ const rows: DonutRow[] = [
 
 async function mount() {
   const r = render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><CategoryDonut rows={rows} currency="USD" /></LedgerProvider></UIProvider></MemoryRouter>);
-  const ring = await screen.findByRole('img', { name: /Spending of/ });
-  return { ...r, box: ring.closest('[class^="donut-"]')! };
+  await screen.findByRole('img', { name: /Spending of/ });
+  // Look the ring up each time: on a slow machine the ledger can draw it again after mount.
+  return { ...r, get box() { return screen.getByRole('img', { name: /Spending of/ }).closest('[class^="donut-"]')!; } };
 }
+// Scroll it into view: every observer created so far reports it as visible.
+const seen = () => waitFor(() => { act(() => fire.forEach((f) => f())); expect(document.querySelector('.donut-wait')).toBeNull(); });
 
 it('two slices never share a colour, and grey is left for everything else', () => {
   expect(sliceTones([{ tone: 'violet' }, { tone: 'violet' }, { tone: 'mint' }, { tone: 'grey' }])).toEqual(['violet', 'mint', 'rose', 'gold']);
@@ -43,7 +47,7 @@ it('sweeps in once per launch: the first time it is seen, not again after leavin
   forgetDonutSweep(); // a fresh launch
   const first = await mount();
   expect(first.box.className).toBe('donut-wait');
-  act(() => fire.forEach((f) => f()));
+  await seen();
   expect(first.box.className).toBe('donut-play');
   first.unmount();
 
@@ -55,6 +59,6 @@ it('sweeps in once per launch: the first time it is seen, not again after leavin
   fire = [];
   const relaunch = await mount();
   expect(relaunch.box.className).toBe('donut-wait');
-  act(() => fire.forEach((f) => f()));
+  await seen();
   expect(relaunch.box.className).toBe('donut-play');
 });
