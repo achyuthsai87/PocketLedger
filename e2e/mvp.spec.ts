@@ -173,6 +173,7 @@ test('works offline after the first load, and records made offline persist', asy
   try {
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('Missing preview port');
+    await page.addInitScript(() => localStorage.setItem('pl-tour', 'done')); // this origin has no stored state
     await page.goto('http://127.0.0.1:' + address.port);
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
     await page.reload();
