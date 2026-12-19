@@ -340,8 +340,10 @@ export function noteEvent(kind: string, detail: string) {
   if (kind !== 'press' && !/^[A-Z]/.test(kind)) recent = { kind, detail, at: performance.now() };
   if (kind === 'popstate') {
     popAt = performance.now();
-    const main = document.getElementById('main');
-    checkPlace(`screen ${route()}`, screenScroll.get(route()), () => main?.scrollTop);
+    // popstate precedes React replacing the outgoing tab's scroll container.
+    const destination = route();
+    checkPlace(`screen ${destination}`, screenScroll.get(destination), () =>
+      route() === destination ? document.getElementById('main')?.scrollTop : undefined);
   }
   if (kind === 'route' || kind === 'popstate' || kind === 'sheet' || kind === 'visible' || kind === 'layers') watchLayout(`${kind}${detail ? ` ${detail.slice(0, 40)}` : ''}`);
 }

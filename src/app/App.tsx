@@ -35,7 +35,7 @@ import { UpdateProvider } from './updates';
 import { SyncProvider } from './sync';
 import { geometry, trace, tracing } from './trace';
 import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from './splash';
-import { isBackState, pathOfHash, ScrollMemory, shouldRestore } from './scrollMemory';
+import { isBackState, pathOfHash, ScrollMemory, shouldRestore, TAB_PATHS } from './scrollMemory';
 
 // Screens split into their own files (all precached, so they still open offline). Each is fetched in
 // the background soon after start, and once fetched it renders straight away: a screen that had to
@@ -208,7 +208,13 @@ function Shell() {
     memory.current = new ScrollMemory();
   }), []);
   function tapTab(event: MouseEvent<HTMLAnchorElement>, to: string) {
-    if (loc.pathname !== to || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (loc.pathname !== to) {
+      // A fling can move the scrollport before its next scroll event arrives.
+      const main = document.getElementById('main');
+      if (main) memory.current.record(scrollKey, main.scrollTop);
+      return;
+    }
     event.preventDefault();
     stopRestore.current?.();
     memory.current.record(scrollKey, 0);
@@ -311,11 +317,14 @@ function Shell() {
             </NavLink>
           </nav>
         )}
-        <main id="main" className="h-full flex-1 overflow-y-auto">
+        {/* Keep history across tab changes, but detach the scrolling node with its
+            native inertia. Same-tab filters and sheets keep their mounted state. */}
+        {!needsOnboarding && <RouteTracker previousRef={previousRoute} />}
+        <main key={TAB_PATHS.includes(loc.pathname) ? loc.pathname : 'detail'} id="main" className="h-full flex-1 overflow-y-auto">
           {needsOnboarding ? <><Onboarding /><SplashDone /></> : (
             <Suspense fallback={<Loading />}>
             <SplashDone />
-            <PreviousRoute.Provider value={previousRoute}><RouteTracker previousRef={previousRoute} /><Routes>
+            <PreviousRoute.Provider value={previousRoute}><Routes>
               <Route path="/" element={<Home />} />
               <Route path="/transactions" element={<Activity />} />
               <Route path="/analytics" element={<Analytics />} />
