@@ -1,4 +1,5 @@
 import { startTransition, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Router, UNSAFE_createHashHistory as createHashHistory, type Location, type NavigationType } from 'react-router';
 
 import { arrowBackRecent } from './routeHistory';
@@ -35,9 +36,6 @@ export function PushRouter({ children }: { children: ReactNode }) {
   const [h] = useState(() => createHashHistory({ window, v5Compat: true }));
   const [state, setState] = useState<State>(() => ({ action: h.action, location: h.location }));
   const current = useRef(state.location);
-  const committed = useRef<(() => void) | null>(null);
-  // The new screen is on the page: the transition can take its picture and start sliding.
-  useLayoutEffect(() => { committed.current?.(); committed.current = null; }, [state]);
 
   useLayoutEffect(() => h.listen(({ action, location }) => {
     const next = { action, location };
@@ -50,13 +48,9 @@ export function PushRouter({ children }: { children: ReactNode }) {
     }
     root.dataset.vt = dir;
     try {
-      // A transition render, as HashRouter does, so a screen that is still loading never flashes its
-      // placeholder; the slide waits for the finished screen instead.
-      const t = document.startViewTransition(() => new Promise<void>(resolve => {
-        committed.current?.();
-        committed.current = resolve;
-        startTransition(() => setState(next));
-      }));
+      // Commit synchronously inside the callback. Waiting for a deferred React render stalled the
+      // slide on WebKit until the browser gave up; the screens are preloaded, so there is nothing to wait for.
+      const t = document.startViewTransition(() => flushSync(() => setState(next)));
       t.finished.finally(() => { if (root.dataset.vt === dir) delete root.dataset.vt; });
     } catch {
       delete root.dataset.vt;
