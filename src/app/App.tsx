@@ -3,7 +3,7 @@ import { clearDraft, recoverDraft } from './draft';
 import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBudgetTab } from './sessionState';
 import { useBackHistory } from './backDismiss';
 import { AvatarName } from './avatarName';
-import { PreviousRoute, RouteTracker } from './routeHistory';
+import { PreviousRoute, RouteTracker, type RouteTrail } from './routeHistory';
 import { PushRouter } from './pushRouter';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
@@ -169,7 +169,11 @@ function TabLink({ tab: t, onTap }: { tab: (typeof TABS)[number]; onTap: (event:
 function Shell() {
   const dockSlide = useDockSlide();
   useBackHistory();
-  const previousRoute = useRef<string | undefined>(undefined);
+  const closingDetails = useRef(false);
+  const previousRoute = useRef<RouteTrail>({
+    tabDistance: 0,
+    markClosing: () => { closingDetails.current = true; },
+  });
   const L = useLedger();
   const loc = useLocation();
   useEffect(() => { void requestPersistentStorage(); }, []);
@@ -190,8 +194,10 @@ function Shell() {
       const t = performance.now();
       requestAnimationFrame(() => requestAnimationFrame(() => trace('drawn', `${loc.pathname} on screen after ${(performance.now() - t).toFixed(0)}ms`)));
     }
+    const closing = closingDetails.current;
+    closingDetails.current = false;
     if (youOpen) closeSheet();
-    else if (navType === 'POP' && previous.state?.youParent === loc.key) {
+    else if (!closing && navType === 'POP' && previous.state?.youParent === loc.key) {
       openSheet({ kind: 'you', returning: true });
     }
   }, [loc, navType, youOpen, closeSheet, openSheet]);

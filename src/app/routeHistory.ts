@@ -10,14 +10,15 @@ let arrowBackAt = -Infinity;
 export function markArrowBack() { arrowBackAt = performance.now(); }
 export const arrowBackRecent = () => performance.now() - arrowBackAt <= 1000;
 
-export const PreviousRoute = createContext<{ current: string | undefined } | null>(null);
+export type RouteTrail = { previous?: string; tabDistance: number; markClosing: () => void };
+export const PreviousRoute = createContext<RefObject<RouteTrail> | null>(null);
 
 /**
  * Only trust routes observed in this app instance. Keep forward entries until a new push.
  * Render this before the routes: its layout effect then runs before theirs, so a screen's
  * Back button reads the route it actually came from on its first commit.
  */
-export function RouteTracker({ previousRef }: { previousRef: RefObject<string | undefined> }) {
+export function RouteTracker({ previousRef }: { previousRef: RefObject<RouteTrail> }) {
   const { key, pathname, state } = useLocation();
   const action = useNavigationType();
   const entries = useRef<Entry[]>([]);
@@ -39,7 +40,11 @@ export function RouteTracker({ previousRef }: { previousRef: RefObject<string | 
         index.current = 0;
       }
     }
-    previousRef.current = stack[index.current - 1]?.path;
+    previousRef.current.previous = stack[index.current - 1]?.path;
+    // Close only traverses entries observed in this session, never an external page.
+    let tab = index.current;
+    while (tab >= 0 && !TAB_PATHS.includes(stack[tab]!.path)) tab--;
+    previousRef.current.tabDistance = tab < 0 ? 0 : index.current - tab;
 
     // Set direction before paint. Browser Forward is a POP too.
     const main = document.getElementById('main');
