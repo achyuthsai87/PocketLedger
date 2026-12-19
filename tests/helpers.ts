@@ -8,7 +8,7 @@ import type { Account, AccountType, CardStatement, JournalEntry, LedgerState, Po
 
 export const NOW = '2026-12-01T12:00:00.000Z';
 let seq = 0;
-export const id = (p = 'id') => `${p}-${++seq}`;
+const id = (p = 'id') => `${p}-${++seq}`;
 
 /** In-memory ledger that goes through the same validation and builders as the app. */
 export class Book {

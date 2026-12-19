@@ -5,7 +5,7 @@ import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
 import { dueOccurrences, upcomingOccurrences } from './recurring';
 import { paydaysBetween, type PaySchedule } from './payday';
-import { safeToSpend, type SafeToSpendInput } from './safeToSpend';
+import { cashReserves, type SafeToSpendInput } from './safeToSpend';
 import { ACCOUNT_TYPES, type Account, type LedgerState, type PaymentFrequency } from './types';
 
 /**
@@ -204,7 +204,7 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
   const spendableIds = new Set(spendable.map((a) => a.id));
   const cushionMinor = Math.max(0, Math.trunc(input.cushionMinor ?? 0));
   const limitations: string[] = [];
-  const sts = safeToSpend(input);
+  const reserves = cashReserves(input, to);
   const schedule = input.payday && input.payday.frequency !== 'varies' ? input.payday : null;
   const paydays = schedule ? paydaysBetween(schedule, addDays(today, 1), to) : [];
   const base = { currency, from: today, to, cushionMinor, nextPayday: paydays[0] ?? null, paydays };
@@ -215,7 +215,7 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
 
   const events: ForecastEvent[] = [];
   // Recorded money: pending going out now, posted entries dated later.
-  for (const l of sts.lines) {
+  for (const l of reserves.lines) {
     if (l.key !== 'pending' && l.key !== 'future') continue;
     for (const it of l.items) {
       if (!it.amountMinor) continue;
@@ -223,22 +223,8 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
       events.push({ date, label: it.label, kind: l.key === 'pending' ? 'pending' : 'recorded', amountMinor: -it.amountMinor, estimated: false, overdue: false });
     }
   }
-  // Posted entries dated after Safe to spend's period (it only looks to its own period's end).
-  const lines = linesByEntry(state.postings);
-  for (const e of state.entries) {
-    if (e.deletedAt || e.status !== 'posted' || e.date <= sts.period.end || e.date <= today || e.date > to) continue;
-    let out = 0;
-    let incoming = 0;
-    for (const p of lines.get(e.id) ?? []) {
-      if (p.ledgerKind !== 'account' || !spendableIds.has(p.ledgerId) || p.currencyCode !== currency) continue;
-      if (p.amountMinor < 0) out -= p.amountMinor; else incoming += p.amountMinor;
-    }
-    // Like Safe to spend: only money leaving counts. Recorded future pay could double a payday estimate.
-    const leaving = out - incoming;
-    if (leaving <= 0) continue;
-    events.push({ date: e.date, label: e.description || e.merchant || 'Recorded outflow', kind: 'recorded', amountMinor: -leaving, estimated: false, overdue: false });
-  }
-  // Recurring rules: overdue ones are due today.
+  // Outstanding bills still need funding. Missed deposits cannot fund them.
+  let missedInflow = false;
   const rules = input.recurring.filter((r) => !r.isPaused);
   const byId = new Map(state.accounts.map((a) => [a.id, a]));
   const ruleIncome: ISODate[] = [];
@@ -251,6 +237,7 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
     const common = { date, label: rule.name, estimated: false, overdue: o.date < today, frequency: rule.frequency, recurringRuleId: rule.id };
     if (rule.kind === 'income') {
       if (!spendableIds.has(rule.accountId)) continue;
+      if (common.overdue) { missedInflow = true; continue; }
       const nearPayday = schedule ? paydaysBetween(schedule, addDays(o.date, -3), addDays(o.date, 3)).length > 0 : false;
       if (nearPayday) ruleIncome.push(o.date);
       events.push({ ...common, kind: nearPayday ? 'pay' : 'income', amountMinor: rule.amountMinor });
@@ -260,20 +247,20 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
     } else {
       const dest = rule.toAccountId ? byId.get(rule.toAccountId) : undefined;
       if (!dest || dest.currencyCode !== currency || spendableIds.has(rule.accountId) === spendableIds.has(dest.id)) continue;
+      if (spendableIds.has(dest.id) && common.overdue) { missedInflow = true; continue; }
       if (spendableIds.has(dest.id)) { events.push({ ...common, kind: 'move_in', amountMinor: rule.amountMinor }); continue; }
       const t = ACCOUNT_TYPES[dest.accountType];
       events.push({ ...common, kind: t.liability ? (t.cls === 'credit_card' ? 'card' : 'loan') : 'saving', amountMinor: -rule.amountMinor });
     }
   }
-  // Card and loan payments worked out from statements and loan terms (recurring ones are above).
-  let cardPaymentsUntil: ISODate | null = null;
-  for (const c of sts.commitments) {
-    if ((c.kind !== 'card' && c.kind !== 'loan') || c.recurringRuleId || c.date > to) continue;
+  if (missedInflow) limitations.push('Overdue income and transfers into checking or cash are excluded until recorded.');
+  // Recurring transfers appear above. Only uncovered principal remains here.
+  for (const c of reserves.debtOutflows) {
+    if (c.kind !== 'card' && c.kind !== 'loan') continue;
     events.push({ date: c.date < today ? today : c.date, label: c.label, kind: c.kind, amountMinor: c.amountMinor === null ? null : -c.amountMinor, estimated: c.estimated, overdue: c.overdue });
   }
-  if (state.accounts.some((a) => !a.isArchived && a.currencyCode === currency && ACCOUNT_TYPES[a.accountType].liability)) {
-    const until = sts.commitments.reduce<ISODate>((m, c) => (c.date > m ? c.date : m), sts.period.end);
-    if (until < to) cardPaymentsUntil = until;
+  if (state.accounts.some((a) => !a.isArchived && a.currencyCode === currency && a.accountType === 'credit_card')) {
+    limitations.push('Only known statements or the next estimated card minimum are included. Later statements may change the forecast.');
   }
   // A bill charged to a card leaves the bank when that card's bill is paid. Charges already on a
   // recorded statement are in its payment above; later ones are added on their own due date.
@@ -306,13 +293,13 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
   if (!paceMinor) limitations.push('There isn’t a completed month of spending yet, so everyday spending isn’t included.');
 
   events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.label.localeCompare(b.label)));
-  const startMinor = sts.spendableMinor;
+  const startMinor = reserves.spendableMinor;
   const pace = paceMinor ?? 0;
   const points = simulate(startMinor, events, today, to, () => pace);
   const lowest = lowestOf(points);
   const status = lowest.balanceMinor < 0 ? 'short' : lowest.balanceMinor < cushionMinor ? 'cushion' : 'ok';
   const stayAbove = status === 'short' ? waysToStayAbove(state, input, startMinor, events, today, to, pace, lowest, points) : null;
-  return { ...base, startMinor, paceMinor, events, points, lowest, pay, status, stayAbove, cardPaymentsUntil, limitations };
+  return { ...base, startMinor, paceMinor, events, points, lowest, pay, status, stayAbove, cardPaymentsUntil: null, limitations };
 }
 
 function waysToStayAbove(state: SafeToSpendInput['state'], input: SafeToSpendInput, start: number, events: ForecastEvent[], from: ISODate, to: ISODate, pace: number, lowest: ForecastPoint, points: ForecastPoint[]): StayAbove {

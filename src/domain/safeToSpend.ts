@@ -130,14 +130,10 @@ export interface SafeToSpendInput {
 
 const isSpendable = (a: Account) => !a.isArchived && (a.accountType === 'checking' || a.accountType === 'cash');
 
-export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
+// Home reserves through payday and shows later reminders separately.
+// Plan uses the same payment matching through the last day on its chart.
+export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = end) {
   const { state, today, currency } = input;
-  const month = periodContaining('month', today, input.prefs);
-  const schedule = input.payday && input.payday.frequency !== 'varies' ? input.payday : null;
-  const payday = schedule ? nextPayday(schedule, today) : null;
-  const period: Period = payday ? { ...month, end: payday } : month;
-  // What is due after payday, up to the payday after it, is listed but not held back.
-  const listUntil = schedule && payday ? nextPayday(schedule, payday) ?? payday : period.end;
   const spendable = state.accounts.filter((a) => isSpendable(a) && a.currencyCode === currency);
   const spendableIds = new Set(spendable.map((a) => a.id));
   const balances = balancesByAccount(state, { asOf: today });
@@ -145,6 +141,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const limitations: string[] = [];
   const lines: ReserveLine[] = [];
   const commitments: Commitment[] = [];
+  const debtOutflows: Commitment[] = [];
   const line = (key: ReserveKey): ReserveLine => {
     let l = lines.find((x) => x.key === key);
     if (!l) { l = { key, label: RESERVE_LABEL[key], amountMinor: 0, items: [] }; lines.push(l); }
@@ -157,13 +154,6 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   };
 
   const spendableMinor = spendable.reduce((s, a) => s + (balances.get(a.id) ?? 0), 0);
-  const empty = (): SafeToSpend => ({
-    currency, asOf: today, period, payday, latePayday: null, cushionMinor: 0, daysLeft: daysLeft(period, today), status: 'none', spendableMinor: 0, lines: [], reservedMinor: 0,
-    restOfMonthMinor: 0, perDayMinor: 0, shortfallMinor: 0, commitments: [], expectedIncomeMinor: 0, pendingInMinor: 0, discretionaryBudgetMinor: 0, cautiousRestMinor: 0,
-    limitations: [`You have no checking or cash account in ${currency}, so there is no spendable money to measure.`],
-  });
-  if (!spendable.length) return empty();
-
   // Future posted entries are outside today's balance. Reserve cash leaving
   // this period without treating a future paycheck as available.
   const scheduled: { accountId: string; date: ISODate; left: number; statementId?: string | null }[] = [];
@@ -174,7 +164,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const expenseIds = new Set(state.categories.filter(c => c.type === 'expense').map(c => c.id));
   let pendingInMinor = 0;
   for (const e of state.entries) {
-    const future = e.status === 'posted' && e.date > today && e.date <= period.end;
+    const future = e.status === 'posted' && e.date > today && e.date <= end;
     if (e.deletedAt || (!future && e.status !== 'pending')) continue;
     const entryLines = postings.get(e.id) ?? [];
     const transfer = e.kind === 'transfer' ? transferParts(entryLines) : null;
@@ -226,9 +216,9 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
     const from = state.accounts.find((a) => a.id === rule.accountId);
     if (!from || from.currencyCode !== currency) continue;
     const overdue = date < today;
-    const later = date > period.end;
+    const later = date > end;
     if (rule.kind === 'income') {
-      if (later) continue;
+      if (later || overdue) continue;
       if (spendableIds.has(rule.accountId)) expectedIncomeMinor += rule.amountMinor;
     } else if (rule.kind === 'expense') {
       if (!spendableIds.has(rule.accountId)) continue; // on a card: counted when the card is paid
@@ -261,9 +251,9 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   // Card and loan payments due before the period ends (overdue ones included).
   const horizon = Math.max(diffDays(today, listUntil), 1);
   const upcoming = upcomingPayments(state, today, input.leadDays, horizon).filter((p) => p.currency === currency && p.dueDate <= listUntil);
-  const reminders = upcoming.filter((p) => p.dueDate <= period.end);
+  const reminders = upcoming.filter((p) => p.dueDate <= end);
   for (const p of upcoming) {
-    if (p.dueDate <= period.end || !paymentRequired(p)) continue;
+    if (p.dueDate <= end || !paymentRequired(p)) continue;
     const a = state.accounts.find((x) => x.id === p.accountId);
     const label = `${a?.name ?? 'Account'}${p.label === 'minimum' ? ' (minimum)' : p.label === 'installment' ? ' (installment)' : ''}`;
     commitments.push({ kind: a?.accountType === 'credit_card' ? 'card' : 'loan', label, date: p.dueDate, amountMinor: p.amountMinor, overdue: false, estimated: p.source === 'estimate', accountId: p.accountId, afterPayday: true });
@@ -292,14 +282,37 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
     const remainingLabel = covered ? label + ' after planned transfers' : label;
     if (reserve !== 0) add('payments', pending ? remainingLabel + ' after reserved payment' : remainingLabel, reserve, p.dueDate);
     const amountMinor = p.amountMinor === null ? null : p.amountMinor - covered;
-    if (amountMinor !== 0) commitments.push({ kind: a?.accountType === 'credit_card' ? 'card' : 'loan', label: remainingLabel, date: p.dueDate, amountMinor, overdue: p.status === 'overdue', estimated: p.source === 'estimate', accountId: p.accountId });
+    // Pending cash has already left the forecast pool, but the reminder
+    // stays open until the payment posts.
+    const reminder: Commitment = { kind: a?.accountType === 'credit_card' ? 'card' : 'loan', label: remainingLabel, date: p.dueDate, amountMinor, overdue: p.status === 'overdue', estimated: p.source === 'estimate', accountId: p.accountId };
+    if (amountMinor !== 0) commitments.push(reminder);
+    if (reserve !== 0) debtOutflows.push({ ...reminder, amountMinor: reserve });
     if (p.amountMinor === null) limitations.push(`${a?.name ?? 'An account'} has a payment due ${p.dueDate} but no amount is known. Enter a minimum payment so it can be held back.`);
   }
   const balanceOf = (id: string) => balances.get(id) ?? 0;
   for (const a of state.accounts) {
     if (a.isArchived || a.currencyCode !== currency || a.accountType !== 'credit_card' || reminders.some((p) => p.accountId === a.id)) continue;
-    if (balanceOf(a.id) < 0) limitations.push(`${a.name} has a balance owed, but no payment due before ${period.end} is recorded, so none is held back.`);
+    if (balanceOf(a.id) < 0) limitations.push(`${a.name} has a balance owed, but no payment due before ${end} is recorded, so none is held back.`);
   }
+
+  return { spendableIds, spendableMinor, lines, add, commitments, limitations, postings, reservedExpenses, expectedIncomeMinor, pendingInMinor, debtOutflows };
+}
+
+export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
+  const { state, today, currency } = input;
+  const month = periodContaining('month', today, input.prefs);
+  const schedule = input.payday && input.payday.frequency !== 'varies' ? input.payday : null;
+  const payday = schedule ? nextPayday(schedule, today) : null;
+  const period: Period = payday ? { ...month, end: payday } : month;
+  // What is due after payday, up to the payday after it, is listed but not held back.
+  const listUntil = schedule && payday ? nextPayday(schedule, payday) ?? payday : period.end;
+  const { spendableIds, spendableMinor, lines, add, commitments, limitations, postings, reservedExpenses, expectedIncomeMinor, pendingInMinor } = cashReserves(input, period.end, listUntil);
+  const empty = (): SafeToSpend => ({
+    currency, asOf: today, period, payday, latePayday: null, cushionMinor: 0, daysLeft: daysLeft(period, today), status: 'none', spendableMinor: 0, lines: [], reservedMinor: 0,
+    restOfMonthMinor: 0, perDayMinor: 0, shortfallMinor: 0, commitments: [], expectedIncomeMinor: 0, pendingInMinor: 0, discretionaryBudgetMinor: 0, cautiousRestMinor: 0,
+    limitations: [`You have no checking or cash account in ${currency}, so there is no spendable money to measure.`],
+  });
+  if (!spendableIds.size) return empty();
 
   // Budgets. Room left in a budget is not money you owe, so only the part that
   // will almost certainly be spent (essential categories) is held back. Room in

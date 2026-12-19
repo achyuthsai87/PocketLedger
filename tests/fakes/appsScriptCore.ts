@@ -266,7 +266,7 @@ function sha256Bytes(msg: Uint8Array): Uint8Array {
   h.forEach((v, i) => ov.setUint32(i * 4, v));
   return out;
 }
-export const sha256Hex = (text: string) => [...sha256Bytes(new TextEncoder().encode(text))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha256Hex = (text: string) => [...sha256Bytes(new TextEncoder().encode(text))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 const toSigned = (u: Uint8Array | number[]) => [...u].map((b) => (b > 127 ? b - 256 : b));
 const toUnsigned = (s: number[]) => Uint8Array.from(s.map((b) => (b + 256) % 256));
