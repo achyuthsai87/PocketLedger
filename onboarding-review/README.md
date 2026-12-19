@@ -1,6 +1,6 @@
 # PocketLedger onboarding review
 
-[Interactive prototype](tour.html) · Download the HTML and open it in a browser. It runs offline and follows the device theme. Swipe, use the arrow keys or tap Continue. Try entering a nickname on screen 2 and check the greeting on screen 7. Skip and Get started lead to a preview of the setup handoff. The examples are fictional.
+[Interactive prototype](tour.html) · Download the HTML and open it in a browser. It runs offline and follows the device theme. Swipe, use the arrow keys or tap Continue. Try entering a nickname on screen 2 and check the greeting on screen 4. Skip and Get started lead to a preview of the setup handoff. The examples are fictional.
 
 ## Review request
 
@@ -34,57 +34,57 @@ Light | Dark
 
 You have $1,800 in checking. Can you afford a $900 laptop? Your balance suggests you can, but three payments are due before your next paycheck.
 
-PocketLedger puts those dates and amounts alongside your balance. You can see what money already has a job before you commit to another purchase.
+PocketLedger shows those dates next to your balance, so you can see what money already has a job.
 
-## 4. Why track by hand?
+## 4. What can you spend before payday?
 
 Light | Dark
 ---|---
 ![Light preview](screens/light4.png) | ![Dark preview](screens/dark4.png)
 
-A $5 coffee is easy to overlook. Record each one, including the two you paid for in cash, and you can see the full $25 you spent this week.
+The $500 card payment, $420 rent share and $45 phone bill use $965 of your $1,800. That leaves $835 for 12 days. The daily amount is a guide, so spending more today leaves less for tomorrow.
 
-That small pause helps you notice a pattern. At this pace, coffee costs $100 over four weeks. You might decide it’s worth every dollar or put some of that money toward another goal.
+Pending payments, money set aside for goals and essential budget needs come out too. Savings stay separate.
 
-## 5. Why double-entry bookkeeping?
+## 5. Can the laptop wait?
 
 Light | Dark
 ---|---
 ![Light preview](screens/light5.png) | ![Dark preview](screens/dark5.png)
 
-When you buy something on credit, PocketLedger records the expense and the increase in card debt. When you pay the bill, it reduces both checking and the debt.
+Buying the $900 laptop today would leave you $65 short before payday. A $700 model fits, but leaves only $135 for the next 12 days, about $11 a day.
 
-You enter the $500 payment once. PocketLedger records both sides, so the original purchases count as spending only once. Paying the bill leaves your net worth unchanged.
+If $11 a day won’t cover everyday costs, wait until payday. Previewing a purchase in Plan leaves your balances untouched.
 
-## 6. How much should you plan to pay?
+## 6. Why track by hand?
 
 Light | Dark
 ---|---
 ![Light preview](screens/light6.png) | ![Dark preview](screens/dark6.png)
 
-The statement balance is what you owed when the billing cycle closed. The minimum is the least your issuer requires by the due date. Always check the exact minimum on your statement.
+A $5 coffee is easy to overlook. Record each one, including the two you paid for in cash, and you can see the full $25 you spent this week.
 
-Paying $35 leaves $465 before interest or new charges. Our example sets aside the full $500 so you can see how paying it off affects the rest of your month.
+At this pace, that’s $100 over four weeks. Worth every dollar, or better spent on another goal? Your call.
 
-## 7. What can you spend before payday?
+## 7. Why double-entry bookkeeping?
 
 Light | Dark
 ---|---
 ![Light preview](screens/light7.png) | ![Dark preview](screens/dark7.png)
 
-The $500 card payment, $420 rent share and $45 phone bill use $965 of your $1,800. That leaves $835 for 12 days. The daily amount is a guide, so spending more today leaves less for tomorrow.
+When you buy something on credit, PocketLedger records the expense and the increase in card debt. When you pay the bill, it reduces both checking and the debt.
 
-PocketLedger starts with checking and cash. It also accounts for pending payments, money set aside for goals and essential budget needs you record. Savings stay separate.
+You enter the $500 payment once. PocketLedger records both sides, so purchases count as spending only once and your net worth stays the same.
 
-## 8. Can the laptop wait?
+## 8. How much should you plan to pay?
 
 Light | Dark
 ---|---
 ![Light preview](screens/light8.png) | ![Dark preview](screens/dark8.png)
 
-Buying the $900 laptop today would leave you $65 short when the bills clear. A $700 model fits, but leaves only $135 for the next 12 days. That’s about $11 a day.
+Pay the full statement balance by the due date to avoid interest. The minimum keeps your account in good standing, but the rest starts charging interest.
 
-Use Plan to compare prices or try a later purchase date. If $11 a day won’t cover everyday costs, waiting until payday may make more sense. Previewing a purchase leaves your balances untouched.
+Paying only $35 leaves $465 that collects interest, and new purchases may too. Always check the exact amounts on your statement.
 
 ## 9. Why did spending go up?
 
@@ -94,7 +94,7 @@ Light | Dark
 
 Compare the same 18 days in each month. You spent $180 more in June, and dining out accounts for $120 of that increase. That explains two-thirds of the change.
 
-Look at the meals behind that number. A birthday dinner might be a one-time cost. If extra lunches are becoming a routine, you can adjust next month’s budget or choose where to cut back.
+A birthday dinner may be a one-off. If extra lunches are becoming a routine, adjust next month’s budget.
 
 ## 10. Sync and protect your records
 
@@ -104,4 +104,4 @@ Light | Dark
 
 PocketLedger saves changes on this device first. Connect Google Sheets to keep a readable copy of transactions and balances in your Google account. Anyone with access to the sheet can read it.
 
-For recovery, open Settings → Backup & sync. Set up encrypted daily backups in Google Drive or export a full file covering all currencies. Keep the file off your phone and store your backup password safely.
+For recovery, set up encrypted daily backups in Google Drive or export a backup file from Settings → Backup & sync. Store your backup password safely.
