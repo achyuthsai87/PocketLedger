@@ -290,12 +290,18 @@
 }
 
 @keyframes dock-return {
-  from { opacity: 0; transform: translateY(18px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { box-shadow: none; opacity: 0; transform: translateY(48px); }
+  to { box-shadow: none; opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduce]) .dock[data-returning] {
-    animation: dock-return 320ms cubic-bezier(.3,.64,.24,1) 150ms backwards;
+    animation: dock-return 400ms cubic-bezier(.32,.5,.28,1) backwards;
+  }
+  /* The exit can outlast a timer, especially during a system Back.
+     Keep the entrance at frame zero until the covering layer is gone. */
+  :root:not([data-motion=reduce]) body:has([data-full-screen]) .dock[data-returning] {
+    animation-play-state: paused;
+    visibility: hidden;
   }
 }
 

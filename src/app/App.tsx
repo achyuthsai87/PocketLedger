@@ -185,7 +185,7 @@ function Shell() {
   const dock = useRef<HTMLElement>(null);
   const wasHidden = useRef(false);
   useLayoutEffect(() => {
-    // Let the dismissing sheet uncover the dock before its entrance finishes.
+    // CSS waits for the full-screen sheet to leave before starting this entrance.
     if (wasHidden.current && !hideDock && dock.current) dock.current.dataset.returning = '';
     wasHidden.current = hideDock;
   }, [hideDock]);
