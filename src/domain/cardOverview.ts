@@ -1,5 +1,5 @@
 import { addMonths, daysInMonth, makeDate, parts, type ISODate } from './dates';
-import { cardSnapshot, paymentRequired, paymentsToDebt, statementsFor, upcomingPayments } from './debt';
+import { cardSnapshot, paymentRequired, paymentsToDebt, statementProgress, statementsFor, upcomingPayments } from './debt';
 import { isCounted } from './journal';
 import { estimateInterest, type InterestEstimate } from './interest';
 import type { Account, LedgerState } from './types';
@@ -36,6 +36,11 @@ export interface CardOverview {
   estimate: InterestEstimate | null;
   /** ACTUAL interest on your latest statement, kept apart from the estimate. */
   lastStatementInterestMinor: number | null;
+  /**
+   * True when the latest bill whose due date has passed was paid in full by then: most cards then
+   * charge no interest on new purchases (the grace period), so the estimate only applies if you carry a balance.
+   */
+  inGrace: boolean;
   missing: string[];
 }
 
@@ -54,6 +59,9 @@ export function cardOverview(account: Account, state: Pick<LedgerState, 'account
   const due = dates.find(paymentRequired) ?? dates[0] ?? null;
   const pay = paymentsToDebt(account.id, state).find((p) => isCounted(p.entry) && p.entry.date <= today) ?? null;
   const aprBp = d.aprBp ?? null;
+  const lastDue = stmts.filter((s) => s.dueDate < today).reduce<typeof latest>((a, b) => (!a || b.statementDate > a.statementDate ? b : a), null);
+  const lastDueProgress = lastDue ? statementProgress(lastDue, state, today, leadDays) : null;
+  const inGrace = !!lastDueProgress && (lastDue!.statementBalanceMinor <= 0 || lastDueProgress.paidByDueMinor >= lastDue!.statementBalanceMinor);
   const missing: string[] = [];
   if (aprBp === null) missing.push('interest rate (APR)');
   if (account.accountType === 'credit_card') {
@@ -73,6 +81,7 @@ export function cardOverview(account: Account, state: Pick<LedgerState, 'account
     lastPayment: pay ? { date: pay.entry.date, amountMinor: pay.amountMinor } : null,
     estimate: estimateInterest(snap.owedMinor, aprBp),
     lastStatementInterestMinor: latest ? latest.interestChargedMinor : null,
+    inGrace,
     missing,
   };
 }

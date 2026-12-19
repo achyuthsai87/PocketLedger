@@ -150,6 +150,14 @@ describe('card overview', () => {
     expect(o.lastStatementInterestMinor).toBe(1_150);
     expect(o.missing).toEqual([]);
   });
+  it('knows the grace period: the last bill paid in full on time means no interest on new purchases', () => {
+    const { b, c } = card({ aprBp: 2400 });
+    const chk = b.state.accounts[0]!;
+    b.statement({ accountId: c.id, statementDate: '2026-10-25', statementBalanceMinor: 30_000, minimumPaymentMinor: 2_500, dueDate: '2026-11-20' } as never);
+    expect(cardOverview(c, b.state, -60_000, TODAY, 5).inGrace).toBe(false);
+    b.transfer({ fromAccountId: chk.id, toAccountId: c.id, amountMinor: 30_000, date: '2026-11-18' });
+    expect(cardOverview(c, b.state, -30_000, TODAY, 5).inGrace).toBe(true);
+  });
   it('lists what is missing instead of guessing, and has no estimate without an APR', () => {
     const { b, c } = card({});
     const o = cardOverview(c, b.state, -60_000, TODAY, 5);

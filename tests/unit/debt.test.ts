@@ -192,6 +192,15 @@ describe('payment reminders', () => {
     expect(upcomingPayments(b.state, '2026-12-12', 5)[0]).toMatchObject({ dueDate: '2026-12-30', status: 'upcoming' });
   });
 
+  it('with a rate, a loan’s installments pay interest first, so the last one is later and larger', async () => {
+    const { upcomingPayments } = await import('@/domain/debt');
+    const b = new Book();
+    b.account('Loan', 'personal_loan', -100_000, { debt: { nextPaymentDate: '2026-12-30', paymentFrequency: 'monthly', minimumPaymentMinor: 40_000, aprBp: 1200 } });
+    const plan = upcomingPayments(b.state, '2026-12-12', 5, 200).map((p) => [p.dueDate, p.amountMinor]);
+    // 1% a month: 1,000.00 owed → 400 (10.00 interest) leaves 610.00 → 400 (6.10) leaves 216.10 → 216.10 + 2.16.
+    expect(plan).toEqual([['2026-12-30', 40_000], ['2027-01-30', 40_000], ['2027-02-28', 21_826]]);
+  });
+
   it('a small extra payment does not count as the installment; partial payments add up', async () => {
     const { upcomingPayments } = await import('@/domain/debt');
     const b = new Book();

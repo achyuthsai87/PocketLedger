@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.11 closes calculation gaps: a recurring bill recorded as pending is held once, varying monthly bills count as bills, cards save a percentage minimum for the debt-free date, the grace period is recognised and loan installments pay interest first.
 - v0.54.10 makes card bills work like the issuer's: any card payment pays the latest bill closed before it, unpaid older bills carry into the newest (never owed twice), and the payment form says which bill it pays.
 - v0.54.9 counts balances through today everywhere (later entries are marked Upcoming), makes the Debt total match its list, and names the debt the debt-free date waits on.
 - v0.54.8 adds Add cash and Add account to the add sheet's account picker: make a Cash wallet or any account without leaving the entry, and it comes back picked.

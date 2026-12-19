@@ -60,6 +60,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] Sheet motion · v0.54.1, decision 87 · drag down closes every sheet (asks first with unsaved changes); pickers in the add sheet slide in and out.
 - [x] Card days are picked · v0.54.6, decision 88 · billing-cycle and due days use a 1st–31st picker instead of typing.
 - [x] Add cash and Add account in the picker · v0.54.8, decision 89 · make a Cash wallet or any account without leaving the entry.
+- [x] Calculation gaps · v0.54.11, decision 92 · recorded bills held once, varying monthly bills, percentage minimums, grace period, loan interest.
 - [x] Card bills work like the issuer's · v0.54.10, decision 91 · a payment pays the latest bill before it; older unpaid bills carry into the newest.
 - [x] Calculation audit · v0.54.9, decision 90 · balances run through today, Upcoming entries, Debt total matches its list and names the debt missing details.
 - [x] Quality fixes · v0.33.2, decision 64 · One "Add" header link, names wrap instead of truncating, You sheet details wrap, themed checkboxes and radios, grey disabled buttons, "Backup & sync".

@@ -49,7 +49,7 @@ export function InterestCard({ account }: { account: Account }) {
         <>
           <div className="grid grid-cols-2 gap-x-3 gap-y-4">
             <div>
-              <p className="muted text-[13px]">Estimated per month</p>
+              <p className="muted text-[13px]">{o.inGrace ? 'If you carry it, per month' : 'Estimated per month'}</p>
               <p className="tnum text-lg font-semibold">{m(o.estimate?.monthlyMinor ?? 0)}</p>
               <p className="muted text-xs">Estimate · {formatBasisPoints(o.aprBp, L.settings.locale)} on {m(owed)}</p>
             </div>
@@ -66,7 +66,8 @@ export function InterestCard({ account }: { account: Account }) {
               </div>
             )}
           </div>
-          {o.statementBalanceMinor !== null && o.statementBalanceMinor !== owed && (
+          {o.inGrace && <p className="mt-3 text-[15px]">You paid your last bill in full on time, so new purchases usually aren’t charged interest. Keep paying each bill in full by its due date and this stays at zero.</p>}
+          {!o.inGrace && o.statementBalanceMinor !== null && o.statementBalanceMinor !== owed && (
             <p className="muted mt-3 text-[13px]">Your statement balance ({m(o.statementBalanceMinor)}) differs from what you owe now ({m(owed)}). The estimate uses what you owe now. Many cards charge no interest when the full statement balance is paid by the due date.</p>
           )}
 

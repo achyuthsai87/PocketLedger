@@ -1,7 +1,7 @@
 import { addDays, addMonths, daysInMonth, diffDays, inPeriod, makeDate, parts, type ISODate, type Period } from './dates';
 import { accountBalance, balancesByAccount } from './ledger';
 import { accountLine, isCounted, isLive, linesByEntry, transferParts, type Books } from './journal';
-import { ACCOUNT_TYPES, type Account, type CardStatement, type JournalEntry, type LedgerState, type Posting } from './types';
+import { ACCOUNT_TYPES, type Account, type CardStatement, type JournalEntry, type LedgerState, type PaymentFrequency, type Posting } from './types';
 
 /** Credit limit in force on a date, from the limit history. Null when never set. */
 export function creditLimitOn(account: Account, date: ISODate): number | null {
@@ -270,6 +270,8 @@ export function recentEstimateReview(card: Account, state: Books & Pick<LedgerSt
   return amountMinor !== null && amountMinor <= 0 ? null : { dueDate, amountMinor };
 }
 
+const PERIODS_PER_YEAR: Record<PaymentFrequency, number> = { weekly: 52, biweekly: 26, monthly: 12, quarterly: 4, yearly: 1 };
+
 /**
  * Next payments across cards and loans, earliest first.
  * - Cards: every statement that is not paid; once its minimum is met the
@@ -337,13 +339,17 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
       // Include every installment in range. Anchor each date to the original
       // schedule so a short month never moves the following month's due day.
       let outstanding = -(balances.get(a.id) ?? 0);
+      // With a rate, each installment pays that period's interest first, so the balance falls by less
+      // than the installment and the last payment comes later (an estimate: fees are unknown).
+      const periodRate = d.aprBp ? d.aprBp / 10_000 / (PERIODS_PER_YEAR[freq] ?? 12) : 0;
       for (let n = paid; outstanding > 0; n++) {
         const due = stepFrequency(d.nextPaymentDate, freq, n, anchorDay);
         if (due > horizon) break;
-        const amountMinor = installment === null ? null : Math.min(outstanding, installment - (n === paid ? partial : 0));
+        const interest = Math.round(outstanding * periodRate);
+        const amountMinor = installment === null ? null : Math.min(outstanding + interest, installment - (n === paid ? partial : 0));
         out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor, source: 'loan', label: 'installment', status: reminderStatus(today, due, leadDays) });
         if (amountMinor === null) break; // Cannot project a payoff without an installment.
-        outstanding -= amountMinor;
+        outstanding -= Math.max(amountMinor - interest, 0);
       }
     }
   }
