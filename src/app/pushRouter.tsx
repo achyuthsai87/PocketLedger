@@ -1,6 +1,5 @@
-import { startTransition, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
-import { Router, UNSAFE_createHashHistory as createHashHistory, type Location, type NavigationType } from 'react-router';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Router, UNSAFE_createHashHistory as createHashHistory, type Location, NavigationType } from 'react-router';
 
 import { arrowBackRecent } from './routeHistory';
 import { isBackState, TAB_PATHS } from './scrollMemory';
@@ -22,45 +21,102 @@ export function pushDirection(from: Location, to: Location, action: `${Navigatio
   return 'forward';
 }
 
-function canSlide() {
-  if (typeof document === 'undefined' || !('startViewTransition' in document)) return false;
-  if (document.documentElement.dataset.motion === 'reduce') return false;
-  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// WebKit can block the main thread for seconds taking a full-window view
+// transition snapshot. Keep the route change synchronous with the tap instead.
+// Only the outgoing pixels need a stand-in. Never mount a second React tree,
+// duplicate a password field, or copy a ledger-sized list to animate a page.
+function outgoingLayer() {
+  const panel = document.querySelector<HTMLElement>('[data-full-screen] > [role=dialog]');
+  const source = panel ?? document.getElementById('main');
+  if (!source || source.querySelector('input[type=password], input[autocomplete=off]')) return;
+  const walker = document.createTreeWalker(source, NodeFilter.SHOW_ELEMENT);
+  for (let count = 0; walker.nextNode(); count++) if (count >= 1200) return;
+  const layer = document.createElement('div');
+  layer.setAttribute('aria-hidden', 'true');
+  layer.dataset.outgoing = panel ? 'sheet' : 'page';
+  const copy = source.cloneNode(true) as HTMLElement;
+  // The shell catches touches over the departing page so they cannot hit a
+  // control underneath. Its contents cannot accept focus or submit anything.
+  copy.inert = true;
+  copy.removeAttribute('id');
+  copy.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+  copy.querySelectorAll('[name], [autofocus], [form]').forEach(el => {
+    el.removeAttribute('name');
+    el.removeAttribute('autofocus');
+    el.removeAttribute('form');
+  });
+  if (panel) layer.dataset.fullScreen = '';
+  else copy.classList.add('outgoing-page');
+  layer.append(copy);
+  const scroll = panel ? panel.querySelector('.overflow-y-auto') : source;
+  const scrollTop = scroll?.scrollTop ?? 0;
+  const left = source.getBoundingClientRect().left;
+  layer.style.left = left + 'px';
+  document.body.append(layer);
+  const scroller = panel ? copy.querySelector('.overflow-y-auto') : copy;
+  if (scroller) scroller.scrollTop = scrollTop;
+  return layer;
 }
 
-/**
- * HashRouter that slides whole screens. The old screen stays on screen while the new one arrives,
- * which the page-level animation in RouteTracker cannot do, since the old page is already gone.
- */
+/** Route state never waits on an animation callback. A later tap can cancel
+ * the presentation without replaying an old navigation or blocking the dock. */
 export function PushRouter({ children }: { children: ReactNode }) {
   const [h] = useState(() => createHashHistory({ window, v5Compat: true }));
   const [state, setState] = useState<State>(() => ({ action: h.action, location: h.location }));
   const current = useRef(state.location);
-  // Which slide is the latest. A second tap mid-slide starts a new one; the first one finishing
-  // must not clear the direction the new one is still animating with.
-  const slide = useRef(0);
-
-  useLayoutEffect(() => h.listen(({ action, location }) => {
-    const next = { action, location };
-    const dir = pushDirection(current.current, location, action);
-    current.current = location;
+  const outgoing = useRef<HTMLElement | undefined>(undefined);
+  const cancel = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
     const root = document.documentElement;
-    if (!dir || !canSlide()) {
-      startTransition(() => setState(next));
-      return;
-    }
-    root.dataset.vt = dir;
-    const id = ++slide.current;
-    try {
-      // Commit synchronously inside the callback. Waiting for a deferred React render stalled the
-      // slide on WebKit until the browser gave up; the screens are preloaded, so there is nothing to wait for.
-      const t = document.startViewTransition(() => flushSync(() => setState(next)));
-      t.finished.finally(() => { if (slide.current === id) delete root.dataset.vt; });
-    } catch {
-      delete root.dataset.vt;
-      startTransition(() => setState(next));
-    }
-  }), [h]);
+    const unlisten = h.listen(({ action, location }) => {
+      // A menu's temporary history entry represents a new screen in the route trail.
+      if (action === 'REPLACE' && location.state?.replacesMenu) action = NavigationType.Push;
+      const dir = pushDirection(current.current, location, action);
+      current.current = location;
+      cancel.current();
+      if (dir && root.dataset.motion !== 'reduce' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        const layer = outgoingLayer();
+        if (layer) {
+          root.dataset.vt = dir;
+          outgoing.current = layer;
+          cancel.current = () => {
+            layer.remove();
+            outgoing.current = undefined;
+            delete root.dataset.vt;
+          };
+        }
+      }
+      setState({ action, location });
+    });
+    return () => { unlisten(); cancel.current(); };
+  }, [h]);
+
+  useLayoutEffect(() => {
+    const layer = outgoing.current;
+    if (!layer) return;
+    const back = document.documentElement.dataset.vt === 'back';
+    const main = document.getElementById('main');
+    const incoming = (back && document.querySelector<HTMLElement>('[data-full-screen]:not([data-outgoing])')) ||
+      (window.matchMedia('(min-width: 1024px)').matches ? main : main?.parentElement);
+    if (!incoming?.animate) { cancel.current(); return; }
+    const clear = cancel.current;
+    const options = { duration: 470, easing: 'cubic-bezier(.3,.64,.24,1)', fill: 'both' } as const;
+    const right = { transform: 'translateX(100%)' };
+    const left = { transform: 'translateX(-28%)' };
+    const center = { transform: 'translateX(0)' };
+    const enter = incoming.animate([back ? left : right, center], options);
+    const exit = layer.animate([center, back ? right : left], options);
+    const finish = () => {
+      if (outgoing.current !== layer) return;
+      clear();
+      enter.cancel();
+      exit.cancel();
+      cancel.current = () => {};
+    };
+    cancel.current = finish;
+    exit.onfinish = finish;
+    exit.oncancel = finish;
+  }, [state]);
 
   return (
     <Router location={state.location} navigationType={state.action} navigator={h}>

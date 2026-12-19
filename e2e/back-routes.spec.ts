@@ -229,7 +229,7 @@ test('fixed detail titles fit between controls above the scrolling page', async 
   await page.setViewportSize({ width: 402, height: 874 });
   await page.addStyleTag({ content: ':root { --safe-top: 59px !important; }' });
   const main = page.locator('#main');
-  const bar = page.locator('.nav-bar');
+  const bar = main.locator('.nav-bar');
   const title = bar.locator('.nav-title');
   const checkLayout = async () => {
     await expect(main).toHaveCSS('transform', 'none');
@@ -273,15 +273,15 @@ test('fixed detail titles fit between controls above the scrolling page', async 
 test('Close exits nested details to the originating tab without reopening You', async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await page.locator('.dock a[href="#/analytics"]').click();
-  await expect(page.locator('h1')).toHaveText('Analytics');
+  await expect(page.locator('#main h1')).toHaveText('Analytics');
   for (const nested of [true, false]) {
     const sheet = await openYou(page);
     await sheet.getByRole('link', { name: /^Backup & sync/ }).click();
     await expect(sheet).toBeHidden();
     if (nested) await page.getByRole('link', { name: /^Google Sheets & Drive/ }).click();
-    await expect(page.locator('h1')).toHaveText(nested ? 'Google Sheets & Drive' : 'Backup & sync');
+    await expect(page.locator('#main h1')).toHaveText(nested ? 'Google Sheets & Drive' : 'Backup & sync');
     await page.getByRole('button', { name: 'Close details' }).click();
-    await expect(page.locator('h1')).toHaveText('Analytics');
+    await expect(page.locator('#main h1')).toHaveText('Analytics');
     await slid(page);
     await expect(sheet).toBeHidden();
   }

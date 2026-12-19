@@ -98,7 +98,7 @@ function sampleAll() {
   sample('dock', dock, '', dock?.getBoundingClientRect().top);
   // The small title in the pinned bar: on a screen that comes back scrolled it must be there from the
   // first frame (100 = shown, 0 = hidden), never appear a frame late or blink.
-  const small = document.querySelector('.nav-bar .nav-title');
+  const small = main?.querySelector('.nav-bar .nav-title');
   sample('small', small, (small?.textContent ?? '').trim().slice(0, 24), small ? (small.hasAttribute('data-shown') ? 100 : 0) : undefined);
   return main;
 }
