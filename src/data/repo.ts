@@ -58,6 +58,7 @@ export async function createAccount(db: PocketLedgerDB, input: AccountInput, ext
     const count = await db.accounts.count();
     const account: Account = {
       id, name: input.name.trim(), accountType: input.accountType, currencyCode: input.currencyCode, openingDate: input.openingDate,
+      savingsTier: input.savingsTier ?? null,
       institutionLabel: input.institutionLabel?.trim() || null, isArchived: false, sortOrder: count,
       debt: input.debt ?? null, createdAt: now, updatedAt: now, ...extra,
     };
@@ -83,6 +84,7 @@ export async function updateAccount(db: PocketLedgerDB, id: string, input: Accou
     const now = nowISO();
     const next: Account = {
       ...current, name: input.name.trim(), accountType: input.accountType, currencyCode: input.currencyCode, openingDate: input.openingDate,
+      savingsTier: input.savingsTier ?? null,
       institutionLabel: input.institutionLabel?.trim() || null, debt: input.debt ?? null, updatedAt: now,
     };
     await db.accounts.put(next);

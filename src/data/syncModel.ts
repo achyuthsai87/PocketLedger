@@ -1,5 +1,5 @@
 import { toDecimalString } from '@/domain/money';
-import { ACCOUNT_TYPES, type Account, type Category, type JournalEntry, type Posting, type Settings } from '@/domain/types';
+import { accountTypeLabel, type Account, type Category, type JournalEntry, type Posting, type Settings } from '@/domain/types';
 import { canonicalJSON, type BackupData } from './backup';
 
 /**
@@ -148,7 +148,7 @@ export function localRecords(data: BackupData): Map<string, LocalRecord> {
     const ls = [...(lines.get(e.id) ?? [])].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     add(TABS.entries, e.id, { entry: e, lines: ls } satisfies EntryRecord, entryCells(e, ls, accounts, categories));
   }
-  for (const a of data.accounts) add(TABS.accounts, a.id, a, [a.name, ACCOUNT_TYPES[a.accountType]?.label ?? a.accountType, a.currencyCode, a.openingDate, a.institutionLabel ?? '', a.isArchived ? 'Yes' : '']);
+  for (const a of data.accounts) add(TABS.accounts, a.id, a, [a.name, accountTypeLabel(a), a.currencyCode, a.openingDate, a.institutionLabel ?? '', a.isArchived ? 'Yes' : '']);
   for (const c of data.categories) add(TABS.categories, c.id, c, [c.name, c.type === 'income' ? 'Income' : 'Spending', c.isArchived ? 'Yes' : '']);
   for (const s of data.statements) {
     const cur = accounts.get(s.accountId)?.currencyCode ?? 'USD';
