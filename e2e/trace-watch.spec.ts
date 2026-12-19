@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { exploreSample, openYou } from './helpers';
+import { exploreSample } from './helpers';
 
 // The diagnostic log's behaviour detectors: everyday use raises no flags, and each kind of fault a
 // person would see (a blink, a flash, a lost scroll place, a dead or missed tap) is flagged.
@@ -57,7 +57,10 @@ test('the diagnostic log flags what a person would see go wrong, and nothing els
   await page.waitForTimeout(500);
   await nav.getByRole('link', { name: 'Home' }).tap();
   await page.waitForTimeout(500);
-  const you = await openYou(page);
+  // Tap the avatar where it is: a click that first scrolls it into view would move the page itself.
+  await page.locator('#main [data-avatar]').first().dispatchEvent('click');
+  const you = page.getByRole('dialog', { name: 'You' });
+  await expect(you).toBeVisible();
   await page.waitForTimeout(600);
   await you.getByRole('link', { name: /^Settings/ }).dispatchEvent('click');
   await page.waitForTimeout(700);
