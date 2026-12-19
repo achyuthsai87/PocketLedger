@@ -45,8 +45,12 @@ function outgoingLayer() {
     el.removeAttribute('autofocus');
     el.removeAttribute('form');
   });
-  if (panel) layer.dataset.fullScreen = '';
-  else copy.classList.add('outgoing-page');
+  if (panel) {
+    // Match the full-screen sheet's geometry and safe area. Without the
+    // viewport selector it shrinks to 92% and paints a large drop shadow.
+    layer.dataset.sheetViewport = '';
+    layer.dataset.fullScreen = '';
+  } else copy.classList.add('outgoing-page');
   layer.append(copy);
   const scroll = panel ? panel.querySelector('.overflow-y-auto') : source;
   const scrollTop = scroll?.scrollTop ?? 0;

@@ -174,6 +174,10 @@ test('Activity stays covered while You pushes a screen and returns via browser B
       }
       const panel = document.querySelector('[data-full-screen] [role=dialog]');
       const box = panel?.getBoundingClientRect();
+      const outgoing = document.querySelector('[data-outgoing=sheet] > [role=dialog]');
+      if (outgoing && (outgoing.clientHeight !== innerHeight || getComputedStyle(outgoing).boxShadow !== 'none')) {
+        root.dataset.shrank = 'true';
+      }
       const cover = document.querySelector('[data-cover-tab]');
       const covered = cover && getComputedStyle(cover).backgroundColor === getComputedStyle(document.body).backgroundColor;
       if (document.querySelector('#main [data-avatar]') && !covered &&
@@ -196,6 +200,7 @@ test('Activity stays covered while You pushes a screen and returns via browser B
   await expect(page.locator('[data-cover-tab]')).toHaveCount(0);
   await page.evaluate(() => { delete document.documentElement.dataset.watchTab; });
   await expect(page.locator('html')).not.toHaveAttribute('data-exposed', 'true');
+  await expect(page.locator('html')).not.toHaveAttribute('data-shrank', 'true');
   await expect(page.locator('html')).not.toHaveAttribute('data-overflowed', 'true');
   await you.getByRole('button', { name: 'Done' }).click();
   await expect(you).toBeHidden();
