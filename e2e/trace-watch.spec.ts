@@ -7,6 +7,26 @@ const FLAGS = /JUMP|BLANK|FLASH|LOST-PLACE|DEAD-TAP|MISSED-TAP|COLOUR-FLASH|SCRO
 const flags = (page: Page) => page.evaluate((re) => (JSON.parse(localStorage.getItem('pl-trace-log') ?? '[]') as string[])
   .filter((l) => new RegExp(re).test(l)), FLAGS.source);
 const logged = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('pl-trace-log') ?? '[]') as string[]);
+// A finger scroll the page can see in both Chromium and WebKit: touch events around scroll steps.
+const fingerScroll = (page: Page, by: number, steps: number, blockMs = 0) => page.evaluate(({ by, steps, blockMs }) => new Promise<void>((done) => {
+  const m = document.getElementById('main')!;
+  const touch = (type: string) => {
+    const e = new Event(type, { bubbles: true });
+    const at = [{ clientX: 200, clientY: 400 }];
+    Object.defineProperty(e, 'touches', { value: type === 'touchend' ? [] : at });
+    Object.defineProperty(e, 'changedTouches', { value: at });
+    m.dispatchEvent(e);
+  };
+  touch('touchstart');
+  let n = 0;
+  const step = () => {
+    if (blockMs) { const t = performance.now(); while (performance.now() - t < blockMs) { /* busy */ } }
+    touch('touchmove');
+    m.scrollTop += by;
+    if (++n < steps) requestAnimationFrame(step); else { touch('touchend'); done(); }
+  };
+  requestAnimationFrame(step);
+}), { by, steps, blockMs });
 const flagged = async (page: Page, re: RegExp) => expect.poll(async () => (await flags(page)).some((l) => re.test(l)), { timeout: 4000 }).toBe(true);
 
 test('the diagnostic log flags what a person would see go wrong, and nothing else', async ({ browser }) => {
@@ -52,26 +72,26 @@ test('the diagnostic log flags what a person would see go wrong, and nothing els
   await page.waitForTimeout(500);
   await main.evaluate((el) => { el.scrollTop = 0; });
   await page.waitForTimeout(400);
-  await page.mouse.move(200, 400);
-  for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 50); await page.waitForTimeout(16); }
+  await fingerScroll(page, 30, 8);
   await expect.poll(async () => (await logged(page)).some((l) => /scroll\s+screen #\/ 0 → \d+ \(down \d+\) in \d+ms · finger · worst frame \d+ms/.test(l))).toBe(true);
   expect(await flags(page)).toEqual([]);
 
   // A scroll that stutters, and a swipe that moves nothing.
-  await page.evaluate(() => {
-    let n = 0;
-    const block = () => { const t = performance.now(); while (performance.now() - t < 70) { /* busy */ } if (++n < 5) requestAnimationFrame(block); };
-    requestAnimationFrame(block);
-  });
-  for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, -30); await page.waitForTimeout(16); }
+  await page.waitForTimeout(400);
+  await fingerScroll(page, -20, 6, 70);
   await flagged(page, /SCROLL-JANK\s+screen #\/ stuttered/);
   await main.evaluate((el) => { el.scrollTop = 200; });
   await page.waitForTimeout(500);
   await page.evaluate(() => {
     const m = document.getElementById('main')!;
-    const at = (y: number) => new Touch({ identifier: 1, target: m, clientX: 200, clientY: y });
-    m.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [at(500)], changedTouches: [at(500)] }));
-    setTimeout(() => m.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [at(300)] })), 150);
+    const touch = (type: string, y: number) => {
+      const e = new Event(type, { bubbles: true });
+      Object.defineProperty(e, 'touches', { value: type === 'touchend' ? [] : [{ clientX: 200, clientY: y }] });
+      Object.defineProperty(e, 'changedTouches', { value: [{ clientX: 200, clientY: y }] });
+      m.dispatchEvent(e);
+    };
+    touch('touchstart', 500);
+    setTimeout(() => touch('touchend', 300), 150);
   });
   await flagged(page, /STUCK-SCROLL\s+screen #\/ did not move for a 200px swipe up/);
 
