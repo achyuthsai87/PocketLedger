@@ -91,7 +91,7 @@ export function CategoryDonut({ rows, currency }: { rows: DonutRow[]; currency: 
           </svg>
           <div className="pointer-events-none absolute inset-0 grid place-content-center text-center" aria-hidden>
             <span className="muted text-[12px]">Spent</span>
-            <span className="tnum text-[19px] font-bold leading-tight">{fmt.money(total, currency, { whole: total >= 100000 })}</span>
+            <span className="tnum text-[20px] font-bold leading-tight">{fmt.money(total, currency, { whole: total >= 100000 })}</span>
           </div>
         </div>
       </div>}

@@ -73,7 +73,7 @@ export function ReminderPopup({ blocked = false }: { blocked?: boolean }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
-              <p className={`flex items-center gap-2 text-[14px] font-semibold ${late ? 'text-bad' : 'text-warn'}`}>
+              <p className={`flex items-center gap-2 text-[15px] font-semibold ${late ? 'text-bad' : 'text-warn'}`}>
                 <span className={`size-2 rounded-full ${late ? 'bg-bad' : 'bg-warn'}`} aria-hidden />
                 {TONE_WORD[r.tone]}{items.length > 1 ? ` · ${index + 1} of ${items.length}` : ''}
               </p>
@@ -82,7 +82,7 @@ export function ReminderPopup({ blocked = false }: { blocked?: boolean }) {
             <div className="mt-3 flex items-center gap-3.5">
               <Icon r={r} />
               <div className="min-w-0">
-                <h2 id="alert-title" className="truncate text-[21px] font-bold leading-tight tracking-[-.015em]">{r.title}</h2>
+                <h2 id="alert-title" className="truncate text-[22px] font-bold leading-tight tracking-[-.015em]">{r.title}</h2>
                 <p className={`text-[15px] ${late ? 'text-bad' : 'muted'}`}>{whenText(r)} · {fmt.date(r.dueDate, 'short')}</p>
               </div>
             </div>

@@ -22,7 +22,7 @@ function ActionCard({ r }: { r: OpeningReminder }) {
         <ReminderIcon r={r} />
         <div className="min-w-0 flex-1">
           <p className="[font:var(--type-row)]">{r.title}</p>
-          <p className={`text-[14px] ${r.tone === 'overdue' ? 'text-bad' : 'text-warn'}`}>{whenText(r)} · {fmt.date(r.dueDate, 'short')}</p>
+          <p className={`text-[15px] ${r.tone === 'overdue' ? 'text-bad' : 'text-warn'}`}>{whenText(r)} · {fmt.date(r.dueDate, 'short')}</p>
         </div>
         <span className={`tnum whitespace-nowrap [font:var(--type-row)] ${r.tone === 'overdue' ? 'text-bad' : ''}`}>{r.amountMinor === null ? '—' : fmt.money(r.amountMinor, r.currency)}</span>
       </div>
@@ -66,10 +66,10 @@ export function Notifications() {
                   className="flex min-h-[64px] items-center gap-3 border-t border-line py-2.5 first:border-t-0">
                   <span className={`size-2 flex-none rounded-full ${isRead ? '' : 'bg-accent'}`} aria-hidden />
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate ${isRead ? 'text-[16px] text-ink2' : '[font:var(--type-row)]'}`}>{r.title}</span>
+                    <span className={`block truncate ${isRead ? 'text-[17px] text-ink2' : '[font:var(--type-row)]'}`}>{r.title}</span>
                     <span className="muted block truncate text-[13px]">{whenText(r)} · {fmt.date(r.dueDate, 'short')}{isRead ? ' · read' : <span className="sr-only"> · unread</span>}</span>
                   </span>
-                  <span className={`tnum whitespace-nowrap text-[16px] ${isRead ? 'text-ink2' : 'font-semibold'}`}>{r.amountMinor === null ? '—' : fmt.money(r.amountMinor, r.currency)}</span>
+                  <span className={`tnum whitespace-nowrap text-[17px] ${isRead ? 'text-ink2' : 'font-semibold'}`}>{r.amountMinor === null ? '—' : fmt.money(r.amountMinor, r.currency)}</span>
                 </Link>
               );
             })}

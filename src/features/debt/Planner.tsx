@@ -108,7 +108,7 @@ export function Planner() {
         </Field>
       )}
 
-      <Segmented label="Strategy" value={strategy} onChange={setStrategy} options={[{ value: 'avalanche', label: 'Highest rate first' }, { value: 'snowball', label: 'Smallest first' }, { value: 'custom', label: 'My order' }]} />
+      <Segmented label="Strategy" value={strategy} onChange={setStrategy} options={[{ value: 'avalanche', label: 'Highest rate' }, { value: 'snowball', label: 'Smallest' }, { value: 'custom', label: 'My order' }]} />
       {strategy === 'custom' && (
         <ol className="card divide-y divide-line py-1" aria-label="Payoff order">
           {ordered.map((id, i) => (
@@ -152,19 +152,19 @@ export function Planner() {
           <section className="hero" aria-labelledby="payoff-hero">
             <div className="relative z-[1] flex flex-col gap-3">
               <div className="flex items-center justify-between gap-3">
-                <p id="payoff-hero" className="text-[16px] font-semibold text-hero-muted">Debt-free in</p>
+                <p id="payoff-hero" className="text-[17px] font-semibold text-hero-muted">Debt-free in</p>
                 <span className="hero-chip good">{extraMinor > 0 ? `With ${fmt.money(extraMinor, currency, { whole: true })} extra` : 'Minimums only'}</span>
               </div>
-              <p className="tnum text-[56px] font-extrabold leading-none tracking-[-0.04em]">{fmt.date(plan.debtFreeDate as string, 'monthShort')}<span className="text-[30px] text-hero-muted">&nbsp;{(plan.debtFreeDate as string).slice(0, 4)}</span></p>
-              <p className="text-[16px] leading-snug text-hero-muted">
+              <p className="tnum text-[40px] font-bold leading-none tracking-[-0.01em]">{fmt.date(plan.debtFreeDate as string, 'monthShort')}<span className="text-hero-muted">&nbsp;{(plan.debtFreeDate as string).slice(0, 4)}</span></p>
+              <p className="text-[17px] leading-snug text-hero-muted">
                 <span className="font-semibold text-ink">{plan.monthsToFree} month{plan.monthsToFree === 1 ? '' : 's'}</span>
                 {cmp.monthsSaved && cmp.monthsSaved > 0 && cmp.minimumsOnly.debtFreeDate
                   ? <>. <strong className="font-semibold text-ink">{cmp.monthsSaved} month{cmp.monthsSaved === 1 ? '' : 's'} sooner</strong> than {fmt.date(cmp.minimumsOnly.debtFreeDate, 'month')}{cmp.interestSavedMinor ? <>, and <strong className="font-semibold text-ink">{fmt.money(cmp.interestSavedMinor, currency)} less interest</strong> ({fmt.money(plan.totalInterestMinor, currency)} instead of {fmt.money(cmp.minimumsOnly.totalInterestMinor, currency)})</> : null}.</>
                   : <>, paying {fmt.money(plan.totalInterestMinor, currency)} in interest.{cmp.minimumsOnly.monthsToFree === null ? ' Minimums alone would take over 50 years.' : ''}</>}
               </p>
               <div className="tnum mt-1 grid grid-cols-2 gap-2.5">
-                <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">Monthly payment</p><p className="mt-0.5 text-[19px] font-bold">{fmt.money(plan.months[0]?.paidMinor ?? 0, currency)}</p></div>
-                <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">Interest you’d pay</p><p className="mt-0.5 text-[19px] font-bold">{fmt.money(plan.totalInterestMinor, currency)}</p></div>
+                <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">Monthly payment</p><p className="mt-0.5 text-[20px] font-bold">{fmt.money(plan.months[0]?.paidMinor ?? 0, currency)}</p></div>
+                <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">Interest you’d pay</p><p className="mt-0.5 text-[20px] font-bold">{fmt.money(plan.totalInterestMinor, currency)}</p></div>
               </div>
             </div>
           </section>
@@ -177,9 +177,9 @@ export function Planner() {
                   const then = nextPayment(i);
                   return (
                     <li key={p.debtId} className="flex min-h-[72px] items-center gap-3.5 border-t border-line py-2 first:border-t-0">
-                      <span className="grid size-8 flex-none place-items-center rounded-full bg-accent-t text-[14px] font-bold text-ink2" aria-hidden>{i + 1}</span>
+                      <span className="grid size-8 flex-none place-items-center rounded-full bg-accent-t text-[15px] font-bold text-ink2" aria-hidden>{i + 1}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words text-[16px] font-semibold">{name(p.debtId)}</span>
+                        <span className="block break-words text-[17px] font-semibold">{name(p.debtId)}</span>
                         <span className="muted block text-[13px]">{debt ? formatBasisPoints(debt.aprBp, L.settings.locale) : ''}{i === 0 ? (extraMinor > 0 ? ` · gets the extra ${fmt.money(extraMinor, currency, { whole: true })} first` : ' · cleared first') : then ? ` · then gets ${fmt.money(then, currency)} a month` : ''}</span>
                       </span>
                       <span className="tnum flex-none font-semibold">{monthName(p.date)}</span>
@@ -203,7 +203,7 @@ export function Planner() {
               )}
             </div>
           </section>
-          {sameOrder && strategy !== 'custom' && <p className="muted flex items-start gap-3 px-1.5 text-[14px] leading-normal"><Info className="mt-0.5 size-[18px] flex-none" aria-hidden />Both methods pick the same order here: the smallest debt is also the most expensive.</p>}
+          {sameOrder && strategy !== 'custom' && <p className="muted flex items-start gap-3 px-1.5 text-[15px] leading-normal"><Info className="mt-0.5 size-[18px] flex-none" aria-hidden />Both methods pick the same order here: the smallest debt is also the most expensive.</p>}
         </>
       ))}
       <Card title="Rates and minimums">

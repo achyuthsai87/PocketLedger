@@ -22,8 +22,8 @@ export function SyncNotice() {
     return (
       <section role="status" className="rounded-[22px] bg-warn-t px-4 py-3.5 text-warn">
         <p className="flex gap-2 text-[15px] font-semibold"><AlertCircle className="mt-0.5 size-[18px] flex-none" aria-hidden />Google Sheet copy isn’t up to date</p>
-        <p className="mt-1 pl-[26px] text-[14px]">{what} Everything you record is still saved on this device{s.pending ? `; ${s.pending} ${s.pending === 1 ? 'change' : 'changes'} will be sent` : ''}.</p>
-        {failedAgain && <p className="mt-1 pl-[26px] text-[14px] font-semibold">It didn’t work this time either.</p>}
+        <p className="mt-1 pl-[26px] text-[15px]">{what} Everything you record is still saved on this device{s.pending ? `; ${s.pending} ${s.pending === 1 ? 'change' : 'changes'} will be sent` : ''}.</p>
+        {failedAgain && <p className="mt-1 pl-[26px] text-[15px] font-semibold">It didn’t work this time either.</p>}
         <div className="mt-3 flex flex-wrap gap-2 pl-[26px]">
           {canRetry && (
             <button type="button" className="btn min-h-10 !bg-warn !text-white" disabled={trying || s.syncing} onClick={async () => {
@@ -40,7 +40,7 @@ export function SyncNotice() {
   if (!s.online) {
     const note = s.pending ? `${s.pending} ${s.pending === 1 ? 'change' : 'changes'} will sync later` : s.connection ? 'changes will sync later' : 'everything is saved on this device';
     return (
-      <p role="status" className="inline-flex items-center gap-2 self-start rounded-full bg-chip px-3.5 py-2 text-[14px] font-semibold text-ink2">
+      <p role="status" className="inline-flex items-center gap-2 self-start rounded-full bg-chip px-3.5 py-2 text-[15px] font-semibold text-ink2">
         <CloudOff className="size-4 flex-none" aria-hidden />Offline · {note}
       </p>
     );

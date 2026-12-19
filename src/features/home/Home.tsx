@@ -32,10 +32,10 @@ export function SampleBanner() {
   const action = useAction();
   if (!sampleActive) return null;
   return (
-    <div className="flex items-center gap-3 rounded-[var(--radius-card)] bg-warn-t px-4 py-2 text-[14px]">
+    <div className="flex items-center gap-3 rounded-[var(--radius-card)] bg-warn-t px-4 py-2 text-[15px]">
       <FlaskConical className="mt-0.5 size-5 flex-none text-warn" aria-hidden />
       <p className="flex-1 font-medium">Sample data · example accounts and entries</p>
-      <button type="button" className="btn min-h-9 px-3 text-sm" disabled={action.busy} onClick={() => void action.run(async () => {
+      <button type="button" className="btn tap-44 min-h-9 px-3 text-sm" disabled={action.busy} onClick={() => void action.run(async () => {
         if (await confirm({ title: 'Remove sample data?', message: 'All sample accounts and their entries are deleted. Anything you added to your own accounts stays.', confirmLabel: 'Remove', danger: true })) {
           await removeSampleData(getDb());
           toast('Sample data removed');
@@ -57,7 +57,7 @@ function CommitmentRow({ c, asOf, currency }: { c: Commitment; asOf: string; cur
       <DateTile date={c.date} tone={c.overdue ? 'late' : days === 0 ? 'today' : 'plain'} />
       <span className="min-w-0 flex-1">
         <span className="block truncate [font:var(--type-row)]">{c.label}</span>
-        <span className={`block truncate text-[14px] ${c.overdue ? 'text-bad' : days === 0 ? 'text-warn' : 'muted'}`}>
+        <span className={`block truncate text-[15px] ${c.overdue ? 'text-bad' : days === 0 ? 'text-warn' : 'muted'}`}>
           {c.overdue || days === 0 ? when[0]!.toUpperCase() + when.slice(1) : `${KIND_WORD[c.kind]} · ${when}`}{c.estimated ? ' · estimated' : ''}
         </span>
       </span>
@@ -117,16 +117,16 @@ export function Home() {
         <SafeToSpendCard r={r} />
         <div className="-mt-2 grid grid-cols-2 gap-3">
           <Link to="/accounts" className="card flex flex-col p-[18px] active:opacity-80" aria-label={`Available cash ${fmt.money(cashMinor, base)}. Open accounts.`}>
-            <span className="truncate text-[14px] font-semibold">Available cash</span>
+            <span className="truncate text-[15px] font-semibold">Available cash</span>
             <HeroAmount text={fmt.money(cashMinor, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
-            <dl className="tnum mt-2 space-y-0.5 text-[14px]">
+            <dl className="tnum mt-2 space-y-0.5 text-[15px]">
               <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Checking</dt><dd className="ml-auto max-w-full text-right break-words">{fmt.money(o.checkingMinor, base)}</dd></div>
               <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Cash</dt><dd className="ml-auto max-w-full text-right break-words">{fmt.money(o.cashOnHandMinor, base)}</dd></div>
             </dl>
             <span className="muted mt-auto border-t border-line pt-2 text-[13px]">Excludes savings</span>
           </Link>
           <Link to="/analytics" className="card flex flex-col p-[18px] active:opacity-80" aria-label={`${monthName} ${fmt.money(o.month.spending, base)}. Open analytics.`}>
-            <span className="truncate text-[14px] font-semibold">{monthName}</span>
+            <span className="truncate text-[15px] font-semibold">{monthName}</span>
             <HeroAmount text={fmt.money(o.month.spending, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
             {o.month.refunds > 0 && <span className="muted mt-1 text-[13px]">after {fmt.money(o.month.refunds, base)} in refunds</span>}
             <SpendSparkline s={byDay} />
@@ -145,7 +145,7 @@ export function Home() {
         {L.settings.payday === undefined && r.status !== 'none' && (
           <Link to="/settings?section=payday" className="-mt-2 flex min-h-11 items-center gap-3 px-1 text-sm active:opacity-70">
             <CalendarHeart className="size-5 text-accent" aria-hidden />
-            <span className="min-w-0 flex-1"><span className="block font-semibold">Set your payday</span><span className="muted block text-[14px]">Currently planning through month end.</span></span>
+            <span className="min-w-0 flex-1"><span className="block font-semibold">Set your payday</span><span className="muted block text-[15px]">Currently planning through month end.</span></span>
             <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
           </Link>
         )}
@@ -161,7 +161,7 @@ export function Home() {
           </>
         )}
 
-        <SectionTitle title="Recent" aside={<Link to="/transactions" className="font-semibold text-accent">See all</Link>} />
+        <SectionTitle title="Recent" aside={<Link to="/transactions" className="tap-44 font-semibold text-accent">See all</Link>} />
         {items.length ? <TxList items={items} limit={3} dated={false} />
           : <Card><EmptyState icon={<Inbox className="size-6" aria-hidden />} title="Nothing recorded yet">Tap + to add your first income, expense or transfer.</EmptyState></Card>}
       </div>

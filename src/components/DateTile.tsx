@@ -7,7 +7,7 @@ export function DateTile({ date, tone }: { date: string; tone: 'late' | 'today' 
   return (
     <span className={`flex size-[50px] flex-none flex-col items-center justify-center rounded-2xl leading-none ${cls}`} aria-hidden>
       <span className="text-[11px] font-bold uppercase tracking-wide">{tone === 'late' ? 'Late' : tone === 'today' ? 'Today' : fmt.date(date, 'monthShort')}</span>
-      <span className="tnum mt-0.5 text-[21px] font-bold">{fmt.date(date, 'day')}</span>
+      <span className="tnum mt-0.5 text-[22px] font-bold">{fmt.date(date, 'day')}</span>
     </span>
   );
 }

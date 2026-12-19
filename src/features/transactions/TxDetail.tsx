@@ -26,7 +26,7 @@ function HowRecorded({ lines }: { lines: Posting[] }) {
       <summary className="cursor-pointer px-4 py-3 text-[15px] font-medium">How it’s recorded</summary>
       <div className="px-3 pb-3">
         <p className="muted text-[13px]">Each transaction is written down twice: where the money went (debit) and where it came from (credit). Both sides always add up to the same amount.</p>
-        <table className="tnum mt-2 w-full text-[14px]">
+        <table className="tnum mt-2 w-full text-[15px]">
           <thead>
             <tr className="muted text-[12px]"><th scope="col" className="py-1 text-left font-normal">Account</th><th scope="col" className="py-1 text-right font-normal">Debit</th><th scope="col" className="py-1 text-right font-normal">Credit</th></tr>
           </thead>
@@ -156,9 +156,9 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
             <span className="muted text-[13px]">{fmt.date(month.start, 'short')} – {fmt.date(month.end, 'short')}</span>
           </div>
           <dl className="tnum grid grid-cols-3 rounded-[20px] bg-card px-2 py-3 text-center">
-            <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">{atMerchant.count === 1 ? 'visit' : 'visits'}</dt><dd className="truncate text-[18px] font-bold">{atMerchant.count}</dd></div>
-            <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">total</dt><dd className="truncate text-[18px] font-bold">{fmt.money(atMerchant.totalMinor, acct.currencyCode)}</dd></div>
-            <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">each</dt><dd className="truncate text-[18px] font-bold">{fmt.money(atMerchant.averageMinor, acct.currencyCode)}</dd></div>
+            <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">{atMerchant.count === 1 ? 'visit' : 'visits'}</dt><dd className="truncate text-[20px] font-bold">{atMerchant.count}</dd></div>
+            <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">total</dt><dd className="truncate text-[20px] font-bold">{fmt.money(atMerchant.totalMinor, acct.currencyCode)}</dd></div>
+            <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">each</dt><dd className="truncate text-[20px] font-bold">{fmt.money(atMerchant.averageMinor, acct.currencyCode)}</dd></div>
           </dl>
         </section>
       )}

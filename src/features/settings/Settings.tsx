@@ -85,7 +85,7 @@ function SettingsIndex() {
       </Card>
       <SectionTitle title="Look" />
       <Card>
-        <p className="muted mb-2 text-[14px]">Appearance</p>
+        <p className="muted mb-2 text-[15px]">Appearance</p>
         <Segmented label="Theme" value={s.theme} onChange={(v) => void save({ theme: v })} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
         <div className="mt-2"><Switch label="Reduce motion" hint="Fewer animations, whatever the device says" checked={s.reducedMotion === 'reduce'} onChange={(v) => void save({ reducedMotion: v ? 'reduce' : 'system' })} /></div>
       </Card>
@@ -95,7 +95,7 @@ function SettingsIndex() {
         <ListLink to="/backup" icon={<DatabaseBackup className="size-5" aria-hidden />} label="Backup & sync" sub={sync.connection ? `Sheet sync: ${syncText}` : 'Sheet sync and Drive backups are off'} />
         {row('updates', <RefreshCw className="size-5" aria-hidden />, `Version ${__APP_VERSION__}`)}
       </Card>
-      <p className="muted flex gap-2 px-1 text-[14px]"><Lock className="mt-0.5 size-4 flex-none" aria-hidden />The cushion is money Safe to spend never offers you. Leave it empty to turn it off.</p>
+      <p className="muted flex gap-2 px-1 text-[15px]"><Lock className="mt-0.5 size-4 flex-none" aria-hidden />The cushion is money Safe to spend never offers you. Leave it empty to turn it off.</p>
     </Page>
   );
 }
@@ -270,7 +270,7 @@ function CategoryRow({ c, count, open, onToggle }: { c: Category; count: number;
       <button type="button" className="flex min-h-[60px] w-full items-center gap-3.5 text-left active:opacity-70" aria-expanded={open} onClick={onToggle}>
         <span className={`tone-${categoryTone(c)} size-3.5 flex-none rounded-full bg-[var(--tone-dot)] ${c.isArchived ? 'opacity-40' : ''}`} aria-hidden />
         <span className={`min-w-0 flex-1 break-words text-[17px] ${c.isArchived ? 'muted line-through' : ''}`}>{c.name}</span>
-        <span className="muted tnum text-[14px]" aria-label={`${count} this month`}>{count}</span>
+        <span className="muted tnum text-[15px]" aria-label={`${count} this month`}>{count}</span>
         <ChevronRight className={`size-4 flex-none text-ink2 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden />
       </button>
       {open && (
@@ -380,9 +380,9 @@ export function Deleted() {
                     <span className="grid size-[46px] flex-none place-items-center rounded-[15px] bg-chip text-ink2"><Icon className="size-5" aria-hidden /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-[17px] font-semibold">{it?.title ?? 'Entry'}</span>
-                      <span className="muted mt-0.5 block text-[14px]">{fmt.date(e.date, 'short')} · deleted {fmt.date((e.deletedAt as string).slice(0, 10), 'short')}</span>
+                      <span className="muted mt-0.5 block text-[15px]">{fmt.date(e.date, 'short')} · deleted {fmt.date((e.deletedAt as string).slice(0, 10), 'short')}</span>
                     </span>
-                    <span className="tnum flex-none text-[16px] font-semibold">{it?.sign ?? ''}{fmt.money(it?.amountMinor ?? entryAmount(e, l), it?.currency ?? entryCurrency(e, l))}</span>
+                    <span className="tnum flex-none text-[17px] font-semibold">{it?.sign ?? ''}{fmt.money(it?.amountMinor ?? entryAmount(e, l), it?.currency ?? entryCurrency(e, l))}</span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="muted text-[13px]">Left out of every total</span>
@@ -392,7 +392,7 @@ export function Deleted() {
               );
             })}
           </div>
-          <p className="muted flex items-start gap-3 px-1.5 text-[14px] leading-normal"><RotateCcw className="mt-0.5 size-[18px] flex-none" aria-hidden />Restoring puts a transaction back in every total it was part of, including budgets and Safe to spend.</p>
+          <p className="muted flex items-start gap-3 px-1.5 text-[15px] leading-normal"><RotateCcw className="mt-0.5 size-[18px] flex-none" aria-hidden />Restoring puts a transaction back in every total it was part of, including budgets and Safe to spend.</p>
           <button type="button" className="btn btn-danger w-full" disabled={action.busy} onClick={() => void action.run(async () => {
             if (await confirm({ title: `Delete ${deleted.length === 1 ? 'this' : `all ${deleted.length}`} for good?`, message: 'They can’t be restored afterwards. Everything else is unaffected.', confirmLabel: 'Delete permanently', danger: true })) {
               const n = await repo.purgeDeleted(getDb());

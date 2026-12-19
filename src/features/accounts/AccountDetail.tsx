@@ -85,7 +85,7 @@ export function AccountDetail() {
             {snap && level && <span className={`hero-chip ${level === 'very_high' ? 'bad' : level === 'high' ? 'warn' : 'good'}`}>{UTILIZATION_LABEL[level]}</span>}
           </div>
           <HeroAmount text={heroAmount} currency={cur} className="mt-1" />
-          <p className="mt-2 text-[14px] text-hero-muted">{meta.label}{acc.institutionLabel ? ` · ${acc.institutionLabel}` : ''}{d.last4 ? ` · •••• ${d.last4}` : ''}{acc.isArchived ? ' · Archived' : ''}</p>
+          <p className="mt-2 text-[15px] text-hero-muted">{meta.label}{acc.institutionLabel ? ` · ${acc.institutionLabel}` : ''}{d.last4 ? ` · •••• ${d.last4}` : ''}{acc.isArchived ? ' · Archived' : ''}</p>
           {snap && (
             <>
               <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Card utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={snap.utilization === null ? undefined : Math.round(Math.min(snap.utilization, 1) * 100)}>

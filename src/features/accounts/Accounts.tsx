@@ -57,7 +57,7 @@ function AccountRow({ a, tile, note }: { a: Account; tile: string; note: string 
       <span className={`grid size-12 flex-none place-items-center rounded-[16px] ${a.isArchived ? 'bg-chip text-ink2' : tile}`}>{createElement(accountIcon(a), { className: 'size-[22px]', 'aria-hidden': true })}</span>
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-[17px] font-semibold">{a.name}</span>
-        <span className="muted mt-0.5 block text-[14px] leading-snug">{a.isSample ? <span className="mr-1.5 rounded-md bg-warn-t px-1.5 py-0.5 text-[11px] font-semibold text-warn">Sample</span> : null}{note}</span>
+        <span className="muted mt-0.5 block text-[15px] leading-snug">{a.isSample ? <span className="mr-1.5 rounded-md bg-warn-t px-1.5 py-0.5 text-[11px] font-semibold text-warn">Sample</span> : null}{note}</span>
       </span>
       <span className="flex-none text-right">
         <span className="tnum block whitespace-nowrap text-[17px] font-semibold">{fmt.money(liability ? Math.abs(bal) : bal, a.currencyCode)}</span>
@@ -79,12 +79,12 @@ function AccountsHero() {
   return (
     <section className="hero" aria-labelledby="accounts-hero">
       <div className="relative z-[1] flex flex-col gap-3">
-        <p id="accounts-hero" className="text-[16px] font-semibold text-hero-muted">Available cash</p>
+        <p id="accounts-hero" className="text-[17px] font-semibold text-hero-muted">Available cash</p>
         <HeroAmount text={m(o.checkingMinor + o.cashOnHandMinor)} currency={L.base} />
-        <p className="text-[16px] leading-snug text-hero-muted">Checking and cash. Savings and what you owe on cards are kept apart.</p>
+        <p className="text-[17px] leading-snug text-hero-muted">Checking and cash. Savings and what you owe on cards are kept apart.</p>
         <div className="tnum mt-1.5 grid grid-cols-2 gap-2.5">
-          <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">Owed on cards</p><p className="mt-0.5 text-[19px] font-bold">{m(t.creditCardDebt)}</p></div>
-          <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">In savings</p><p className="mt-0.5 text-[19px] font-bold">{m(o.savingsMinor)}</p></div>
+          <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">Owed on cards</p><p className="mt-0.5 text-[20px] font-bold">{m(t.creditCardDebt)}</p></div>
+          <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">In savings</p><p className="mt-0.5 text-[20px] font-bold">{m(o.savingsMinor)}</p></div>
         </div>
       </div>
     </section>
@@ -130,7 +130,7 @@ export function Accounts() {
       })}
       {archivedCount > 0 && <button type="button" className="btn btn-ghost self-start" onClick={() => setShowArchived((v) => !v)}>{showArchived ? 'Hide' : 'Show'} archived ({archivedCount})</button>}
       {list.length > 0 && (
-        <div className="muted flex flex-col gap-2 px-1.5 text-[14px] leading-normal">
+        <div className="muted flex flex-col gap-2 px-1.5 text-[15px] leading-normal">
           <p>Card balances are what you owe, not money you spent twice. Paying a card is a transfer, so it never shows up as spending.</p>
           {t && <p>Cash and bank <strong data-stat="cash" className="tnum font-semibold text-ink">{fmt.money(t.cash, L.base)}</strong> adds checking, savings and cash. Net worth <strong data-stat="worth" className="tnum font-semibold text-ink">{fmt.money(t.netWorth, L.base)}</strong> is everything you own minus everything you owe{t.liabilities !== t.creditCardDebt ? <>, including <span className="tnum">{fmt.money(t.liabilities, L.base)}</span> in all debts</> : null}.</p>}
           {others.map((x) => <p key={x.currency}>Also in {x.currency}: cash {fmt.money(x.cash, x.currency)} · net worth {fmt.money(x.netWorth, x.currency)} (not converted).</p>)}
@@ -162,12 +162,12 @@ function CardFocus({ card }: { card: Account }) {
       <section className="hero" aria-labelledby="card-hero">
         <div className="relative z-[1] flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
-            <p id="card-hero" className="min-w-0 truncate text-[16px] font-semibold text-hero-muted">{card.name} · balance</p>
+            <p id="card-hero" className="min-w-0 truncate text-[17px] font-semibold text-hero-muted">{card.name} · balance</p>
             {chip && <span className={`hero-chip ${chip.tone}`}>{chip.text}</span>}
           </div>
           <HeroAmount text={m(Math.max(ov.owedMinor, 0))} currency={cur} />
-          {prog && prog.remainingMinor > 0 && <p className="text-[16px] leading-snug text-hero-muted">Statement <strong className="font-semibold text-ink">{m(prog.remainingMinor)} due {fmt.date(latest!.dueDate, 'short')}</strong>.{prog.remainingMinimumMinor > 0 ? ` At least ${m(prog.remainingMinimumMinor)} keeps it in good standing.` : ''}</p>}
-          {prog && prog.remainingMinor <= 0 && <p className="text-[16px] leading-snug text-hero-muted">Your {fmt.date(latest!.statementDate, 'short')} statement is paid. What you owe now is newer spending.</p>}
+          {prog && prog.remainingMinor > 0 && <p className="text-[17px] leading-snug text-hero-muted">Statement <strong className="font-semibold text-ink">{m(prog.remainingMinor)} due {fmt.date(latest!.dueDate, 'short')}</strong>.{prog.remainingMinimumMinor > 0 ? ` At least ${m(prog.remainingMinimumMinor)} keeps it in good standing.` : ''}</p>}
+          {prog && prog.remainingMinor <= 0 && <p className="text-[17px] leading-snug text-hero-muted">Your {fmt.date(latest!.statementDate, 'short')} statement is paid. What you owe now is newer spending.</p>}
           {ov.limitMinor !== null && (
             <div>
               <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Card utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ov.utilization === null ? undefined : Math.round(Math.min(Math.max(ov.utilization, 0), 1) * 100)}>
@@ -179,7 +179,7 @@ function CardFocus({ card }: { card: Account }) {
               </div>
             </div>
           )}
-          {(level === 'high' || level === 'very_high') && <p role="status" className="rounded-[16px] bg-warn-t px-4 py-3 text-[14px] text-warn">{UTILIZATION_LABEL[level]} utilization: you are using {fmt.pct(ov.utilization)} of this card’s limit.</p>}
+          {(level === 'high' || level === 'very_high') && <p role="status" className="rounded-[16px] bg-warn-t px-4 py-3 text-[15px] text-warn">{UTILIZATION_LABEL[level]} utilization: you are using {fmt.pct(ov.utilization)} of this card’s limit.</p>}
           <div className="mt-1 grid grid-cols-2 gap-2.5">
             <button type="button" className="min-h-12 rounded-[15px] bg-btn text-[15px] font-semibold text-btn-ink active:scale-[.97] disabled:opacity-50" onClick={pay} disabled={card.isArchived}>Record payment</button>
             <Link to={`/accounts/${card.id}`} className="grid min-h-12 place-items-center rounded-[15px] bg-chip text-[15px] font-semibold text-ink active:scale-[.97]">Card details</Link>
@@ -191,9 +191,9 @@ function CardFocus({ card }: { card: Account }) {
         <section className="flex flex-col gap-3">
           <SectionTitle title="This statement" aside={`Closed ${fmt.date(latest.statementDate, 'short')}`} />
           <div className="card py-0">
-            <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line"><span className="text-[16px]">Statement balance</span><span className="tnum font-semibold">{m(latest.statementBalanceMinor)}</span></div>
-            <div className="flex min-h-[64px] items-center justify-between gap-3 border-b border-line py-2"><span><span className="block text-[16px]">Minimum due</span>{prog.remainingMinor > 0 && <span className="muted block text-[13px]">Pay the full {m(prog.remainingMinor)} to avoid interest</span>}</span><span className="tnum font-semibold">{m(prog.remainingMinimumMinor)}</span></div>
-            <div className="flex min-h-[56px] items-center justify-between gap-3"><span className="text-[16px]">Due</span><span className="tnum font-semibold">{fmt.date(latest.dueDate, 'short')}</span></div>
+            <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line"><span className="text-[17px]">Statement balance</span><span className="tnum font-semibold">{m(latest.statementBalanceMinor)}</span></div>
+            <div className="flex min-h-[64px] items-center justify-between gap-3 border-b border-line py-2"><span><span className="block text-[17px]">Minimum due</span>{prog.remainingMinor > 0 && <span className="muted block text-[13px]">Pay the full {m(prog.remainingMinor)} to avoid interest</span>}</span><span className="tnum font-semibold">{m(prog.remainingMinimumMinor)}</span></div>
+            <div className="flex min-h-[56px] items-center justify-between gap-3"><span className="text-[17px]">Due</span><span className="tnum font-semibold">{fmt.date(latest.dueDate, 'short')}</span></div>
           </div>
         </section>
       )}
@@ -202,7 +202,7 @@ function CardFocus({ card }: { card: Account }) {
         <SectionTitle title={latest ? 'Since the statement' : 'Recent spending'} aside={ov.nextClosingDate ? `Next statement ${fmt.date(ov.nextClosingDate, 'short')}` : undefined} />
         <Link to={`/accounts/${card.id}`} className="card flex min-h-[72px] items-center gap-3.5 active:opacity-70">
           <span className="tone-gold grid size-11 flex-none place-items-center rounded-[14px] bg-[var(--tone-bg)] text-[var(--tone-ink)]"><ShoppingBag className="size-5" aria-hidden /></span>
-          <span className="min-w-0 flex-1"><span className="block text-[16px] font-semibold">{since.count} new purchase{since.count === 1 ? '' : 's'}</span><span className="muted block text-[13px]">Counted when you bought them</span></span>
+          <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold">{since.count} new purchase{since.count === 1 ? '' : 's'}</span><span className="muted block text-[13px]">Counted when you bought them</span></span>
           <span className="tnum font-semibold">{m(since.totalMinor)}</span>
           <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
         </Link>
@@ -227,7 +227,7 @@ export function CreditCards() {
       {cards.length === 1 ? (
         <>
           <CardFocus card={cards[0] as Account} />
-          <p className="muted flex items-start gap-3 px-1.5 text-[14px] leading-normal"><ArrowLeftRight className="mt-0.5 size-[18px] flex-none" aria-hidden />Paying a card moves money from checking to the card. It is a transfer, so it never counts as spending twice.</p>
+          <p className="muted flex items-start gap-3 px-1.5 text-[15px] leading-normal"><ArrowLeftRight className="mt-0.5 size-[18px] flex-none" aria-hidden />Paying a card moves money from checking to the card. It is a transfer, so it never counts as spending twice.</p>
           <button type="button" className="flex min-h-14 items-center justify-center gap-2 rounded-[20px] border-2 border-dashed border-chip-line text-[15px] font-semibold text-accent active:opacity-70" onClick={addCard}><Plus className="size-4" aria-hidden />Add a card</button>
         </>
       ) : !cards.length ? (
@@ -255,7 +255,7 @@ export function CreditCards() {
                       <span>Overall utilization <strong className="tnum text-ink">{o.utilization === null ? 'Unavailable' : fmt.pct(o.utilization)}</strong></span>
                       <span className="tnum whitespace-nowrap">of {fmt.money(o.limitMinor, cur)} limit</span>
                     </div>
-                    {warn && <p role="status" className="mt-4 rounded-[16px] bg-warn-t px-4 py-3 text-[14px] text-warn">{UTILIZATION_LABEL[level!]} utilization: you are using {fmt.pct(o.utilization)} of your available credit.</p>}
+                    {warn && <p role="status" className="mt-4 rounded-[16px] bg-warn-t px-4 py-3 text-[15px] text-warn">{UTILIZATION_LABEL[level!]} utilization: you are using {fmt.pct(o.utilization)} of your available credit.</p>}
                     <p className="mt-3 text-[12px] text-hero-muted">{note}</p>
                   </div>
                 </section>

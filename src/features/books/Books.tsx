@@ -49,7 +49,7 @@ export function Books() {
                 <div key={k} className="row"><dt className="muted">{k}</dt><dd>{fmt.money(v, cur, { signDisplay: 'exceptZero' })}</dd></div>
               ))}
               <div className="row border-t border-line pt-2 font-semibold"><dt>Net worth</dt><dd>{fmt.money(c.netWorthMinor, cur)}</dd></div>
-              <div className="row text-[14px]">
+              <div className="row text-[15px]">
                 <dt className="muted">Your accounts add up to</dt>
                 <dd className={accountsSay === c.netWorthMinor ? 'text-good' : 'text-bad'}>{fmt.money(accountsSay, cur)} {accountsSay === c.netWorthMinor ? '✓' : '✗'}</dd>
               </div>
