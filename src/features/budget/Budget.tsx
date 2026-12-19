@@ -47,7 +47,7 @@ function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: str
           )}
         </div>
         <div className="relative mt-4">
-          <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" aria-hidden><div className={`h-full rounded-full ${over ? 'bg-[#ff8a80]' : 'bg-hero-muted'}`} style={{ width: `${share * 100}%` }} /></div>
+          <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" aria-hidden><div className={`h-full rounded-full ${over ? 'bg-[#ff453a]' : 'bg-hero-muted'}`} style={{ width: `${share * 100}%` }} /></div>
           <span aria-hidden className="absolute -top-1 h-[18px] w-[2px] -translate-x-1/2 rounded-full bg-white" style={{ left: `${totals.elapsedShare * 100}%` }} />
         </div>
         <div className="mt-2 flex justify-between text-[12px] text-hero-muted">
@@ -205,7 +205,7 @@ function History() {
   );
 }
 
-const GOAL_COLORS = ['#d8cdf3', '#f2b867', '#a996e6', '#7fc8a9', '#e58fb0'];
+const GOAL_COLORS = ['#bf5af2', '#ff9f0a', '#0a84ff', '#30d158', '#ff375f'];
 
 function Goals() {
   const L = useLedger();

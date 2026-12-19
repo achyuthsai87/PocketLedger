@@ -50,7 +50,7 @@ export function Analytics() {
       {!L.settings.tracking && currencies.length > 1 && (
         <Segmented label="Currency" value={base} onChange={setPicked} options={currencies.map((c) => ({ value: c, label: c }))} />
       )}
-      <Segmented label="Analytics view" value={view} onChange={setView} options={[{ value: 'overview', label: 'Overview' }, { value: 'insights', label: <>Insights{items.length > 0 && <span aria-hidden className="rounded-full bg-[#ffbf68] px-1.5 text-xs text-[#302236]">{items.length}</span>}</> }]} />
+      <Segmented label="Analytics view" value={view} onChange={setView} options={[{ value: 'overview', label: 'Overview' }, { value: 'insights', label: <>Insights{items.length > 0 && <span aria-hidden className="rounded-full bg-[#ff9f0a] px-1.5 text-xs text-[#302236]">{items.length}</span>}</> }]} />
       {detailed ? (
         <div className="flex flex-col gap-4">
           <InsightFeed items={items} currency={base} />

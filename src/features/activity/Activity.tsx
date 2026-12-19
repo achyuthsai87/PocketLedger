@@ -157,7 +157,7 @@ export function Activity() {
       </Sheet>
       {summaries.map(totals => (
         <dl key={totals.currency} className="hero tnum -mt-2 grid grid-cols-3 gap-2 !rounded-[22px] !px-4 !py-3 text-center" aria-label={q.trim() ? `Totals for “${q.trim()}”` : 'Totals for these entries'}>
-          {([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-[#6ad3a4]'], ['Moved', totals.movedMinor, 'text-[#d8cdf3]']] as const).map(([label, v, cls]) => (
+          {([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-[#30d158]'], ['Moved', totals.movedMinor, 'text-[#ff9f0a]']] as const).map(([label, v, cls]) => (
             <div key={label} className="relative z-[1] flex min-w-0 flex-col border-white/10 [&+&]:border-l">
               <dt className="text-[12px] text-hero-muted">{together ? totals.currency + ' · ' : ''}{label}</dt>
               <dd className={`text-[17px] leading-tight [overflow-wrap:anywhere] font-bold ${cls}`}>{fmt.money(v, totals.currency)}</dd>

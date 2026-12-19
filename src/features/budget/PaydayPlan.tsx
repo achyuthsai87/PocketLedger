@@ -81,8 +81,8 @@ function ForecastChart({ f }: { f: CashForecast }) {
       </svg>
       {/* Dots drawn in HTML so they stay round while the line stretches to the card's width. */}
       <div className="relative -mt-[110px] h-[110px]" aria-hidden>
-        {paydayIs.map((i) => <Dot key={i} left={x(i) / W} top={y(pts[i]!.balanceMinor) / H} color="#6ad3a4" />)}
-        <Dot left={x(lowI) / W} top={y(f.lowest.balanceMinor) / H} color="#f2b867" />
+        {paydayIs.map((i) => <Dot key={i} left={x(i) / W} top={y(pts[i]!.balanceMinor) / H} color="#30d158" />)}
+        <Dot left={x(lowI) / W} top={y(f.lowest.balanceMinor) / H} color="#ff9f0a" />
       </div>
       <div className="relative mt-2 h-4 text-[12px] font-semibold text-white/80" aria-hidden>
         {ticks.map((i, k) => (
@@ -92,8 +92,8 @@ function ForecastChart({ f }: { f: CashForecast }) {
         ))}
       </div>
       <figcaption className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-white/80">
-        {paydayIs.length > 0 && <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#6ad3a4]" />Payday</span>}
-        <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#f2b867]" />Lowest</span>
+        {paydayIs.length > 0 && <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#30d158]" />Payday</span>}
+        <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#ff9f0a]" />Lowest</span>
         {showZero && <span className="flex items-center gap-1.5"><span className="w-3 border-t border-dashed border-white/60" />{fmt.money(0, f.currency)}</span>}
       </figcaption>
     </figure>

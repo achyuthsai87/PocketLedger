@@ -15,7 +15,7 @@ import { Drivers, periodHeadline } from './PeriodStory';
 type Report = ReturnType<typeof periodInsights>;
 type Budgets = { total: number; over: number; near: number } | null;
 
-const FLOW_COLORS = ['#e58fb0', '#7fc8a9', '#8fb8f0', '#f2b867', '#a996e6'];
+const FLOW_COLORS = ['#ff375f', '#64d2ff', '#0a84ff', '#ff9f0a', '#bf5af2'];
 
 /** A small heading over a story card: eyebrow, then the sentence it proves. */
 function Story({ eyebrow, title, aside, children }: { eyebrow: string; title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
@@ -36,7 +36,7 @@ function HeroStat({ label, value, tone }: { label: string; value: string; tone?:
   return (
     <div className="min-w-0">
       <p className="text-[12px] text-hero-muted">{label}</p>
-      <p className={`tnum text-[15px] leading-tight [overflow-wrap:anywhere] font-semibold ${tone === 'good' ? 'text-[#6ad3a4]' : tone === 'bad' ? 'text-[#ff8a80]' : ''}`}>{value}</p>
+      <p className={`tnum text-[15px] leading-tight [overflow-wrap:anywhere] font-semibold ${tone === 'good' ? 'text-[#30d158]' : tone === 'bad' ? 'text-[#ff453a]' : ''}`}>{value}</p>
     </div>
   );
 }
@@ -45,7 +45,7 @@ function HeroStat({ label, value, tone }: { label: string; value: string; tone?:
 function FlowChart({ flow, label, currency: cur }: { currency: string; flow: MoneyFlow; label: (id: string | null) => string }) {
   const fmt = useFmt();
   const H = 174, GAP = 6, W = 100;
-  const items = [{ key: 'kept', name: 'Kept', amount: flow.keptMinor, color: '#6ad3a4' },
+  const items = [{ key: 'kept', name: 'Kept', amount: flow.keptMinor, color: '#30d158' },
     ...flow.parts.map((p, i) => ({ key: p.categoryId ?? 'rest', name: label(p.categoryId), amount: p.amountMinor, color: FLOW_COLORS[i % FLOW_COLORS.length]! }))]
     .filter((i) => i.amount > 0);
   const usable = H - GAP * (items.length - 1);
@@ -75,7 +75,7 @@ function FlowChart({ flow, label, currency: cur }: { currency: string; flow: Mon
             <span className="size-2 shrink-0 rounded-full" style={{ background: b.color }} />
             <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-1 [overflow-wrap:anywhere]">
               <span>{b.name}</span>
-              <span className={`tnum font-semibold ${b.key === 'kept' ? 'text-[#6ad3a4]' : ''}`}>{fmt.money(b.amount, cur)}</span>
+              <span className={`tnum font-semibold ${b.key === 'kept' ? 'text-[#30d158]' : ''}`}>{fmt.money(b.amount, cur)}</span>
             </span>
           </li>
         ))}
@@ -99,7 +99,7 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
         <p className="text-[13px] font-semibold text-hero-muted">{title}</p>
         <h2 id="flow-title" className="mt-1 text-[19px] font-semibold leading-snug">
           {flow
-            ? <>Of every {fmt.money(hundred, cur, { whole: true })} that came in, you kept <span className="text-[#6ad3a4]">{fmt.money(flow.keptPerHundred * 10 ** currencyExponent(cur), cur, { whole: true })}</span>.</>
+            ? <>Of every {fmt.money(hundred, cur, { whole: true })} that came in, you kept <span className="text-[#30d158]">{fmt.money(flow.keptPerHundred * 10 ** currencyExponent(cur), cur, { whole: true })}</span>.</>
             : periodHeadline(report, L.today, m)}
         </h2>
         {flow && <p className="mt-1 text-[14px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
