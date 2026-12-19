@@ -30,9 +30,21 @@ test('Activity keeps filters visible and a hold offers safe transaction actions'
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(menu).toHaveCount(0);
   await row.click({ delay: 600 });
+  // The details sheet must inherit the menu's Back step without a history
+  // rewind, which can stall for seconds on a busy phone.
+  await expect(menu).toBeVisible();
+  await page.evaluate(() => {
+    const go = history.go.bind(history);
+    history.go = delta => { document.body.dataset.rewound = 'yes'; go(delta); };
+  });
   await menu.getByRole('menuitem', { name: 'View details' }).click();
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
   await expect(menu).toHaveCount(0);
+  await expect(page.locator('body')).not.toHaveAttribute('data-rewound', 'yes');
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await expect(activity).toHaveAttribute('aria-current', 'page');
 });
 
 test('a hold on an account offers Archive and Delete, and Delete warns before taking its entries', async ({ page }) => {

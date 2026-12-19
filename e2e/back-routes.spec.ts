@@ -174,6 +174,10 @@ test('Activity stays covered while You pushes a screen and returns via browser B
       }
       const panel = document.querySelector('[data-full-screen] [role=dialog]');
       const box = panel?.getBoundingClientRect();
+      const outgoing = document.querySelector('[data-outgoing=sheet] > [role=dialog]');
+      if (outgoing && (outgoing.clientHeight !== innerHeight || getComputedStyle(outgoing).boxShadow !== 'none')) {
+        root.dataset.shrank = 'true';
+      }
       const cover = document.querySelector('[data-cover-tab]');
       const covered = cover && getComputedStyle(cover).backgroundColor === getComputedStyle(document.body).backgroundColor;
       if (document.querySelector('#main [data-avatar]') && !covered &&
@@ -196,6 +200,7 @@ test('Activity stays covered while You pushes a screen and returns via browser B
   await expect(page.locator('[data-cover-tab]')).toHaveCount(0);
   await page.evaluate(() => { delete document.documentElement.dataset.watchTab; });
   await expect(page.locator('html')).not.toHaveAttribute('data-exposed', 'true');
+  await expect(page.locator('html')).not.toHaveAttribute('data-shrank', 'true');
   await expect(page.locator('html')).not.toHaveAttribute('data-overflowed', 'true');
   await you.getByRole('button', { name: 'Done' }).click();
   await expect(you).toBeHidden();
@@ -229,7 +234,7 @@ test('fixed detail titles fit between controls above the scrolling page', async 
   await page.setViewportSize({ width: 402, height: 874 });
   await page.addStyleTag({ content: ':root { --safe-top: 59px !important; }' });
   const main = page.locator('#main');
-  const bar = page.locator('.nav-bar');
+  const bar = main.locator('.nav-bar');
   const title = bar.locator('.nav-title');
   const checkLayout = async () => {
     await expect(main).toHaveCSS('transform', 'none');
@@ -273,15 +278,15 @@ test('fixed detail titles fit between controls above the scrolling page', async 
 test('Close exits nested details to the originating tab without reopening You', async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await page.locator('.dock a[href="#/analytics"]').click();
-  await expect(page.locator('h1')).toHaveText('Analytics');
+  await expect(page.locator('#main h1')).toHaveText('Analytics');
   for (const nested of [true, false]) {
     const sheet = await openYou(page);
     await sheet.getByRole('link', { name: /^Backup & sync/ }).click();
     await expect(sheet).toBeHidden();
     if (nested) await page.getByRole('link', { name: /^Google Sheets & Drive/ }).click();
-    await expect(page.locator('h1')).toHaveText(nested ? 'Google Sheets & Drive' : 'Backup & sync');
+    await expect(page.locator('#main h1')).toHaveText(nested ? 'Google Sheets & Drive' : 'Backup & sync');
     await page.getByRole('button', { name: 'Close details' }).click();
-    await expect(page.locator('h1')).toHaveText('Analytics');
+    await expect(page.locator('#main h1')).toHaveText('Analytics');
     await slid(page);
     await expect(sheet).toBeHidden();
   }
