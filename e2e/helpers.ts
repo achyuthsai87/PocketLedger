@@ -83,6 +83,9 @@ export async function openYou(page: Page) {
 // Navigation appears after the first account. The sample loader sets onboarded
 // only after writing the final statement and payment.
 export async function exploreSample(page: Page) {
+  // Some tests serve the app from another origin or context, where the default storage state does
+  // not mark the first-launch tour as seen.
+  await page.addInitScript(() => localStorage.setItem('pl-tour', 'done'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
   await expect.poll(() => page.evaluate(() => new Promise<boolean>((resolve, reject) => {

@@ -55,6 +55,7 @@ async function rejectWrite(button: RegExp, confirmation?: string, message = fail
 }
 
 it('does not persist a personal currency before the first account is saved', async () => {
+  localStorage.setItem('pl-tour', 'done'); // setup itself, not the first-launch tour
   mount(<Onboarding />);
   fireEvent.click(await screen.findByRole('radio', { name: /One currency/ }));
   const select = screen.getByRole('combobox');

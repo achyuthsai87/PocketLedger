@@ -1,0 +1,43 @@
+import { expect, test } from '@playwright/test';
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+// The first launch shows the optional tour; Skip and Get started both lead to setup, once per device.
+test('the first-launch tour walks through, keeps the name and hands over to setup', async ({ page }) => {
+  await page.goto('/');
+  const tour = page.getByRole('region', { name: 'PocketLedger tour' });
+  await expect(tour.getByRole('heading', { name: 'Welcome to PocketLedger' })).toBeVisible();
+  await expect(tour.getByRole('button', { name: 'Back' })).toBeHidden();
+  await tour.getByRole('button', { name: 'Take the tour' }).click();
+  // Screens other than the current one are inert; type once the name screen has settled.
+  await expect(tour.locator('section.active #tour-name')).toBeVisible();
+  await tour.locator('#tour-name').fill('Sai');
+  await tour.getByRole('button', { name: 'Continue' }).click();
+  await expect(tour.getByRole('heading', { name: 'Why PocketLedger?' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Continue' }).click();
+  await expect(tour.getByRole('heading', { name: 'Sai, what can you spend before payday?' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Back' }).click();
+  await expect(tour.getByRole('heading', { name: 'Why PocketLedger?' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Go to screen 10' }).click();
+  await expect(tour.getByRole('heading', { name: 'Sync and protect your records' })).toBeVisible();
+  await expect(tour.getByRole('button', { name: 'Skip' })).toHaveCount(0);
+  await tour.getByRole('button', { name: 'Get started' }).click();
+  await expect(tour).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: /One currency/ })).toBeVisible();
+  // The name went to Settings, and the tour does not come back on reload.
+  await expect.poll(() => page.evaluate(() => new Promise<string | undefined>((resolve) => {
+    const open = indexedDB.open('pocketledger');
+    open.onsuccess = () => {
+      const get = open.result.transaction('settings').objectStore('settings').get('app');
+      get.onsuccess = () => { resolve(get.result?.ownerName); open.result.close(); };
+    };
+  }))).toBe('Sai');
+  await page.reload();
+  await expect(page.getByRole('radio', { name: /One currency/ })).toBeVisible();
+  await expect(tour).toHaveCount(0);
+  // Setup offers it again.
+  await page.getByRole('button', { name: 'Take the tour' }).click();
+  await expect(tour.getByRole('button', { name: 'Skip' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Skip' }).click();
+  await expect(tour).toHaveCount(0);
+});
