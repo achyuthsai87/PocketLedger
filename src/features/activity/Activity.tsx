@@ -160,7 +160,7 @@ export function Activity() {
           {([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-good'], ['Moved', totals.movedMinor, 'text-transfer']] as const).map(([label, v, cls]) => (
             <div key={label} className="relative z-[1] flex min-w-0 flex-col border-line [&+&]:border-l">
               <dt className="text-[12px] text-hero-muted">{together ? totals.currency + ' · ' : ''}{label}</dt>
-              <dd className={`text-[17px] leading-tight [overflow-wrap:anywhere] font-bold ${cls}`}>{fmt.money(v, totals.currency)}</dd>
+              <dd className={`whitespace-nowrap leading-tight font-bold ${cls}`} style={{ fontSize: 'min(calc(17px * var(--ts, 1)), 4.4vw)' }}>{fmt.money(v, totals.currency)}</dd>
             </div>
           ))}
         </dl>

@@ -7,6 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 import pkg from './package.json' with { type: 'json' };
+import { scaleFontSizes } from './src/app/textScaleCss';
 
 /**
  * A Content-Security-Policy for the built app: its own files, the inline startup scripts in
@@ -43,6 +44,26 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+/**
+ * Text follows the iPhone's Display & Text Size setting. Every literal font size in the built CSS
+ * (Tailwind's classes, the type tokens and component styles) is multiplied by --ts, which
+ * src/app/textScale.ts sets from iOS's body text size (1 everywhere else). Amounts that already
+ * fit themselves to the width (the large hero figures) are left alone. Built only: the dev server
+ * shows the default size.
+ */
+function textScale(): Plugin {
+  return {
+    name: 'pocketledger-text-scale',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type === 'asset' && file.fileName.endsWith('.css') && typeof file.source === 'string') file.source = scaleFontSizes(file.source);
+      }
+    },
+  };
+}
+
 // base './' keeps every asset path relative, so the same build works on
 // GitHub Pages under any repository name and in a local preview.
 export default defineConfig({
@@ -54,6 +75,7 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 700 },
   plugins: [
     contentSecurityPolicy(),
+    textScale(),
     react(),
     tailwindcss(),
     VitePWA({

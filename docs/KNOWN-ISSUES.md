@@ -9,7 +9,7 @@ Kept up to date as work continues. Last updated for v0.54.11.
 3. **Interest is an estimate (APR / 12).** The grace period is recognised (last bill paid in full on time), but the issuer's daily-balance method and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in Privacy & about.
-6. **Text size.** The app uses fixed iOS text sizes and does not yet follow the iPhone's Display & Text Size setting.
+6. **Text size is capped.** Text follows the iPhone's Display & Text Size up to 135% (the largest standard size); the larger accessibility sizes stop there so screens still fit. Only checked in a desktop browser at that scale; check on the phone.
 7. **iPhone tests run in a slow simulator.** GitHub runs the iPhone tests in software-rendered WebKit, where a slide takes about half a second to start. Tests wait for slides and time the app inside the page; a failure that passes on a re-run is still worth a look.
 8. **Main bundle size.** The main script is about 1 MB (320 KB compressed) because every screen is loaded up front, so opening a screen never waits on the network. The service worker caches it after the first visit; charts and PDF export load on demand.
 
