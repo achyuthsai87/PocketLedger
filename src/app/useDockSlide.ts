@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, type PointerEvent, type MouseEvent } from 'react';
 
 type DockPointer = PointerEvent<HTMLElement>;
 
@@ -7,33 +7,50 @@ type DockPointer = PointerEvent<HTMLElement>;
 export function useDockSlide() {
   const gesture = useRef<{
     id: number; start: number; y: number; left: number; width: number;
+    tabs: { link: HTMLAnchorElement; rect: DOMRect }[];
+    target?: HTMLAnchorElement; preview?: HTMLAnchorElement;
+    frame?: number; x: number;
     sliding: boolean; cancelled: boolean;
   } | null>(null);
   const suppressClick = useRef(false);
 
+  useEffect(() => () => {
+    const pending = gesture.current?.frame;
+    if (pending !== undefined) cancelAnimationFrame(pending);
+  }, []);
+
   function move(event: DockPointer) {
     const g = gesture.current;
     if (!g || g.id !== event.pointerId || g.cancelled) return;
+    const dock = event.currentTarget;
     const dx = Math.abs(event.clientX - g.start);
     const dy = Math.abs(event.clientY - g.y);
     if (!g.sliding) {
       if (Math.max(dx, dy) < 7) return;
       suppressClick.current = true;
+      dock.removeAttribute('data-pressed');
       if (dy > dx) { g.cancelled = true; return; }
       g.sliding = true;
-      event.currentTarget.setAttribute('data-sliding', '');
     }
-    const dock = event.currentTarget;
-    const x = Math.min(4, Math.max(0, (event.clientX - g.left) / g.width));
-    dock.style.setProperty('--slide', x * 100 + '%');
-    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLAnchorElement>('.dock-tab');
-    const link = target && dock.contains(target) ? target : null;
-    const previous = dock.querySelector('[data-preview]');
-    if (previous !== link) {
-      previous?.removeAttribute('data-preview');
-      link?.setAttribute('data-preview', '');
-    }
-    return link;
+    const { clientX, clientY } = event;
+    const target = g.tabs.find(({ rect }) =>
+      clientX >= rect.left && clientX < rect.right && clientY >= rect.top && clientY < rect.bottom
+    )?.link;
+    // Resolve release synchronously even if the last frame hasn't painted.
+    if (event.type === 'pointerup') return target;
+    g.x = Math.min(4, Math.max(0, (clientX - g.left) / g.width));
+    g.target = target;
+    if (g.frame !== undefined) return;
+    g.frame = requestAnimationFrame(() => {
+      g.frame = undefined;
+      if (!dock.hasAttribute('data-sliding')) dock.setAttribute('data-sliding', '');
+      dock.style.setProperty('--slide', g.x * 100 + '%');
+      if (g.preview !== g.target) {
+        g.preview?.removeAttribute('data-preview');
+        g.target?.setAttribute('data-preview', '');
+        g.preview = g.target;
+      }
+    });
   }
 
   function finish(event: DockPointer) {
@@ -42,9 +59,12 @@ export function useDockSlide() {
     const link = event.type === 'pointerup' ? move(event) : null;
     gesture.current = null;
     const dock = event.currentTarget;
+    if (g.frame !== undefined) cancelAnimationFrame(g.frame);
+    dock.removeAttribute('data-pressed');
+    dock.style.removeProperty('--press-offset');
     dock.removeAttribute('data-sliding');
     dock.style.removeProperty('--slide');
-    dock.querySelector('[data-preview]')?.removeAttribute('data-preview');
+    g.preview?.removeAttribute('data-preview');
     if (link && !link.hasAttribute('aria-current')) link.click();
   }
 
@@ -54,10 +74,16 @@ export function useDockSlide() {
       suppressClick.current = false;
       const source = (event.target as Element).closest<HTMLAnchorElement>('.dock-tab');
       if (!source || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      const first = event.currentTarget.querySelector('.dock-tab')!.getBoundingClientRect();
+      const dock = event.currentTarget;
+      const tabs = Array.from(dock.querySelectorAll<HTMLAnchorElement>('.dock-tab'),
+        link => ({ link, rect: link.getBoundingClientRect() }));
+      const first = tabs[0]!.rect;
+      const index = Array.from(dock.children).indexOf(source);
+      dock.style.setProperty('--press-offset', index * 100 + '%');
+      dock.setAttribute('data-pressed', '');
       source.setPointerCapture(event.pointerId);
       gesture.current = { id: event.pointerId, start: event.clientX, y: event.clientY,
-        left: first.left + first.width / 2, width: first.width, sliding: false, cancelled: false };
+        tabs, x: index, left: first.left + first.width / 2, width: first.width, sliding: false, cancelled: false };
     },
     onPointerMove: move,
     onPointerUp: finish,

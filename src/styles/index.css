@@ -159,7 +159,7 @@
 /* Installed iOS app: overlays, the tab bar and toasts are placed from the top by 100vh, never from
    the window's bottom, which iOS moves between two heights. */
 :root[data-ios-app] .fixed.inset-0 { bottom: auto; height: var(--app-h); }
-:root[data-ios-app] .dock { bottom: auto !important; top: calc(var(--app-h) - 70px - max(14px, env(safe-area-inset-bottom) - 6px)); }
+:root[data-ios-app] .dock { bottom: auto !important; top: calc(var(--app-h) - var(--dock-height) - max(14px, env(safe-area-inset-bottom) - 6px)); }
 :root[data-ios-app] .toaster { bottom: auto !important; top: calc(var(--app-h) - env(safe-area-inset-bottom) - 112px); transform: translateY(-100%); }
 #main { padding-top: var(--safe-top); }
 .app-frame > nav { padding-top: calc(1rem + var(--safe-top)); }
@@ -225,6 +225,8 @@
 
 /* Keep one moving surface behind the four links and the independent add button. */
 .dock {
+  --dock-height: 62px;
+  height: var(--dock-height);
   isolation: isolate;
   background: var(--card);
   box-shadow: var(--tab-shadow), inset 0 0 0 1px rgb(255 255 255 / 22%);
@@ -247,7 +249,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 58px;
+  height: calc(var(--dock-height) - 10px);
   gap: 3px;
   border-radius: 30px;
   font-size: clamp(11px, 3.1vw, 12px);
@@ -260,21 +262,30 @@
 .dock-tab[aria-current] svg { transform: scale(1.06); }
 @supports selector(:has(*)) {
   .dock-tab[aria-current] { background: transparent; }
-  .dock:has([aria-current])::before, .dock[data-sliding]::before {
+  .dock:has([aria-current])::before, .dock[data-pressed]::before, .dock[data-sliding]::before {
     content: '';
     position: absolute;
-    inset: 6px auto 6px 6px;
+    inset: 5px auto 5px 6px;
     width: calc((100% - 12px) / 5);
     border-radius: 30px;
     background: var(--selection);
     box-shadow: inset 0 1px 1px rgb(255 255 255 / 35%);
     transform: translateX(var(--offset, 0%));
-    transition: transform 340ms cubic-bezier(.22,.85,.28,1.08);
+    transition: transform 300ms cubic-bezier(.2,.88,.3,1.1);
     pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .dock[data-pressed]::before {
+      transform: translateX(var(--press-offset)) scale(1.08, 1.04);
+      transition: transform 180ms ease-out 100ms;
+    }
   }
   .dock[data-sliding]::before {
     transform: translateX(var(--slide)) scale(1.08, 1.04);
     transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dock[data-sliding]::before { transform: translateX(var(--slide)); }
   }
   .dock[data-sliding] .dock-tab { color: var(--ink2); font-weight: 500; }
   .dock[data-sliding] .dock-tab svg { transform: none; }
