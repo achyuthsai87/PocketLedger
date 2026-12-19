@@ -33,13 +33,22 @@ function save() {
   }, 400);
 }
 
+let notifyTimer = 0;
+/** Tell the log's readers after the current event, never inside it. A tap on the log's own switch
+ * is itself logged: redrawing during that tap put the switch back before its change arrived, so it
+ * could never be turned off. */
+function notifyLater() {
+  if (notifyTimer) return;
+  notifyTimer = window.setTimeout(() => { notifyTimer = 0; for (const l of listeners) l(); }, 0);
+}
+
 /** Add a line to the log while recording. Cheap no-op otherwise. */
 export function trace(kind: string, detail = '') {
   if (!on) return;
   lines.push(`${stamp()} ${kind.padEnd(10)} ${detail}`);
   if (lines.length > MAX) lines.splice(0, lines.length - MAX);
   save();
-  for (const l of listeners) l();
+  notifyLater();
   noteEvent(kind, detail);
 }
 

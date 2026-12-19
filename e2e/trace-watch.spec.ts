@@ -160,3 +160,16 @@ test('the diagnostic log flags what a person would see go wrong, and nothing els
   await flagged(page, /LOST-PLACE\s+screen #\/settings came back at 0 instead of 400/);
   await ctx.close();
 });
+
+test('the diagnostic log turns off with its own switch, and on again', async ({ page }) => {
+  await exploreSample(page);
+  await page.goto('/#/settings?section=updates');
+  const sw = page.getByRole('switch', { name: 'Record a diagnostic log' });
+  // Tap the visible row, as a person does: the tap is itself logged while recording.
+  const row = page.locator('label').filter({ has: sw });
+  for (const want of [true, false, true, false]) {
+    await row.click();
+    await expect(sw).toBeChecked({ checked: want });
+    expect(await page.evaluate(() => localStorage.getItem('pl-trace'))).toBe(want ? '1' : null);
+  }
+});
