@@ -177,3 +177,31 @@ test('Back from a direct account URL replaces the detail with its list', async (
   await expect(direct).toHaveURL(/#\/accounts$/);
   expect(await direct.evaluate(() => history.length)).toBe(length);
 });
+
+test('switching tabs mid-scroll isolates late movement and saves the last offset', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 600 });
+  await exploreSample(page);
+  await page.getByRole('heading', { name: 'Recent', exact: true }).waitFor();
+  const main = page.locator('#main');
+  const top = () => main.evaluate(el => el.scrollTop);
+  const outgoing = await main.elementHandle();
+  // Switch in the same task, before scroll events can update scroll memory.
+  const saved = await outgoing!.evaluate(el => {
+    el.scrollTop = 180;
+    const y = el.scrollTop;
+    document.querySelector<HTMLAnchorElement>('.dock a[href="#/transactions"]')!.click();
+    return y;
+  });
+  expect(saved).toBeGreaterThan(100);
+  await expect(page.locator('.dock [aria-current]')).toHaveText('Activity');
+  await expect.poll(top).toBe(0);
+  // Model another tick from the old scrolling layer after the switch.
+  expect(await outgoing!.evaluate(el => {
+    el.scrollTop = 320;
+    el.dispatchEvent(new Event('scroll'));
+    return el.isConnected;
+  })).toBe(false);
+  expect(await top()).toBe(0);
+  await page.locator('.dock a').first().click();
+  await expect.poll(async () => Math.abs(await top() - saved)).toBeLessThanOrEqual(1);
+});
