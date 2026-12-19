@@ -25,7 +25,7 @@ function Story({ eyebrow, title, aside, children }: { eyebrow: string; title: Re
         <p className="muted text-[13px] font-semibold">{eyebrow}</p>
         {aside}
       </div>
-      <h2 className="mt-1 text-[18px] font-semibold leading-snug">{title}</h2>
+      <h2 className="mt-1 text-[20px] font-semibold leading-snug">{title}</h2>
       {children}
     </section>
   );
@@ -36,7 +36,7 @@ function HeroStat({ label, value, tone }: { label: string; value: string; tone?:
   return (
     <div className="min-w-0">
       <p className="text-[12px] text-hero-muted">{label}</p>
-      <p className={`tnum text-[15px] leading-tight [overflow-wrap:anywhere] font-semibold ${tone === 'good' ? 'text-[#30d158]' : tone === 'bad' ? 'text-[#ff453a]' : ''}`}>{value}</p>
+      <p className={`tnum text-[15px] leading-tight [overflow-wrap:anywhere] font-semibold ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</p>
     </div>
   );
 }
@@ -75,7 +75,7 @@ function FlowChart({ flow, label, currency: cur }: { currency: string; flow: Mon
             <span className="size-2 shrink-0 rounded-full" style={{ background: b.color }} />
             <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-1 [overflow-wrap:anywhere]">
               <span>{b.name}</span>
-              <span className={`tnum font-semibold ${b.key === 'kept' ? 'text-[#30d158]' : ''}`}>{fmt.money(b.amount, cur)}</span>
+              <span className={`tnum font-semibold ${b.key === 'kept' ? 'text-good' : ''}`}>{fmt.money(b.amount, cur)}</span>
             </span>
           </li>
         ))}
@@ -97,12 +97,12 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
     <section className="hero" aria-labelledby="flow-title">
       <div className="relative z-[1]">
         <p className="text-[13px] font-semibold text-hero-muted">{title}</p>
-        <h2 id="flow-title" className="mt-1 text-[19px] font-semibold leading-snug">
+        <h2 id="flow-title" className="mt-1 text-[20px] font-semibold leading-snug">
           {flow
-            ? <>Of every {fmt.money(hundred, cur, { whole: true })} that came in, you kept <span className="text-[#30d158]">{fmt.money(flow.keptPerHundred * 10 ** currencyExponent(cur), cur, { whole: true })}</span>.</>
+            ? <>Of every {fmt.money(hundred, cur, { whole: true })} that came in, you kept <span className="text-good">{fmt.money(flow.keptPerHundred * 10 ** currencyExponent(cur), cur, { whole: true })}</span>.</>
             : periodHeadline(report, L.today, m)}
         </h2>
-        {flow && <p className="mt-1 text-[14px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
+        {flow && <p className="mt-1 text-[15px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
         {flow && <FlowChart currency={cur} flow={flow} label={name} />}
         {!!s.entryCount && (
           <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line pt-3">
@@ -145,7 +145,7 @@ export function ChangesCard({ report, budgets }: { report: Report; budgets: Budg
             {spendMoves.map((r) => {
               const w = (Math.abs(r.delta) / max) * 50;
               return (
-                <li key={r.id} className="grid min-h-8 grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_64px] items-center gap-2 text-[14px]">
+                <li key={r.id} className="grid min-h-8 grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_64px] items-center gap-2 text-[15px]">
                   <span className="truncate font-medium">{L.categoriesById.get(r.id)?.name ?? 'Uncategorized'}</span>
                   <span className="relative h-2.5" aria-hidden>
                     <span className="absolute inset-y-[-6px] left-1/2 w-px bg-line" />
@@ -287,7 +287,7 @@ export function LongView({ currency }: { currency: string }) {
       <Segmented label="Long view" value={shown} onChange={setMode} options={options} />
       {shown === 'spending' && (
         <>
-          <h2 className="mt-4 text-[18px] font-semibold leading-snug">
+          <h2 className="mt-4 text-[20px] font-semibold leading-snug">
             {pace.typicalSoFarMinor !== null && pace.soFarMinor > 0
               ? `${m(pace.soFarMinor)} spent in ${month} so far, ${pace.soFarMinor > pace.typicalSoFarMinor ? 'more than' : pace.soFarMinor < pace.typicalSoFarMinor ? 'less than' : 'the same as'} the ${m(pace.typicalSoFarMinor)} you usually spend by this point.`
               : 'Net spending, month by month.'}

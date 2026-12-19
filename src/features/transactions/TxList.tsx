@@ -26,7 +26,7 @@ export function categoryLook(L: Pick<Ledger, 'categoriesById'>, item: Pick<Activ
   return cat ? { icon: categoryIcon(cat.iconKey), tone: categoryTone(cat) } : undefined;
 }
 
-export function TxRow({ item }: { item: ActivityItem }) {
+function TxRow({ item }: { item: ActivityItem }) {
   const fmt = useFmt();
   const { openSheet, toast } = useUI();
   const L = useLedger();

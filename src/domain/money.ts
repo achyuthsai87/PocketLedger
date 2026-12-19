@@ -6,7 +6,7 @@
  */
 
 /** ISO 4217 minor-unit exponents for supported currencies. */
-export const CURRENCY_EXPONENTS: Readonly<Record<string, number>> = Object.freeze({
+const CURRENCY_EXPONENTS: Readonly<Record<string, number>> = Object.freeze({
   USD: 2, EUR: 2, GBP: 2, INR: 2, CAD: 2, AUD: 2, NZD: 2, SGD: 2, HKD: 2, CHF: 2,
   CNY: 2, SEK: 2, NOK: 2, DKK: 2, PLN: 2, CZK: 2, HUF: 2, MXN: 2, BRL: 2, ZAR: 2,
   AED: 2, SAR: 2, QAR: 2, ILS: 2, TRY: 2, THB: 2, MYR: 2, PHP: 2, IDR: 2, PKR: 2,
@@ -17,7 +17,7 @@ export const CURRENCY_EXPONENTS: Readonly<Record<string, number>> = Object.freez
 
 export const SUPPORTED_CURRENCIES: readonly string[] = Object.freeze(Object.keys(CURRENCY_EXPONENTS).sort());
 
-export class MoneyError extends Error {
+class MoneyError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'MoneyError';
@@ -38,7 +38,7 @@ export function isMinor(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v);
 }
 
-export function assertMinor(v: unknown, label = 'amount'): asserts v is number {
+function assertMinor(v: unknown, label = 'amount'): asserts v is number {
   if (!isMinor(v)) throw new MoneyError(`${label} must be a whole number of minor units`);
 }
 
@@ -212,12 +212,6 @@ export function allocate(totalMinor: number, weights: readonly number[]): number
     rest -= 1;
   }
   return floors.map((v) => v * sign);
-}
-
-/** Percent as a decimal string with fixed digits, computed from integers. */
-export function ratio(numerator: number, denominator: number): number | null {
-  if (!denominator) return null;
-  return numerator / denominator;
 }
 
 /** APR is stored as integer basis points (24.99% -> 2499) to stay exact. */

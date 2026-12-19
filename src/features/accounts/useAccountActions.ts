@@ -51,7 +51,7 @@ export function useAccountActions() {
 }
 
 /** The warning before a delete that takes entries with it: how many, and every other balance that moves. */
-export function deleteWarning(acc: Account, impact: ReturnType<typeof accountDeleteImpact>, accounts: Map<string, Account>, fmt: ReturnType<typeof useFmt>): string {
+function deleteWarning(acc: Account, impact: ReturnType<typeof accountDeleteImpact>, accounts: Map<string, Account>, fmt: ReturnType<typeof useFmt>): string {
   const n = impact.entries;
   const parts = [`${n} ${n === 1 ? 'entry' : 'entries'} in ${acc.name}${impact.inTrash ? ` (${impact.inTrash} already in Recently deleted)` : ''} will be deleted for good. ${n === 1 ? 'It doesn’t' : 'They don’t'} go to Recently deleted and can’t be undone.`];
   if (impact.others.length) {

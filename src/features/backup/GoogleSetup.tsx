@@ -22,7 +22,7 @@ import type { BackupFile } from '@/data/backup';
 import { downloadBackup, PLAIN_BACKUP_WARNING } from './actions';
 import { useRestore } from './restore';
 
-export const SETUP_GUIDE_URL = 'https://github.com/achyuthsai87/PocketLedger/blob/main/apps-script/README.md';
+const SETUP_GUIDE_URL = 'https://github.com/achyuthsai87/PocketLedger/blob/main/apps-script/README.md';
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
@@ -113,7 +113,7 @@ function NewSecret({ value, onCopied }: { value: string; onCopied?: () => void }
     <div className="flex flex-col gap-2 rounded-2xl border border-line p-3">
       <p className="text-[13px] font-semibold">Your new secret</p>
       {/* Wraps only between groups of four, so no group is split across lines. */}
-      <code className="block rounded-xl bg-chip p-2 font-mono text-[14px] leading-6" aria-label="New secret">{value.split('-').map((g, i) => <Fragment key={i}>{i ? '-' : ''}{g}<wbr /></Fragment>)}</code>
+      <code className="block rounded-xl bg-chip p-2 font-mono text-[15px] leading-6" aria-label="New secret">{value.split('-').map((g, i) => <Fragment key={i}>{i ? '-' : ''}{g}<wbr /></Fragment>)}</code>
       <button type="button" className="btn" onClick={async () => {
         if (await copy(value)) { toast('Secret copied. Save it in your password manager now.'); onCopied?.(); }
         else toast('Couldn’t copy here. Enter the secret in your password manager manually.', { tone: 'error' });

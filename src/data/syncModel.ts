@@ -41,10 +41,9 @@ export const HEADERS: Record<SyncTab, string[]> = {
 };
 
 /** Settings shared between your devices. Theme, motion and similar stay per device. */
-export const SYNCED_SETTINGS = ['ownerName', 'baseCurrency', 'weekStartsOn', 'monthStartDay', 'reminderLeadDays', 'payday', 'cushions'] as const;
-export type SyncedSettings = Pick<Settings, (typeof SYNCED_SETTINGS)[number]>;
+export type SyncedSettings = Pick<Settings, 'ownerName' | 'baseCurrency' | 'weekStartsOn' | 'monthStartDay' | 'reminderLeadDays' | 'payday' | 'cushions'>;
 
-export type Cell = string | number | boolean | null;
+type Cell = string | number | boolean | null;
 
 export interface LocalRecord {
   tab: SyncTab;
@@ -74,7 +73,7 @@ function cyrb53(str: string, seed: number): number {
 }
 
 /** A fast 106-bit fingerprint for change detection (not for security). */
-export function fingerprint(text: string): string {
+function fingerprint(text: string): string {
   return cyrb53(text, 1).toString(16).padStart(14, '0') + cyrb53(text, 2).toString(16).padStart(14, '0');
 }
 
@@ -95,7 +94,7 @@ const num = (minor: number, currency: string) => Number(toDecimalString(minor, c
 const KIND: Record<string, string> = { income: 'Income', expense: 'Expense', transfer: 'Transfer', refund: 'Refund', adjustment: 'Adjustment', opening: 'Opening balance' };
 const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-export function syncedSettingsOf(s: Partial<Settings> | null | undefined): SyncedSettings {
+function syncedSettingsOf(s: Partial<Settings> | null | undefined): SyncedSettings {
   return {
     ownerName: s?.ownerName ?? '',
     baseCurrency: s?.baseCurrency ?? 'USD',

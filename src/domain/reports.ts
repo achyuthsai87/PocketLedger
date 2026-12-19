@@ -152,7 +152,7 @@ export function reportCurrencies(accounts: readonly Account[], base: string): st
 }
 
 /** Currencies that appear on accounts, base currency first. */
-export function currenciesInUse(accounts: readonly Account[], base: string): string[] {
+function currenciesInUse(accounts: readonly Account[], base: string): string[] {
   const set = new Set(accounts.map((a) => a.currencyCode));
   set.delete(base);
   return [base, ...[...set].sort()];

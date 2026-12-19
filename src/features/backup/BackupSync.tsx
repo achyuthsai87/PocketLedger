@@ -102,7 +102,7 @@ function BackupIndex() {
         {row('history', <History className="size-5" aria-hidden />, 'Syncs and backups from the last 7 days')}
         {row('help', <CircleHelp className="size-5" aria-hidden />, 'Step-by-step setup, with the script')}
       </Card>
-      <p className="muted flex gap-2 px-1 text-[14px]"><Lock className="mt-0.5 size-4 flex-none" aria-hidden />Every change is saved on this device first. Backups and the Google Sheet are copies you own, so you can always get your records back.</p>
+      <p className="muted flex gap-2 px-1 text-[15px]"><Lock className="mt-0.5 size-4 flex-none" aria-hidden />Every change is saved on this device first. Backups and the Google Sheet are copies you own, so you can always get your records back.</p>
     </Page>
   );
 }

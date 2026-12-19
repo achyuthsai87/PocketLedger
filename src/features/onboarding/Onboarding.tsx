@@ -42,7 +42,7 @@ export function Onboarding() {
       </div>
       <div className="rounded-[20px] border-2 border-dashed border-chip-line p-4">
         <p className="font-semibold">Optional, any time</p>
-        <p className="muted mt-1 text-[14px]">Already use PocketLedger somewhere else? Bring your records here.</p>
+        <p className="muted mt-1 text-[15px]">Already use PocketLedger somewhere else? Bring your records here.</p>
         <Link to="/backup" className="btn btn-ghost -ml-2 mt-1 min-h-11 justify-start text-accent"><Upload className="size-4" aria-hidden />Restore a backup or connect your Google Sheet</Link>
       </div>
       <div className="flex gap-3 px-1 text-[13px]">

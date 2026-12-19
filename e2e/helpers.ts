@@ -77,6 +77,8 @@ export async function openYou(page: Page) {
   await page.locator('#main [data-avatar]').first().click();
   const sheet = page.getByRole('dialog', { name: 'You' });
   await expect(sheet).toBeVisible();
+  // A person taps a row once the sheet has come up, not while it is still rising.
+  await expect(sheet).toHaveCSS('transform', 'none');
   return sheet;
 }
 

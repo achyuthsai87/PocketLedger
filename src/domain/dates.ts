@@ -9,7 +9,7 @@ export type ISODate = string;
 
 const RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-export function isLeapYear(y: number): boolean {
+function isLeapYear(y: number): boolean {
   return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 }
 
@@ -89,18 +89,6 @@ export function dayOfWeek(iso: ISODate): number {
   return (((toDayNumber(iso) + 4) % 7) + 7) % 7;
 }
 
-export function compareDates(a: ISODate, b: ISODate): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-export function minDate(a: ISODate, b: ISODate): ISODate {
-  return a <= b ? a : b;
-}
-
-export function maxDate(a: ISODate, b: ISODate): ISODate {
-  return a >= b ? a : b;
-}
-
 /** Today's calendar date in the given IANA time zone (device zone if omitted). */
 export function todayIn(timeZone?: string, now: Date = new Date()): ISODate {
   let fmt: Intl.DateTimeFormat;
@@ -119,15 +107,6 @@ export function deviceTimeZone(): string {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   } catch {
     return 'UTC';
-  }
-}
-
-export function isValidTimeZone(tz: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
-  } catch {
-    return false;
   }
 }
 

@@ -36,6 +36,9 @@ export function PushRouter({ children }: { children: ReactNode }) {
   const [h] = useState(() => createHashHistory({ window, v5Compat: true }));
   const [state, setState] = useState<State>(() => ({ action: h.action, location: h.location }));
   const current = useRef(state.location);
+  // Which slide is the latest. A second tap mid-slide starts a new one; the first one finishing
+  // must not clear the direction the new one is still animating with.
+  const slide = useRef(0);
 
   useLayoutEffect(() => h.listen(({ action, location }) => {
     const next = { action, location };
@@ -47,11 +50,12 @@ export function PushRouter({ children }: { children: ReactNode }) {
       return;
     }
     root.dataset.vt = dir;
+    const id = ++slide.current;
     try {
       // Commit synchronously inside the callback. Waiting for a deferred React render stalled the
       // slide on WebKit until the browser gave up; the screens are preloaded, so there is nothing to wait for.
       const t = document.startViewTransition(() => flushSync(() => setState(next)));
-      t.finished.finally(() => { if (root.dataset.vt === dir) delete root.dataset.vt; });
+      t.finished.finally(() => { if (slide.current === id) delete root.dataset.vt; });
     } catch {
       delete root.dataset.vt;
       startTransition(() => setState(next));

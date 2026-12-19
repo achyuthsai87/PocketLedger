@@ -95,11 +95,6 @@ export function categoryLines(lines: readonly Posting[]): Posting[] {
   return lines.filter((l) => l.ledgerKind === 'category');
 }
 
-/** Distinct account ids an entry touches. */
-export function accountIdsOf(lines: readonly Posting[]): string[] {
-  return [...new Set(lines.filter((l) => l.ledgerKind === 'account').map((l) => l.ledgerId))];
-}
-
 export interface TransferParts {
   /** The account money leaves (credited by amount + fee + interest). */
   source: Posting;
@@ -144,7 +139,7 @@ export function entryCurrency(entry: JournalEntry, lines: readonly Posting[]): s
 }
 
 /** The live opening-balance entry of an account, if it has one. */
-export function openingEntryOf(accountId: string, state: Books): { entry: JournalEntry; line: Posting } | null {
+function openingEntryOf(accountId: string, state: Books): { entry: JournalEntry; line: Posting } | null {
   const entries = entriesById(state.entries);
   for (const p of state.postings) {
     if (p.ledgerKind !== 'account' || p.ledgerId !== accountId) continue;
@@ -204,7 +199,7 @@ export function ledgerName(l: Pick<Posting, 'ledgerKind' | 'ledgerId'>, accounts
 /* Checking the books                                                  */
 /* ------------------------------------------------------------------ */
 
-export interface BooksCheck {
+interface BooksCheck {
   currency: string;
   /** Posted, not deleted transactions with a line in this currency. */
   transactions: number;

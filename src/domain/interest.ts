@@ -12,7 +12,7 @@ import { minimumOnly, monthlyInterest, projectPayoff, type PayoffResult } from '
  *   daily estimate   = balance x APR / 365
  */
 
-export const DAYS_PER_YEAR = 365;
+const DAYS_PER_YEAR = 365;
 
 /** About one day's interest on a balance. */
 export function dailyInterest(balanceMinor: number, aprBp: number): number {

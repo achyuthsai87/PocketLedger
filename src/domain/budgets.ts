@@ -73,7 +73,7 @@ export function statusFor(spentMinor: number, amountMinor: number): BudgetStatus
 }
 
 /** Spending a budget counts in a period. Pass `byCategory` to reuse one scan for many budgets. */
-export function budgetSpent(b: Budget, state: ReportState, period: Period, byCategory?: Map<string, number>): number {
+function budgetSpent(b: Budget, state: ReportState, period: Period, byCategory?: Map<string, number>): number {
   if (b.categoryId === null) return periodSummary(state, period, b.currencyCode).spending;
   const map = byCategory ?? spendingByCategory(state, period, b.currencyCode);
   return map.get(b.categoryId) ?? 0;
@@ -182,7 +182,7 @@ export interface BudgetProjection {
 }
 
 /** A single purchase this share of the budget (or more) is treated as a one-off, not as a pace. */
-export const ONE_OFF_SHARE = 0.3;
+const ONE_OFF_SHARE = 0.3;
 
 export interface ProjectionContext {
   state: ReportState;

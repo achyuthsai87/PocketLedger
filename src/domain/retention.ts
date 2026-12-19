@@ -11,7 +11,7 @@ export interface RetentionPolicy {
   weekly: number;
   monthly: number;
 }
-export const DEFAULT_RETENTION: RetentionPolicy = { daily: 30, weekly: 12, monthly: 12 };
+const DEFAULT_RETENTION: RetentionPolicy = { daily: 30, weekly: 12, monthly: 12 };
 
 export interface RetentionPlan {
   keep: string[];
