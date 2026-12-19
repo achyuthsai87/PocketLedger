@@ -1,10 +1,14 @@
 /**
  * Diagnostic log, off unless turned on under Settings → App updates. It records what the app does
  * on this device (taps, history and route changes, sheets, slow frames, the pull-down gesture,
- * errors) so a problem seen only on a real phone can be read back as text. Nothing leaves the
+ * errors) so a problem seen only on a real phone can be read back as text. The detectors in
+ * traceWatch.ts flag what a person sees go wrong: jumps, blinks, flashes, lost scroll places and taps
+ * that do nothing. Nothing leaves the
  * device unless you copy or share the log yourself, and no money amounts, names or notes are kept:
  * a tap records only the label of what was tapped.
  */
+
+import { installWatchers, noteEvent, slowContext } from './traceWatch';
 
 const KEY = 'pl-trace';
 const LOG_KEY = 'pl-trace-log';
@@ -36,6 +40,7 @@ export function trace(kind: string, detail = '') {
   if (lines.length > MAX) lines.splice(0, lines.length - MAX);
   save();
   for (const l of listeners) l();
+  noteEvent(kind, detail);
 }
 
 export const tracing = () => on;
@@ -55,7 +60,7 @@ export function setTracing(value: boolean) {
     else localStorage.removeItem(KEY);
   } catch { /* ignore */ }
   if (value && !on) start();
-  if (!value) on = false;
+  if (!value) { on = false; installWatchers(trace, false); }
   for (const l of listeners) l();
 }
 
@@ -115,7 +120,7 @@ function frame(now: number) {
   if (!on) { framing = false; return; }
   const gap = now - last;
   last = now;
-  if (gap > 50 && document.visibilityState === 'visible') trace('SLOW', `frame took ${gap.toFixed(0)}ms`);
+  if (gap > 50 && document.visibilityState === 'visible') trace('SLOW', `frame took ${gap.toFixed(0)}ms${slowContext()}`);
   requestAnimationFrame(frame);
 }
 function hook() {
@@ -165,6 +170,7 @@ function start() {
   lines.push('');
   header();
   hook();
+  installWatchers(trace, true);
 }
 
 /** Called once at startup: resume recording if it was on (it survives the app being reopened). */

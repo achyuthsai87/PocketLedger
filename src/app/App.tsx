@@ -279,6 +279,16 @@ function Shell() {
     };
   }, []);
   const needsOnboarding = !L.settings.onboarded && L.state.accounts.length === 0 && loc.pathname !== '/backup';
+  // The welcome screen and Home share an address: when setup finishes, Home starts at the top, not
+  // where the welcome screen was scrolled to.
+  const wasOnboarding = useRef(needsOnboarding);
+  useLayoutEffect(() => {
+    if (wasOnboarding.current && !needsOnboarding) {
+      document.getElementById('main')?.scrollTo?.(0, 0);
+      memory.current.record(scrollKey, 0);
+    }
+    wasOnboarding.current = needsOnboarding;
+  }, [needsOnboarding, scrollKey]);
   return (
     <MotionConfig reducedMotion={L.settings.reducedMotion === 'reduce' ? 'always' : 'user'}>
       <AvatarName.Provider value={L.settings.ownerName ?? ''}>

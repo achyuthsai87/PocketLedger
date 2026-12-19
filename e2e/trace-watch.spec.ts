@@ -1,0 +1,131 @@
+import { expect, test, type Page } from '@playwright/test';
+import { exploreSample, openYou } from './helpers';
+
+// The diagnostic log's behaviour detectors: everyday use raises no flags, and each kind of fault a
+// person would see (a blink, a flash, a lost scroll place, a dead or missed tap) is flagged.
+const FLAGS = /JUMP|BLANK|FLASH|LOST-PLACE|DEAD-TAP|MISSED-TAP|COLOUR-FLASH|SCROLL-JANK|STUCK-SCROLL/;
+const flags = (page: Page) => page.evaluate((re) => (JSON.parse(localStorage.getItem('pl-trace-log') ?? '[]') as string[])
+  .filter((l) => new RegExp(re).test(l)), FLAGS.source);
+const logged = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('pl-trace-log') ?? '[]') as string[]);
+const flagged = async (page: Page, re: RegExp) => expect.poll(async () => (await flags(page)).some((l) => re.test(l)), { timeout: 4000 }).toBe(true);
+
+test('the diagnostic log flags what a person would see go wrong, and nothing else', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const ctx = await browser.newContext({ viewport: { width: 402, height: 700 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => localStorage.setItem('pl-trace', '1'));
+  await exploreSample(page);
+  const main = page.locator('#main');
+  const nav = page.getByRole('navigation', { name: 'Main' }).last();
+
+  // Everyday use: tabs, a scrolled screen, You, a Settings page and Back, a sheet opened and closed.
+  for (const tab of ['Activity', 'Analytics', 'Budget', 'Home']) {
+    await nav.getByRole('link', { name: tab }).tap();
+    await page.waitForTimeout(500);
+  }
+  await main.evaluate((el) => { el.scrollTop = 300; });
+  await page.waitForTimeout(300);
+  await nav.getByRole('link', { name: 'Activity' }).tap();
+  await page.waitForTimeout(500);
+  await nav.getByRole('link', { name: 'Home' }).tap();
+  await page.waitForTimeout(500);
+  const you = await openYou(page);
+  await page.waitForTimeout(600);
+  await you.getByRole('link', { name: /^Settings/ }).dispatchEvent('click');
+  await page.waitForTimeout(700);
+  await main.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await page.waitForTimeout(300);
+  await page.getByRole('link', { name: /^App updates/ }).dispatchEvent('click');
+  await page.waitForTimeout(700);
+  await page.goBack();
+  await page.waitForTimeout(800);
+  await page.goBack();
+  await page.waitForTimeout(800);
+  await page.getByRole('dialog', { name: 'You' }).getByRole('button', { name: 'Done' }).tap();
+  await page.waitForTimeout(600);
+  await page.locator('.dock [data-add]').tap();
+  await page.waitForTimeout(600);
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).tap();
+  await page.waitForTimeout(800);
+  // A scroll by hand gets one line: what moved, from where to where, and how smoothly.
+  await nav.getByRole('link', { name: 'Home' }).tap();
+  await page.waitForTimeout(500);
+  await main.evaluate((el) => { el.scrollTop = 0; });
+  await page.waitForTimeout(400);
+  await page.mouse.move(200, 400);
+  for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 50); await page.waitForTimeout(16); }
+  await expect.poll(async () => (await logged(page)).some((l) => /scroll\s+screen #\/ 0 → \d+ \(down \d+\) in \d+ms · finger · worst frame \d+ms/.test(l))).toBe(true);
+  expect(await flags(page)).toEqual([]);
+
+  // A scroll that stutters, and a swipe that moves nothing.
+  await page.evaluate(() => {
+    let n = 0;
+    const block = () => { const t = performance.now(); while (performance.now() - t < 70) { /* busy */ } if (++n < 5) requestAnimationFrame(block); };
+    requestAnimationFrame(block);
+  });
+  for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, -30); await page.waitForTimeout(16); }
+  await flagged(page, /SCROLL-JANK\s+screen #\/ stuttered/);
+  await main.evaluate((el) => { el.scrollTop = 200; });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const m = document.getElementById('main')!;
+    const at = (y: number) => new Touch({ identifier: 1, target: m, clientX: 200, clientY: y });
+    m.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [at(500)], changedTouches: [at(500)] }));
+    setTimeout(() => m.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [at(300)] })), 150);
+  });
+  await flagged(page, /STUCK-SCROLL\s+screen #\/ did not move for a 200px swipe up/);
+
+  // A dialog that shows for a tenth of a second.
+  await page.evaluate(() => {
+    const d = document.createElement('div');
+    d.setAttribute('role', 'dialog');
+    d.setAttribute('aria-label', 'Ghost');
+    document.body.append(d);
+    setTimeout(() => d.remove(), 100);
+  });
+  await flagged(page, /FLASH\s+dialog "Ghost"/);
+
+  // A button that does nothing, and a touch whose tap never arrives.
+  await page.evaluate(() => {
+    const b = document.createElement('button');
+    b.id = 'dead';
+    b.textContent = 'Nothing';
+    b.style.cssText = 'position:fixed;top:200px;left:20px;z-index:99';
+    document.body.append(b);
+  });
+  await page.waitForTimeout(300);
+  await page.locator('#dead').click();
+  await flagged(page, /DEAD-TAP\s+button "Nothing"/);
+  await page.evaluate(() => {
+    const b = document.getElementById('dead')!;
+    b.addEventListener('click', (e) => e.stopImmediatePropagation(), { capture: true });
+    const at = { bubbles: true, pointerType: 'touch', clientX: 30, clientY: 210 };
+    b.dispatchEvent(new PointerEvent('pointerdown', at));
+    b.dispatchEvent(new PointerEvent('pointerup', at));
+  });
+  await flagged(page, /MISSED-TAP\s+button "Nothing"/);
+  await page.evaluate(() => document.getElementById('dead')!.remove());
+
+  // A blink on Back (one frame elsewhere, then back), and a Back that loses the scroll place.
+  await main.evaluate((el) => { el.scrollTop = 0; });
+  await page.getByRole('link', { name: /^Available cash/ }).first().tap();
+  await page.waitForTimeout(700);
+  await page.evaluate(() => addEventListener('popstate', () => {
+    const m = document.getElementById('main')!;
+    requestAnimationFrame(() => { const y = m.scrollTop; m.scrollTop = y + 200; requestAnimationFrame(() => { m.scrollTop = y; }); });
+  }, { once: true }));
+  await page.goBack();
+  await flagged(page, /JUMP\s+.*after route POP/);
+  await page.evaluate(() => { location.hash = '#/settings'; });
+  await page.waitForTimeout(700);
+  await main.evaluate((el) => { el.scrollTop = 400; });
+  await page.waitForTimeout(300);
+  await page.getByRole('link', { name: /^App updates/ }).dispatchEvent('click');
+  await page.waitForTimeout(700);
+  await page.evaluate(() => addEventListener('popstate', () => {
+    setTimeout(() => { document.getElementById('main')!.scrollTop = 0; }, 200);
+  }, { once: true }));
+  await page.goBack();
+  await flagged(page, /LOST-PLACE\s+screen #\/settings came back at 0 instead of 400/);
+  await ctx.close();
+});

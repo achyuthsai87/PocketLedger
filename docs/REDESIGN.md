@@ -49,6 +49,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] Pinned title bar · v0.46.0, decision 76 · Back and actions pinned, compact title on scroll.
 - [x] Back keeps your place · v0.47.0, decision 77 · You and Settings return scrolled where you left them.
 - [x] Chin-gap fix in CSS · v0.48.0, decision 78 · the installed iOS app is sized by 100vh, as in the r/PWA thread.
+- [x] Behaviour log · v0.49.0, decision 80 · the diagnostic log flags jumps, flashes, lost places, dead taps and every scroll.
 - [x] Quality fixes · v0.33.2, decision 64 · One "Add" header link, names wrap instead of truncating, You sheet details wrap, themed checkboxes and radios, grey disabled buttons, "Backup & sync".
 - [x] Flicker · v0.33.1, decision 63 · No fade-in on screens; split screens preloaded so first open never shows "Loading…".
 - [x] Audit · v0.33.0, decision 62 · Date formatter reuse, forecast card bills and later entries, card opening in credit, reopened Add starts empty (back.spec flake), CSP, PDF Unicode font, failed-sync banner test, unused payment calendar removed.
