@@ -17,9 +17,9 @@
   --type-row: 500 16px/1.3 var(--font-sans);
   --type-secondary: 400 13px/1.45 var(--font-sans);
   --bg: #f3f2f6; --card: #fcfbfd; --field: #f6f5f8; --selection: #ece6fa; --selected-ink: #603da7; --ink: #25212e; --ink2: #686273; --line: #e7e5ec; --chip: #e7e5ec;
-  --income: #2f9a6c; --expense: #8f74d6; --transfer: #b07a2a;
+  --income: #248a3d; --expense: #8f74d6; --transfer: #c93400;
   --income-t: #e4f5e8; --expense-t: #ede7fa; --transfer-t: #fff3d6;
-  --bad: #b3261e; --bad-t: #fdecec; --good: #197653; --good-t: #e4f5e8; --warn: #995300; --warn-t: #fff3d6;
+  --bad: #d70015; --bad-t: #fdecec; --good: #248a3d; --good-t: #e4f5e8; --warn: #c93400; --warn-t: #fff3d6;
   --hero: linear-gradient(160deg, #352a47, #4c3d63);
   --btn: #302640; --btn-ink: #ffffff; --focus: #7355bd; --scrim: rgba(0,0,0,.32);
   --accent-t: #ede7fa; --chip-line: #e0dde9; --hero-ink: #ffffff; --hero-muted: #d8cdf3; --hero-track: rgba(255,255,255,.18);
@@ -27,15 +27,17 @@
 }
 [data-theme=dark] {
   color-scheme: dark;
-  --field: #26222f; --selection: #42345e; --selected-ink: #ded0ff;
-  --bg: #131118; --card: #1e1b25; --ink: #f3f1f7; --ink2: #aba5b8; --line: #2c2833; --chip: #2c2833;
-  --income: #6ad3a4; --expense: #b7a2f0; --transfer: #e8b163;
+  /* iOS dark: true black behind everything, neutral grey surfaces (the system's grouped greys), white
+     text, and violet only as the accent, solid with white glyphs. */
+  --field: #1c1c1e; --selection: rgb(255 255 255 / 14%); --selected-ink: #c4a8ff;
+  --bg: #000; --card: #1c1c1e; --ink: #ffffff; --ink2: #98989f; --line: #38383a; --chip: #2c2c2e;
+  --income: #30d158; --expense: #a98bf8; --transfer: #ff9f0a;
   --income-t: #13311a; --expense-t: #2a2347; --transfer-t: #3a2c0d;
-  --bad: #ff8a80; --bad-t: #3a1717; --good: #6ad3a4; --good-t: #13311a; --warn: #e8b163; --warn-t: #3a2c0d;
-  --hero: linear-gradient(160deg, #41345a, #2e2640);
-  --btn: #d8cdf3; --btn-ink: #25212e; --focus: #b7a2f0; --scrim: rgba(0,0,0,.6);
-  --accent-t: #2a2347; --chip-line: #2c2833; --hero-track: rgba(255,255,255,.16);
-  --tab-shadow: 0 0 0 1px #2c2833;
+  --bad: #ff453a; --bad-t: #3a1717; --good: #30d158; --good-t: #13311a; --warn: #ff9f0a; --warn-t: #3a2c0d;
+  --hero: linear-gradient(160deg, #2d2245, #1c1c1e);
+  --btn: #8b63f2; --btn-ink: #ffffff; --focus: #b89cff; --scrim: rgba(0,0,0,.6);
+  --accent-t: rgb(139 99 242 / 22%); --chip-line: #38383a; --hero-track: rgba(255,255,255,.16);
+  --tab-shadow: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 8px 30px rgb(0 0 0 / 50%);
 }
 
 @theme inline {
@@ -52,20 +54,22 @@
 }
 
 /* Category colours (from the Activity and Categories mockups): tile background, icon ink, list dot. */
-.tone-mint { --tone-bg: #e3f2ea; --tone-ink: #197653; --tone-dot: #7cc49b; }
-.tone-rose { --tone-bg: #fbe3ec; --tone-ink: #a8325e; --tone-dot: #f08aa8; }
-.tone-gold { --tone-bg: #fbeedc; --tone-ink: #995300; --tone-dot: #e8a64f; }
-.tone-peach { --tone-bg: #fdebdd; --tone-ink: #a64c14; --tone-dot: #efa66b; }
-.tone-blue { --tone-bg: #e2eefa; --tone-ink: #1f5f99; --tone-dot: #8dbcf0; }
-.tone-violet { --tone-bg: #ede7fa; --tone-ink: #7355bd; --tone-dot: #b9a8f5; }
-.tone-grey { --tone-bg: #ece9f1; --tone-ink: #5a5670; --tone-dot: #d7d2df; }
-[data-theme=dark] .tone-mint { --tone-bg: #173226; --tone-ink: #6ad3a4; }
-[data-theme=dark] .tone-rose { --tone-bg: #3e1e2b; --tone-ink: #f49ab8; }
-[data-theme=dark] .tone-gold { --tone-bg: #3a2c17; --tone-ink: #e8b163; }
-[data-theme=dark] .tone-peach { --tone-bg: #3a2416; --tone-ink: #f2a874; }
-[data-theme=dark] .tone-blue { --tone-bg: #1a2a3b; --tone-ink: #8dbcf0; }
-[data-theme=dark] .tone-violet { --tone-bg: #2e2840; --tone-ink: #b7a2f0; }
-[data-theme=dark] .tone-grey { --tone-bg: #2c2833; --tone-ink: #aba5b8; --tone-dot: #5a5568; }
+.tone-mint { --tone-bg: #e3f2ea; --tone-ink: #197653; --tone-dot: #34c759; }
+.tone-rose { --tone-bg: #fbe3ec; --tone-ink: #a8325e; --tone-dot: #ff2d55; }
+.tone-gold { --tone-bg: #fbeedc; --tone-ink: #995300; --tone-dot: #ffcc00; }
+.tone-peach { --tone-bg: #fdebdd; --tone-ink: #a64c14; --tone-dot: #ff9500; }
+.tone-blue { --tone-bg: #e2eefa; --tone-ink: #1f5f99; --tone-dot: #007aff; }
+.tone-violet { --tone-bg: #ede7fa; --tone-ink: #7355bd; --tone-dot: #af52de; }
+.tone-grey { --tone-bg: #ece9f1; --tone-ink: #5a5670; --tone-dot: #c7c7cc; }
+[data-theme=dark] .tone-mint { --tone-bg: #173226; --tone-ink: #6ad3a4; --tone-dot: #30d158 }
+[data-theme=dark] .tone-rose { --tone-bg: #3e1e2b; --tone-ink: #f49ab8; --tone-dot: #ff375f }
+[data-theme=dark] .tone-gold { --tone-bg: #3a2c17; --tone-ink: #e8b163; --tone-dot: #ffd60a }
+[data-theme=dark] .tone-peach { --tone-bg: #3a2416; --tone-ink: #f2a874; --tone-dot: #ff9f0a }
+[data-theme=dark] .tone-blue { --tone-bg: #1a2a3b; --tone-ink: #8dbcf0; --tone-dot: #0a84ff }
+[data-theme=dark] .tone-violet { --tone-bg: #2e2840; --tone-ink: #b7a2f0; --tone-dot: #bf5af2 }
+/* iOS dark: a sheet is raised one step (#1c1c1e) and its grouped rows sit a step above it (#2c2c2e). */
+[data-theme=dark] [role=dialog]:not([data-full-screen] > *) { --bg: #1c1c1e; --card: #2c2c2e; --line: #48484a; --chip: #3a3a3c; --chip-line: #48484a; }
+[data-theme=dark] .tone-grey { --tone-bg: #2c2c2e; --tone-ink: #98989f; --tone-dot: #636366; }
 
 @layer base {
   html, body, #root { height: 100%; }
@@ -108,14 +112,14 @@
   /* The plum answer card: one per screen at most. A soft gradient and a fine grain tie it to the pearl ground. */
   .hero { position: relative; overflow: hidden; background: var(--hero); color: #fff; border-radius: var(--radius-hero); padding: 22px 20px 20px; box-shadow: 0 8px 24px rgba(48,38,64,.18); }
   .hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .07; background-image: radial-gradient(rgba(255,255,255,.9) .6px, transparent .6px); background-size: 3px 3px; }
-  .hero.short { background: var(--hero-short); outline: 1.5px solid #ff8a80; outline-offset: -1.5px; }
+  .hero.short { background: var(--hero-short); outline: 1.5px solid #ff453a; outline-offset: -1.5px; }
   [data-theme=dark] .hero { box-shadow: none; }
   .hero-amount { font: var(--type-hero); font-size: calc(var(--hero-size, 52px) * var(--fit, 1)); letter-spacing: -.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .hero-amount .cents { font: var(--type-cents); font-size: calc(var(--cents-size, 28px) * var(--fit, 1)); color: var(--hero-muted); letter-spacing: -.02em; }
   .hero-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,.12); color: #fff; white-space: nowrap; }
   .hero-chip::before { content: ''; width: 8px; height: 8px; border-radius: 99px; background: currentColor; }
-  .hero-chip.good::before { background: #6ad3a4; } .hero-chip.warn::before { background: #f2b867; }
-  .hero-chip.bad { background: #ff8a80; color: #4a1c30; } .hero-chip.bad::before { background: #4a1c30; }
+  .hero-chip.good::before { background: #30d158; } .hero-chip.warn::before { background: #ff9f0a; }
+  .hero-chip.bad { background: #ff453a; color: #fff; } .hero-chip.bad::before { background: #fff; }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 15px; font-weight: 600; font-size: 16px; background: var(--chip); color: var(--ink); transition: transform .12s, opacity .15s; }
   .btn:active { transform: scale(.97); }
   .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
@@ -203,7 +207,7 @@
 }
 /* Long-press menus: the row sinks slightly while held, then lifts with a blurred menu beside it. */
 :root { --menu-bg: rgb(250 249 252 / 0.86); --menu-line: rgb(60 50 80 / 0.12); --menu-gap: rgb(60 50 80 / 0.07); --menu-press: rgb(60 50 80 / 0.09); }
-[data-theme=dark] { --menu-bg: rgb(40 36 48 / 0.86); --menu-line: rgb(255 255 255 / 0.1); --menu-gap: rgb(0 0 0 / 0.3); --menu-press: rgb(255 255 255 / 0.08); }
+[data-theme=dark] { --menu-bg: rgb(44 44 46 / 0.86); --menu-line: rgb(255 255 255 / 0.1); --menu-gap: rgb(0 0 0 / 0.3); --menu-press: rgb(255 255 255 / 0.08); }
 .context-menu { background: var(--menu-bg); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); }
 [data-context-menu] { transition: transform 380ms cubic-bezier(.2,.7,.2,1); }
 [data-context-menu][data-pressing] { transform: scale(.975); }
@@ -231,12 +235,20 @@
   background: var(--card);
   box-shadow: var(--tab-shadow), inset 0 0 0 1px rgb(255 255 255 / 22%);
 }
+[data-theme=dark] .dock { box-shadow: var(--tab-shadow);
+}
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media not (prefers-reduced-transparency: reduce) {
     .dock {
       background: color-mix(in srgb, var(--card) 87%, transparent);
       -webkit-backdrop-filter: blur(10px);
       backdrop-filter: blur(10px);
+    }
+    /* Dark: frosted glass like the iOS tab bar, the page blurred through it. */
+    [data-theme=dark] .dock {
+      background: color-mix(in srgb, var(--card) 70%, transparent);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      backdrop-filter: blur(24px) saturate(180%);
     }
   }
 }

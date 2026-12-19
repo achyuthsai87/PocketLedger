@@ -13,7 +13,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addStyleTag({ content: ':root { --safe-top: 62px !important; }' });
     await expect(page.locator('#splash')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const canvas = theme === 'light' ? 'rgb(243, 242, 246)' : 'rgb(19, 17, 24)';
+    const canvas = theme === 'light' ? 'rgb(243, 242, 246)' : 'rgb(0, 0, 0)';
     await expect(page.locator('html')).toHaveCSS('background-color', canvas);
     await expect(page.locator('body')).toHaveCSS('background-color', canvas);
     expect(await page.evaluate(() => getComputedStyle(document.documentElement, '::after').content)).toBe('none');
@@ -41,7 +41,9 @@ for (const theme of ['light', 'dark'] as const) {
     const backdrop = page.locator('[data-entry-backdrop]');
     expect(await backdrop.boundingBox()).toMatchObject({ x: 0, y: 0, width: 402, height: 874 });
     const dimmed = await strip();
-    expect(dimmed.equals(home)).toBe(false);
+    // Dimming pure black (the dark canvas) stays black, so in dark check the scrim itself.
+    if (theme === 'light') expect(dimmed.equals(home)).toBe(false);
+    else await expect(backdrop).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     // Pan only the visual viewport. The dimming must stay attached to the layout viewport.
     await page.evaluate(() => {
       Object.defineProperty(visualViewport!, 'offsetTop', { configurable: true, value: 26 });

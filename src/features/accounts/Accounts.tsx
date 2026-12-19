@@ -171,7 +171,7 @@ function CardFocus({ card }: { card: Account }) {
           {ov.limitMinor !== null && (
             <div>
               <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Card utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ov.utilization === null ? undefined : Math.round(Math.min(Math.max(ov.utilization, 0), 1) * 100)}>
-                <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff8a80]' : level === 'high' ? 'bg-[#f2b867]' : 'bg-white'}`} style={{ width: `${Math.min(Math.max(ov.utilization ?? 0, 0), 1) * 100}%` }} />
+                <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff453a]' : level === 'high' ? 'bg-[#ff9f0a]' : 'bg-white'}`} style={{ width: `${Math.min(Math.max(ov.utilization ?? 0, 0), 1) * 100}%` }} />
               </div>
               <div className="tnum mt-2 flex justify-between gap-2 text-[13px] text-hero-muted">
                 <span>{ov.utilization === null ? '' : `${fmt.pct(ov.utilization)} of your ${m(ov.limitMinor)} limit`}</span>
@@ -249,7 +249,7 @@ export function CreditCards() {
                     </div>
                     <HeroAmount text={fmt.money(Math.max(o.owedMinor, 0), cur)} currency={cur} className="mt-1" />
                     <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Overall credit utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={o.utilization === null ? undefined : Math.round(Math.min(o.utilization, 1) * 100)}>
-                      <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff8a80]' : level === 'high' ? 'bg-[#f2b867]' : 'bg-hero-muted'}`} style={{ width: `${Math.min(o.utilization ?? 0, 1) * 100}%` }} />
+                      <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff453a]' : level === 'high' ? 'bg-[#ff9f0a]' : 'bg-hero-muted'}`} style={{ width: `${Math.min(o.utilization ?? 0, 1) * 100}%` }} />
                     </div>
                     <div className="mt-2 flex justify-between gap-2 text-[12px] text-hero-muted">
                       <span>Overall utilization <strong className="tnum text-white">{o.utilization === null ? 'Unavailable' : fmt.pct(o.utilization)}</strong></span>

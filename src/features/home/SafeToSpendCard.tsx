@@ -42,9 +42,9 @@ function markers(r: SafeToSpend): Marker[] {
 }
 
 const MARK: Record<Marker['kind'], string> = {
-  coming: 'border-[2.5px] border-[#f2b867] bg-[#3f3356]',
-  today: 'bg-[#f2b867]',
-  overdue: 'border-[2.5px] border-[#ff8a80] bg-[#ff8a80]/40',
+  coming: 'border-[2.5px] border-[#ff9f0a] bg-[#3f3356]',
+  today: 'bg-[#ff9f0a]',
+  overdue: 'border-[2.5px] border-[#ff453a] bg-[#ff453a]/40',
 };
 
 function Runway({ r, end, payday }: { r: SafeToSpend; end: string; payday: boolean }) {
@@ -57,8 +57,8 @@ function Runway({ r, end, payday }: { r: SafeToSpend; end: string; payday: boole
         {list.filter((m) => m !== urgent).map((m, i) => (
           <span key={i} className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full ${MARK[m.kind]}`} style={{ left: `${m.at * 100}%` }} />
         ))}
-        <span className="absolute left-0 top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#d8cdf3]" style={urgent ? { background: urgent.kind === 'overdue' ? '#ff8a80' : '#f2b867' } : undefined} />
-        <span className={`absolute left-full top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full ${payday ? 'bg-[#6ad3a4]' : 'border-[2.5px] border-[#d8cdf3] bg-[#4c3d63]'}`} />
+        <span className="absolute left-0 top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#d8cdf3]" style={urgent ? { background: urgent.kind === 'overdue' ? '#ff453a' : '#ff9f0a' } : undefined} />
+        <span className={`absolute left-full top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full ${payday ? 'bg-[#30d158]' : 'border-[2.5px] border-[#d8cdf3] bg-[#4c3d63]'}`} />
       </div>
       <div className="mt-1.5 flex justify-between text-[13px] font-semibold text-white/85">
         <span>{urgent ? (urgent.kind === 'overdue' ? 'Today · overdue' : 'Today · due') : 'Today'}</span>
@@ -120,7 +120,7 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
         <Runway r={r} end={r.payday ? `Payday ${endShort}` : `Month end ${endShort}`} payday={!!r.payday} />
         {line && (
           <p className="mt-3 flex items-start gap-2 text-[14px] text-white/85">
-            <span className={`mt-1 size-3 flex-none rounded-full border-2 ${line.tone === 'bad' ? 'border-[#ff8a80] bg-[#ff8a80]' : 'border-[#f2b867]'}`} aria-hidden />
+            <span className={`mt-1 size-3 flex-none rounded-full border-2 ${line.tone === 'bad' ? 'border-[#ff453a] bg-[#ff453a]' : 'border-[#ff9f0a]'}`} aria-hidden />
             {line.text}
           </p>
         )}

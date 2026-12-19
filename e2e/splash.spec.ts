@@ -266,9 +266,9 @@ test('if the app never arrives, a Reload link appears after a long wait', async 
 
 test('opens in your theme from the first frame; the logo itself never changes colour', async ({ browser }) => {
   const cases = [
-    { scheme: 'light' as const, stored: 'dark', bg: 'rgb(19, 17, 24)' },
+    { scheme: 'light' as const, stored: 'dark', bg: 'rgb(0, 0, 0)' },
     { scheme: 'dark' as const, stored: 'light', bg: 'rgb(243, 242, 246)' },
-    { scheme: 'dark' as const, stored: null, bg: 'rgb(19, 17, 24)' },
+    { scheme: 'dark' as const, stored: null, bg: 'rgb(0, 0, 0)' },
   ];
   const logos: Buffer[] = [];
   for (const c of cases) {
@@ -309,7 +309,7 @@ test('opens in your theme from the first frame; the logo itself never changes co
   const next = await ctx.newPage(); // opening the app again
   await next.addInitScript(watchSplash);
   await next.goto('/');
-  expect((await splashLog(next)).atStart).toEqual({ bg: 'rgb(19, 17, 24)', theme: 'dark', display: 'flex' });
+  expect((await splashLog(next)).atStart).toEqual({ bg: 'rgb(0, 0, 0)', theme: 'dark', display: 'flex' });
   await ctx.close();
 });
 
