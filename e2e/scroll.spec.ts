@@ -13,14 +13,15 @@ async function dismissToasts(page: Page) {
 }
 
 /**
- * Scroll the list so its first account row sits just below the top of the screen. Starting from a
+ * Scroll the list so its first account row sits just below the pinned header. Starting from a
  * row already on screen, the tap needs no scrolling of its own, so "where you were" stays put.
  */
 async function scrollToFirstRow(page: Page) {
   await dismissToasts(page);
   await page.locator('#main a[href^="#/accounts/"]').first().evaluate((a) => {
     const main = document.getElementById('main')!;
-    main.scrollTo(0, main.scrollTop + a.getBoundingClientRect().top - main.getBoundingClientRect().top - 40);
+    const header = main.querySelector('.detail-bar')!.getBoundingClientRect();
+    main.scrollTo(0, main.scrollTop + a.getBoundingClientRect().top - header.bottom - 2);
   });
 }
 

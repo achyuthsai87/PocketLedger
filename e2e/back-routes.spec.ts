@@ -243,7 +243,7 @@ test('fixed detail titles fit between controls above the scrolling page', async 
       const back = el.previousElementSibling!.getBoundingClientRect();
       const action = el.nextElementSibling!.querySelector('button')?.getBoundingClientRect();
       return { left: rect.left - back.right, right: (action?.left ?? innerWidth) - rect.right,
-        fits: el.scrollWidth <= el.clientWidth, backTop: back.top };
+        fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight, backTop: back.top };
     });
     expect(layout.left).toBeGreaterThanOrEqual(7);
     expect(layout.right).toBeGreaterThanOrEqual(7);
@@ -257,6 +257,9 @@ test('fixed detail titles fit between controls above the scrolling page', async 
   await slid(page);
   await checkLayout();
   await page.setViewportSize({ width: 320, height: 490 });
+  await checkLayout();
+  // Exercise wider glyphs even when the local system font fits on one line.
+  await title.evaluate(el => { el.style.letterSpacing = '2px'; });
   await checkLayout();
   await bar.getByRole('button', { name: 'Back to Backup' }).click();
   await expect(page).toHaveURL(/#\/backup$/);

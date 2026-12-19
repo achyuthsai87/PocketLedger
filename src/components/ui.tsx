@@ -97,7 +97,7 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
       {!wide && back && <div className="nav-bar detail-bar fixed inset-x-0 top-0 z-[36] pt-[var(--safe-top)]">
         <div className="detail-row mx-auto grid max-w-3xl items-center gap-2 px-[var(--gutter)]">
           <BackButton back={back} compact />
-          <h1 className="nav-title min-w-0 truncate text-center text-[17px] font-semibold" data-shown>{title}</h1>
+          <h1 className="nav-title min-w-0 line-clamp-2 [overflow-wrap:anywhere] text-center text-[17px] font-semibold" data-shown>{title}</h1>
           <div className="justify-self-end">{action ?? <CloseDetails />}</div>
         </div>
       </div>}
