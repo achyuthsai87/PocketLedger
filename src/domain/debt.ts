@@ -100,7 +100,7 @@ export function paymentsToDebt(accountId: string, state: Books): DebtPayment[] {
 /* Statements                                                          */
 /* ------------------------------------------------------------------ */
 
-export type StatementStatus = 'upcoming' | 'due' | 'partially_paid' | 'paid' | 'overdue';
+export type StatementStatus = 'upcoming' | 'due' | 'partially_paid' | 'paid' | 'overdue' | 'carried';
 
 export const STATEMENT_STATUS_LABEL: Record<StatementStatus, string> = {
   upcoming: 'Upcoming',
@@ -108,6 +108,7 @@ export const STATEMENT_STATUS_LABEL: Record<StatementStatus, string> = {
   partially_paid: 'Partially paid',
   paid: 'Paid',
   overdue: 'Overdue',
+  carried: 'Carried into next bill',
 };
 
 export interface StatementProgress {
@@ -124,14 +125,20 @@ export interface StatementProgress {
 }
 
 /**
- * Status comes only from posted payments explicitly linked to the statement.
- * A zero card balance alone never marks a statement paid. Pass `lines`
- * (from linesByEntry) when checking many statements, to index them once.
+ * Works like a card issuer: a payment pays the latest bill that closed on or before
+ * its date, and once a newer bill closes, an unpaid older one is carried into it
+ * (the newer balance already includes it), so it is never owed twice. Without the
+ * card's statements, only payments linked to this one count. A zero card balance
+ * alone never marks a statement paid. Pass `lines` (from linesByEntry) when
+ * checking many statements, to index them once.
  */
-export function statementProgress(st: CardStatement, state: Books, today: ISODate, leadDays: number, lines: Map<string, Posting[]> = linesByEntry(state.postings)): StatementProgress {
+export function statementProgress(st: CardStatement, state: Books & { statements?: readonly CardStatement[] }, today: ISODate, leadDays: number, lines: Map<string, Posting[]> = linesByEntry(state.postings)): StatementProgress {
   const payments: DebtPayment[] = [];
+  const cardStatements = state.statements?.filter((s) => s.accountId === st.accountId) ?? [];
+  const nextClose = cardStatements.reduce<ISODate | null>((m, s) => (s.statementDate > st.statementDate && (!m || s.statementDate < m) ? s.statementDate : m), null);
+  const pays = (e: JournalEntry) => (state.statements ? e.date >= st.statementDate && (!nextClose || e.date < nextClose) : e.statementId === st.id);
   for (const e of state.entries) {
-    if (e.statementId !== st.id || !isCounted(e) || e.date > today) continue;
+    if (!isCounted(e) || e.date > today || !pays(e)) continue;
     const p = paymentTo(st.accountId, e, lines.get(e.id) ?? []);
     if (p) payments.push(p);
   }
@@ -143,6 +150,7 @@ export function statementProgress(st: CardStatement, state: Books, today: ISODat
   const daysUntilDue = diffDays(today, st.dueDate);
   let status: StatementStatus;
   if (st.statementBalanceMinor <= 0 || paid >= st.statementBalanceMinor) status = 'paid';
+  else if (nextClose && nextClose <= today) status = 'carried';
   else if (daysUntilDue < 0 && paidByDue < st.minimumPaymentMinor) status = 'overdue';
   else if (paid > 0) status = 'partially_paid';
   else if (daysUntilDue <= leadDays) status = 'due';
@@ -283,7 +291,7 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
     const d = a.debt ?? {};
     if (a.accountType === 'credit_card') {
       const progress = statementsFor(a.id, state.statements).map((s) => statementProgress(s, state, today, leadDays, lines));
-      const open = progress.filter((p) => p.status !== 'paid' && !(p.daysUntilDue < 0 && p.remainingMinimumMinor === 0));
+      const open = progress.filter((p) => p.status !== 'paid' && p.status !== 'carried' && !(p.daysUntilDue < 0 && p.remainingMinimumMinor === 0));
       for (const p of open) {
         if (p.statement.dueDate > horizon) continue;
         const minLeft = p.remainingMinimumMinor > 0;

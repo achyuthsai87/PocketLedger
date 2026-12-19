@@ -24,7 +24,7 @@ import { useAccountActions } from './useAccountActions';
 import { cardOverview } from '@/domain/cardOverview';
 import { buildItems } from '@/features/transactions/items';
 
-const STATUS_TONE: Record<StatementStatus, 'good' | 'warn' | 'bad' | 'neutral'> = { paid: 'good', partially_paid: 'warn', due: 'warn', overdue: 'bad', upcoming: 'neutral' };
+const STATUS_TONE: Record<StatementStatus, 'good' | 'warn' | 'bad' | 'neutral'> = { paid: 'good', partially_paid: 'warn', due: 'warn', overdue: 'bad', upcoming: 'neutral', carried: 'neutral' };
 
 export function utilizationTone(u: number | null): 'good' | 'warn' | 'bad' | 'neutral' {
   const level = utilizationLevel(u);
@@ -72,7 +72,7 @@ export function AccountDetail() {
     toast('Balance updated');
   };
 
-  const pay = () => openSheet({ kind: 'entry', init: { mode: 'transfer', toAccountId: acc.id, statementId: statements.find((s) => s.status !== 'paid')?.statement.id } });
+  const pay = () => openSheet({ kind: 'entry', init: { mode: 'transfer', toAccountId: acc.id, statementId: statements.find((s) => s.status !== 'paid' && s.status !== 'carried')?.statement.id } });
   const archive = () => actions.archive(acc);
   const remove = async () => { if (await actions.remove(acc)) nav('/accounts'); };
 

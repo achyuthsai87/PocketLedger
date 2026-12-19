@@ -73,8 +73,6 @@
 /* Safari changes the visual viewport when the keyboard opens. Size the
    compact layout against the sheet's visible host, not the layout viewport. */
 [role=presentation]:has(> [data-entry]) { container: entry / size; }
-[data-entry] #stmt { appearance: none; color: inherit; background: transparent; border: 0; }
-[data-entry] #stmt option { background: var(--card); color: var(--ink); }
 [data-entry] .entry-grid button span { min-width: 0; max-width: 100%; }
 @container entry (max-width: 430px) {
   [data-entry=picker] .entry-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
