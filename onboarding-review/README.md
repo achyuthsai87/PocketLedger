@@ -1,6 +1,6 @@
 # PocketLedger onboarding review
 
-[Interactive prototype](tour.html) · Download the HTML and open it in a browser. It runs offline and follows the device theme. Swipe, use the arrow keys or tap Continue. Try entering a nickname on screen 2 and check the greeting on screen 4. Skip and Get started lead to a preview of the setup handoff. The examples are fictional.
+[Interactive prototype](tour.html) · Download the HTML and open it in a browser. It runs offline and follows the device theme. Swipe, use the arrow keys, or tap Back and Continue. Try entering a nickname on screen 2 and check the greeting on screen 4. Skip and Get started lead to a preview of the setup handoff. The examples are fictional.
 
 ## Review request
 
@@ -24,7 +24,7 @@ Light | Dark
 
 Use a first name or nickname for your Home greeting. You can change it in Settings or leave it blank.
 
-This preview keeps your name only until you close it.
+Saved on this device only.
 
 ## 3. Why PocketLedger?
 
