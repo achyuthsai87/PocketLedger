@@ -4,9 +4,10 @@ import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBu
 import { useBackHistory } from './backDismiss';
 import { AvatarName } from './avatarName';
 import { PreviousRoute, RouteTracker } from './routeHistory';
+import { PushRouter } from './pushRouter';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
-import { HashRouter, NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router';
+import { NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { MotionConfig } from 'motion/react';
 import { downloadBackup } from '@/features/backup/actions';
 import { todayIn } from '@/domain/dates';
@@ -430,9 +431,9 @@ export default function App() {
         <UpdateProvider>
           <LedgerProvider fallback={null}>
             <SyncProvider>
-              <HashRouter>
+              <PushRouter>
                 <Shell />
-              </HashRouter>
+              </PushRouter>
             </SyncProvider>
           </LedgerProvider>
         </UpdateProvider>

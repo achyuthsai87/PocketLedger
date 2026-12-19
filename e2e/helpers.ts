@@ -97,3 +97,19 @@ export async function exploreSample(page: Page) {
     };
   })), { timeout: 30_000 }).toBe(true);
 }
+
+/** Wait for a screen push or pop to finish sliding. While it slides, the page cannot be tapped,
+ * and a picture of it shows the two screens part way. */
+export async function slid(page: Page) {
+  await expect(page.locator('html')).not.toHaveAttribute('data-vt', /.*/);
+}
+
+/** Record each screen slide ('forward' or 'back') from now on; the reader returns and clears them. */
+export async function watchSlides(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = (window as unknown as { slides: string[] }).slides = [];
+    new MutationObserver(() => { const vt = document.documentElement.dataset.vt; if (vt) seen.push(vt); })
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-vt'] });
+  });
+  return () => page.evaluate(() => (window as unknown as { slides: string[] }).slides.splice(0));
+}

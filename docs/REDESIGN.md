@@ -53,6 +53,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] iOS dark theme · v0.50.0, decision 81 · true black, Apple's neutral greys, a solid violet with white glyphs, glass tab bar, raised grey sheets; charts use Apple's system colours in both themes.
 - [x] Log switch fix · v0.50.1, decision 80 · the diagnostic log can be turned off again.
 - [x] Apple look · v0.51.0, decision 82 · plain cards, violet as the only tint, Liquid Glass controls, Settings-style icon squares, Apple-style charts.
+- [x] iOS push and pop · v0.52.0, decision 83 · screens, Settings sections included, slide in from the right over the old one and back out on Back; the tab bar stays put.
 - [x] Quality fixes · v0.33.2, decision 64 · One "Add" header link, names wrap instead of truncating, You sheet details wrap, themed checkboxes and radios, grey disabled buttons, "Backup & sync".
 - [x] Flicker · v0.33.1, decision 63 · No fade-in on screens; split screens preloaded so first open never shows "Loading…".
 - [x] Audit · v0.33.0, decision 62 · Date formatter reuse, forecast card bills and later entries, card opening in credit, reopened Add starts empty (back.spec flake), CSP, PDF Unicode font, failed-sync banner test, unused payment calendar removed.
