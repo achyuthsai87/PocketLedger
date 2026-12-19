@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Book } from '../helpers';
 import { accountBalance, totalsByCurrency } from '@/domain/ledger';
-import { cardSnapshot, chargesForDebt, creditLimitOn, overallUtilization, statementProgress } from '@/domain/debt';
+import { cardSnapshot, chargesForDebt, creditLimitOn, overallUtilization, statementProgress, upcomingPayments } from '@/domain/debt';
 import { validateAccountInput } from '@/domain/validation';
 
 const limits = (...l: [string, number][]) => ({ debt: { creditLimits: l.map(([effectiveDate, limitMinor]) => ({ effectiveDate, limitMinor })) } });
@@ -117,12 +117,30 @@ describe('statements and payments', () => {
 
   it('a zero card balance alone never marks a statement paid', () => {
     const { b, chk, card, st } = setup();
-    b.transfer({ fromAccountId: chk.id, toAccountId: card.id, amountMinor: 150_000, date: '2026-12-15' }); // not linked
+    b.transfer({ fromAccountId: chk.id, toAccountId: card.id, amountMinor: 150_000, date: '2026-11-28' }); // before the bill closed
     expect(accountBalance(card, b.state)).toBe(0);
     const p = status(b, st, '2026-12-16');
     expect(p.status).toBe('upcoming');
     expect(p.paidMinor).toBe(0);
     expect(p.remainingMinor).toBe(120_000);
+  });
+
+  it('a payment pays the latest bill closed before it, linked or not', () => {
+    const { b, chk, card, st } = setup();
+    b.transfer({ fromAccountId: chk.id, toAccountId: card.id, amountMinor: 50_000, date: '2026-12-15' }); // not linked
+    const p = status(b, st, '2026-12-16');
+    expect(p.status).toBe('partially_paid');
+    expect(p.remainingMinor).toBe(70_000);
+  });
+
+  it('an unpaid bill is carried into the next one, so it is never owed twice', () => {
+    const { b, chk, card, st } = setup();
+    const next = b.statement({ accountId: card.id, statementDate: '2027-01-01', statementBalanceMinor: 160_000, minimumPaymentMinor: 6_000, dueDate: '2027-01-26' });
+    b.transfer({ fromAccountId: chk.id, toAccountId: card.id, amountMinor: 30_000, date: '2027-01-05', statementId: st.id }); // late, after the next bill
+    expect(status(b, st, '2027-01-06').status).toBe('carried');
+    expect(status(b, next, '2027-01-06').paidMinor).toBe(30_000);
+    const due = upcomingPayments(b.state, '2027-01-06', 5, 60).filter((r) => r.accountId === card.id);
+    expect(due.map((r) => r.statementId)).toEqual([next.id]);
   });
 
   it('sums interest and fees for one debt, including portions paid with a loan payment', () => {

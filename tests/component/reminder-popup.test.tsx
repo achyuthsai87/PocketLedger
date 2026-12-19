@@ -63,7 +63,8 @@ describe('reminder pop-up', () => {
 
 it('shows a newly overdue bill on foreground and respects acknowledgement for that day', async () => {
   await seed(10);
-  vi.useFakeTimers({ toFake: ['Date'] });
+  // Date keeps moving after the jump: a frozen clock can stall waits on a slow runner.
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
   try {
     const user = userEvent.setup();
     shell();

@@ -118,7 +118,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     const progress = sts.map((s) => statementProgress(s, state, today, settings.reminderLeadDays, lines));
     return { snap, progress };
   }, [f.mode, toAcc, L.balances, today, state, settings.reminderLeadDays]);
-  const linkedProgress = cardHelp?.progress.find((p) => p.statement.id === f.statementId);
+  // A card payment pays the latest bill closed on or before its date, as the issuer applies it.
+  const payingBill = cardHelp?.progress.find((p) => !!displayDate && p.statement.statementDate <= displayDate);
 
   const splitTotal = (() => {
     let s = 0;
@@ -160,7 +161,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         const draft: TransferDraft = {
           fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
           feeMinor: fee.minor, interestMinor: interest.minor, date, status: f.pending ? 'pending' : 'posted',
-          description, notes: f.notes, statementId: to?.accountType === 'credit_card' && f.statementId ? f.statementId : null,
+          description, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
         };
         if (editId) {
           await repo.updateTransfer(db, editId, draft, baseUpdatedAt);
@@ -238,8 +239,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const cardCurrency = toAcc?.currencyCode ?? cur;
   const paymentField = cross ? 'toAmount' : 'amount';
   const shortcuts = [
-    { label: 'Minimum', amount: linkedProgress?.remainingMinimumMinor ?? 0 },
-    { label: 'Statement', amount: linkedProgress?.remainingMinor ?? 0 },
+    { label: 'Minimum', amount: payingBill?.remainingMinimumMinor ?? 0 },
+    { label: 'Statement', amount: payingBill?.remainingMinor ?? 0 },
     { label: 'Full balance', amount: cardHelp?.snap.owedMinor ?? 0 },
   ].filter(x => x.amount > 0);
   const action = editing ? 'Save changes' : f.mode === 'transfer' && isLiabilityDest ? 'Record payment' : `Save ${TITLES[f.mode].toLowerCase()}`;
@@ -322,18 +323,12 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             {acc && toAcc && acc.currencyCode !== toAcc.currencyCode && (
               <MoneyField label={`Amount received in ${toAcc.currencyCode}`} value={f.toAmount} onChange={(v) => set('toAmount', v)} currency={toAcc.currencyCode} error={errors.toAmount} hint="Enter exactly what arrived; the exchange rate is stored with the transfer." />
             )}
-            {cardHelp && cardHelp.progress.length > 0 && (
-              <div className="entry-accent relative rounded-2xl px-3 py-2">
-                <label className="flex items-center gap-2 text-sm font-semibold" htmlFor="stmt"><FileText className="size-4" aria-hidden />Apply to statement</label>
-                <ChevronRight className="pointer-events-none absolute right-3 top-1/2 size-4" aria-hidden />
-                <select id="stmt" className="min-h-11 w-full min-w-0 truncate bg-transparent pr-5 text-base" value={f.statementId} onChange={e => set('statementId', e.target.value)}>
-                  <option value="">Not linked to a statement</option>
-                  {cardHelp.progress.map(p => (
-                    <option key={p.statement.id} value={p.statement.id}>Closed {fmt.date(p.statement.statementDate, 'short')} · {fmt.money(p.remainingMinor, cardCurrency)} left</option>
-                  ))}
-                </select>
-                {linkedProgress && <p className="text-[13px]">{linkedProgress.remainingMinimumMinor ? 'Minimum left ' + fmt.money(linkedProgress.remainingMinimumMinor, cardCurrency) : 'No minimum remaining'} · Due {fmt.date(linkedProgress.statement.dueDate)}</p>}
-                {errors.statementId && <p role="alert" className="text-bad">{errors.statementId}</p>}
+            {payingBill && (
+              <div className="entry-accent flex items-start gap-2 rounded-2xl px-3 py-2.5 text-[15px]">
+                <FileText className="mt-0.5 size-4 flex-none" aria-hidden />
+                <p>{payingBill.status === 'paid'
+                  ? <>Your {fmt.date(payingBill.statement.statementDate, 'short')} bill is paid. This goes toward newer spending.</>
+                  : <>Pays your {fmt.date(payingBill.statement.statementDate, 'short')} bill: {fmt.money(payingBill.remainingMinor, cardCurrency)} left, due {fmt.date(payingBill.statement.dueDate, 'short')}{payingBill.remainingMinimumMinor ? `, minimum ${fmt.money(payingBill.remainingMinimumMinor, cardCurrency)}` : ''}.</>}</p>
               </div>
             )}
             {cardHelp && <p className="muted text-center text-xs">Records a transfer. No money is sent.</p>}

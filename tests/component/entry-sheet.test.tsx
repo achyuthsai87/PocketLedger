@@ -140,7 +140,7 @@ describe('entry pickers', () => {
     expect(await recorded()).toHaveLength(0);
   });
 
-  it('applies a linked card minimum only to the card currency and saves the selected statement', async () => {
+  it('applies the paid bill’s minimum only to the card currency and saves which bill it paid', async () => {
     const db = getDb();
     const card = await repo.createAccount(db, { name: 'Blue', accountType: 'credit_card', currencyCode: 'INR', openingBalanceMinor: -50000, openingDate: '2020-01-01' });
     const statementId = await repo.saveStatement(db, { accountId: card, statementDate: '2026-01-02', statementBalanceMinor: 40000, minimumPaymentMinor: 2500, dueDate: '2026-01-24' });
@@ -151,7 +151,7 @@ describe('entry pickers', () => {
     await user.click(screen.getByRole('button', { name: /^Minimum / }));
     expect(amount).toHaveValue('1.00');
     expect(screen.getByLabelText('Amount received in INR')).toHaveValue('25.00');
-    expect(screen.getByLabelText('Apply to statement')).toHaveValue(statementId);
+    expect(screen.getByText(/^Pays your .* bill/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Record payment/ }));
     await waitFor(async () => expect(await recorded()).toHaveLength(1));
     const [entry] = await recorded();
