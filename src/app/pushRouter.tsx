@@ -1,6 +1,6 @@
-import { startTransition, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { Router, UNSAFE_createHashHistory as createHashHistory, type Location, type NavigationType } from 'react-router';
+import { Router, UNSAFE_createHashHistory as createHashHistory, type Location, NavigationType } from 'react-router';
 
 import { arrowBackRecent } from './routeHistory';
 import { isBackState, TAB_PATHS } from './scrollMemory';
@@ -36,31 +36,70 @@ export function PushRouter({ children }: { children: ReactNode }) {
   const [h] = useState(() => createHashHistory({ window, v5Compat: true }));
   const [state, setState] = useState<State>(() => ({ action: h.action, location: h.location }));
   const current = useRef(state.location);
-  // Which slide is the latest. A second tap mid-slide starts a new one; the first one finishing
-  // must not clear the direction the new one is still animating with.
-  const slide = useRef(0);
-
-  useLayoutEffect(() => h.listen(({ action, location }) => {
-    const next = { action, location };
-    const dir = pushDirection(current.current, location, action);
-    current.current = location;
+  useLayoutEffect(() => {
     const root = document.documentElement;
-    if (!dir || !canSlide()) {
-      startTransition(() => setState(next));
-      return;
-    }
-    root.dataset.vt = dir;
-    const id = ++slide.current;
-    try {
-      // Commit synchronously inside the callback. Waiting for a deferred React render stalled the
-      // slide on WebKit until the browser gave up; the screens are preloaded, so there is nothing to wait for.
-      const t = document.startViewTransition(() => flushSync(() => setState(next)));
-      t.finished.finally(() => { if (slide.current === id) delete root.dataset.vt; });
-    } catch {
+    let revision = 0;
+    let running: ViewTransition | undefined;
+    let timer: number | undefined;
+
+    function interrupt() {
+      ++revision;
+      window.clearTimeout(timer);
+      running?.skipTransition();
+      running = undefined;
       delete root.dataset.vt;
-      startTransition(() => setState(next));
     }
-  }), [h]);
+
+    const unlisten = h.listen(({ action, location }) => {
+      // A menu's history slot is internal. Replacing it adds a new *screen*
+      // to the route trail and keeps its actual parent for the Back arrow.
+      if (action === 'REPLACE' && location.state?.replacesMenu) action = NavigationType.Push;
+      const next = { action, location };
+      const dir = pushDirection(current.current, location, action);
+      current.current = location;
+      // Even an unanimated tab change or system Back supersedes pending
+      // snapshots. A skipped transition still invokes its update callback.
+      interrupt();
+      if (!dir || !canSlide()) {
+        setState(next);
+        return;
+      }
+
+      root.dataset.vt = dir;
+      const id = revision;
+      let committed = false;
+      const commit = () => {
+        if (id !== revision || committed) return;
+        committed = true;
+        flushSync(() => setState(next));
+      };
+      const finish = () => {
+        if (id !== revision) return;
+        window.clearTimeout(timer);
+        running = undefined;
+        delete root.dataset.vt;
+        commit();
+      };
+      try {
+        const transition = document.startViewTransition(commit);
+        running = transition;
+        // Bound snapshot preparation, never the slide itself. Slow captures
+        // fall back to the live screen rather than blocking input for seconds.
+        timer = window.setTimeout(() => {
+          if (revision !== id) return;
+          transition.skipTransition();
+          finish();
+        }, 180);
+        transition.ready.then(() => {
+          if (revision === id) window.clearTimeout(timer);
+        }, finish);
+        transition.finished.then(finish, finish);
+      } catch {
+        finish();
+      }
+    });
+    return () => { unlisten(); interrupt(); };
+  }, [h]);
 
   return (
     <Router location={state.location} navigationType={state.action} navigator={h}>

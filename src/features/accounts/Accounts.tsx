@@ -1,3 +1,4 @@
+import { menuNavigation } from '@/app/backDismiss';
 import { createElement, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Archive, ArchiveRestore, ArrowLeftRight, ChevronRight, Pencil, Trash2, CreditCard, Landmark, Plus, ShoppingBag } from 'lucide-react';
@@ -41,7 +42,7 @@ function AccountRow({ a, tile, note }: { a: Account; tile: string; note: string 
   const actions = useAccountActions();
   const { trigger, menu } = useContextMenu(() => [
     [
-      { label: 'Open', icon: <ChevronRight />, onSelect: () => nav(`/accounts/${a.id}`) },
+      { label: 'Open', icon: <ChevronRight />, onSelect: () => nav(`/accounts/${a.id}`, menuNavigation()) },
       { label: 'Edit', icon: <Pencil />, onSelect: () => openSheet({ kind: 'account', id: a.id }) },
       !a.isArchived && (liability
         ? { label: 'Record payment', icon: <ArrowLeftRight />, onSelect: () => openSheet({ kind: 'entry', init: { mode: 'transfer', toAccountId: a.id } }) }
@@ -49,7 +50,7 @@ function AccountRow({ a, tile, note }: { a: Account; tile: string; note: string 
     ],
     [{ label: a.isArchived ? 'Unarchive' : 'Archive', icon: a.isArchived ? <ArchiveRestore /> : <Archive />, onSelect: () => void actions.archive(a) }],
     [{ label: 'Delete', icon: <Trash2 />, destructive: true, onSelect: () => void actions.remove(a) }],
-  ], { label: `${a.name} options`, onPreview: () => nav(`/accounts/${a.id}`), inset: true });
+  ], { label: `${a.name} options`, onPreview: () => nav(`/accounts/${a.id}`, menuNavigation()), inset: true });
   return (
     <>
     {menu}

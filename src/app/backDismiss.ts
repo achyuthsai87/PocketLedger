@@ -88,28 +88,10 @@ export function useBackDismiss(open: boolean, close: () => void, guarded = false
   }, [open]);
 }
 
-/** True once no layer traversal is in flight and history holds no more layer slots than open layers. */
-function layersSettled() {
-  return expected === null && marker() <= stack.length;
-}
-
-/**
- * Run `fn` once the history slots of closed layers are gone, so a route pushed from inside a sheet
- * lands after the page the sheet was opened on and Back returns there.
- */
-export function afterLayersSettle(fn: () => void, maxMs = 3000) {
-  // Wait for the real history step: iPhone Safari can take far longer than a few frames, and a route
-  // pushed before it lands is then undone by it, sending Back somewhere else. The cap is a last resort.
-  const begun = performance.now();
-  const until = begun + maxMs;
-  const tick = () => {
-    const settled = layersSettled();
-    if (settled || performance.now() >= until) {
-      trace('settle', `${settled ? 'settled' : 'GAVE UP waiting'} after ${(performance.now() - begun).toFixed(0)}ms`);
-      fn();
-    }
-    else requestAnimationFrame(tick);
-  };
-  // Give React a commit to remove the closed layer first.
-  requestAnimationFrame(tick);
+/** A route opened from a menu can replace its temporary Back slot.
+ * The original page is then immediately underneath the new page. */
+export function menuNavigation() {
+  return marker() === 1 && expected === null && stack.length === 1
+    ? { replace: true, state: { replacesMenu: true } }
+    : {};
 }

@@ -6,7 +6,7 @@ type DockPointer = PointerEvent<HTMLElement>;
 // only on release. Pointer capture belongs to the original link so taps still work.
 export function useDockSlide() {
   const gesture = useRef<{
-    id: number; start: number; y: number; left: number; width: number;
+    source: HTMLAnchorElement; id: number; start: number; y: number; left: number; width: number;
     tabs: { link: HTMLAnchorElement; rect: DOMRect }[];
     target?: HTMLAnchorElement; preview?: HTMLAnchorElement;
     frame?: number; x: number;
@@ -29,7 +29,7 @@ export function useDockSlide() {
       if (Math.max(dx, dy) < 7) return;
       suppressClick.current = true;
       dock.removeAttribute('data-pressed');
-      if (dy > dx) { g.cancelled = true; return; }
+      if (dx < dy * 1.4) { g.cancelled = true; return; }
       g.sliding = true;
     }
     const { clientX, clientY } = event;
@@ -56,6 +56,7 @@ export function useDockSlide() {
   function finish(event: DockPointer) {
     const g = gesture.current;
     if (!g || g.id !== event.pointerId) return;
+    if (event.type !== 'pointerup') suppressClick.current = true;
     const link = event.type === 'pointerup' ? move(event) : null;
     gesture.current = null;
     const dock = event.currentTarget;
@@ -65,11 +66,16 @@ export function useDockSlide() {
     dock.removeAttribute('data-sliding');
     dock.style.removeProperty('--slide');
     g.preview?.removeAttribute('data-preview');
-    if (link && !link.hasAttribute('aria-current')) link.click();
+    if (link && link !== g.source && !link.hasAttribute('aria-current')) link.click();
   }
 
   return {
     onPointerDown(event: DockPointer) {
+      if (gesture.current) {
+        gesture.current.cancelled = true;
+        suppressClick.current = true;
+        return;
+      }
       if (!event.isPrimary || event.button !== 0) return;
       suppressClick.current = false;
       const source = (event.target as Element).closest<HTMLAnchorElement>('.dock-tab');
@@ -82,7 +88,7 @@ export function useDockSlide() {
       dock.style.setProperty('--press-offset', index * 100 + '%');
       dock.setAttribute('data-pressed', '');
       source.setPointerCapture(event.pointerId);
-      gesture.current = { id: event.pointerId, start: event.clientX, y: event.clientY,
+      gesture.current = { source, id: event.pointerId, start: event.clientX, y: event.clientY,
         tabs, x: index, left: first.left + first.width / 2, width: first.width, sliding: false, cancelled: false };
     },
     onPointerMove: move,

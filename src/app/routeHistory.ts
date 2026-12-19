@@ -63,7 +63,7 @@ export function RouteTracker({ previousRef }: { previousRef: RefObject<RouteTrai
       const slide = main.animate?.([
         { transform: back ? 'translateX(-28%)' : 'translateX(28%)' },
         { transform: 'none' },
-      ], { duration: 280, easing: 'cubic-bezier(.2,.72,.24,1)' });
+      ], { duration: 390, easing: 'cubic-bezier(.3,.64,.24,1)' });
       return () => slide?.cancel();
     }
   }, [key, pathname, action, previousRef, state]);

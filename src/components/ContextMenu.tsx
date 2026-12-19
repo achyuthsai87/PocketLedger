@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { afterLayersSettle, useBackDismiss } from '@/app/backDismiss';
+import { useBackDismiss } from '@/app/backDismiss';
 import { useModalLayer } from '@/app/modalLayer';
 
 export interface MenuItem {
@@ -92,8 +92,11 @@ export function useContextMenu(build: () => MenuGroups, opts: { label: string; o
   // Mounted only while open or closing: a list of thousands of rows must not carry a portal each.
   const [mounted, setMounted] = useState(false);
   if (open && !mounted) setMounted(true);
+  // Hand the Back slot directly to the next sheet or confirmation in this
+  // commit. Ordinary dismissals still animate through AnimatePresence.
+  const choose = () => { setMounted(false); close(); };
   const menu = mounted ? createPortal(
-    <AnimatePresence onExitComplete={() => setMounted(false)}>{open && <MenuLayer key="menu" open={open} close={close} onPreview={opts.onPreview} />}</AnimatePresence>,
+    <AnimatePresence onExitComplete={() => setMounted(false)}>{open && <MenuLayer key="menu" open={open} close={close} choose={choose} onPreview={opts.onPreview} />}</AnimatePresence>,
     document.body,
   ) : null;
   return { trigger, menu };
@@ -101,7 +104,7 @@ export function useContextMenu(build: () => MenuGroups, opts: { label: string; o
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
-function MenuLayer({ open, close, onPreview }: { open: Open; close: () => void; onPreview?: (() => void) | undefined }) {
+function MenuLayer({ open, close, choose, onPreview }: { open: Open; choose: () => void; close: () => void; onPreview?: (() => void) | undefined }) {
   const panel = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const previewHost = useRef<HTMLDivElement>(null);
@@ -134,10 +137,12 @@ function MenuLayer({ open, close, onPreview }: { open: Open; close: () => void; 
     setPlace({ previewTop, menuTop, left, width, below });
   }, [open]);
 
+  const picked = useRef(false);
   const pick = (item: MenuItem) => {
-    close();
-    // Act once the menu's history slot is gone, so a sheet or a new page lands in the right place.
-    afterLayersSettle(item.onSelect);
+    if (picked.current) return;
+    picked.current = true;
+    choose();
+    item.onSelect();
   };
   const r = open.rect;
   const height = Math.min(r.height, window.innerHeight * 0.4);
