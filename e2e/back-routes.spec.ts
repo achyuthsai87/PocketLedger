@@ -121,6 +121,27 @@ test('You leaves the top edge unchanged when iOS reserves its own status bar', a
   expect((await edge()).equals(before), 'Accounts changed the top edge').toBe(true);
 });
 
+// Read the first uncovered frame, before a slow runner can miss the rise.
+async function watchDockReturn(page: Page) {
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const dock = document.querySelector<HTMLElement>('.dock');
+      if (!dock || document.querySelector('[data-full-screen]')) return;
+      observer.disconnect();
+      const css = getComputedStyle(dock);
+      const offset = new DOMMatrix(css.transform).m42;
+      dock.dataset.firstFrame = Number(css.opacity) < 0.1 && offset > 35 ? 'below' : 'already shown';
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  return async () => {
+    const dock = page.locator('.dock');
+    await expect(dock).toHaveAttribute('data-first-frame', 'below');
+    await expect(dock).toHaveCSS('opacity', '1');
+    await expect(dock).toHaveCSS('transform', 'none');
+  };
+}
+
 test('You follows a pull, cancels short pulls and never takes over a scrolled list', async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   const sheet = await openYou(page);
@@ -149,9 +170,11 @@ test('You follows a pull, cancels short pulls and never takes over a scrolled li
   }
   expect(await pull(0, 60)).toEqual({ captured: true, offset: 60 });
   await expect.poll(async () => (await sheet.boundingBox())?.y).toBe(0);
+  const returned = await watchDockReturn(page);
   expect(await pull(0, 150)).toEqual({ captured: true, offset: 150 });
   await expect(sheet).toBeHidden();
   await expect(page.locator('#main')).not.toHaveAttribute('inert', '');
+  await returned();
   const reopened = await openYou(page);
   await expect(reopened).toHaveCSS('transform', 'none');
   expect(await pull(0, 60, false, 50)).toEqual({ captured: true, offset: 60 });
@@ -311,7 +334,9 @@ test('You keeps the dock hidden through nested screens and restores it on dismis
   await back(page, 'You');
   await expect(you).toBeVisible();
   await expect(dock).toHaveCount(0);
+  const returned = await watchDockReturn(page);
   await you.getByRole('button', { name: 'Done' }).click();
+  await returned();
   await expect(dock).toBeVisible();
   await expect(dock).toHaveCSS('animation-name', 'dock-return');
   await expect(dock).toHaveCSS('opacity', '1');

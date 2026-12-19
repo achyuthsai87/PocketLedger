@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.7 holds the returning dock at its first frame until the full-screen You layer leaves. This keeps its rise and fade visible after dismissal.
 - v0.54.6 replaces the typed billing-cycle and payment-due days on cards with a 1st–31st picker (iOS wheel).
 - v0.54.5 hides the dock throughout You and its nested pages. The dock rises and fades back on return unless motion is reduced. The same pages reached from a main tab retain the dock.
 - v0.54.4 adds Reserve Tier Savings under Cash & bank. It stores an optional savingsTier on a normal savings account and retains all existing savings calculations.
