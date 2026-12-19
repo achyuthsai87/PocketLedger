@@ -18,12 +18,12 @@ test('a cancelled dock gesture cannot activate a tab on release or swallow the n
     const send = (type: string, dx: number, dy: number) => link.dispatchEvent(new PointerEvent(type, {
       bubbles: true, pointerId: 42, isPrimary: true, pointerType: 'touch', clientX: x + dx, clientY: y + dy,
     }));
-    const gestures = [[0, 8], [22, 20], [100, 0]];
+    const gestures = [[0, 8], [22, 20], [100, 0]] as const;
     const results = gestures.map(([dx, dy], i) => {
       send('pointerdown', 0, 0);
-      send('pointermove', dx!, dy!);
-      if (i === 2) send('lostpointercapture', dx!, dy!);
-      send('pointerup', dx!, dy!);
+      send('pointermove', dx, dy);
+      if (i === 2) send('lostpointercapture', dx, dy);
+      send('pointerup', dx, dy);
       return link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     });
     link.setPointerCapture = capture;

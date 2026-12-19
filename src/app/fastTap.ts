@@ -7,7 +7,7 @@ const SLOP = 10;
 const LONG_PRESS_MS = 450;
 
 export function installFastTap() {
-  let down: { link: HTMLAnchorElement; x: number; y: number; id: number; time: number } | undefined;
+  let down: { link: HTMLAnchorElement; x: number; y: number; id: number; time: number; dragged: boolean } | undefined;
   const cancel = () => { down = undefined; };
   addEventListener('touchstart', e => {
     cancel();
@@ -16,13 +16,13 @@ export function installFastTap() {
     const link = e.target.closest<HTMLAnchorElement>('a[href^="#/"]');
     // Dock links have their own pointer capture and cancellation rules.
     if (!link || link.closest('.dock') || link.target || link.hasAttribute('download')) return;
-    down = { link, x: point.clientX, y: point.clientY, id: point.identifier, time: e.timeStamp };
+    down = { link, x: point.clientX, y: point.clientY, id: point.identifier, time: e.timeStamp, dragged: false };
   }, { capture: true, passive: true });
 
   const moved = (point: Touch | undefined) => !down || !point || point.identifier !== down.id ||
     Math.hypot(point.clientX - down.x, point.clientY - down.y) > SLOP;
   addEventListener('touchmove', e => {
-    if (down && (e.touches?.length !== 1 || moved(e.touches?.[0]))) cancel();
+    if (down && (e.touches?.length !== 1 || moved(e.touches?.[0]))) down.dragged = true;
   }, { capture: true, passive: true });
   addEventListener('pointercancel', cancel, true);
   addEventListener('touchcancel', cancel, true);
@@ -35,7 +35,7 @@ export function installFastTap() {
         e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return;
     // Let the long-press menu own the release. Never activate a link
     // that moved away while the finger was still on the screen.
-    if (!valid || e.timeStamp - tap.time >= LONG_PRESS_MS || tap.link.closest('[inert], [data-pulling]') ||
+    if (tap.dragged || !valid || e.timeStamp - tap.time >= LONG_PRESS_MS || tap.link.closest('[inert], [data-pulling]') ||
         !tap.link.contains(document.elementFromPoint(point.clientX, point.clientY))) {
       e.preventDefault();
       return;

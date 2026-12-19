@@ -66,6 +66,13 @@ export function useDockSlide() {
     dock.removeAttribute('data-sliding');
     dock.style.removeProperty('--slide');
     g.preview?.removeAttribute('data-preview');
+    // A clean touch commits on lift. Safari can otherwise wait before
+    // delivering a click. The capture handler discards that extra click.
+    if (event.type === 'pointerup' && event.pointerType === 'touch' && !g.cancelled && !g.sliding) {
+      suppressClick.current = true;
+      if (g.source.contains(document.elementFromPoint(event.clientX, event.clientY))) g.source.click();
+      return;
+    }
     if (link && link !== g.source && !link.hasAttribute('aria-current')) link.click();
   }
 

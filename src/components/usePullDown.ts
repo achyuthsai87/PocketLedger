@@ -28,20 +28,23 @@ export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boole
     };
     const begin = (e: TouchEvent) => {
       reset();
-      if (e.touches.length !== 1 || (body.contains(e.target as Node) && body.scrollTop > 0)) return;
+      if (e.touches?.length !== 1 || (body.contains(e.target as Node) && body.scrollTop > 0)) return;
       start = e.touches[0];
       lastTime = e.timeStamp;
     };
     const move = (e: TouchEvent) => {
       if (!start) return;
-      const point = e.touches[0];
+      const point = e.touches?.[0];
       if (!point || !e.cancelable || e.touches.length !== 1) {
         if (el.hasAttribute('data-pulling')) trace('pull', `dropped mid-drag at ${distance.toFixed(0)}px (${!e.cancelable ? 'iOS took over the scroll' : 'second finger'}): ${path.join(' ')}`);
         return reset();
       }
       const y = point.clientY - start.clientY;
       if (!el.hasAttribute('data-pulling')) {
-        if (y <= 0 || Math.abs(point.clientX - start.clientX) > y) return reset();
+        const x = Math.abs(point.clientX - start.clientX);
+        // A little finger jitter on a control is still a tap.
+        if (Math.max(x, Math.abs(y)) < 6) return;
+        if (y <= 0 || x > y) return reset();
         el.setAttribute('data-pulling', '');
         trace('pull', 'starts');
       }
