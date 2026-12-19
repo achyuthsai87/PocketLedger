@@ -60,7 +60,7 @@ export function DebtOverview() {
           <HeroAmount text={fmt.money(totalDebt, base)} currency={base} />
           <p className="text-[16px] leading-snug text-hero-muted">
             {plan?.debtFreeDate
-              ? <>Debt-free in <strong className="font-semibold text-white">{fmt.date(plan.debtFreeDate, 'month')}</strong> at your current {fmt.money(monthlyMin, base)} a month. About {fmt.money(plan.totalInterestMinor, base)} of interest still to pay.</>
+              ? <>Debt-free in <strong className="font-semibold text-ink">{fmt.date(plan.debtFreeDate, 'month')}</strong> at your current {fmt.money(monthlyMin, base)} a month. About {fmt.money(plan.totalInterestMinor, base)} of interest still to pay.</>
               : plan ? <>At the current minimums these debts aren’t cleared within 50 years. The payoff planner shows what extra payments would do.</>
               : <>Add each debt’s rate and minimum payment to see when you’ll be debt-free.</>}
           </p>
@@ -90,7 +90,7 @@ export function DebtOverview() {
             return (
               <li key={a.id} className="border-t border-line first:border-t-0">
                 <Link to={`/accounts/${a.id}`} className="flex min-h-[72px] items-center gap-3.5 py-2 active:opacity-70">
-                  <span className={`grid size-11 flex-none place-items-center rounded-[14px] ${ACCOUNT_TYPES[a.accountType].cls === 'credit_card' ? 'bg-warn-t text-warn' : 'bg-accent-t text-accent'}`}><Icon className="size-5" aria-hidden /></span>
+                  <span className={`grid size-11 flex-none place-items-center rounded-[14px] ${ACCOUNT_TYPES[a.accountType].cls === 'credit_card' ? 'bg-warn-t text-warn' : 'bg-accent-t text-ink2'}`}><Icon className="size-5" aria-hidden /></span>
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 break-words text-[17px] font-semibold">{a.name}</span>
                     <span className="muted block text-[14px]">{facts}</span>

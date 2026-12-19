@@ -1,14 +1,14 @@
 [data-entry] {
-  --selected: #ece5ff;
-  --selected-ink: #553198;
-  --selected-line: #9776dc;
+  --selected: rgb(118 118 128 / 12%);
+  --selected-ink: var(--ink);
+  --selected-line: var(--btn);
   background: var(--bg);
   max-height: 100%;
 }
 [data-theme=dark] [data-entry] {
-  --selected: rgb(139 99 242 / 24%);
-  --selected-ink: #c4a8ff;
-  --selected-line: #8b63f2;
+  --selected: rgb(118 118 128 / 24%);
+  --selected-ink: var(--ink);
+  --selected-line: var(--btn);
 }
 [data-entry] > :first-child { border: 0; height: 52px; padding-inline: 16px; }
 [data-entry] > :nth-child(2) { padding-block: 6px; }
@@ -82,7 +82,7 @@
 /* Keep the originating screen visible behind the sheet from the first
    frame. The sheet itself stays opaque when it fills the keyboard viewport. */
 [data-entry-backdrop] {
-  background-color: rgb(34 25 51 / 24%);
+  background-color: rgb(0 0 0 / 20%);
   -webkit-backdrop-filter: blur(9px);
   backdrop-filter: blur(9px);
 }

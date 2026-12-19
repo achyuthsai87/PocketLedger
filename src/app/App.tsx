@@ -133,7 +133,7 @@ function ThemeSync() {
       const dark = settings.theme === 'dark' || (settings.theme === 'system' && !!mq?.matches);
       root.dataset.theme = dark ? 'dark' : 'light';
       root.dataset.motion = settings.reducedMotion === 'reduce' ? 'reduce' : 'system';
-      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#000' : '#f3f2f6'));
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#000' : '#f2f2f7'));
       // iOS may lay the app out again after the status bar colour changes: record where things end up.
       if (tracing()) window.setTimeout(() => trace('geometry', geometry()), 700);
     };
@@ -149,7 +149,7 @@ function AddButton({ className = '' }: { className?: string }) {
   const { openSheet } = useUI();
   const { state, settings, base } = useLedger();
   return (
-    <button data-add type="button" className={`grid place-items-center rounded-full bg-btn text-btn-ink transition-transform active:scale-95 ${className}`}
+    <button data-add type="button" className={`glass-tint grid place-items-center rounded-full transition-transform active:scale-95 ${className}`}
       onClick={() => openSheet(state.accounts.some(a => !a.isArchived && (settings.tracking?.mode !== 'separate' || a.currencyCode === base)) ? { kind: 'entry' } : { kind: 'account' })} aria-label="Add a transaction">
       <Plus className="size-7" aria-hidden />
     </button>

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#f3f2f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="PocketLedger — private, offline-first personal finance: accounts, spending, income, transfers, credit cards and debt." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -45,7 +45,7 @@
           root.setAttribute('data-theme', dark ? 'dark' : 'light');
           if (store.getItem('pl-motion') === 'reduce') root.setAttribute('data-motion', 'reduce');
           var metas = document.querySelectorAll('meta[name="theme-color"]');
-          for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#000' : '#f3f2f6');
+          for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#000' : '#f2f2f7');
         } catch (e) {}
       })();
       // Opening the app or coming back to it? The session (this run of the home-screen app, or this
@@ -77,10 +77,10 @@
         pull back along the letter, so the P appears written: the stem, then the bowl.
       */
       /* Paint the whole canvas before the app stylesheet arrives. */
-      :root { --safe-top: env(safe-area-inset-top, 0px); background: var(--bg, #f3f2f6); }
+      :root { --safe-top: env(safe-area-inset-top, 0px); background: var(--bg, #f2f2f7); }
       :root[data-theme=dark] { background: var(--bg, #000); }
       #splash {
-        --s-bg: #f3f2f6; --s-ink: #25212e; --s-ink2: #686273; --s-line: #e7e5ec;
+        --s-bg: #f2f2f7; --s-ink: #1c1c1e; --s-ink2: #6e6e73; --s-line: #e5e5ea;
         position: fixed; inset: 0; z-index: 2147483000;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         background: var(--s-bg); color: var(--s-ink);

@@ -153,7 +153,7 @@ describe('theme before the first paint', () => {
     const root = document.documentElement;
     root.removeAttribute('data-theme');
     root.removeAttribute('data-motion');
-    document.head.innerHTML = '<meta name="theme-color" content="#f3f2f6" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#000" media="(prefers-color-scheme: dark)">';
+    document.head.innerHTML = '<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#000" media="(prefers-color-scheme: dark)">';
     new Function(headScript)();
     return { theme: root.dataset.theme, motion: root.dataset.motion, meta: [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.getAttribute('content')) };
   };
@@ -161,7 +161,7 @@ describe('theme before the first paint', () => {
 
   it('follows your choice in Settings, else the system', () => {
     expect(run({ 'pl-theme': 'dark' }, false)).toEqual({ theme: 'dark', motion: undefined, meta: ['#000', '#000'] });
-    expect(run({ 'pl-theme': 'light' }, true)).toEqual({ theme: 'light', motion: undefined, meta: ['#f3f2f6', '#f3f2f6'] });
+    expect(run({ 'pl-theme': 'light' }, true)).toEqual({ theme: 'light', motion: undefined, meta: ['#f2f2f7', '#f2f2f7'] });
     expect(run({ 'pl-theme': 'system' }, true).theme).toBe('dark');
     expect(run({}, false).theme).toBe('light');
     expect(run({}, true).theme).toBe('dark');

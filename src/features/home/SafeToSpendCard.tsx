@@ -42,7 +42,7 @@ function markers(r: SafeToSpend): Marker[] {
 }
 
 const MARK: Record<Marker['kind'], string> = {
-  coming: 'border-[2.5px] border-[#ff9f0a] bg-[#3f3356]',
+  coming: 'border-[2.5px] border-[#ff9f0a] bg-card',
   today: 'bg-[#ff9f0a]',
   overdue: 'border-[2.5px] border-[#ff453a] bg-[#ff453a]/40',
 };
@@ -57,10 +57,10 @@ function Runway({ r, end, payday }: { r: SafeToSpend; end: string; payday: boole
         {list.filter((m) => m !== urgent).map((m, i) => (
           <span key={i} className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full ${MARK[m.kind]}`} style={{ left: `${m.at * 100}%` }} />
         ))}
-        <span className="absolute left-0 top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#d8cdf3]" style={urgent ? { background: urgent.kind === 'overdue' ? '#ff453a' : '#ff9f0a' } : undefined} />
-        <span className={`absolute left-full top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full ${payday ? 'bg-[#30d158]' : 'border-[2.5px] border-[#d8cdf3] bg-[#4c3d63]'}`} />
+        <span className="absolute left-0 top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-btn" style={urgent ? { background: urgent.kind === 'overdue' ? '#ff453a' : '#ff9f0a' } : undefined} />
+        <span className={`absolute left-full top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full ${payday ? 'bg-[#30d158]' : 'border-[2.5px] border-btn bg-card'}`} />
       </div>
-      <div className="mt-1.5 flex justify-between text-[13px] font-semibold text-white/85">
+      <div className="mt-1.5 flex justify-between text-[13px] font-semibold text-ink">
         <span>{urgent ? (urgent.kind === 'overdue' ? 'Today · overdue' : 'Today · due') : 'Today'}</span>
         <span>{end}</span>
       </div>
@@ -86,7 +86,7 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
       <div className="relative z-[1]">
         <h2 id="sts-title" className="text-[17px] font-semibold">Safe to spend</h2>
         <p className="mt-2 text-[15px]">Add a checking or cash account in {r.currency} to see what’s available after bills. Savings and credit limits are excluded.</p>
-        <Link className="mt-3 inline-flex min-h-11 items-center rounded-full bg-white/15 px-4 text-sm font-semibold" to="/accounts">Manage accounts</Link>
+        <Link className="mt-3 inline-flex min-h-11 items-center rounded-full bg-chip px-4 text-sm font-semibold" to="/accounts">Manage accounts</Link>
       </div>
     </section>
   );
@@ -103,29 +103,29 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
     <section className={`hero ${short ? 'short' : ''}`} aria-labelledby="sts-title">
       <div className="relative z-[1]">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="sts-title" className="text-[17px] font-semibold text-white/90">Safe to spend</h2>
+          <h2 id="sts-title" className="text-[17px] font-semibold text-ink">Safe to spend</h2>
           {short ? <span className="hero-chip bad">Short</span>
             : cushion ? <span className="hero-chip warn">Using cushion</span>
             : overdue ? <span className="hero-chip bad">{overdue} overdue</span>
               : <span className="hero-chip good">On track</span>}
         </div>
-        <HeroAmount text={amount} currency={r.currency} className="mt-3 text-white" />
-        <p className="mt-3 text-[17px] text-white/85">
+        <HeroAmount text={amount} currency={r.currency} className="mt-3 text-ink" />
+        <p className="mt-3 text-[17px] text-ink">
           {short
             ? <>Planned payments before {until} are more than your checking and cash.</>
             : cushion
               ? <>Payments before {until} need {m(r.shortfallMinor)} of your {m(r.cushionMinor)} cushion.</>
-              : <>About <strong className="font-semibold text-white">{m(r.perDayMinor)} a day</strong> until {until}</>}
+              : <>About <strong className="font-semibold text-ink">{m(r.perDayMinor)} a day</strong> until {until}</>}
         </p>
         <Runway r={r} end={r.payday ? `Payday ${endShort}` : `Month end ${endShort}`} payday={!!r.payday} />
         {line && (
-          <p className="mt-3 flex items-start gap-2 text-[14px] text-white/85">
+          <p className="mt-3 flex items-start gap-2 text-[14px] text-ink">
             <span className={`mt-1 size-3 flex-none rounded-full border-2 ${line.tone === 'bad' ? 'border-[#ff453a] bg-[#ff453a]' : 'border-[#ff9f0a]'}`} aria-hidden />
             {line.text}
           </p>
         )}
         <button type="button" aria-expanded={open} aria-controls="sts-working" onClick={() => setOpen((v) => !v)}
-          className="mt-4 flex min-h-11 w-full items-center justify-between border-t border-white/15 pt-3 text-left text-[17px] font-medium text-white/90">
+          className="mt-4 flex min-h-11 w-full items-center justify-between border-t border-line pt-3 text-left text-[17px] font-medium text-ink">
           How it’s calculated<ChevronDown className={`size-5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
         </button>
         {open && <Working r={r} m={m} short={short} />}
@@ -138,21 +138,21 @@ function Working({ r, m, short }: { r: SafeToSpend; m: (n: number) => string; sh
   const later = r.commitments.filter((c) => c.afterPayday);
   const fmt = useFmt();
   return (
-    <div id="sts-working" className="pt-2 text-[14px] text-white/85">
+    <div id="sts-working" className="pt-2 text-[14px] text-ink">
       <dl className="tnum space-y-1.5">
         <div className="flex justify-between gap-3"><dt>Checking and cash</dt><dd>{m(r.spendableMinor)}</dd></div>
         {r.lines.map((l) => (
           <div key={l.key}>
             <div className="flex justify-between gap-3"><dt>− {l.label}</dt><dd>{m(l.amountMinor)}</dd></div>
             {l.items.length > 0 && (
-              <ul className="ml-3 text-[13px] text-white/70">
+              <ul className="ml-3 text-[13px] text-ink2">
                 {l.items.slice(0, 6).map((it, i) => <li key={i} className="flex justify-between gap-3"><span className="truncate">{it.label}{it.date ? ` · ${fmt.date(it.date, 'short')}` : ''}</span><span>{it.amountMinor === null ? 'amount unknown' : m(it.amountMinor)}</span></li>)}
                 {l.items.length > 6 && <li>and {l.items.length - 6} more</li>}
               </ul>
             )}
           </div>
         ))}
-        <div className="flex justify-between gap-3 border-t border-white/15 pt-1.5 font-semibold text-white"><dt>= Safe to spend{r.payday ? ` until payday, ${fmt.date(r.payday, 'short')}` : ''}</dt><dd>{r.restOfMonthMinor < 0 ? `−${m(-r.restOfMonthMinor)}` : m(r.restOfMonthMinor)}</dd></div>
+        <div className="flex justify-between gap-3 border-t border-line pt-1.5 font-semibold text-ink"><dt>= Safe to spend{r.payday ? ` until payday, ${fmt.date(r.payday, 'short')}` : ''}</dt><dd>{r.restOfMonthMinor < 0 ? `−${m(-r.restOfMonthMinor)}` : m(r.restOfMonthMinor)}</dd></div>
       </dl>
       {!short && r.discretionaryBudgetMinor > 0 && (
         <p className="mt-3 text-[13px]">
@@ -162,12 +162,12 @@ function Working({ r, m, short }: { r: SafeToSpend; m: (n: number) => string; sh
       {later.length > 0 && (
         <p className="mt-3 text-[13px]">After payday, not held back now: {later.slice(0, 4).map((c) => `${c.label} ${c.amountMinor === null ? '' : m(c.amountMinor) + ' '}on ${fmt.date(c.date, 'short')}`).join(', ')}{later.length > 4 ? ` and ${later.length - 4} more` : ''}.</p>
       )}
-      <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-white/70">
+      <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-ink2">
         {r.payday ? <li>Runs to your next payday. Payments due on payday itself are held back, because the pay may come later that day. Your pay is never counted before you record it.</li> : <li>Runs to the end of the month. Set your payday in Settings to run it to payday instead.</li>}
         <li>Each obligation is subtracted once. Transfers between your own accounts are not spending, and a card is only counted when it is paid.</li>
         {r.limitations.map((t) => <li key={t}>{t}</li>)}
       </ul>
-      <p className="mt-2 text-[13px] text-white/70">This is an estimate from what you’ve recorded. <Link to="/budget" className="text-white underline">Budgets</Link> and <Link to="/recurring" className="text-white underline">recurring bills</Link> make it more accurate.</p>
+      <p className="mt-2 text-[13px] text-ink2">This is an estimate from what you’ve recorded. <Link to="/budget" className="text-ink underline">Budgets</Link> and <Link to="/recurring" className="text-ink underline">recurring bills</Link> make it more accurate.</p>
     </div>
   );
 }
