@@ -50,10 +50,8 @@ export function PushRouter({ children }: { children: ReactNode }) {
     try {
       // Commit synchronously inside the callback. Waiting for a deferred React render stalled the
       // slide on WebKit until the browser gave up; the screens are preloaded, so there is nothing to wait for.
-      performance.mark('vt-start');
-      const t = document.startViewTransition(() => { performance.mark('vt-update'); flushSync(() => setState(next)); performance.mark('vt-updated'); });
-      void t.ready.then(() => performance.mark('vt-ready'), () => performance.mark('vt-skipped'));
-      t.finished.finally(() => { performance.mark('vt-done'); if (root.dataset.vt === dir) delete root.dataset.vt; });
+      const t = document.startViewTransition(() => flushSync(() => setState(next)));
+      t.finished.finally(() => { if (root.dataset.vt === dir) delete root.dataset.vt; });
     } catch {
       delete root.dataset.vt;
       startTransition(() => setState(next));
