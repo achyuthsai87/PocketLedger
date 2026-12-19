@@ -84,6 +84,7 @@ for (const flip of [false, true]) {
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).height)).toBe('874px');
     expect((await page.locator('#root').boundingBox())!.height).toBe(874);
     const dock = (await page.locator('nav.dock').boundingBox())!;
+    expect(dock).toMatchObject({ x: 20, width: 362, height: 62 });
     expect(dock.y + dock.height).toBe(874 - 14);
     await page.locator('.dock [data-add]').click();
     const overlay = (await page.locator('[data-overlay]').boundingBox())!;
