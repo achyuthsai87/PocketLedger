@@ -60,6 +60,7 @@ function TxRow({ item }: { item: ActivityItem }) {
         <span className={`line-clamp-2 [overflow-wrap:anywhere] [font:var(--type-row)] ${item.pending ? 'text-ink2' : ''}`}>{item.title}</span>
         <span className="muted line-clamp-2 [overflow-wrap:anywhere] text-[13px]">
           {item.pending && <span className="mr-1 rounded-md bg-chip px-1.5 py-px text-[13px] font-semibold text-ink2">Pending</span>}
+          {!item.pending && item.date > L.today && <span className="mr-1 rounded-md bg-chip px-1.5 py-px text-[13px] font-semibold text-ink2">Upcoming</span>}
           {item.kind === 'refund' && <span className="font-semibold text-good">Refund · </span>}
           {item.subtitle || kindLabel(item.kind)}
         </span>

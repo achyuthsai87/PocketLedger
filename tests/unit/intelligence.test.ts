@@ -279,6 +279,13 @@ describe('financial overview', () => {
     expect(o.lastMonthSameDays.spending).toBe(10_000);
   });
 
+  it('counts balances through today; an entry dated later counts from its own date', () => {
+    const { b, chk } = setup();
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 120_000, date: '2026-12-20', categoryId: 'sys-housing' });
+    expect(financialOverview(b.state, 'USD', TODAY, PREFS).checkingMinor).toBe(300_000);
+    expect(financialOverview(b.state, 'USD', '2026-12-20', PREFS).checkingMinor).toBe(180_000);
+  });
+
   it('keeps other currencies out and shows debt as positive amounts owed', () => {
     const b = new Book();
     b.account('Checking', 'checking', 100_000);

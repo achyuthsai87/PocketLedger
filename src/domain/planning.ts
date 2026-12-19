@@ -52,7 +52,7 @@ export function emergencyFund(
   goals: readonly Goal[], contributions: readonly GoalContribution[],
   currency: string, today: ISODate, prefs: PeriodPrefs,
 ): EmergencyFund {
-  const bal = balancesByAccount(state);
+  const bal = balancesByAccount(state, { asOf: today });
   const savingsIds = new Set<string>();
   let savings = 0;
   for (const a of state.accounts) {
@@ -292,8 +292,8 @@ export interface AccountBuckets {
 }
 
 /** For each savings, investment or cash account that holds goal money: what is set aside for what, and what is left over. */
-export function savingsBuckets(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings'>, goals: readonly Goal[], contributions: readonly GoalContribution[], currency: string): AccountBuckets[] {
-  const bal = balancesByAccount(state);
+export function savingsBuckets(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings'>, goals: readonly Goal[], contributions: readonly GoalContribution[], currency: string, today?: ISODate): AccountBuckets[] {
+  const bal = balancesByAccount(state, { asOf: today });
   const out: AccountBuckets[] = [];
   for (const a of state.accounts) {
     if (a.isArchived || a.currencyCode !== currency) continue;

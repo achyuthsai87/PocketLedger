@@ -25,11 +25,9 @@ export function DebtOverview() {
   const otherCur = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode !== base).sort((a, b) => a.sortOrder - b.sortOrder);
   const month = periodContaining('month', L.today, L.prefs);
   const year = periodContaining('year', L.today);
-  const t = L.totals.get(base);
   const reminders = useMemo(() => upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 60).filter(paymentRequired), [L.state, L.today, L.settings.reminderLeadDays]);
   const sMonth = periodSummary(L.state, month, base);
   const sYear = periodSummary(L.state, year, base);
-  const totalDebt = t ? t.liabilities : 0;
   const owedHistory = useMemo(() => wealthHistory(L.state, lastMonths(12, L.today, L.prefs), base, L.today).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), value: p.liabilities,
   })), [L.state, L.today, L.prefs, base, fmt]);
@@ -48,6 +46,8 @@ export function DebtOverview() {
   const overdue = reminders.filter((r) => r.status === 'overdue').length;
   const owing = debts.map((a) => ({ a, owed: Math.max(-(L.balances.get(a.id) ?? 0), 0) })).filter((x) => x.owed > 0);
   const owedSum = owing.reduce((n, x) => n + x.owed, 0);
+  // Name the debts the date waits on, rather than asking for every rate and minimum.
+  const missing = owing.filter((x) => x.a.debt?.aprBp == null || !x.a.debt?.minimumPaymentMinor).map((x) => x.a.name);
   const BAR: Tone[] = ['gold', 'violet', 'blue', 'rose', 'mint', 'peach'];
   return (
     <Page title="Debt" back="/more">
@@ -57,12 +57,13 @@ export function DebtOverview() {
             <p id="debt-hero" className="text-[17px] font-semibold text-hero-muted">Owed{otherCur.length ? ` in ${base}` : ''}</p>
             {reminders.length > 0 && <span className={`hero-chip ${overdue ? 'bad' : 'good'}`}>{overdue ? `${overdue} overdue` : 'On schedule'}</span>}
           </div>
-          <HeroAmount text={fmt.money(totalDebt, base)} currency={base} />
+          <HeroAmount text={fmt.money(owedSum, base)} currency={base} />
           <p className="text-[17px] leading-snug text-hero-muted">
             {plan?.debtFreeDate
               ? <>Debt-free in <strong className="font-semibold text-ink">{fmt.date(plan.debtFreeDate, 'month')}</strong> at your current {fmt.money(monthlyMin, base)} a month. About {fmt.money(plan.totalInterestMinor, base)} of interest still to pay.</>
               : plan ? <>At the current minimums these debts aren’t cleared within 50 years. The payoff planner shows what extra payments would do.</>
-              : <>Add each debt’s rate and minimum payment to see when you’ll be debt-free.</>}
+              : missing.length ? <>Add {missing.length === 1 ? 'the rate and minimum payment' : 'rates and minimum payments'} for {new Intl.ListFormat(L.settings.locale, { type: 'conjunction' }).format(missing)} to see when you’ll be debt-free.</>
+              : null}
           </p>
           {owing.length > 1 && (
             <div>

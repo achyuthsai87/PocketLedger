@@ -118,6 +118,8 @@ test('every transaction is recorded as equal debits and credits, and the books c
 test('data saved by the previous (single-entry) version is upgraded on first open, with every balance unchanged', async ({ page }) => {
   const v1 = v1Fixture();
   const settings = { key: 'app', baseCurrency: 'USD', locale: 'en-US', timeZone: 'UTC', weekStartsOn: 0, monthStartDay: 1, theme: 'system', reducedMotion: 'system', reminderLeadDays: 5, notificationsEnabled: false, onboarded: true };
+  // Balances run through today, and the fixture's last entry is dated 2026-12-20.
+  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
   // Write a v1 database exactly as the previous release laid it out, before the app first opens it.
   await page.goto('/favicon.svg');
   await page.evaluate(async (tables) => {

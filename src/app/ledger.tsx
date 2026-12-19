@@ -119,9 +119,10 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
       base: settings.baseCurrency,
       accountsById: new Map(state.accounts.map((a) => [a.id, a])),
       categoriesById: new Map(state.categories.map((c) => [c.id, c])),
-      balances: balancesByAccount(state),
-      available: balancesByAccount(state, { includePending: true }),
-      totals: totalsByCurrency(state),
+      // Balances run through today: an entry dated later counts from its own date.
+      balances: balancesByAccount(state, { asOf: today }),
+      available: balancesByAccount(state, { asOf: today, includePending: true }),
+      totals: totalsByCurrency(state, { asOf: today }),
       sampleActive: state.accounts.some((a) => a.isSample),
     };
   }, [data, settings, today]);

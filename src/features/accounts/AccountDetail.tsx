@@ -47,7 +47,7 @@ export function AccountDetail() {
   const cur = acc.currencyCode;
   const bal = L.balances.get(acc.id) ?? 0;
   const avail = L.available.get(acc.id) ?? bal;
-  const br = balanceBreakdown(acc, L.state);
+  const br = balanceBreakdown(acc, L.state, { asOf: L.today });
   const isCard = acc.accountType === 'credit_card';
   const snap = isCard ? cardSnapshot(acc, bal, L.today) : null;
   const lines = isCard ? linesByEntry(L.state.postings) : undefined;

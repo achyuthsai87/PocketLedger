@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.9 counts balances through today everywhere (later entries are marked Upcoming), makes the Debt total match its list, and names the debt the debt-free date waits on.
 - v0.54.8 adds Add cash and Add account to the add sheet's account picker: make a Cash wallet or any account without leaving the entry, and it comes back picked.
 - v0.54.7 holds the returning dock at its first frame until the full-screen You layer leaves. This keeps its rise and fade visible after dismissal.
 - v0.54.6 replaces the typed billing-cycle and payment-due days on cards with a 1st–31st picker (iOS wheel).

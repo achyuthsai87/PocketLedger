@@ -30,7 +30,7 @@ export interface FinancialOverview {
 export function financialOverview(
   state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'categories'>, currency: string, today: ISODate, prefs: PeriodPrefs,
 ): FinancialOverview {
-  const bal = balancesByAccount(state);
+  const bal = balancesByAccount(state, { asOf: today });
   let checking = 0, savings = 0, cash = 0, card = 0, other = 0, assets = 0, debt = 0;
   for (const a of state.accounts) {
     if (a.isArchived && !(bal.get(a.id))) continue;
