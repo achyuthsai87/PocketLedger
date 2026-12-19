@@ -76,11 +76,13 @@ export function PushRouter({ children }: { children: ReactNode }) {
       // A menu's temporary history entry represents a new screen in the route trail.
       if (action === 'REPLACE' && location.state?.replacesMenu) action = NavigationType.Push;
       const dir = pushDirection(current.current, location, action);
+      const returningToYou = dir === 'back' && current.current.state?.youParent === location.key;
       current.current = location;
       cancel.current();
       if (dir && root.dataset.motion !== 'reduce' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         const layer = outgoingLayer();
         if (layer) {
+          if (returningToYou) layer.dataset.returnYou = '';
           root.dataset.vt = dir;
           outgoing.current = layer;
           cancel.current = () => {
@@ -110,11 +112,18 @@ export function PushRouter({ children }: { children: ReactNode }) {
     const center = { transform: 'translateX(0)' };
     const enter = incoming.animate([back ? left : right, center], options);
     const exit = layer.animate([center, back ? right : left], options);
+    // The dock is a sibling of the moving page. Match its displacement in
+    // viewport units because the dock itself is narrower than the page.
+    const crossesYou = layer.dataset.outgoing === 'sheet' || layer.hasAttribute('data-return-you');
+    const dock = crossesYou ? document.querySelector<HTMLElement>('.dock') : null;
+    const offscreen = { transform: 'translateX(100vw)' };
+    const dockSlide = dock?.animate(back ? [center, offscreen] : [offscreen, center], options);
     const finish = () => {
       if (outgoing.current !== layer) return;
       clear();
       enter.cancel();
       exit.cancel();
+      dockSlide?.cancel();
       cancel.current = () => {};
     };
     cancel.current = finish;
