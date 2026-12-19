@@ -122,6 +122,12 @@ export type ScriptErrorCode =
   | 'offline' | 'network' | 'timeout' | 'bad_response' | 'unauthorized' | 'needs_secret' | 'clock' | 'not_set_up'
   | 'busy' | 'outdated' | 'no_drive' | 'other_dataset' | 'script';
 
+export function connectionIssue(code?: string | null): boolean {
+  return code === 'network' || code === 'timeout' || code === 'offline';
+}
+
+const NETWORK_HELP = 'Can’t confirm a reply from Google. If you’re on public Wi-Fi, finish signing in or try cellular. If this continues on other networks, check the web app URL and access settings.';
+
 export class ScriptError extends Error {
   readonly code: ScriptErrorCode;
   readonly detail?: Record<string, unknown>;
@@ -133,7 +139,7 @@ export class ScriptError extends Error {
   }
   /** Worth retrying automatically. */
   get transient(): boolean {
-    return this.code === 'offline' || this.code === 'network' || this.code === 'timeout' || this.code === 'busy' || this.code === 'script';
+    return connectionIssue(this.code) || this.code === 'busy' || this.code === 'script';
   }
 }
 
@@ -156,23 +162,28 @@ async function post(url: string, body: unknown, fetchImpl: typeof fetch): Promis
   if (isOffline()) throw new ScriptError('offline', 'You’re offline.');
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
-  let res: Response;
   try {
-    res = await fetchImpl(url, {
+    const res = await fetchImpl(url, {
       method: 'POST', redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: ac.signal,
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(body),
     });
+    if (res.status === 408 || res.status === 429 || res.status >= 500) {
+      throw new ScriptError('busy', 'Google is temporarily unavailable. Try again shortly.');
+    }
+    if (res.ok === false) throw new ScriptError('bad_response', NETWORK_HELP);
+    // The connection can stall after headers arrive. Keep the timeout through body parsing.
+    const reply: unknown = await res.json();
+    if (!reply || typeof reply !== 'object' || !('ok' in reply) || typeof reply.ok !== 'boolean') {
+      throw new ScriptError('network', NETWORK_HELP);
+    }
+    return reply;
   } catch (e) {
-    if ((e as Error)?.name === 'AbortError') throw new ScriptError('timeout', 'Google didn’t answer in time.');
-    throw new ScriptError('network', 'Can’t reach your script. Check your connection, the URL, and that it’s deployed as a Web app with access “Anyone”.');
+    if (e instanceof ScriptError) throw e;
+    if (ac.signal.aborted || (e as Error)?.name === 'AbortError') throw new ScriptError('timeout', 'Google didn’t answer in time. Try another connection.');
+    throw new ScriptError('network', NETWORK_HELP);
   } finally {
     clearTimeout(timer);
-  }
-  try {
-    return (await res.json()) as Record<string, unknown>;
-  } catch {
-    throw new ScriptError('bad_response', 'The script didn’t answer properly. Deploy it as a Web app (Execute as: Me, access: Anyone) and copy the /exec URL.');
   }
 }
 
