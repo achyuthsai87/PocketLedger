@@ -94,12 +94,12 @@ test('You and its destinations keep the status area clear until a page scrolls u
   await expect.poll(() => main.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   expect((await main.boundingBox())!.y).toBe(0);
   // The pinned controls stay below the inset without covering scrolling content above them.
-  await expect(page.locator('.nav-bar')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('.detail-bar')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(page.locator('.nav-bar')).toHaveCSS('backdrop-filter', 'none');
   expect((await page.getByRole('button', { name: 'Back to You' }).boundingBox())!.y).toBeGreaterThanOrEqual(59);
-  expect((await page.locator('#main h1').boundingBox())!.y).toBeLessThan(59);
+  expect((await page.locator('#main h1').boundingBox())!.y).toBeGreaterThanOrEqual(59);
   await main.evaluate(el => { el.scrollTop = 0; });
-  await expect(page.locator('.nav-bar')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('.detail-bar')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect((await statusArea()).equals(before), 'Settings at rest changed the status area').toBe(true);
 });
 
@@ -223,4 +223,66 @@ test('only the Back arrow slides the page; a system Back does not slide it again
   await expect.poll(() => path(page)).toBe('/accounts');
   await slid(page);
   expect(await slides()).toEqual(['back']);
+});
+
+test('fixed detail titles fit between controls above the scrolling page', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.addStyleTag({ content: ':root { --safe-top: 59px !important; }' });
+  const main = page.locator('#main');
+  const bar = page.locator('.nav-bar');
+  const title = bar.locator('.nav-title');
+  const checkLayout = async () => {
+    await expect(main).toHaveCSS('transform', 'none');
+    await expect(main.locator('.page-enter').first()).toHaveCSS('transform', 'none');
+    const before = await title.boundingBox();
+    await main.evaluate(el => { el.scrollTop = 300; });
+    await expect.poll(() => title.boundingBox()).toEqual(before);
+    await expect(title).toHaveCSS('opacity', '1');
+    const layout = await title.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const back = el.previousElementSibling!.getBoundingClientRect();
+      const action = el.nextElementSibling!.querySelector('button')?.getBoundingClientRect();
+      return { left: rect.left - back.right, right: (action?.left ?? innerWidth) - rect.right,
+        fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight, backTop: back.top };
+    });
+    expect(layout.left).toBeGreaterThanOrEqual(7);
+    expect(layout.right).toBeGreaterThanOrEqual(7);
+    expect(layout.backTop).toBeGreaterThanOrEqual(59);
+    expect(layout.fits).toBe(true);
+  };
+  await page.evaluate(() => { location.hash = '/backup'; });
+  await page.getByRole('link', { name: /^Google Sheets & Drive/ }).click();
+  await expect(main.locator('h1')).toHaveText('Google Sheets & Drive');
+  await expect(title).toHaveText('Google Sheets & Drive');
+  await slid(page);
+  await checkLayout();
+  await page.setViewportSize({ width: 320, height: 490 });
+  await checkLayout();
+  // Exercise wider glyphs even when the local system font fits on one line.
+  await title.evaluate(el => { el.style.letterSpacing = '2px'; });
+  await checkLayout();
+  await bar.getByRole('button', { name: 'Back to Backup' }).click();
+  await expect(page).toHaveURL(/#\/backup$/);
+  await page.evaluate(() => { location.hash = '/accounts'; });
+  await expect(title).toHaveText('Accounts');
+  await slid(page);
+  await expect(bar.getByRole('button', { name: 'Add' })).toBeVisible();
+  await checkLayout();
+});
+
+test('Close exits nested details to the originating tab without reopening You', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.locator('.dock a[href="#/analytics"]').click();
+  await expect(page.locator('h1')).toHaveText('Analytics');
+  for (const nested of [true, false]) {
+    const sheet = await openYou(page);
+    await sheet.getByRole('link', { name: /^Backup & sync/ }).click();
+    await expect(sheet).toBeHidden();
+    if (nested) await page.getByRole('link', { name: /^Google Sheets & Drive/ }).click();
+    await expect(page.locator('h1')).toHaveText(nested ? 'Google Sheets & Drive' : 'Backup & sync');
+    await page.getByRole('button', { name: 'Close details' }).click();
+    await expect(page.locator('h1')).toHaveText('Analytics');
+    await slid(page);
+    await expect(sheet).toBeHidden();
+  }
 });

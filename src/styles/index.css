@@ -193,7 +193,7 @@
 #main { padding-top: var(--safe-top); }
 .app-frame > nav { padding-top: calc(1rem + var(--safe-top)); }
 /* Only the small title and controls need contrast. Leave the canvas visible around them. */
-.nav-title, .nav-bar:has(.nav-title[data-shown]) :is(button, a) {
+.nav-bar:not(.detail-bar) .nav-title {
   border-radius: 999px;
   background-color: var(--bg);
   /* No outer shadow: it would reach up into the status bar area as the pills fade. */
@@ -201,7 +201,7 @@
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media not (prefers-reduced-transparency: reduce) {
-    .nav-title, .nav-bar:has(.nav-title[data-shown]) :is(button, a) {
+    .nav-bar:not(.detail-bar) .nav-title {
       background-color: color-mix(in srgb, var(--bg) 70%, transparent);
       -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%);
     }
@@ -213,6 +213,24 @@
 .segmented-on { background: var(--glass-sel); box-shadow: inset 0 1px 0 var(--glass-shine), inset 0 0 0 .5px var(--glass-edge), 0 2px 10px rgb(0 0 0 / 10%); }
 .nav-title { padding: 5px 14px; opacity: 0; transform: translateY(4px); transition: opacity 160ms, transform 160ms; }
 .nav-title[data-shown] { opacity: 1; transform: none; }
+
+/* Solid safe area and rounded top panel. Scrolling content never shows through. */
+#main:has(.detail-bar) { scroll-padding-top: calc(var(--safe-top) + 76px); }
+.detail-bar { background: var(--bg); }
+.detail-row {
+  height: 76px;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  border-radius: 36px 36px 0 0;
+}
+[data-theme=dark] #main:has(.detail-bar) { background: #1c1c1e; --card: #2c2c2e; }
+
+[data-theme=dark] .detail-bar .detail-row { background: #1c1c1e; }
+.detail-bar .nav-title { padding: 0; }
+.detail-control {
+  display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 50%; background: var(--glass); color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--glass-shine), inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--glass-rim);
+}
 
 /* Use the visible viewport offset once when iOS pans for a keyboard. */
 [data-sheet-viewport] > [role=dialog]:not([data-entry]) {
@@ -258,7 +276,8 @@
   :root:not([data-motion=reduce]) .donut-play .donut-reveal { animation: donut-reveal 800ms cubic-bezier(.3,.7,.2,1) both; }
   :root:not([data-motion=reduce]) .donut-play .donut-row { animation: donut-row 320ms ease-out both; }
   :root:not([data-motion=reduce]) .page-enter { animation: page-enter 180ms ease-out; }
-  #main[data-travel] > .page-enter { animation: none; }
+  /* A transformed wrapper would anchor the fixed bar to the scrolling page. */
+  #main[data-travel] > .page-enter, #main > .page-enter:has(.detail-bar) { animation: none; }
   :root:not([data-motion=reduce]) .progress-fill {
     animation: progress-enter 360ms ease-out;
     transition: transform 240ms ease-out;
