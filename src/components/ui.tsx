@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, UserRound } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, UserRound, X } from 'lucide-react';
 import { markArrowBack, PreviousRoute } from '@/app/routeHistory';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAction } from '@/app/useAction';
@@ -29,26 +29,42 @@ const labelFor = (path: string) => BACK_LABEL[path] ?? (path.startsWith('/accoun
  * Back returns to the screen you came from, by its name. Only when this app instance never saw an
  * earlier screen (a direct link or a fresh launch) does it replace this one with the screen's parent.
  */
-function BackButton({ back }: { back: string }) {
+function BackButton({ back, compact }: { back: string; compact?: boolean }) {
   const previousRef = useContext(PreviousRoute);
   const [previous, setPrevious] = useState<string | undefined>(undefined);
   // The tracker's layout effect has run by now; update before paint so the label never flickers.
   const location = useLocation();
-  useLayoutEffect(() => setPrevious(previousRef?.current), [previousRef, location.key]);
+  useLayoutEffect(() => setPrevious(previousRef?.current.previous), [previousRef, location.key]);
   const navigate = useNavigate();
   const fromYou = !!(location.state as { fromYou?: boolean } | null)?.fromYou;
   const goBack = () => {
     markArrowBack();
-    if (previousRef?.current) {
+    if (previousRef?.current.previous) {
       void navigate(-1);
     } else void navigate(back, { replace: true, state: BACK_STATE });
   };
   const label = previous ? (fromYou ? 'You' : labelFor(previous)) : labelFor(back);
   return (
-    <button type="button" onClick={goBack} className="-ml-2 flex min-h-11 items-center gap-1 px-2 text-[17px] text-accent" aria-label={label === 'Back' ? 'Back' : `Back to ${label}`}>
-      <ChevronLeft className="size-5" aria-hidden />{label}
+    <button type="button" onClick={goBack} className={compact ? 'detail-control' : '-ml-2 flex min-h-11 items-center gap-1 px-2 text-[17px] text-accent'} aria-label={label === 'Back' ? 'Back' : `Back to ${label}`}>
+      <ChevronLeft className={compact ? 'size-6' : 'size-5'} aria-hidden />{!compact && label}
     </button>
   );
+}
+
+function CloseDetails() {
+  const trail = useContext(PreviousRoute);
+  const navigate = useNavigate();
+  function close() {
+    markArrowBack();
+    const distance = trail?.current.tabDistance;
+    if (distance && trail) {
+      trail.current.markClosing();
+      void navigate(-distance);
+    } else {
+      void navigate('/', { replace: true, state: BACK_STATE });
+    }
+  }
+  return <button type="button" className="detail-control" aria-label="Close details" onClick={close}><X aria-hidden /></button>;
 }
 
 /** The round initial (or person) button on the main tabs. Opens the You sheet. */
@@ -77,24 +93,26 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
   const compact = useCompactTitle(heading, bar, wide);
   return (
     <div className="page-enter mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
-      {/* Phones: a bar pinned under the status bar, as in Ice Cubes and NetNewsWire. It holds Back and
-          the screen's action, and shows the title small once the large title has scrolled under it. */}
-      {!wide && <div ref={bar} className="nav-bar pointer-events-none fixed inset-x-0 top-0 z-[36] pt-[var(--safe-top)]">
-        <div className="mx-auto grid h-[50px] max-w-3xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-[var(--gutter)]">
-          <div className="pointer-events-auto justify-self-start">{back && <BackButton back={back} />}</div>
+      {/* Detail pages own a fixed heading. Tabs still collapse their large heading on scroll. */}
+      {!wide && back && <div className="nav-bar detail-bar fixed inset-x-0 top-0 z-[36] pt-[var(--safe-top)]">
+        <div className="detail-row mx-auto grid max-w-3xl items-center gap-2 px-[var(--gutter)]">
+          <BackButton back={back} compact />
+          <h1 className="nav-title min-w-0 truncate text-center text-[17px] font-semibold" data-shown>{title}</h1>
+          <div className="justify-self-end">{action ?? <CloseDetails />}</div>
+        </div>
+      </div>}
+      {!wide && !back && <div ref={bar} className="nav-bar pointer-events-none fixed inset-x-0 top-0 z-[36] pt-[var(--safe-top)]">
+        <div className="flex h-[50px] items-center justify-center">
           <p aria-hidden className="nav-title max-w-[60vw] truncate text-[17px] font-semibold" data-shown={compact || undefined}>{title}</p>
-          <div className="pointer-events-auto justify-self-end">{back && action}</div>
         </div>
       </div>}
       {back ? (
         <>
-          <div className="flex min-h-11 items-center justify-between gap-2">
-            {wide && <><BackButton back={back} />{action}</>}
-          </div>
-          <header className="pb-4 pt-3">
-            <h1 ref={heading} className="page-title">{title}</h1>
-            {subtitle && <p className="muted mt-1 text-[15px]">{subtitle}</p>}
-          </header>
+          {wide ? <>
+            <div className="flex min-h-11 items-center justify-between gap-2"><BackButton back={back} />{action}</div>
+            <header className="pb-4 pt-3"><h1 className="page-title">{title}</h1></header>
+          </> : <div className="h-[76px]" aria-hidden />}
+          {subtitle && <p className="muted pb-4 text-[15px]">{subtitle}</p>}
         </>
       ) : (
         <header className="flex min-h-14 items-center gap-3 pb-4 pt-5">

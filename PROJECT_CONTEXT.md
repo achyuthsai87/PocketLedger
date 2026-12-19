@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.52.1 pins a single centered heading on mobile detail pages. Round Back goes up one level. Close returns to the last known tab or Home, while Add and Edit retain their action slot.
 - v0.52.0 pushes and pops screens like iOS: a view transition slides the new screen in from the right over the old one (Back reverses it), Settings sections included; tabs, sheets and the system Back do not slide.
 - v0.51.0 restyles both themes after iOS 26/27: answer cards are plain cards, violet is only the tint, lavender is gone, controls are Liquid Glass, Settings rows use coloured icon squares and switches are green. Light canvas is #F2F2F7.
 - v0.50.1 fixes the diagnostic log switch, which could not be turned off: the log tells its readers after a tap, never during it.
