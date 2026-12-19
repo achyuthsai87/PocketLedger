@@ -19,6 +19,7 @@ import { financialOverview } from '@/domain/overview';
 import { SafeToSpendCard, useSafeToSpend } from './SafeToSpendCard';
 import { NotificationBell } from '@/features/notifications/Notifications';
 import { PrioritiesCard } from './PrioritiesCard';
+import { CheckTheseCard } from './CheckTheseCard';
 import { SyncNotice } from './SyncNotice';
 import { SpendSparkline } from './SpendSparkline';
 import { spendingByDay } from '@/domain/monthStory';
@@ -149,6 +150,7 @@ export function Home() {
             <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
           </Link>
         )}
+        <CheckTheseCard />
         <PrioritiesCard />
 
         {coming.length > 0 && (

@@ -394,6 +394,7 @@ export async function updateSettings(db: PocketLedgerDB, patch: Partial<Settings
   if (patch.monthStartDay != null && (patch.monthStartDay < 1 || patch.monthStartDay > 28)) fail({ monthStartDay: 'Choose a day from 1 to 28.' });
   if (patch.payday != null && !readPaySchedule(patch.payday)) fail({ payday: 'That payday schedule isn’t complete.' });
   if (patch.cushions != null && Object.keys(readCushions(patch.cushions)).length !== Object.keys(patch.cushions).length) fail({ cushions: 'Enter a cushion of 0 or more.' });
+  if (patch.notBills != null && (!Array.isArray(patch.notBills) || patch.notBills.some((k) => typeof k !== 'string'))) fail({ notBills: 'That list isn’t valid.' });
   await db.transaction('rw', db.settings, async () => {
     const cur = (await db.settings.get('app')) ?? defaultSettings();
     const next: SettingsRow = { ...cur, ...patch, key: 'app' };

@@ -1,10 +1,10 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.54.11.
+Kept up to date as work continues. Last updated for v0.54.13.
 
 ## Open
 
-1. **Manual bills need a pattern.** A bill paid by hand counts as a bill once it has been paid about a month apart three times at the same place (amounts within double of each other). Split bills and irregular dates still count as everyday spending.
+1. **Bills paid by hand are suggested, not assumed.** Home suggests adding a payee to Bills once it has been paid about a month apart three times in a row (amounts within double). Split bills, irregular dates and quarterly bills aren't suggested; add those in Bills yourself.
 2. **Issuer-specific minimums.** A card can save a percentage with a floor; fees, interest-plus-principal rules and past-due adjustments aren't modelled. Use the actual statement for payments.
 3. **Interest is an estimate (APR / 12).** The grace period is recognised (last bill paid in full on time), but the issuer's daily-balance method and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.

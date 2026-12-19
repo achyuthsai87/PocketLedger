@@ -55,12 +55,15 @@ describe('a usual month', () => {
     expect(u.everydayPerDayMinor).toBe(Math.round(288_000 / 91));
   });
 
-  it('counts a bill paid by hand each month as a bill, even when its amount varies', () => {
+  it('counts a payment made by hand as everyday spending until it is linked to a bill', () => {
     const { b, chk } = setup();
-    for (const [date, amount] of [['2026-09-05', 8_000], ['2026-10-06', 11_000], ['2026-11-05', 9_500]] as const) {
-      b.entry({ type: 'expense', accountId: chk.id, amountMinor: amount, date, categoryId: 'sys-utilities', merchant: 'City Power' });
-    }
-    const u = usualMonth(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS)!;
+    const paid = [['2026-09-05', 8_000], ['2026-10-06', 11_000], ['2026-11-05', 9_500]].map(([date, amount]) =>
+      b.entry({ type: 'expense', accountId: chk.id, amountMinor: amount as number, date: date as string, categoryId: 'sys-utilities', merchant: 'City Power' }));
+    // Never guessed from the pattern alone.
+    expect(usualMonth(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS)!.billsMinor).toBe(0);
+    // Once you add it to Bills, its linked payments are bills.
+    const power = rule({ accountId: chk.id, name: 'City Power', categoryId: 'sys-utilities', startDate: '2026-09-05', handled: paid.map((e, i) => ({ date: ['2026-09-05', '2026-10-05', '2026-11-05'][i]!, outcome: 'posted' as const, entryId: e.id })) });
+    const u = usualMonth(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS, [power])!;
     expect(u.billsMinor).toBe(Math.round(28_500 / 3));
     expect(u.everydayMinor).toBe(93_000);
   });

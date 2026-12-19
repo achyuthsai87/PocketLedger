@@ -41,6 +41,7 @@ export async function saveRule(db: PocketLedgerDB, input: RuleInput, opts: { id?
       isPaused: existing?.isPaused ?? false,
       isSubscription: fixed.kind === 'expense' ? !!fixed.isSubscription : false,
       handled: existing?.handled ?? [],
+      ...(existing?.notMatched?.length ? { notMatched: existing.notMatched } : {}),
       notes: fixed.notes?.trim() || null,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -102,5 +103,56 @@ export async function unskipOccurrence(db: PocketLedgerDB, ruleId: string, date:
     const rule = await db.recurring.get(ruleId);
     if (!rule) return;
     await db.recurring.update(rule.id, { handled: rule.handled.filter((h) => !(h.date === date && h.outcome === 'skipped')), updatedAt: nowISO() });
+  });
+}
+
+/**
+ * Yes, that entry is this bill: the due date is marked paid by the entry you already recorded.
+ * Nothing new is written to your accounts.
+ */
+export async function linkOccurrence(db: PocketLedgerDB, ruleId: string, date: ISODate, entryId: string): Promise<void> {
+  await db.transaction('rw', db.recurring, db.entries, async () => {
+    const rule = await db.recurring.get(ruleId);
+    if (!rule) return fail({ id: 'This bill no longer exists.' });
+    openDate(rule, date);
+    const entry = await db.entries.get(entryId);
+    if (!entry || entry.deletedAt || entry.status === 'void') return fail({ entryId: 'That payment no longer exists.' });
+    const all = await db.recurring.toArray();
+    if (all.some((r) => r.handled.some((h) => h.entryId === entryId))) fail({ entryId: 'That payment is already linked to a bill.' });
+    const h: HandledOccurrence = { date, outcome: 'posted', entryId };
+    await db.recurring.update(rule.id, { handled: [...rule.handled, h].sort((a, b) => (a.date < b.date ? -1 : 1)), updatedAt: nowISO() });
+  });
+}
+
+/** No, that entry is a different payment: both stay, and it isn't asked about again. */
+export async function rejectMatch(db: PocketLedgerDB, ruleId: string, entryId: string): Promise<void> {
+  await db.transaction('rw', db.recurring, async () => {
+    const rule = await db.recurring.get(ruleId);
+    if (!rule) return;
+    const list = rule.notMatched ?? [];
+    if (!list.includes(entryId)) await db.recurring.update(rule.id, { notMatched: [...list, entryId], updatedAt: nowISO() });
+  });
+}
+
+/**
+ * Yes, these monthly charges are a bill: a monthly rule is made from them (from the oldest charge, at the
+ * latest amount) and each charge is linked to its month's due date, so nothing is recorded twice.
+ */
+export async function addBillFromCharges(db: PocketLedgerDB, s: { name: string; accountId: string; categoryId: string; amountMinor: number; charges: readonly { id: string; date: ISODate }[] }, today: ISODate): Promise<string> {
+  const charges = [...s.charges].sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (!charges.length) return fail({ charges: 'Nothing to add.' });
+  return db.transaction('rw', db.recurring, db.accounts, db.categories, db.entries, async () => {
+    const name = s.name.trim().slice(0, 60);
+    const id = await saveRule(db, { name, kind: 'expense', accountId: s.accountId, amountMinor: s.amountMinor, categoryId: s.categoryId, merchant: name, frequency: 'monthly', startDate: charges[0]!.date }, { today });
+    const rule = (await db.recurring.get(id))!;
+    const dates = occurrencesThrough(rule, today);
+    const handled: HandledOccurrence[] = [];
+    for (const c of charges) {
+      const date = dates.find((d) => d.slice(0, 7) === c.date.slice(0, 7));
+      const entry = await db.entries.get(c.id);
+      if (date && entry && !entry.deletedAt && !handled.some((h) => h.date === date)) handled.push({ date, outcome: 'posted', entryId: c.id });
+    }
+    await db.recurring.update(id, { handled, updatedAt: nowISO() });
+    return id;
   });
 }

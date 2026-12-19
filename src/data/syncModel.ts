@@ -41,7 +41,7 @@ export const HEADERS: Record<SyncTab, string[]> = {
 };
 
 /** Settings shared between your devices. Theme, motion and similar stay per device. */
-export type SyncedSettings = Pick<Settings, 'ownerName' | 'baseCurrency' | 'weekStartsOn' | 'monthStartDay' | 'reminderLeadDays' | 'payday' | 'cushions'>;
+export type SyncedSettings = Pick<Settings, 'ownerName' | 'baseCurrency' | 'weekStartsOn' | 'monthStartDay' | 'reminderLeadDays' | 'payday' | 'cushions' | 'notBills'>;
 
 type Cell = string | number | boolean | null;
 
@@ -104,6 +104,7 @@ function syncedSettingsOf(s: Partial<Settings> | null | undefined): SyncedSettin
     // Only when set, so a sheet written before payday existed isn't rewritten for nothing.
     ...(s?.payday ? { payday: s.payday } : {}),
     ...(s?.cushions && Object.keys(s.cushions).length ? { cushions: s.cushions } : {}),
+    ...(s?.notBills?.length ? { notBills: s.notBills } : {}),
   };
 }
 
@@ -272,6 +273,7 @@ export function pickSynced(v: unknown): Partial<SyncedSettings> {
   // A record without these means none is set (written by a device that has none, or before payday existed).
   out.payday = readPaySchedule(o.payday);
   out.cushions = readCushions(o.cushions);
+  out.notBills = Array.isArray(o.notBills) ? o.notBills.filter((k): k is string => typeof k === 'string' && k.length <= 300).slice(0, 500) : [];
   return out;
 }
 

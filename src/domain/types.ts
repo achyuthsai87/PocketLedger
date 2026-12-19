@@ -223,6 +223,8 @@ export interface Settings {
   payday?: PaySchedule | null;
   /** Money you always keep in checking and cash, per currency, in minor units. Absent means none. */
   cushions?: Record<string, number>;
+  /** Payees you said aren't monthly bills (see billSuggestions), so they aren't suggested again. */
+  notBills?: string[];
 }
 
 export interface LedgerState {
@@ -360,6 +362,8 @@ export interface RecurringRule {
   /** A bill you pay to keep a service (streaming, software…). Only used to list and total subscriptions. */
   isSubscription?: boolean | null;
   handled: HandledOccurrence[];
+  /** Entries you said are a different payment from this bill, so they aren't asked about again. */
+  notMatched?: string[] | null;
   notes?: string | null;
   createdAt: string;
   updatedAt: string;
