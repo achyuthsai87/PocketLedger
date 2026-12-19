@@ -24,6 +24,10 @@ export function RouteTracker({ previousRef }: { previousRef: RefObject<RouteTrai
   const entries = useRef<Entry[]>([]);
   const index = useRef(-1);
   useLayoutEffect(() => {
+    // Consume the arrow once. A system swipe immediately afterward is a
+    // separate gesture and already has its own animation.
+    const systemBack = action === 'POP' && !arrowBackRecent();
+    arrowBackAt = -Infinity;
     const stack = entries.current;
     const before = index.current;
     const source = stack[before];
@@ -52,7 +56,6 @@ export function RouteTracker({ previousRef }: { previousRef: RefObject<RouteTrai
     // A view transition already slides the whole screen, old and new together.
     if (document.documentElement.dataset.vt) { delete main.dataset.travel; return; }
     const back = isBackState(state) || (action === 'POP' && index.current < before);
-    const systemBack = action === 'POP' && !arrowBackRecent();
     if (systemBack) { delete main.dataset.travel; return; }
     if (!source || (TAB_PATHS.includes(pathname) && !back)) delete main.dataset.travel;
     else {
@@ -63,7 +66,7 @@ export function RouteTracker({ previousRef }: { previousRef: RefObject<RouteTrai
       const slide = main.animate?.([
         { transform: back ? 'translateX(-28%)' : 'translateX(28%)' },
         { transform: 'none' },
-      ], { duration: 280, easing: 'cubic-bezier(.2,.72,.24,1)' });
+      ], { duration: 390, easing: 'cubic-bezier(.3,.64,.24,1)' });
       return () => slide?.cancel();
     }
   }, [key, pathname, action, previousRef, state]);

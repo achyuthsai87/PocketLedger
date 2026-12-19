@@ -438,11 +438,11 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
               // Coming back to You (Back from a screen opened in it) draws it in place: the iPhone's own back
               // swipe has already shown it, and sliding it in again read as a flicker.
               initial={{ transform: reduce || returning ? 'none' : 'translateY(100%)' }}
-              animate={{ transform: returning ? 'none' : 'translateY(0%)', transitionEnd: { transform: 'none' }, // A spring, like Dime and iOS sheets (response about 0.4–0.45 s, damping about 0.85).
-                transition: reduce ? { duration: 0 } : { type: 'spring', visualDuration: (fullScreen || entry) ? 0.45 : 0.4, bounce: 0.12 } }}
+              animate={{ transform: returning ? 'none' : 'translateY(0%)', transitionEnd: { transform: 'none' }, // A measured rise without a spring overshoot at the status bar.
+                transition: reduce ? { duration: 0 } : { type: 'tween', duration: fullScreen || entry ? 0.46 : 0.38, ease: [0.3, 0.64, 0.24, 1] } }}
               exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : 'translateY(100%)',
                 // Dismissals are a short ease, as in Dime (easeInOut 0.2–0.3 s). When a screen slide carries
-                // the new screen in, its picture of the old screen already holds this sheet: leave at once.
+                // the new screen in, the outgoing layer already holds this sheet: leave at once.
                 transition: { type: 'tween', duration: reduce || (pushing && !!document.documentElement.dataset.vt) ? 0 : 0.26, ease: pushing ? [0.2, 0.72, 0.24, 1] : [0.42, 0, 0.58, 1] } }}>
               <div className="flex-none touch-none">
                 <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />
