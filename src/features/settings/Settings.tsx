@@ -3,7 +3,9 @@ import { useAction } from '@/app/useAction';
 import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearTrace, onTrace, setTracing, traceLines, traceText, tracing } from '@/app/trace';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Archive, ArchiveRestore, Bell, CalendarDays, ChevronRight, Coins, DatabaseBackup, Globe, Lock, UserRound, Download, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Bell, CalendarDays, ChevronRight, Coins, DatabaseBackup, Globe, Lock, PlayCircle, UserRound, Download, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Tour } from '@/features/onboarding/Tour';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { useUpdates } from '@/app/updates';
@@ -409,8 +411,15 @@ export function About() {
   const { confirm, toast } = useUI();
   const action = useAction();
   const nav = useNavigate();
+  const L = useLedger();
+  const [touring, setTouring] = useState(false);
+  const owner = (L.settings.ownerName ?? '').trim();
   return (
     <Page title="Privacy & about" back="/more">
+      {touring && createPortal(<Tour initialName={owner} onDone={name => {
+        setTouring(false);
+        if (name !== owner) void repo.updateSettings(getDb(), { ownerName: name }).catch(() => toast('Couldn’t save your name. Change it in Settings.', { tone: 'error' }));
+      }} />, document.body)}
       <Card title="Privacy">
         <ul className="muted flex list-disc flex-col gap-1.5 pl-5 text-sm">
           <li>No account, login, analytics, ads or trackers.</li>
@@ -425,6 +434,7 @@ export function About() {
           <div className="row"><dt className="muted">Database schema</dt><dd>v{SCHEMA_VERSION}</dd></div>
           <div className="row"><dt className="muted">Storage</dt><dd>IndexedDB (this device only)</dd></div>
         </dl>
+        <button type="button" className="btn btn-ghost -ml-2 mt-2 min-h-11 justify-start text-accent" onClick={() => setTouring(true)}><PlayCircle className="size-4" aria-hidden />Take the tour</button>
       </Card>
       <Card title="Erase all data">
         <p className="muted text-sm">Permanently deletes every account, entry, statement, category change and setting on this device, and disconnects Google here. Your Google Sheet, Drive backups and any backup files you saved are not affected.</p>

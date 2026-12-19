@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.20.6.
+Kept up to date as work continues. Last updated for v0.54.0.
 
 ## Open
 
@@ -8,7 +8,14 @@ Kept up to date as work continues. Last updated for v0.20.6.
 2. **Issuer-specific minimums.** The optional percentage and floor model does not cover fees, interest-plus-principal rules or past-due adjustments. Use the actual statement for payments.
 3. **Interest is an estimate (APR / 12).** The issuer's daily-balance method, grace period and payment timing differ. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
-5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in More.
+5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in Privacy & about.
+6. **Text size.** The app uses fixed iOS text sizes and does not yet follow the iPhone's Display & Text Size setting.
+7. **iPhone tests run in a slow simulator.** GitHub runs the iPhone tests in software-rendered WebKit, where a slide takes about half a second to start. Tests wait for slides and time the app inside the page; a failure that passes on a re-run is still worth a look.
+8. **Main bundle size.** The main script is about 1 MB (320 KB compressed) because every screen is loaded up front, so opening a screen never waits on the network. The service worker caches it after the first visit; charts and PDF export load on demand.
+
+## Fixed in 0.54.0
+
+- iOS text styles throughout (34 pt large titles, 22 pt section headings, 17 pt rows and body, 15 pt subheadlines). Light mode no longer uses dark-mode greens and oranges, and every text colour passes 4.5:1. Dark pushed pages lift chips above their cards. Small links get a 44 pt touch area. Quick taps during a slide keep the slide. Privacy & about can replay the tour. Unused code removed.
 
 ## Fixed in 0.20.6
 

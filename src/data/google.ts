@@ -20,8 +20,8 @@ import { getMeta, setMeta } from './repo';
  * could sign requests while it runs (it still can't extract the secret).
  */
 
-export const SCRIPT_URL_RE = /^https:\/\/script\.google\.com\/(?:macros|a\/macros\/[A-Za-z0-9.-]+)\/s\/[A-Za-z0-9_-]{8,200}\/exec$/;
-export const SCRIPT_VERSION = 3;
+const SCRIPT_URL_RE = /^https:\/\/script\.google\.com\/(?:macros|a\/macros\/[A-Za-z0-9.-]+)\/s\/[A-Za-z0-9_-]{8,200}\/exec$/;
+const SCRIPT_VERSION = 3;
 const TIMEOUT_MS = 45_000;
 
 export interface Connection {
@@ -56,7 +56,7 @@ export async function setConnection(db: PocketLedgerDB, c: Connection | null): P
   else await db.meta.delete(KEY);
 }
 
-export function newDeviceId(): string {
+function newDeviceId(): string {
   return `d${crypto.randomUUID().replace(/-/g, '')}`;
 }
 

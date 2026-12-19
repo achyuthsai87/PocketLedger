@@ -23,7 +23,7 @@ export interface Leaks {
   subscriptions: SubscriptionCandidate[];
 }
 
-export const DUPLICATE_WINDOW_DAYS = 60;
+const DUPLICATE_WINDOW_DAYS = 60;
 
 export function possibleDuplicates(state: Pick<LedgerState, 'categories' | 'entries' | 'postings'>, currency: string, today: ISODate): PossibleDuplicate[] {
   const since = addDays(today, -DUPLICATE_WINDOW_DAYS);

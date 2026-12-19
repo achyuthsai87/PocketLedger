@@ -36,7 +36,7 @@ const SEEDS: Seed[] = [
   ['sys-other-income', 'Other income', 'income', 'circle-plus'],
 ];
 
-export const COLOR_TOKENS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'] as const;
+const COLOR_TOKENS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'] as const;
 
 export function defaultCategories(now: string): Category[] {
   return SEEDS.map(([id, name, type, iconKey, systemKey], i) => ({

@@ -43,14 +43,11 @@ export const ACCOUNT_TYPES: Readonly<Record<AccountType, { label: string; cls: A
   other_debt: { label: 'Other debt', cls: 'other_debt', liability: true },
 };
 
-export const isLiabilityType = (t: AccountType): boolean => ACCOUNT_TYPES[t].liability;
-
 export const EQUITY_ACCOUNTS = {
   'eq-opening': 'Opening balances',
   'eq-adjustments': 'Balance adjustments',
   'eq-fx': 'Currency exchange',
 } as const;
-export type EquityId = keyof typeof EQUITY_ACCOUNTS;
 
 export type PaymentFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
 /** How interest is assumed to accrue when estimating; 'unknown' means estimates are labelled as such. */
@@ -104,10 +101,10 @@ export interface Account {
 /* ------------------------------------------------------------------ */
 
 /** What the person sees as one transaction. */
-export type EntryKind = 'income' | 'expense' | 'transfer' | 'refund' | 'adjustment' | 'opening';
+type EntryKind = 'income' | 'expense' | 'transfer' | 'refund' | 'adjustment' | 'opening';
 /** Which way a balance adjustment moves an account. */
 export type Direction = 'in' | 'out';
-export type EntryStatus = 'posted' | 'pending' | 'void';
+type EntryStatus = 'posted' | 'pending' | 'void';
 
 export interface JournalEntry {
   id: string;
@@ -194,7 +191,7 @@ export interface CardStatement {
   updatedAt: string;
 }
 
-export type ThemePref = 'system' | 'light' | 'dark';
+type ThemePref = 'system' | 'light' | 'dark';
 
 export interface Settings {
   tracking?: CurrencyTracking;
@@ -235,7 +232,7 @@ export interface LedgerState {
 export type BudgetPeriod = 'monthly' | 'custom';
 
 /** A budget amount and the first day it applies from (a period start). */
-export interface BudgetAmount {
+interface BudgetAmount {
   effectiveFrom: ISODate;
   amountMinor: number;
 }
@@ -289,8 +286,8 @@ export interface GoalContribution {
   createdAt: string;
 }
 
-export type FilterType = 'all' | 'income' | 'spending' | 'transfers' | 'refunds' | 'pending';
-export type FilterRange = 'this_month' | 'last_month' | 'this_year' | 'last_30_days';
+type FilterType = 'all' | 'income' | 'spending' | 'transfers' | 'refunds' | 'pending';
+type FilterRange = 'this_month' | 'last_month' | 'this_year' | 'last_30_days';
 
 /** A transaction-list filter. Amounts are typed decimals, read in each row's currency. */
 export interface FilterSpec {

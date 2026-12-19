@@ -18,7 +18,7 @@ export interface EntryFormInit {
   notes?: string;
 }
 
-export interface SplitRow {
+interface SplitRow {
   key: number;
   categoryId: string;
   amount: string;

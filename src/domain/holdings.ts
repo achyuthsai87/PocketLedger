@@ -8,7 +8,7 @@ import { ACCOUNT_TYPES, ASSET_CLASSES, type Account, type AssetClass, type Holdi
  * touches the journal. The account's own balance still comes from its entries.
  */
 
-export const MAX_UNITS_MICRO = 1e15; // 1 billion units, with six decimals
+const MAX_UNITS_MICRO = 1e15; // 1 billion units, with six decimals
 const MAX_MINOR = 9_000_000_000_000_000;
 
 /** "12.5" -> 12_500_000. Up to six decimals; no signs, exponents or separators other than ".". */
@@ -73,7 +73,7 @@ export function validateHolding(input: HoldingInput, accounts: readonly Account[
   return e;
 }
 
-export interface HoldingLine {
+interface HoldingLine {
   holding: Holding;
   gainMinor: number;
   /** Gain as a fraction of cost; null when nothing was paid. */

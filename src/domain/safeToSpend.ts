@@ -39,9 +39,9 @@ import { ACCOUNT_TYPES, type Account, type Budget, type Goal, type GoalContribut
  * Each currency is its own calculation.
  */
 
-export type ReserveKey = 'future' | 'pending' | 'goals' | 'payments' | 'bills' | 'savings' | 'budgets' | 'cushion';
+type ReserveKey = 'future' | 'pending' | 'goals' | 'payments' | 'bills' | 'savings' | 'budgets' | 'cushion';
 
-export const RESERVE_LABEL: Record<ReserveKey, string> = {
+const RESERVE_LABEL: Record<ReserveKey, string> = {
   future: 'Upcoming recorded outflows',
   pending: 'Pending, not yet cleared',
   goals: 'Set aside for goals',
@@ -52,7 +52,7 @@ export const RESERVE_LABEL: Record<ReserveKey, string> = {
   cushion: 'Your cushion',
 };
 
-export interface ReserveLine {
+interface ReserveLine {
   key: ReserveKey;
   label: string;
   amountMinor: number;

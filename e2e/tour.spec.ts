@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { exploreSample } from './helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -41,4 +42,16 @@ test('the first-launch tour walks through, keeps the name and hands over to setu
   await expect(tour.getByRole('button', { name: 'Skip' })).toBeVisible();
   await tour.getByRole('button', { name: 'Skip' }).click();
   await expect(tour).toHaveCount(0);
+});
+
+// Someone already set up can see the tour again from Privacy & about.
+test('Privacy & about replays the tour', async ({ page }) => {
+  await exploreSample(page);
+  await page.goto('/#/about');
+  await page.getByRole('button', { name: 'Take the tour' }).click();
+  const tour = page.getByRole('region', { name: 'PocketLedger tour' });
+  await expect(tour.getByRole('heading', { name: 'Welcome to PocketLedger' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Skip' }).click();
+  await expect(tour).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Privacy & about' })).toBeVisible();
 });

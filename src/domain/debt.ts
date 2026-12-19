@@ -191,24 +191,6 @@ export function chargesForDebt(account: Account, state: Pick<LedgerState, 'entri
   return { interestMinor: interest, feesMinor: fees };
 }
 
-export function isDebtAccount(a: Account): boolean {
-  return ACCOUNT_TYPES[a.accountType].liability;
-}
-
-/** Spending charged to a card in a period (purchases, interest, fees, less refunds). */
-export function cardSpending(accountId: string, state: Books, period: Period): number {
-  const lines = linesByEntry(state.postings);
-  let total = 0;
-  for (const e of state.entries) {
-    if (!isCounted(e) || !inPeriod(e.date, period)) continue;
-    const ls = lines.get(e.id) ?? [];
-    const fundedHere = e.kind === 'transfer' ? transferParts(ls)?.source.ledgerId === accountId : (e.kind === 'expense' || e.kind === 'refund') && accountLine(ls)?.ledgerId === accountId;
-    if (!fundedHere) continue;
-    for (const l of ls) if (l.ledgerKind === 'category') total += l.amountMinor;
-  }
-  return total;
-}
-
 /* ------------------------------------------------------------------ */
 /* Payment reminders                                                   */
 /* ------------------------------------------------------------------ */

@@ -22,7 +22,7 @@ import type { BackupFile } from '@/data/backup';
 import { downloadBackup, PLAIN_BACKUP_WARNING } from './actions';
 import { useRestore } from './restore';
 
-export const SETUP_GUIDE_URL = 'https://github.com/achyuthsai87/PocketLedger/blob/main/apps-script/README.md';
+const SETUP_GUIDE_URL = 'https://github.com/achyuthsai87/PocketLedger/blob/main/apps-script/README.md';
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 

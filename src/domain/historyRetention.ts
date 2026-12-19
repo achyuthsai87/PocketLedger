@@ -3,9 +3,9 @@
  * two entries, so a quiet device still shows its last sync or backup. Saved
  * versions from sync conflicts stay 30 days so a wrong choice can still be undone.
  */
-export const HISTORY_DAYS = 7;
+const HISTORY_DAYS = 7;
 export const RECOVERY_DAYS = 30;
-export const HISTORY_MIN_KEPT = 2;
+const HISTORY_MIN_KEPT = 2;
 
 const DAY_MS = 86_400_000;
 

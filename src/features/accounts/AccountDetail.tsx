@@ -24,7 +24,7 @@ import { useAccountActions } from './useAccountActions';
 import { cardOverview } from '@/domain/cardOverview';
 import { buildItems } from '@/features/transactions/items';
 
-export const STATUS_TONE: Record<StatementStatus, 'good' | 'warn' | 'bad' | 'neutral'> = { paid: 'good', partially_paid: 'warn', due: 'warn', overdue: 'bad', upcoming: 'neutral' };
+const STATUS_TONE: Record<StatementStatus, 'good' | 'warn' | 'bad' | 'neutral'> = { paid: 'good', partially_paid: 'warn', due: 'warn', overdue: 'bad', upcoming: 'neutral' };
 
 export function utilizationTone(u: number | null): 'good' | 'warn' | 'bad' | 'neutral' {
   const level = utilizationLevel(u);

@@ -49,9 +49,9 @@ export interface PayEstimate {
   count: number;
 }
 
-export interface ForecastPoint { date: ISODate; balanceMinor: number }
+interface ForecastPoint { date: ISODate; balanceMinor: number }
 
-export interface StayAbove {
+interface StayAbove {
   /** Spend this much a day until `untilDate` (and skip these transfers to savings, if any). */
   slowDown: { paceMinor: number; untilDate: ISODate; skipped: ForecastEvent[]; newLowestMinor: number } | null;
   /** Move this much from savings by `byDate`. */
@@ -187,7 +187,7 @@ function nextDay(from: ISODate, day: number): ISODate {
  * When a charge on a card is paid from the bank: the cycle closes on the close day on or after
  * the charge, and the payment is due on the next due day after that. Null when either day is unknown.
  */
-export function cardPaymentDate(card: Account, chargeDate: ISODate): ISODate | null {
+function cardPaymentDate(card: Account, chargeDate: ISODate): ISODate | null {
   const close = card.debt?.statementCloseDay;
   const due = card.debt?.paymentDueDay;
   if (!close || !due) return null;

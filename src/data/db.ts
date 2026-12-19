@@ -125,7 +125,7 @@ export const SCHEMA_V6 = {
 } as const;
 
 /** v7: holdings inside investment accounts. Purely additive. */
-export const SCHEMA_V7 = {
+const SCHEMA_V7 = {
   holdings: 'id, accountId',
 } as const;
 

@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.0 moves text to the iOS type scale (34 pt titles, 22 pt section headings, 17 pt rows), fixes the mobile audit (light-mode colours, contrast, dark chips on pushed pages, 44 pt touch areas, quick-tap slides), adds tour replay to Privacy & about and removes unused code.
 - v0.53.2 makes the tour swipe on iPhone, replaces its ten dots with a sliding three-dot indicator, keeps it phone width on iPad and desktop, and stops quick taps during a slide from skipping screens.
 - v0.53.1 improves Google recovery. Sheets and due Drive backups retry temporary connection failures while visible. Public Wi-Fi may require sign-in or block Apps Script even when the phone reports online. Check cellular before changing setup. No Apps Script update required.
 - v0.53.0 adds the first-launch tour from the onboarding review: ten screens before setup, once per device (`pl-tour` in localStorage), with Take the tour on setup to see it again. The name entered there is saved to Settings.
