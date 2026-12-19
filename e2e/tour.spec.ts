@@ -18,7 +18,8 @@ test('the first-launch tour walks through, keeps the name and hands over to setu
   await expect(tour.getByRole('heading', { name: 'Sai, what can you spend before payday?' })).toBeVisible();
   await tour.getByRole('button', { name: 'Back' }).click();
   await expect(tour.getByRole('heading', { name: 'Why PocketLedger?' })).toBeVisible();
-  await tour.getByRole('button', { name: 'Go to screen 10' }).click();
+  await expect(tour.getByRole('img', { name: 'Screen 3 of 10' })).toBeVisible();
+  await page.keyboard.press('End');
   await expect(tour.getByRole('heading', { name: 'Sync and protect your records' })).toBeVisible();
   await expect(tour.getByRole('button', { name: 'Skip' })).toHaveCount(0);
   await tour.getByRole('button', { name: 'Get started' }).click();

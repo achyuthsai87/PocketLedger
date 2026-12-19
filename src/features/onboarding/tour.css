@@ -22,6 +22,10 @@
   overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
   overscroll-behavior-x: contain; scrollbar-width: none;
 }
+/* The app limits touches to vertical panning; the tour pages also swipe sideways. */
+.tour-pages, .tour-pages * { touch-action: pan-x pan-y; }
+/* On iPad and desktop the tour keeps its phone width. */
+.tour > * { width: 100%; max-width: 480px; margin-inline: auto; }
 .tour-pages::-webkit-scrollbar, .tour-pages > section::-webkit-scrollbar { display: none; }
 .tour-pages > section {
   flex: none; width: 100%; scroll-snap-align: start; scroll-snap-stop: always;
@@ -35,10 +39,17 @@
 .tour .copy p + p { margin-top: 13px; color: var(--ink2); }
 
 .tour footer { flex: none; padding: 0 25px max(27px, var(--safe-bottom, env(safe-area-inset-bottom))); }
-.tour nav { display: flex; justify-content: center; margin-bottom: 6px; }
-.tour nav button { width: 34px; min-height: 44px; display: grid; place-items: center; }
-.tour nav button::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ink2); opacity: .33; }
-.tour nav button[aria-current=true]::before { opacity: 1; background: var(--focus); }
+.tour-dots { width: 70px; height: 32px; margin: 0 auto 6px; overflow: hidden; display: flex; align-items: center; }
+.tour-dots > div { display: flex; transition: transform .35s cubic-bezier(.32,.72,0,1); }
+.tour-dots span {
+  flex: none; width: 7px; height: 7px; margin: 0 3.5px; border-radius: 50%;
+  background: var(--ink2); opacity: .33; transition: transform .35s cubic-bezier(.32,.72,0,1), opacity .35s, background-color .35s;
+}
+.tour-dots span[data-d='0'] { background: var(--focus); opacity: 1; }
+.tour-dots span[data-d='2'] { transform: scale(.55); }
+.tour-dots span[data-d='3'] { transform: scale(0); opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .tour-dots > div, .tour-dots span { transition: none; } }
+:root[data-motion=reduce] .tour-dots > div, :root[data-motion=reduce] .tour-dots span { transition: none; }
 
 /* Example cards */
 .tour .box { background: var(--card); box-shadow: 0 0 0 .5px var(--card-rim); border-radius: 23px; padding: 17px 19px; font-size: 15px; letter-spacing: -.3px; }

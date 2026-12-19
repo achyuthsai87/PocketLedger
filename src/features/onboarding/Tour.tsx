@@ -147,6 +147,8 @@ const slides = (spendTitle: string): (Slide | null)[] => [
 export function Tour({ initialName, onDone }: { initialName: string; onDone: (name: string) => void }) {
   const pages = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  // The screen being moved to, so quick taps during a slide count from it.
+  const target = useRef(0);
   const [name, setName] = useState(initialName);
   const trimmed = name.trim();
   // A long name would push the title past two lines.
@@ -156,24 +158,35 @@ export function Tour({ initialName, onDone }: { initialName: string; onDone: (na
   const go = (i: number) => {
     const el = pages.current;
     if (!el || i < 0 || i >= COUNT) return;
+    const from = target.current;
+    target.current = i;
     (document.activeElement as HTMLElement | null)?.blur?.();
     const reduce = document.documentElement.dataset.motion === 'reduce' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    el.scrollTo({ left: i * el.clientWidth, behavior: reduce || Math.abs(i - index) > 1 ? 'instant' : 'smooth' });
+    el.scrollTo({ left: i * el.clientWidth, behavior: reduce || Math.abs(i - from) > 1 ? 'instant' : 'smooth' });
   };
   const finish = () => { markSeen(); onDone(trimmed); };
 
   useLayoutEffect(() => {
     const el = pages.current;
     if (!el) return;
-    const onScroll = () => setIndex(Math.max(0, Math.min(COUNT - 1, Math.round(el.scrollLeft / el.clientWidth))));
+    let settle = 0;
+    const at = () => Math.max(0, Math.min(COUNT - 1, Math.round(el.scrollLeft / el.clientWidth)));
+    const onScroll = () => {
+      setIndex(at());
+      // Once the pages stop, a swipe may have chosen a new screen.
+      clearTimeout(settle);
+      settle = window.setTimeout(() => { target.current = at(); }, 150);
+    };
     el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
+    return () => { clearTimeout(settle); el.removeEventListener('scroll', onScroll); };
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
-      if (e.key === 'ArrowRight') go(index + 1);
-      if (e.key === 'ArrowLeft') go(index - 1);
+      if (e.key === 'ArrowRight') go(target.current + 1);
+      if (e.key === 'ArrowLeft') go(target.current - 1);
+      if (e.key === 'Home') go(0);
+      if (e.key === 'End') go(COUNT - 1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -182,7 +195,7 @@ export function Tour({ initialName, onDone }: { initialName: string; onDone: (na
   return (
     <div className="tour" role="region" aria-label="PocketLedger tour">
       <header>
-        <button type="button" onClick={() => go(index - 1)} data-off={index === 0 ? '' : undefined} aria-hidden={index === 0} tabIndex={index === 0 ? -1 : 0}>
+        <button type="button" onClick={() => go(target.current - 1)} data-off={index === 0 ? '' : undefined} aria-hidden={index === 0} tabIndex={index === 0 ? -1 : 0}>
           <ChevronLeft className="size-5" strokeWidth={2.4} aria-hidden />Back
         </button>
         {index < COUNT - 1 && <button type="button" onClick={finish}>Skip</button>}
@@ -207,10 +220,13 @@ export function Tour({ initialName, onDone }: { initialName: string; onDone: (na
         ))}
       </div>
       <footer>
-        <nav aria-label="Tour progress">
-          {all.map((_, i) => <button type="button" key={i} aria-label={`Go to screen ${i + 1}`} aria-current={i === index} onClick={() => go(i)} />)}
-        </nav>
-        <button type="button" className="btn btn-primary glass-tint min-h-14 w-full rounded-full text-[17px] font-semibold" onClick={() => index === COUNT - 1 ? finish() : go(index + 1)}>
+        {/* Three full dots with smaller ones at the edges; the row slides as the screens change. */}
+        <div className="tour-dots" role="img" aria-label={`Screen ${index + 1} of ${COUNT}`}>
+          <div style={{ transform: `translateX(${(2 - index) * 14}px)` }}>
+            {all.map((_, i) => <span key={i} data-d={Math.min(3, Math.abs(i - index))} />)}
+          </div>
+        </div>
+        <button type="button" className="btn btn-primary glass-tint min-h-14 w-full rounded-full text-[17px] font-semibold" onClick={() => index === COUNT - 1 ? finish() : go(target.current + 1)}>
           {index === 0 ? 'Take the tour' : index === COUNT - 1 ? 'Get started' : 'Continue'}
         </button>
       </footer>
