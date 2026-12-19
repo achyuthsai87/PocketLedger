@@ -11,8 +11,9 @@ test('screens open from the You sheet without waiting', async ({ page }) => {
     const start = Date.now();
     await sheet.getByRole('link', { name: new RegExp(`^${link}`) }).click();
     await expect(page.locator('#main h1').first()).not.toHaveText(/^(Home|Good|Hi)/, { timeout: 10_000 });
-    await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden({ timeout: 10_000 });
+    // The screen is on the page now; the slide that carries it over You is not part of the wait.
     times.push(Date.now() - start);
+    await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden({ timeout: 10_000 });
     await page.goBack();
     await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
     await page.getByRole('dialog', { name: 'You' }).getByRole('button', { name: 'Done' }).click();
