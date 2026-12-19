@@ -422,6 +422,8 @@
 :root[data-vt=back]:has([data-full-screen]:not([data-outgoing])) [data-outgoing] { z-index: 41; }
 :root[data-vt=forward]:has([data-outgoing=sheet]) .app-frame { z-index: 22; }
 [data-outgoing=sheet] { z-index: 21; }
+:root[data-vt=forward]:has([data-outgoing=sheet]) .dock { z-index: 23; }
+:root[data-vt=back]:has([data-return-you]) .dock { z-index: 42; pointer-events: none; }
 :root[data-vt] .page-enter { animation: none; }
 
 /* A picker inside a sheet is pushed like an iOS screen: it slides in from the right, and Back brings the
