@@ -1,4 +1,4 @@
-import { nowISO, type ISODate, type PeriodPrefs } from '@/domain/dates';
+import { nowISO, type ISODate } from '@/domain/dates';
 import { occurrencesThrough, validateRule, type RuleInput } from '@/domain/recurring';
 import type { HandledOccurrence, RecurringRule } from '@/domain/types';
 import { ValidationError } from '@/domain/validation';
@@ -14,7 +14,6 @@ import * as repo from './repo';
 
 const newId = () => crypto.randomUUID();
 const fail = (fields: Record<string, string>): never => { throw new ValidationError(fields); };
-export type { PeriodPrefs };
 
 export async function saveRule(db: PocketLedgerDB, input: RuleInput, opts: { id?: string; today: ISODate }): Promise<string> {
   return db.transaction('rw', db.recurring, db.accounts, db.categories, async () => {

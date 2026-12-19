@@ -40,7 +40,7 @@ export function PlannerExtras({ debts, extraMinor, currency, plan }: { debts: re
 
       <Card title="What if you pay a little more?">
         <div className="overflow-x-auto">
-          <table className="tnum w-full text-left text-[14px]">
+          <table className="tnum w-full text-left text-[15px]">
             <caption className="sr-only">Estimated effect of extra monthly payments</caption>
             <thead><tr className="muted text-[13px]"><th scope="col" className="py-1 pr-2 font-medium">Extra a month</th><th scope="col" className="pr-2 font-medium">Debt-free</th><th scope="col" className="pr-2 font-medium">Interest</th><th scope="col" className="font-medium">Saved</th></tr></thead>
             <tbody>

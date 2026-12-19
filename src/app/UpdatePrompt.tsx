@@ -25,8 +25,8 @@ export function UpdatePrompt() {
           <div className="flex items-start gap-3">
             <span className="grid size-10 flex-none place-items-center rounded-full bg-chip" aria-hidden><ArrowUpCircle className="size-5" /></span>
             <div className="min-w-0 flex-1">
-              <p className="text-[16px] font-semibold leading-tight">Update available</p>
-              <p className="muted mt-0.5 text-[14px] leading-snug">A new version of PocketLedger is ready.</p>
+              <p className="text-[17px] font-semibold leading-tight">Update available</p>
+              <p className="muted mt-0.5 text-[15px] leading-snug">A new version of PocketLedger is ready.</p>
             </div>
           </div>
           <div className="mt-3 flex gap-2">

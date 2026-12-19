@@ -11,11 +11,25 @@ test('screens open from the You sheet without waiting', async ({ page }) => {
   for (const link of ['Settings', 'Backup & sync', 'Categories']) {
     const sheet = await openYou(page);
     await page.waitForTimeout(400);
-    const start = Date.now();
+    // Timed inside the page, from the click to the new screen's title, so the test runner's own
+    // polling on a slow CI machine is not counted.
+    await page.evaluate(() => {
+      const w = window as unknown as { youSpeed?: Promise<number> };
+      w.youSpeed = new Promise<number>((resolve) => {
+        document.addEventListener('click', () => {
+          const t0 = performance.now();
+          const check = () => {
+            const h1 = document.querySelector('#main h1');
+            if (h1 && !/^(Home|Good|Hi)/.test(h1.textContent ?? '')) resolve(performance.now() - t0);
+            else requestAnimationFrame(check);
+          };
+          check();
+        }, { capture: true, once: true });
+      });
+    });
     await sheet.getByRole('link', { name: new RegExp(`^${link}`) }).click();
-    await expect(page.locator('#main h1').first()).not.toHaveText(/^(Home|Good|Hi)/, { timeout: 10_000 });
     // The screen is on the page now; the slide that carries it over You is not part of the wait.
-    times.push(Date.now() - start);
+    times.push(Math.round(await page.evaluate(() => (window as unknown as { youSpeed: Promise<number> }).youSpeed)));
     await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden({ timeout: 10_000 });
     await page.goBack();
     await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();

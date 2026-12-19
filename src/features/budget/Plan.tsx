@@ -87,7 +87,7 @@ export function Plan() {
             {buy.payFrom === 'spendable' && <p className="tnum mt-1 text-[15px]">Safe to spend goes from {m(buy.beforeMinor)} to {buy.afterMinor < 0 ? `−${m(-buy.afterMinor)}` : m(buy.afterMinor)}.</p>}
             {buy.payFrom === 'card' && <p className="tnum mt-1 text-[15px]">Safe to spend today is {m(buy.beforeMinor)} before repayment.</p>}
             {buy.payFrom === 'savings' && buy.monthsBefore !== null && buy.monthsAfter !== null && <p className="tnum mt-1 text-[15px]">Your cushion goes from {buy.monthsBefore.toFixed(1)} to {buy.monthsAfter.toFixed(1)} months.</p>}
-            {buy.daysOfPace !== null && buy.payFrom !== 'savings' && <p className="muted text-[14px]">That’s about {buy.daysOfPace} days of your daily pace.</p>}
+            {buy.daysOfPace !== null && buy.payFrom !== 'savings' && <p className="muted text-[15px]">That’s about {buy.daysOfPace} days of your daily pace.</p>}
             {buy.notes.map((n) => <p key={n} className="muted text-[13px]">{n}</p>)}
           </div>
         ) : <p className="muted mt-3 text-[13px]">Enter a price to see how it fits. Nothing is recorded.</p>}
@@ -116,7 +116,7 @@ export function Plan() {
             {buckets.map((a) => (
               <li key={a.account.id} className="py-3">
                 <div className="tnum flex justify-between gap-2"><Link to={`/accounts/${a.account.id}`} className="font-semibold underline-offset-2 hover:underline">{a.account.name}</Link><span>{m(a.balanceMinor)}</span></div>
-                <ul className="tnum mt-1 space-y-0.5 text-[14px]">
+                <ul className="tnum mt-1 space-y-0.5 text-[15px]">
                   {a.buckets.map((b) => <li key={b.goal.id} className="flex justify-between gap-2"><span className="muted truncate">{b.goal.name}</span><span>{m(b.savedMinor)}</span></li>)}
                   <li className={`flex justify-between gap-2 border-t border-line pt-0.5 font-semibold ${a.freeMinor < 0 ? 'text-bad' : ''}`}><span>{a.freeMinor < 0 ? 'Set aside more than the account holds' : 'Not set aside'}</span><span>{a.freeMinor < 0 ? `−${m(-a.freeMinor)}` : m(a.freeMinor)}</span></li>
                 </ul>

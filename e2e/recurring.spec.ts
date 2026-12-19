@@ -40,7 +40,7 @@ test('the payoff planner estimates from a card’s recorded rate and minimum', a
   const result = page.getByText('Debt-free in').or(page.getByText(/Fill in each included debt/)).or(page.getByText(/would never be cleared/));
   await expect(result.first()).toBeVisible();
   await page.getByLabel('Extra each month (on top of the minimums)').fill('100');
-  await page.getByRole('radio', { name: 'Smallest first' }).click();
+  await page.getByRole('radio', { name: 'Smallest' }).click();
   await expect(result.first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

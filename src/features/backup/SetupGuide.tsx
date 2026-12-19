@@ -8,8 +8,8 @@ import manifestJson from '../../../apps-script/appsscript.json?raw';
 
 const REPO = 'https://github.com/achyuthsai87/PocketLedger/blob/main/apps-script';
 export const CODE_GS_URL = `${REPO}/Code.gs`;
-export const MANIFEST_URL = `${REPO}/appsscript.json`;
-export const README_URL = `${REPO}/README.md`;
+const MANIFEST_URL = `${REPO}/appsscript.json`;
+const README_URL = `${REPO}/README.md`;
 
 function Step({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) {
   return (

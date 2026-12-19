@@ -44,7 +44,7 @@ export interface WeekdayPattern {
 }
 
 /** A single purchase above this share of the window is a bill or one-off, not a habit. */
-export const ONE_OFF_WINDOW_SHARE = 0.25;
+const ONE_OFF_WINDOW_SHARE = 0.25;
 
 /**
  * Average spending by day of the week over the last `weeks` weeks ending today.

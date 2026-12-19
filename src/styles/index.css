@@ -13,14 +13,14 @@
   --radius-sheet: 24px;
   --type-hero: 700 52px/1 var(--font-sans);
   --type-cents: 700 28px/1 var(--font-sans);
-  --type-row: 500 16px/1.3 var(--font-sans);
+  --type-row: 400 17px/1.3 var(--font-sans);
   --type-secondary: 400 13px/1.45 var(--font-sans);
   /* iOS light: the system's grouped greys, white cards, and one violet tint for what you can tap. */
-  --bg: #f2f2f7; --card: #ffffff; --field: #f2f2f7; --selection: rgb(118 118 128 / 12%); --selected-ink: #7b54ea; --ink: #1c1c1e; --ink2: #6e6e73; --line: #e5e5ea; --chip: #e9e9eb;
-  --income: #248a3d; --expense: #7b54ea; --transfer: #c93400;
+  --bg: #f2f2f7; --card: #ffffff; --field: #f2f2f7; --selection: rgb(118 118 128 / 12%); --selected-ink: #7350e0; --ink: #1c1c1e; --ink2: #636366; --line: #e5e5ea; --chip: #e9e9eb;
+  --income: #1e7a34; --expense: #7b54ea; --transfer: #c93400;
   --income-t: #e4f5e8; --expense-t: rgb(118 118 128 / 12%); --transfer-t: #fff3d6;
-  --bad: #d70015; --bad-t: #fdecec; --good: #248a3d; --good-t: #e4f5e8; --warn: #c93400; --warn-t: #fff3d6;
-  --btn: #7b54ea; --btn-ink: #ffffff; --focus: #7b54ea; --scrim: rgba(0,0,0,.32);
+  --bad: #d70015; --bad-t: #fdecec; --good: #1e7a34; --good-t: #e4f5e8; --warn: #c93400; --warn-t: #fff3d6;
+  --btn: #6c47d8; --btn-ink: #ffffff; --focus: #7350e0; --scrim: rgba(0,0,0,.32);
   --accent-t: rgb(118 118 128 / 12%); --chip-line: #e5e5ea; --hero-track: rgb(118 118 128 / 20%);
   --avatar: linear-gradient(#a1a1a6, #86868b);
   /* Liquid Glass: a frosted fill, a bright top edge and a hairline rim. */
@@ -35,8 +35,8 @@
   --bg: #000; --card: #1c1c1e; --ink: #ffffff; --ink2: #98989f; --line: #38383a; --chip: #2c2c2e;
   --income: #30d158; --expense: #a98bf8; --transfer: #ff9f0a;
   --income-t: #13311a; --expense-t: rgb(118 118 128 / 24%); --transfer-t: #3a2c0d;
-  --bad: #ff453a; --bad-t: #3a1717; --good: #30d158; --good-t: #13311a; --warn: #ff9f0a; --warn-t: #3a2c0d;
-  --btn: #8b63f2; --btn-ink: #ffffff; --focus: #a98bf8; --scrim: rgba(0,0,0,.6);
+  --bad: #ff6961; --bad-t: #3a1717; --good: #30d158; --good-t: #13311a; --warn: #ff9f0a; --warn-t: #3a2c0d;
+  --btn: #7a52e6; --btn-ink: #ffffff; --focus: #b39af9; --scrim: rgba(0,0,0,.6);
   --accent-t: rgb(118 118 128 / 24%); --chip-line: #38383a; --hero-track: rgb(118 118 128 / 32%);
   --avatar: linear-gradient(#8e8e93, #636366);
   --glass: rgb(255 255 255 / 12%); --glass-edge: rgb(255 255 255 / 20%); --glass-rim: rgb(0 0 0 / 45%); --glass-shine: rgb(255 255 255 / 38%); --glass-sel: rgb(255 255 255 / 20%);
@@ -52,6 +52,8 @@
   --color-warn: var(--warn); --color-warn-t: var(--warn-t); --color-btn: var(--btn); --color-btn-ink: var(--btn-ink);
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --radius-card: 24px;
+  /* iOS text styles: Subheadline 15, Body 17 (Tailwind's sm and base). */
+  --text-sm: 15px; --text-sm--line-height: 1.35; --text-base: 17px; --text-base--line-height: 1.4;
   --color-accent: var(--focus); --color-accent-t: var(--accent-t); --color-chip-line: var(--chip-line);
   --color-hero-muted: var(--ink2);
 }
@@ -71,7 +73,7 @@
 [data-theme=dark] .tone-blue { --tone-bg: #1a2a3b; --tone-ink: #8dbcf0; --tone-dot: #0a84ff }
 [data-theme=dark] .tone-violet { --tone-bg: #2e2840; --tone-ink: #b7a2f0; --tone-dot: #bf5af2 }
 /* iOS dark: a sheet is raised one step (#1c1c1e) and its grouped rows sit a step above it (#2c2c2e). */
-[data-theme=dark] [role=dialog]:not([data-full-screen] > *) { --bg: #1c1c1e; --card: #2c2c2e; --line: #48484a; --chip: #3a3a3c; --chip-line: #48484a; }
+[data-theme=dark] [role=dialog]:not([data-full-screen] > *) { --bg: #1c1c1e; --card: #2c2c2e; --line: #48484a; --chip: #3a3a3c; --ink2: #aeaeb2; --chip-line: #48484a; }
 [data-theme=dark] .tone-grey { --tone-bg: #2c2c2e; --tone-ink: #98989f; --tone-dot: #636366; }
 
 @layer base {
@@ -91,7 +93,7 @@
     -webkit-touch-callout: default;
     -webkit-user-drag: auto;
   }
-  body { font-size: 16px; line-height: 1.45; margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  body { font-size: 17px; line-height: 1.4; margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
   /* touch-action: fingers scroll the page up and down but never zoom it, by pinching or by two quick taps
      (iPhone also gets a pinch guard in index.html). Sideways is allowed only inside things that scroll sideways
      (chip rows, charts, tables), so the screen itself can't drift left and right. */
@@ -110,19 +112,19 @@
 }
 
 @layer components {
-  .page-title { font-size: 31px; line-height: 1.15; font-weight: 700; letter-spacing: -.03em; overflow-wrap: anywhere; }
+  .page-title { font-size: 34px; line-height: 1.2; font-weight: 700; letter-spacing: .01em; overflow-wrap: anywhere; }
   /* Cards are plain, as in Apple's own apps: a hairline rim, no drop shadow. */
   .card { background: var(--card); border-radius: var(--radius-card); padding: var(--card-pad); box-shadow: 0 0 0 .5px var(--card-rim); }
   /* The answer card (one per screen at most): the same plain card, larger. Colour is kept for values that mean something. */
   .hero { position: relative; overflow: hidden; background: var(--card); color: var(--ink); border-radius: var(--radius-hero); padding: 22px 20px 20px; box-shadow: 0 0 0 .5px var(--card-rim); }
   .hero.short { background: var(--bad-t); outline: 1.5px solid var(--bad); outline-offset: -1.5px; }
-  .hero-amount { font: var(--type-hero); font-size: calc(var(--hero-size, 52px) * var(--fit, 1)); letter-spacing: -.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hero-amount { font: var(--type-hero); font-size: calc(var(--hero-size, 52px) * var(--fit, 1)); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .hero-amount .cents { font: var(--type-cents); font-size: calc(var(--cents-size, 28px) * var(--fit, 1)); color: var(--ink2); letter-spacing: -.02em; }
   .hero-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; background: var(--chip); color: var(--ink); white-space: nowrap; }
   .hero-chip::before { content: ''; width: 8px; height: 8px; border-radius: 99px; background: currentColor; }
   .hero-chip.good::before { background: #30d158; } .hero-chip.warn::before { background: #ff9f0a; }
   .hero-chip.bad { background: #ff453a; color: #fff; } .hero-chip.bad::before { background: #fff; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 15px; font-weight: 600; font-size: 16px; background: var(--chip); color: var(--ink); transition: transform .12s, opacity .15s; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 15px; font-weight: 600; font-size: 17px; background: var(--chip); color: var(--ink); transition: transform .12s, opacity .15s; }
   .btn:active { transform: scale(.97); }
   .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
   .btn-primary { min-height: 52px; border-radius: 16px; background: var(--btn); color: var(--btn-ink); }
@@ -160,7 +162,7 @@
     box-shadow: inset 0 1px 0 var(--glass-shine), inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--glass-rim), 0 3px 12px rgb(0 0 0 / 7%);
   }
   .glass-tint, .btn-primary:not(:disabled), .chip[aria-pressed=true], .chip[aria-checked=true] {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--btn) 80%, white), var(--btn)); color: var(--btn-ink);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--btn) 90%, white), var(--btn)); color: var(--btn-ink);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 45%), inset 0 0 0 .5px rgb(255 255 255 / 25%), 0 6px 18px color-mix(in srgb, var(--btn) 30%, transparent);
   }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -175,7 +177,10 @@
   @media (prefers-reduced-transparency: reduce) {
     .glass, .btn:not(.btn-primary, .btn-danger, .btn-ghost), .chip:not([aria-pressed=true], [aria-checked=true]) { background: var(--card); }
   }
-  .h2 { font-size: 19px; line-height: 1.3; font-weight: 600; letter-spacing: -.015em; overflow-wrap: anywhere; }
+  /* A small link or button keeps its look but gets Apple's 44 pt touch area. */
+  .tap-44 { position: relative; }
+  .tap-44::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  .h2 { font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: 0; overflow-wrap: anywhere; }
   .muted { color: var(--ink2); }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 }
@@ -222,7 +227,7 @@
   grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   border-radius: 36px 36px 0 0;
 }
-[data-theme=dark] #main:has(.detail-bar) { background: #1c1c1e; --card: #2c2c2e; }
+[data-theme=dark] #main:has(.detail-bar) { background: #1c1c1e; --card: #2c2c2e; --chip: #3a3a3c; --ink2: #aeaeb2; --line: #48484a; --chip-line: #48484a; }
 
 [data-theme=dark] .detail-bar .detail-row { background: #1c1c1e; }
 .detail-bar .nav-title { padding: 0; }

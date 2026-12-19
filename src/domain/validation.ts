@@ -37,7 +37,7 @@ export function makeCtx(state: Pick<LedgerState, 'accounts' | 'categories' | 'en
   };
 }
 
-export function systemCategory(ctx: Pick<Ctx, 'categories'>, key: string): Category | undefined {
+function systemCategory(ctx: Pick<Ctx, 'categories'>, key: string): Category | undefined {
   for (const c of ctx.categories.values()) if (c.systemKey === key) return c;
   return undefined;
 }
@@ -127,7 +127,7 @@ export function validateAccountInput(input: AccountInput, opts: { hasEntries?: b
 }
 
 /** Stored account record (used when checking a backup). */
-export function validateAccountRecord(a: Account): FieldErrors {
+function validateAccountRecord(a: Account): FieldErrors {
   const e: FieldErrors = {};
   validateAccountFields(e, a);
   return e;
@@ -154,9 +154,9 @@ export function buildOpeningEntry(account: Account, openingBalanceMinor: number,
 /* Single-account entries: income, expense, refund, adjustment         */
 /* ------------------------------------------------------------------ */
 
-export type EntryType = 'income' | 'expense' | 'refund' | 'adjustment';
+type EntryType = 'income' | 'expense' | 'refund' | 'adjustment';
 
-export interface SplitDraft {
+interface SplitDraft {
   categoryId: string;
   amountMinor: number;
   note?: string | null;
@@ -200,7 +200,7 @@ export function refundableRemaining(expense: JournalEntry, state: Pick<LedgerSta
   return remainingIn({ entries: new Map(state.entries.map((e) => [e.id, e])), lines: linesByEntry(state.postings) }, expense, excludeId);
 }
 
-export function validateSplits(splits: SplitDraft[], totalMinor: number, ctx: Pick<Ctx, 'categories'>): string | null {
+function validateSplits(splits: SplitDraft[], totalMinor: number, ctx: Pick<Ctx, 'categories'>): string | null {
   if (splits.length < 2) return 'A split needs at least two parts.';
   let sum = 0;
   for (const s of splits) {

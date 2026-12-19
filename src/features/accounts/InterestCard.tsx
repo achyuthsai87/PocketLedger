@@ -75,7 +75,7 @@ export function InterestCard({ account }: { account: Account }) {
               <h3 className="label">Monthly payment comparison</h3>
               <p className="muted text-[13px]">{rule ? 'The minimum row shows the first payment and recalculates it each month. Other rows use fixed payments.' : <>This estimate holds the {account.debt?.minimumPaymentMinor == null ? 'last statement' : 'usual'} minimum fixed. Your actual minimum can change each month.</>}</p>
               <div className="overflow-x-auto">
-                <table className="tnum w-full text-left text-[14px]">
+                <table className="tnum w-full text-left text-[15px]">
                   <caption className="sr-only">Estimated payoff for different monthly payments</caption>
                   <thead><tr className="muted text-[13px]"><th scope="col" className="py-1 pr-2 font-medium">Payment</th><th scope="col" className="pr-2 font-medium">Paid off</th><th scope="col" className="pr-2 font-medium">Interest</th><th scope="col" className="font-medium">Saved</th></tr></thead>
                   <tbody>

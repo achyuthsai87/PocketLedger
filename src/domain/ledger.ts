@@ -1,6 +1,6 @@
 import type { ISODate } from './dates';
 import { entriesById, linesByEntry, transferParts, type Books } from './journal';
-import { ACCOUNT_TYPES, isLiabilityType, type Account, type JournalEntry, type LedgerState } from './types';
+import { ACCOUNT_TYPES, type Account, type JournalEntry, type LedgerState } from './types';
 
 /**
  * Balances come straight from the journal: an account's balance is the sum
@@ -8,7 +8,6 @@ import { ACCOUNT_TYPES, isLiabilityType, type Account, type JournalEntry, type L
  * negative, so net worth is simply the sum of all account balances.
  */
 
-export { isCounted, isLive } from './journal';
 
 export interface BalanceOptions {
   /** Include entries up to and including this date (default: all). */
@@ -105,7 +104,7 @@ export function balanceBreakdown(account: Account, state: Books, opts: BalanceOp
 }
 
 /** What is owed on a liability, as a positive number (negative = in credit). */
-export function owedFromBalance(balance: number): number {
+function owedFromBalance(balance: number): number {
   return -balance;
 }
 
@@ -156,10 +155,6 @@ export function totalsByCurrency(state: Pick<LedgerState, 'accounts' | 'entries'
     t.netWorth = t.assets - t.liabilities;
   }
   return out;
-}
-
-export function isLiability(account: Account): boolean {
-  return isLiabilityType(account.accountType);
 }
 
 /** What deleting an account together with its entries would take away. */

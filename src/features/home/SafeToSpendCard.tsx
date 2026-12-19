@@ -119,7 +119,7 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
         </p>
         <Runway r={r} end={r.payday ? `Payday ${endShort}` : `Month end ${endShort}`} payday={!!r.payday} />
         {line && (
-          <p className="mt-3 flex items-start gap-2 text-[14px] text-ink">
+          <p className="mt-3 flex items-start gap-2 text-[15px] text-ink">
             <span className={`mt-1 size-3 flex-none rounded-full border-2 ${line.tone === 'bad' ? 'border-[#ff453a] bg-[#ff453a]' : 'border-[#ff9f0a]'}`} aria-hidden />
             {line.text}
           </p>
@@ -138,7 +138,7 @@ function Working({ r, m, short }: { r: SafeToSpend; m: (n: number) => string; sh
   const later = r.commitments.filter((c) => c.afterPayday);
   const fmt = useFmt();
   return (
-    <div id="sts-working" className="pt-2 text-[14px] text-ink">
+    <div id="sts-working" className="pt-2 text-[15px] text-ink">
       <dl className="tnum space-y-1.5">
         <div className="flex justify-between gap-3"><dt>Checking and cash</dt><dd>{m(r.spendableMinor)}</dd></div>
         {r.lines.map((l) => (

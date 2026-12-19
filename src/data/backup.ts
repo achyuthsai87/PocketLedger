@@ -20,9 +20,9 @@ import { defaultSettings, type BackupLogRow, type PocketLedgerDB, type SyncRecor
  * Schema v3 adds budgets, savings goals with their contributions, and
  * saved filters. Schema v4 adds recurring rules. Schema v5 adds holdings.
  */
-export const BACKUP_FORMAT = 'pocketledger-backup';
-export const ENCRYPTED_FORMAT = 'pocketledger-backup-encrypted';
-export const BACKUP_FORMAT_VERSION = 1;
+const BACKUP_FORMAT = 'pocketledger-backup';
+const ENCRYPTED_FORMAT = 'pocketledger-backup-encrypted';
+const BACKUP_FORMAT_VERSION = 1;
 const PBKDF2_ITERATIONS = 600_000;
 /**
  * What an encrypted backup may ask of this device before any key derivation runs.
@@ -33,10 +33,10 @@ const PBKDF2_ITERATIONS = 600_000;
  */
 export const KDF_MIN_ITERATIONS = 100_000;
 export const KDF_MAX_ITERATIONS = 2_000_000;
-export const SALT_BYTES = 16;
-export const IV_BYTES = 12;
+const SALT_BYTES = 16;
+const IV_BYTES = 12;
 /** AES-GCM adds a 16-byte tag, so anything shorter can't hold even an empty message. */
-export const MIN_CIPHERTEXT_BYTES = 16;
+const MIN_CIPHERTEXT_BYTES = 16;
 
 const B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 function decodeB64(value: unknown): Uint8Array | null {
@@ -49,7 +49,7 @@ function decodeB64(value: unknown): Uint8Array | null {
 }
 
 /** Checks an encrypted file's key-derivation and cipher settings. Returns a plain-language problem, or the decoded parts. */
-export function checkEncryptedParams(file: Record<string, unknown>): { ok: true; salt: Uint8Array; iv: Uint8Array; ciphertext: Uint8Array; iterations: number } | { ok: false; error: string } {
+function checkEncryptedParams(file: Record<string, unknown>): { ok: true; salt: Uint8Array; iv: Uint8Array; ciphertext: Uint8Array; iterations: number } | { ok: false; error: string } {
   const kdf = file.kdf, cipher = file.cipher;
   if (!isObj(kdf) || !isObj(cipher) || typeof file.ciphertext !== 'string') return { ok: false, error: 'The encrypted backup is incomplete.' };
   if (kdf.name !== 'PBKDF2' || kdf.hash !== 'SHA-256') return { ok: false, error: 'This encrypted backup uses a key method this app doesn’t support.' };
@@ -239,7 +239,7 @@ export async function encryptWithKey(backup: BackupFile, key: CryptoKey, kdf: { 
   };
 }
 
-export { PBKDF2_ITERATIONS, sha256Hex, toB64, fromB64 };
+export { PBKDF2_ITERATIONS, sha256Hex, toB64 };
 
 /* ---------------- import: validate everything before touching the database ---------------- */
 

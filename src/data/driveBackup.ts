@@ -55,8 +55,8 @@ export interface DriveState {
 
 const KEY_KEY = 'drive:key';
 const STATE_KEY = 'drive:state';
-export const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
-export const MIN_PASSWORD = 10;
+const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const MIN_PASSWORD = 10;
 
 const emptyState = (): DriveState => ({ enabled: false, lastSuccessAt: null, lastFile: null, lastAttemptAt: null, lastError: null, attempt: 0 });
 

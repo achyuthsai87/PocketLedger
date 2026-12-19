@@ -70,7 +70,7 @@ export function Analytics() {
             )}
           </div>
           <FlowHero key={base + period.start + period.end} report={report} title={period.kind === 'month' ? 'Monthly report' : 'This period'} />
-          {!!(s.interest || s.fees) && <p className="-mt-2 px-1 text-sm">{[s.interest && m(s.interest) + ' interest', s.fees && m(s.fees) + ' fees'].filter(Boolean).join(' and ')} before refunds. <Link to="/debt" className="font-semibold text-accent">Review debts</Link></p>}
+          {!!(s.interest || s.fees) && <p className="-mt-2 px-1 text-sm">{[s.interest && m(s.interest) + ' interest', s.fees && m(s.fees) + ' fees'].filter(Boolean).join(' and ')} before refunds. <Link to="/debt" className="tap-44 font-semibold text-accent">Review debts</Link></p>}
           {budget && (
             <Card title={budget.budget.categoryId ? L.categoriesById.get(budget.budget.categoryId)?.name : 'Overall budget'} action={<Link to="/budget" className="text-sm font-semibold text-accent">Review budget</Link>}>
               <p>{m(Math.abs(budget.remainingMinor))} {budget.remainingMinor < 0 ? 'over the limit' : 'left'} through {fmt.date(period.end)}. You’ve spent {m(budget.spentMinor)} of {m(budget.amountMinor)}.</p>

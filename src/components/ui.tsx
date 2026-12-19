@@ -74,7 +74,7 @@ export function Avatar({ size = 48 }: { size?: number }) {
   const initial = ledger.trim().charAt(0).toUpperCase();
   return (
     <button type="button" data-avatar onClick={() => openSheet({ kind: 'you' })} aria-label="You: accounts, backup and settings"
-      className={`grid flex-none place-items-center rounded-full text-[19px] font-semibold active:scale-95 ${initial ? 'bg-[image:var(--avatar)] text-white' : 'glass text-ink'}`} style={{ width: size, height: size }}>
+      className={`grid flex-none place-items-center rounded-full text-[20px] font-semibold active:scale-95 ${initial ? 'bg-[image:var(--avatar)] text-white' : 'glass text-ink'}`} style={{ width: size, height: size }}>
       {initial || <UserRound className="size-5" aria-hidden />}
     </button>
   );
@@ -178,7 +178,7 @@ export function SectionTitle({ title, aside }: { title: ReactNode; aside?: React
   return (
     <div className="-mb-[calc(var(--section-gap)-12px)] flex items-baseline justify-between gap-3 px-1">
       <h2 className="h2">{title}</h2>
-      {aside && <span className="muted text-right text-[14px]">{aside}</span>}
+      {aside && <span className="muted text-right text-[15px]">{aside}</span>}
     </div>
   );
 }
@@ -218,11 +218,11 @@ export function ListLink({ to, icon, label, detail, sub, plain }: { to: string; 
       <span className="grid size-[30px] flex-none place-items-center rounded-[8px] text-white shadow-[inset_0_1px_0_rgb(255_255_255/30%)] [&_svg]:size-[19px] [&_svg]:stroke-2" style={{ background: tileColor(to) }}>{icon}</span>
       {/* The name stays on one line; a long detail wraps instead (amounts are never cut short). */}
       <span className={sub ? 'min-w-0 flex-1' : 'flex-none'}>
-        <span className={`block whitespace-nowrap ${plain ? 'text-[16px]' : '[font:var(--type-row)]'}`}>{label}</span>
-        {sub && <span className="muted block text-[14px]">{sub}</span>}
+        <span className={`block whitespace-nowrap ${plain ? 'text-[17px]' : '[font:var(--type-row)]'}`}>{label}</span>
+        {sub && <span className="muted block text-[15px]">{sub}</span>}
       </span>
       {!sub && <span className="min-w-0 flex-1" aria-hidden />}
-      {detail && <span className={`muted min-w-0 text-right leading-tight ${plain ? 'text-[13px]' : 'text-[14px]'}`}>{detail}</span>}
+      {detail && <span className={`muted min-w-0 text-right leading-tight ${plain ? 'text-[13px]' : 'text-[15px]'}`}>{detail}</span>}
       <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
     </Link>
   );
@@ -280,7 +280,7 @@ export function Switch({ checked, onChange, label, hint }: { checked: boolean; o
     <label htmlFor={id} className="flex min-h-12 cursor-pointer items-center justify-between gap-3">
       <span>
         <span className="block text-[17px] font-medium">{label}</span>
-        {hint && <span className="muted block text-[14px]">{hint}</span>}
+        {hint && <span className="muted block text-[15px]">{hint}</span>}
       </span>
       <span className="relative inline-flex h-[31px] w-[51px] flex-none">
         <input id={id} type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />

@@ -49,7 +49,3 @@ export async function saveFile(filename: string, data: string | Uint8Array<Array
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   return 'saved';
 }
-
-export function timestampedName(prefix: string, ext: string, date: string): string {
-  return `${prefix}-${date}.${ext}`;
-}

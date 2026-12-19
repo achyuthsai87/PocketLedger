@@ -36,7 +36,7 @@ export interface V1Transaction {
   deletedAt?: string | null;
 }
 
-export interface V1Split {
+interface V1Split {
   id: string;
   transactionId: string;
   categoryId: string;

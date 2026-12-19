@@ -1,7 +1,7 @@
-import { budgetPeriod, validateBudget, withAmountFrom, type BudgetInput } from '@/domain/budgets';
+import { validateBudget, withAmountFrom, type BudgetInput } from '@/domain/budgets';
 import { nowISO, periodContaining, type ISODate, type PeriodPrefs } from '@/domain/dates';
 import { validateContribution, validateGoal, type ContributionInput, type GoalInput } from '@/domain/goals';
-import type { Budget, FilterSpec, Goal, GoalContribution, PlanState, SavedFilter } from '@/domain/types';
+import type { Budget, FilterSpec, Goal, GoalContribution, SavedFilter } from '@/domain/types';
 import { buildTransfer, makeCtx, validateTransfer, ValidationError } from '@/domain/validation';
 import type { PocketLedgerDB } from './db';
 import { loadState } from './repo';
@@ -17,11 +17,6 @@ const newId = () => crypto.randomUUID();
 
 function fail(fields: Record<string, string>): never {
   throw new ValidationError(fields);
-}
-
-export async function loadPlans(db: PocketLedgerDB): Promise<PlanState> {
-  const [budgets, goals, contributions] = await Promise.all([db.budgets.toArray(), db.goals.toArray(), db.goalContributions.toArray()]);
-  return { budgets, goals, contributions };
 }
 
 /* ---------------- budgets ---------------- */
@@ -67,7 +62,6 @@ export async function deleteBudget(db: PocketLedgerDB, id: string): Promise<void
 }
 
 /** The period a budget currently covers (exported for screens and tests). */
-export { budgetPeriod };
 
 /* ---------------- goals ---------------- */
 

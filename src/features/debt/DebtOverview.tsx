@@ -54,11 +54,11 @@ export function DebtOverview() {
       <section className="hero" aria-labelledby="debt-hero">
         <div className="relative z-[1] flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
-            <p id="debt-hero" className="text-[16px] font-semibold text-hero-muted">Owed{otherCur.length ? ` in ${base}` : ''}</p>
+            <p id="debt-hero" className="text-[17px] font-semibold text-hero-muted">Owed{otherCur.length ? ` in ${base}` : ''}</p>
             {reminders.length > 0 && <span className={`hero-chip ${overdue ? 'bad' : 'good'}`}>{overdue ? `${overdue} overdue` : 'On schedule'}</span>}
           </div>
           <HeroAmount text={fmt.money(totalDebt, base)} currency={base} />
-          <p className="text-[16px] leading-snug text-hero-muted">
+          <p className="text-[17px] leading-snug text-hero-muted">
             {plan?.debtFreeDate
               ? <>Debt-free in <strong className="font-semibold text-ink">{fmt.date(plan.debtFreeDate, 'month')}</strong> at your current {fmt.money(monthlyMin, base)} a month. About {fmt.money(plan.totalInterestMinor, base)} of interest still to pay.</>
               : plan ? <>At the current minimums these debts aren’t cleared within 50 years. The payoff planner shows what extra payments would do.</>
@@ -93,7 +93,7 @@ export function DebtOverview() {
                   <span className={`grid size-11 flex-none place-items-center rounded-[14px] ${ACCOUNT_TYPES[a.accountType].cls === 'credit_card' ? 'bg-warn-t text-warn' : 'bg-accent-t text-ink2'}`}><Icon className="size-5" aria-hidden /></span>
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 break-words text-[17px] font-semibold">{a.name}</span>
-                    <span className="muted block text-[14px]">{facts}</span>
+                    <span className="muted block text-[15px]">{facts}</span>
                   </span>
                   <span className="tnum flex-none text-right font-semibold">{fmt.money(owed, a.currencyCode)}</span>
                   <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
@@ -104,7 +104,7 @@ export function DebtOverview() {
         </ul>
       </section>
       <div className="card py-1"><ListLink to="/planner" icon={<Route className="size-5" aria-hidden />} label="Payoff planner" sub="See how extra payments change the date" /></div>
-      <p className="muted px-1.5 text-[14px]">Interest so far: <span className="tnum">{fmt.money(sMonth.interest, base)}</span> this month, <span className="tnum">{fmt.money(sYear.interest, base)}</span> this year{sYear.debtRepayments > 0 ? <>; <span className="tnum">{fmt.money(sYear.debtRepayments, base)}</span> repaid this year</> : null}.{otherCur.length > 0 ? ` ${otherCur.length} debt${otherCur.length > 1 ? 's' : ''} in other currencies ${otherCur.length > 1 ? 'are' : 'is'} listed but not added to the total.` : ''}</p>
+      <p className="muted px-1.5 text-[15px]">Interest so far: <span className="tnum">{fmt.money(sMonth.interest, base)}</span> this month, <span className="tnum">{fmt.money(sYear.interest, base)}</span> this year{sYear.debtRepayments > 0 ? <>; <span className="tnum">{fmt.money(sYear.debtRepayments, base)}</span> repaid this year</> : null}.{otherCur.length > 0 ? ` ${otherCur.length} debt${otherCur.length > 1 ? 's' : ''} in other currencies ${otherCur.length > 1 ? 'are' : 'is'} listed but not added to the total.` : ''}</p>
 
       {debts.length > 0 && <Card title="Total owed, month by month"><TrendChart data={owedHistory} currency={base} name="Total owed" color="var(--expense)" /><p className="muted mt-2 text-[12px]">Balance at the end of each month from your recorded entries. A drop means you paid more than you charged.</p></Card>}
       <p className="muted px-1 text-[13px]">Figures here come only from what you’ve recorded. The payoff planner shows what different payments would do.</p>

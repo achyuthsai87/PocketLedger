@@ -89,7 +89,7 @@ export function useBackDismiss(open: boolean, close: () => void, guarded = false
 }
 
 /** True once no layer traversal is in flight and history holds no more layer slots than open layers. */
-export function layersSettled() {
+function layersSettled() {
   return expected === null && marker() <= stack.length;
 }
 

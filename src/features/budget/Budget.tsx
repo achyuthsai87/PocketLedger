@@ -55,7 +55,7 @@ function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: str
           <span className="whitespace-nowrap">{totals.daysLeft} {totals.daysLeft === 1 ? 'day' : 'days'} left</span>
         </div>
         {risky.length > 0 && (
-          <p className="mt-4 rounded-[16px] bg-warn-t px-4 py-3 text-[14px] text-warn">
+          <p className="mt-4 rounded-[16px] bg-warn-t px-4 py-3 text-[15px] text-warn">
             {risky.length === 1 ? `${risky[0]} is` : `${risky.slice(0, -1).join(', ')} and ${risky[risky.length - 1]} are`} expected to end over the limit at the usual pace.
           </p>
         )}
@@ -113,15 +113,15 @@ function Budgets() {
           <IconTile tone={TONE[p.status]}><Icon className="size-5" aria-hidden /></IconTile>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[17px] font-semibold">{name(p)}</span>
-            <span className="tnum muted block text-[14px]">{fmt.money(p.spentMinor, c)} of {fmt.money(p.amountMinor, c)}</span>
+            <span className="tnum muted block text-[15px]">{fmt.money(p.spentMinor, c)} of {fmt.money(p.amountMinor, c)}</span>
           </span>
           <span className="text-right">
-            <span className={`tnum block font-bold ${big ? 'text-[20px]' : 'text-[16px]'} ${over ? 'text-bad' : ''}`}>{fmt.money(Math.abs(p.remainingMinor), c)}</span>{' '}
+            <span className={`tnum block font-bold ${big ? 'text-[20px]' : 'text-[17px]'} ${over ? 'text-bad' : ''}`}>{fmt.money(Math.abs(p.remainingMinor), c)}</span>{' '}
             <span className="muted block text-[12px]">{over ? 'over' : 'left'}</span>
           </span>
         </div>
         <div className="mt-3"><ProgressBar value={p.ratio} tone={p.status === 'over' ? 'bad' : p.status === 'near' ? 'warn' : 'good'} label={`${name(p)} used`} marker={elapsedShare(p.period, L.today)} /></div>
-        {big && <div className="mt-3 flex items-start justify-between gap-3"><p className="text-[14px]">{sentence(p)}</p><StatusBadge tone={TONE[p.status]}>{WORD[p.status]}</StatusBadge></div>}
+        {big && <div className="mt-3 flex items-start justify-between gap-3"><p className="text-[15px]">{sentence(p)}</p><StatusBadge tone={TONE[p.status]}>{WORD[p.status]}</StatusBadge></div>}
         {!big && <span className="sr-only">{WORD[p.status]}</span>}
       </button>
     );
@@ -192,7 +192,7 @@ function History() {
             <p className="font-semibold">{b.categoryId ? L.categoriesById.get(b.categoryId)?.name ?? 'Category' : 'All spending'}</p>
             <ul className="mt-1 space-y-1">
               {h.map((p) => (
-                <li key={p.period.start} className="tnum flex justify-between text-[14px]">
+                <li key={p.period.start} className="tnum flex justify-between text-[15px]">
                   <span className="muted">{fmt.date(p.period.start, 'month')}</span>
                   <span className={p.status === 'over' ? 'text-bad' : ''}>{fmt.money(p.spentMinor, b.currencyCode)} / {fmt.money(p.amountMinor, b.currencyCode)}</span>
                 </li>
@@ -232,20 +232,20 @@ function Goals() {
             <IconTile tone={p.reached ? 'good' : p.overdue ? 'bad' : 'accent'}><Target className="size-5" aria-hidden /></IconTile>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[17px] font-semibold">{p.goal.name}</span>
-              <span className="muted block truncate text-[14px]">{p.goal.targetDate ? `By ${fmt.date(p.goal.targetDate)}` : 'No date'}{account ? ` · ${account}` : ''}</span>
+              <span className="muted block truncate text-[15px]">{p.goal.targetDate ? `By ${fmt.date(p.goal.targetDate)}` : 'No date'}{account ? ` · ${account}` : ''}</span>
             </span>
             {p.reached ? <StatusBadge tone="good">Reached</StatusBadge> : p.overdue ? <StatusBadge tone="bad">Past target date</StatusBadge> : !p.goal.targetDate ? <StatusBadge tone="neutral">No date</StatusBadge> : null}
           </div>
           <div className="tnum mt-4 flex items-baseline justify-between gap-2">
             <span className="text-[24px] font-extrabold">{fmt.money(p.savedMinor, c)}</span>
-            <span className="muted text-[14px]">of {fmt.money(p.goal.targetMinor, c)}</span>
+            <span className="muted text-[15px]">of {fmt.money(p.goal.targetMinor, c)}</span>
           </div>
           <div className="mt-2"><ProgressBar value={p.ratio} tone={p.reached ? 'good' : 'neutral'} label={`${p.goal.name} progress`} /></div>
           {p.perMonthMinor !== null && !p.reached && (
-            <p className="mt-3 text-[14px]"><strong>{fmt.money(p.perMonthMinor, c)} a month</strong> gets you there by {fmt.date(p.goal.targetDate as string)} (estimate).</p>
+            <p className="mt-3 text-[15px]"><strong>{fmt.money(p.perMonthMinor, c)} a month</strong> gets you there by {fmt.date(p.goal.targetDate as string)} (estimate).</p>
           )}
-          {p.overdue && <p className="mt-3 text-[14px]">{fmt.money(p.remainingMinor, c)} still to go. Open the goal to set a new date.</p>}
-          {!p.goal.targetDate && !p.reached && <p className="muted mt-3 text-[14px]">{fmt.money(p.remainingMinor, c)} to go. Add a date to see a monthly amount.</p>}
+          {p.overdue && <p className="mt-3 text-[15px]">{fmt.money(p.remainingMinor, c)} still to go. Open the goal to set a new date.</p>}
+          {!p.goal.targetDate && !p.reached && <p className="muted mt-3 text-[15px]">{fmt.money(p.remainingMinor, c)} to go. Add a date to see a monthly amount.</p>}
         </button>
       </li>
     );

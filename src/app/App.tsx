@@ -54,7 +54,7 @@ function screen(load: Loader) {
   };
 }
 /** Fetches every split screen once, so opening one later never waits. */
-export function preloadScreens() { for (const load of preloads) void load().catch(() => undefined); }
+function preloadScreens() { for (const load of preloads) void load().catch(() => undefined); }
 const settings = () => import('@/features/settings/Settings');
 const BackupSync = screen(() => import('@/features/backup/BackupSync').then((m) => m.default));
 const Settings = screen(() => settings().then((m) => m.Settings));

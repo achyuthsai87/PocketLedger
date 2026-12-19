@@ -51,8 +51,8 @@ function YouContent() {
           {name ? name.charAt(0).toUpperCase() : <UserRound className="size-7" aria-hidden />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[21px] font-semibold">{name || 'You'}</span>
-          <span className="muted block text-[14px]">{L.base} · on this device</span>
+          <span className="block truncate text-[22px] font-semibold">{name || 'You'}</span>
+          <span className="muted block text-[15px]">{L.base} · on this device</span>
         </span>
         <StatusBadge tone={booksOk ? 'good' : 'warn'}>{booksOk ? 'All good' : 'Check books'}</StatusBadge>
       </div>

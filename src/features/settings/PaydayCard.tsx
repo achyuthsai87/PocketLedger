@@ -55,7 +55,7 @@ export function PaydayCard({ titled = true }: { titled?: boolean } = {}) {
 
   return (
     <Card title={titled ? 'Payday' : undefined}>
-      <p className="muted -mt-1 mb-3 text-[14px]">Safe to spend makes your money last until payday. Your pay is never counted before you record it.</p>
+      <p className="muted -mt-1 mb-3 text-[15px]">Safe to spend makes your money last until payday. Your pay is never counted before you record it.</p>
       <fieldset>
         <legend className="sr-only">How often you’re paid</legend>
         <div className="flex flex-col divide-y divide-line">
@@ -131,7 +131,7 @@ export function CushionCard({ titled = true }: { titled?: boolean } = {}) {
   };
   return (
     <Card title={titled ? 'Cushion' : undefined}>
-      <p className="muted -mt-1 mb-3 text-[14px]">An amount you always want to keep in checking and cash, for surprises. Safe to spend holds it back, so it never tells you to spend it. Leave it empty for none.</p>
+      <p className="muted -mt-1 mb-3 text-[15px]">An amount you always want to keep in checking and cash, for surprises. Safe to spend holds it back, so it never tells you to spend it. Leave it empty for none.</p>
       <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div className="flex-1"><MoneyField id="cushion" label={`Cushion in ${cur}`} value={value} onChange={setValue} currency={cur} error={error || undefined} /></div>
         <button type="submit" className="btn mb-[2px]" disabled={(value.trim() ? value : '') === (current ? toInputString(current, cur) : '')}>Save cushion</button>

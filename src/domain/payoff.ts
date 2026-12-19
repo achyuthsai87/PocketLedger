@@ -15,12 +15,6 @@ import { addMonths, type ISODate } from './dates';
 
 export type PayoffStrategy = 'avalanche' | 'snowball' | 'custom';
 
-export const STRATEGY_LABEL: Record<PayoffStrategy, string> = {
-  avalanche: 'Avalanche (highest rate first)',
-  snowball: 'Snowball (smallest balance first)',
-  custom: 'My own order',
-};
-
 export interface PayoffDebt {
   id: string;
   name: string;
@@ -44,7 +38,7 @@ export interface PayoffInput {
   start: ISODate;
 }
 
-export interface PayoffMonth {
+interface PayoffMonth {
   /** 1-based month number. */
   month: number;
   date: ISODate;

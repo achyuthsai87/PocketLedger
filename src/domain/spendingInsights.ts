@@ -12,7 +12,7 @@ import type { Budget, LedgerState } from './types';
  * comparison is made until at least a week of the month has passed.
  */
 
-export type InsightKind = 'increase' | 'decrease' | 'streak_down' | 'large_expense' | 'small_repeats' | 'over_budget_streak';
+type InsightKind = 'increase' | 'decrease' | 'streak_down' | 'large_expense' | 'small_repeats' | 'over_budget_streak';
 
 export interface Insight {
   kind: InsightKind;
@@ -37,7 +37,7 @@ export interface InsightsResult {
   tooEarly: boolean;
 }
 
-export const MIN_DAYS_FOR_COMPARISON = 7;
+const MIN_DAYS_FOR_COMPARISON = 7;
 const CHANGE_MIN = 0.2;
 const MATERIAL_SHARE = 0.05;
 

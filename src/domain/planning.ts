@@ -18,7 +18,7 @@ import type { Account, Category, Goal, GoalContribution, LedgerState } from './t
 /* ------------------------------------------------------------------ */
 
 /** Built-in categories treated as essential until the user says otherwise. */
-export const DEFAULT_ESSENTIAL_IDS: ReadonlySet<string> = new Set(['sys-groceries', 'sys-housing', 'sys-utilities', 'sys-transport', 'sys-health']);
+const DEFAULT_ESSENTIAL_IDS: ReadonlySet<string> = new Set(['sys-groceries', 'sys-housing', 'sys-utilities', 'sys-transport', 'sys-health']);
 
 /** The user's own flag wins; otherwise a built-in default applies; custom categories default to not essential. */
 export function isEssentialCategory(c: Pick<Category, 'id' | 'type' | 'isEssential'>): boolean {
@@ -30,7 +30,7 @@ export function isEssentialCategory(c: Pick<Category, 'id' | 'type' | 'isEssenti
 /* Emergency fund                                                      */
 /* ------------------------------------------------------------------ */
 
-export const EMERGENCY_TARGET_MONTHS = [3, 6] as const;
+const EMERGENCY_TARGET_MONTHS = [3, 6] as const;
 const ESSENTIAL_LOOKBACK = 3;
 
 export interface EmergencyFund {
@@ -222,7 +222,7 @@ export function purchaseSources(input: SafeToSpendInput) {
   }).sort((a, b) => a.account.sortOrder - b.account.sortOrder);
 }
 
-export type BuyVerdict = 'comfortable' | 'tight' | 'over';
+type BuyVerdict = 'comfortable' | 'tight' | 'over';
 
 export interface BeforeYouBuy {
   currency: string;
@@ -281,7 +281,7 @@ export function beforeYouBuy(input: SafeToSpendInput, priceMinor: number, payFro
 /* Savings buckets                                                     */
 /* ------------------------------------------------------------------ */
 
-export interface Bucket { goal: Goal; savedMinor: number }
+interface Bucket { goal: Goal; savedMinor: number }
 export interface AccountBuckets {
   account: Account;
   balanceMinor: number;

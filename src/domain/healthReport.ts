@@ -6,7 +6,7 @@ import type { Budget, LedgerState } from './types';
 
 /** One month in plain numbers, compared with the month before. Facts from recorded entries; no score and no advice. */
 
-export interface CategoryMove { categoryId: string; amountMinor: number; previousMinor: number; changeMinor: number }
+interface CategoryMove { categoryId: string; amountMinor: number; previousMinor: number; changeMinor: number }
 
 export interface MonthlyReport {
   currency: string;

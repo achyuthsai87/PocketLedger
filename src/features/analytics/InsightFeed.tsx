@@ -86,7 +86,7 @@ export function useInsightItems(currency: string) {
     items.push({
       key: 'dup' + d.secondEntryId, tag: 'Possible double charge', tone: 'warn', impactMinor: d.amountMinor,
       title: `${d.merchant}: ${m(d.amountMinor)} twice.`,
-      body: <p className="muted text-[14px]">Same place and amount within a day. They may both be real.</p>,
+      body: <p className="muted text-[15px]">Same place and amount within a day. They may both be real.</p>,
       actions: [d.firstEntryId, d.secondEntryId].map((id, index) => (
         <button key={id} type="button" className="btn" onClick={() => openSheet({ kind: 'tx', id })}>{index ? 'Second' : 'First'} · {fmt.date(index ? d.secondDate : d.firstDate, 'short')}</button>
       )),
@@ -98,7 +98,7 @@ export function useInsightItems(currency: string) {
       key: 'subs', tag: 'Repeating charges', tone: 'accent', impactMinor: subs.reduce((s, x) => s + Math.max(0, x.amountMinor), 0), hideImpact: true,
       title: `${subs.length === 1 ? 'One charge repeats' : `${subs.length} charges repeat`} with no recurring bill set up.`,
       evidence: (
-        <ul className="divide-y divide-line text-[14px]">
+        <ul className="divide-y divide-line text-[15px]">
           {subs.map((x) => (
             <li key={x.merchant} className="flex justify-between gap-2 py-2 [overflow-wrap:anywhere]">
               <div>{x.merchant}<p className="muted text-xs">{x.count} charges · Last {fmt.date(x.lastDate, 'short')}</p></div>
@@ -115,7 +115,7 @@ export function useInsightItems(currency: string) {
   }
   for (const [n, i] of found.entries()) {
     if (i.kind === 'small_repeats') {
-      items.push({ key: 'rep' + n, tag: 'Habit', tone: 'accent', impactMinor: i.currentMinor, impactNote: 'in 30 days', title: `${i.count} small purchases at ${i.merchant} add up to ${m(i.currentMinor)}.`, body: <p className="muted text-[14px]">{describe(i)}</p> });
+      items.push({ key: 'rep' + n, tag: 'Habit', tone: 'accent', impactMinor: i.currentMinor, impactNote: 'in 30 days', title: `${i.count} small purchases at ${i.merchant} add up to ${m(i.currentMinor)}.`, body: <p className="muted text-[15px]">{describe(i)}</p> });
     } else if (i.kind === 'large_expense') {
       items.push({
         key: 'big' + n, tag: 'One-off', tone: 'neutral', impactMinor: i.currentMinor, title: describe(i),
