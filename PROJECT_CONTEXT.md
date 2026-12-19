@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.53.3 aligns Plan with Safe to Spend using shared payment matching. Plan covers known debt obligations through chart end and excludes overdue unconfirmed inflows. Pending linked principal offsets required cash without clearing payment reminders. Home retains its payday cutoff. No stored data or Apps Script changes.
 - v0.53.2 makes the tour swipe on iPhone, replaces its ten dots with a sliding three-dot indicator, keeps it phone width on iPad and desktop, and stops quick taps during a slide from skipping screens.
 - v0.53.1 improves Google recovery. Sheets and due Drive backups retry temporary connection failures while visible. Public Wi-Fi may require sign-in or block Apps Script even when the phone reports online. Check cellular before changing setup. No Apps Script update required.
 - v0.53.0 adds the first-launch tour from the onboarding review: ten screens before setup, once per device (`pl-tour` in localStorage), with Take the tour on setup to see it again. The name entered there is saved to Settings.

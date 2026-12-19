@@ -3,7 +3,7 @@ import { Book, NOW } from '../helpers';
 import { cashForecast, estimatePay, usualMonth } from '@/domain/cashForecast';
 import { DEFAULT_PERIOD_PREFS, addDays } from '@/domain/dates';
 import type { PaySchedule } from '@/domain/payday';
-import type { SafeToSpendInput } from '@/domain/safeToSpend';
+import { safeToSpend, type SafeToSpendInput } from '@/domain/safeToSpend';
 import type { RecurringRule } from '@/domain/types';
 
 const TODAY = '2026-12-10';
@@ -176,5 +176,87 @@ describe('forecast gaps closed in the audit', () => {
     const f = run(b, { recurring: [rule({ accountId: visa.id, name: 'Streaming', amountMinor: 1_599 })] });
     expect(f.events.some((e) => e.label.startsWith('Streaming'))).toBe(false);
     expect(f.limitations.join(' ')).toMatch(/charged to Visa/);
+  });
+});
+
+describe('cash commitments across payday boundaries', () => {
+  function fixture(dueDate = TODAY, checking = 4_000, currency = 'USD') {
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', checking, { currencyCode: currency });
+    const card = b.account('Card', 'credit_card', -60_000, { currencyCode: currency });
+    const st = b.statement({ accountId: card.id, statementDate: '2026-11-30', dueDate, statementBalanceMinor: 60_000, minimumPaymentMinor: 3_500 });
+    const payment = { fromAccountId: chk.id, toAccountId: card.id, statementId: st.id, date: TODAY };
+    const input: SafeToSpendInput = {
+      state: b.state, currency, today: TODAY, prefs: DEFAULT_PERIOD_PREFS, leadDays: 5,
+      recurring: [], budgets: [], goals: [], contributions: [], payday: { frequency: 'weekly', anchor: '2026-12-14' },
+    };
+    return { b, input, chk, card, payment };
+  }
+
+  it.each([1_000, 3_500])('counts %i pending principal once and leaves the reminder open', amountMinor => {
+    const { b, input, payment } = fixture();
+    const entry = b.transfer({ ...payment, amountMinor, status: 'pending' });
+    expect(safeToSpend(input).commitments[0]?.amountMinor).toBe(3_500);
+    expect(safeToSpend(input).restOfMonthMinor).toBe(500);
+    expect(cashForecast(input)).toMatchObject({ lowest: { balanceMinor: 500 }, status: 'ok', stayAbove: null });
+    entry.status = 'posted';
+    expect(cashForecast(input).lowest.balanceMinor).toBe(500);
+    entry.status = 'void';
+    expect(cashForecast(input).lowest.balanceMinor).toBe(500);
+  });
+
+  it('keeps fees, matches split payments and isolates currencies', () => {
+    const { b, input, payment } = fixture(TODAY, 4_000, 'INR');
+    b.account('USD cash', 'cash', 100_000);
+    b.transfer({ ...payment, amountMinor: 1_000, feeMinor: 100, status: 'pending' });
+    b.transfer({ ...payment, amountMinor: 2_500, status: 'pending' });
+    expect(cashForecast(input).lowest.balanceMinor).toBe(400);
+    expect(safeToSpend(input).restOfMonthMinor).toBe(400);
+  });
+
+  it('matches a recurring transfer after payday only once across two statements', () => {
+    const { b, input, chk, card } = fixture('2026-12-20');
+    b.statement({ accountId: card.id, statementDate: '2026-12-31', dueDate: '2027-01-20', statementBalanceMinor: 50_000, minimumPaymentMinor: 2_000 });
+    const recurring = [rule({ accountId: chk.id, toAccountId: card.id, kind: 'transfer', amountMinor: 3_500, startDate: '2026-12-19', endDate: '2026-12-19' })];
+    const f = cashForecast({ ...input, recurring });
+    expect(f.events.filter(e => e.kind === 'card').map(e => [e.date, e.amountMinor])).toEqual([
+      ['2026-12-19', -3_500], ['2027-01-20', -2_000],
+    ]);
+  });
+
+  it('includes a known minimum after the second payday without extending Home', () => {
+    const { input } = fixture('2026-12-28', 2_000);
+    expect(safeToSpend(input).restOfMonthMinor).toBe(2_000);
+    expect(cashForecast(input)).toMatchObject({ status: 'short', lowest: { date: '2026-12-28', balanceMinor: -1_500 } });
+  });
+
+  it('matches future recorded transfers by deadline and keeps later transfers separate', () => {
+    const { b, payment, input } = fixture('2026-12-28');
+    b.transfer({ ...payment, date: '2026-12-27', amountMinor: 1_000 });
+    b.transfer({ ...payment, date: '2026-12-29', amountMinor: 2_500 });
+    expect(cashForecast(input).events.find(e => e.kind === 'card')?.amountMinor).toBe(-2_500);
+  });
+
+  it('projects installments through month two without a payday and consumes a transfer once', () => {
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 10_000);
+    const loan = b.account('Car', 'auto_loan', -60_000, { debt: { nextPaymentDate: '2026-12-31', paymentFrequency: 'monthly', minimumPaymentMinor: 3_500 } });
+    b.transfer({ fromAccountId: chk.id, toAccountId: loan.id, amountMinor: 3_500, date: '2026-12-29' });
+    const f = run(b, { payday: null });
+    expect(f.events.filter(e => e.kind === 'loan').map(e => e.date)).toEqual(['2027-01-31']);
+    expect(f.lowest.balanceMinor).toBe(3_000);
+  });
+
+  it('excludes missed pay and incoming savings moves, retaining future income', () => {
+    const { b, input, chk } = fixture('2026-12-20', 2_000);
+    const savings = b.account('Savings', 'savings', 50_000);
+    const recurring = [
+      rule({ accountId: chk.id, kind: 'income', categoryId: 'sys-salary', startDate: '2026-10-01', amountMinor: 3_500 }),
+      rule({ accountId: savings.id, toAccountId: chk.id, kind: 'transfer', startDate: '2026-12-08' }),
+    ];
+    const f = cashForecast({ ...input, recurring });
+    expect(f.lowest.balanceMinor).toBe(-1_500);
+    expect(f.events.some(e => e.date === TODAY && (e.amountMinor ?? 0) > 0)).toBe(false);
+    expect(f.events.some(e => e.date === '2027-01-01' && e.amountMinor === 3_500)).toBe(true);
   });
 });
