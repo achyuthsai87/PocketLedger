@@ -291,3 +291,34 @@ test('Close exits nested details to the originating tab without reopening You', 
     await expect(sheet).toBeHidden();
   }
 });
+
+test('the dock travels with Settings in both directions across You', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  const you = await openYou(page);
+  // Inspect the animations on creation, even if a slow runner misses frames.
+  await page.evaluate(() => {
+    const dock = document.querySelector<HTMLElement>('.dock')!;
+    const observer = new MutationObserver(() => {
+      const direction = document.documentElement.dataset.vt;
+      const animation = dock.getAnimations().find(a => a.effect instanceof KeyframeEffect &&
+        a.effect.getKeyframes().some(frame => frame.transform === 'translateX(100vw)'));
+      if (!direction || !animation) return;
+      const effect = animation.effect as KeyframeEffect;
+      const pageLayer = document.querySelector(direction === 'forward' ? '.app-frame' : '[data-outgoing]')!;
+      const synced = pageLayer.getAnimations().some(a =>
+        a.effect?.getTiming().duration === effect.getTiming().duration &&
+        a.effect?.getTiming().easing === effect.getTiming().easing);
+      dock.dataset[direction] = [effect.getKeyframes()[0]?.transform, getComputedStyle(dock).zIndex, synced].join('|');
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-vt'] });
+  });
+  const dock = page.locator('.dock');
+  await you.getByRole('link', { name: /^Settings/ }).click();
+  await expect(dock).toHaveAttribute('data-forward', 'translateX(100vw)|23|true');
+  await slid(page);
+  await back(page, 'You');
+  await expect(dock).toHaveAttribute('data-back', /translateX\(0(px)?\)\|42\|true/);
+  await slid(page);
+  await expect(you).toBeVisible();
+  await expect(dock).toHaveCSS('transform', 'none');
+});
