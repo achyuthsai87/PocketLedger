@@ -84,6 +84,7 @@ export interface AccountInput {
   openingBalanceMinor: number;
   openingDate: ISODate;
   institutionLabel?: string | null;
+  savingsTier?: 'reserve' | null;
   debt?: DebtProfile | null;
 }
 
@@ -106,12 +107,15 @@ function validateDebt(e: FieldErrors, d: DebtProfile | null | undefined) {
   checkText(e, 'notes', d.notes, 500);
 }
 
-function validateAccountFields(e: FieldErrors, a: Pick<Account, 'name' | 'accountType' | 'currencyCode' | 'openingDate' | 'institutionLabel' | 'debt'>) {
+function validateAccountFields(e: FieldErrors, a: Pick<Account, 'name' | 'accountType' | 'currencyCode' | 'openingDate' | 'institutionLabel' | 'savingsTier' | 'debt'>) {
   if (!a.name?.trim()) e.name = 'Give the account a name.';
   else checkText(e, 'name', a.name, 60);
   if (!ACCOUNT_TYPES[a.accountType]) e.accountType = 'Choose an account type.';
   if (!isSupportedCurrency(a.currencyCode)) e.currencyCode = 'Choose a supported currency.';
   if (!isISODate(a.openingDate)) e.openingDate = 'Choose the date of this balance.';
+  if (a.savingsTier != null && (a.savingsTier !== 'reserve' || a.accountType !== 'savings')) {
+    e.accountType = 'Reserve Tier applies only to savings accounts.';
+  }
   checkText(e, 'institutionLabel', a.institutionLabel, 60);
   validateDebt(e, a.debt);
 }
