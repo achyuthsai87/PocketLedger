@@ -122,7 +122,7 @@ Current phase: fix existing issues, not feature expansion or AI.
 - SIP plans and holdings: verify existing functionality and known limitations; no live price service or new integration without approval.
 
 ## Continuous integration
-GitHub runs iPhone WebKit and desktop Chromium on separate runners with four Playwright workers each. Both must pass the browser-tests check. npm, browser binaries and content-based ESLint results are cached. System libraries and all test suites run on every PR.
+GitHub splits iPhone WebKit across two runners with two workers each (four concurrent workers). Desktop Chromium uses four workers on one runner. Both iPhone shards and desktop must pass the browser-tests check. npm, browser binaries and content-based ESLint results are cached. System libraries and all test suites run on every PR.
 
 ## Assistant working agreement
 Read latest repository and relevant code/tests/docs. Use direct GitHub tools when available rather than repeatedly handing work back to the owner. Identify reproducible issue, explain impact, make smallest coherent change on a separate branch, add regression tests, update relevant documentation. Do not rewrite architecture, remove features, change financial semantics silently, bypass failing checks or commit user data.

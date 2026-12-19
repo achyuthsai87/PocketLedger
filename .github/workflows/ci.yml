@@ -43,12 +43,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Keep four concurrent WebKit workers without crowding one runner.
           - project: iphone
             engine: webkit
-            workers: 4
+            workers: 2
+            shard: 1
+            total: 2
+          - project: iphone
+            engine: webkit
+            workers: 2
+            shard: 2
+            total: 2
           - project: desktop
             engine: chromium
             workers: 4
+            shard: 1
+            total: 1
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -65,7 +75,7 @@ jobs:
       # Even a warm browser cache needs the runner's system libraries.
       - run: npx playwright install --with-deps ${{ matrix.engine }}
       - run: npm run build
-      - run: npm run test:e2e -- --project=${{ matrix.project }} --workers=${{ matrix.workers }}
+      - run: npm run test:e2e -- --project=${{ matrix.project }} --workers=${{ matrix.workers }} --shard=${{ matrix.shard }}/${{ matrix.total }}
       # What the page showed when a test failed, readable straight from the log.
       - if: failure()
         run: find test-results -name error-context.md -exec sh -c 'echo "::group::$1"; cat "$1"; echo "::endgroup::"' _ {} \;
@@ -73,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: traces-${{ matrix.project }}
+          name: traces-${{ matrix.project }}-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 
