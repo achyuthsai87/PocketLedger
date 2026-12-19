@@ -55,6 +55,16 @@ describe('a usual month', () => {
     expect(u.everydayPerDayMinor).toBe(Math.round(288_000 / 91));
   });
 
+  it('counts a bill paid by hand each month as a bill, even when its amount varies', () => {
+    const { b, chk } = setup();
+    for (const [date, amount] of [['2026-09-05', 8_000], ['2026-10-06', 11_000], ['2026-11-05', 9_500]] as const) {
+      b.entry({ type: 'expense', accountId: chk.id, amountMinor: amount, date, categoryId: 'sys-utilities', merchant: 'City Power' });
+    }
+    const u = usualMonth(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS)!;
+    expect(u.billsMinor).toBe(Math.round(28_500 / 3));
+    expect(u.everydayMinor).toBe(93_000);
+  });
+
   it('is empty with nothing recorded yet', () => {
     const b = new Book();
     b.account('Checking', 'checking', 100_000);

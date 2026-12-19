@@ -7,7 +7,7 @@ import { cardOverview } from '@/domain/cardOverview';
 import { monthlyInterest, parseMinimumRule, projectedMinimum } from '@/domain/payoff';
 import { MinimumFields } from '../debt/MinimumFields';
 import { paymentScenarios } from '@/domain/interest';
-import { currencyExponent, parseMoneyInput, formatBasisPoints } from '@/domain/money';
+import { currencyExponent, parseMoneyInput, formatBasisPoints, toInputString } from '@/domain/money';
 import type { Account } from '@/domain/types';
 
 /**
@@ -24,7 +24,8 @@ export function InterestCard({ account }: { account: Account }) {
   const o = useMemo(() => cardOverview(account, L.state, bal, L.today, L.settings.reminderLeadDays), [account, L.state, bal, L.today, L.settings.reminderLeadDays]);
   const [custom, setCustom] = useState('');
   const owed = o.owedMinor;
-  const [draft, setDraft] = useState({ rate: '', floor: '' });
+  // Starts from the card's saved rule, if it has one; changes here are for this estimate only.
+  const [draft, setDraft] = useState(() => account.debt?.minimumRateBp && account.debt.minimumPaymentMinor ? { rate: String(account.debt.minimumRateBp / 100), floor: toInputString(account.debt.minimumPaymentMinor, cur) } : { rate: '', floor: '' });
   const rule = useMemo(() => parseMinimumRule(draft.rate, draft.floor, cur, L.settings.locale), [draft, cur, L.settings.locale]);
   const min = rule ? Math.min(owed + monthlyInterest(owed, o.aprBp ?? 0), projectedMinimum(owed, rule.floor, rule.rateBp)) : o.monthlyComparisonMinor ?? 0;
   const customParsed = custom.trim() ? parseMoneyInput(custom, cur, L.settings.locale) : null;

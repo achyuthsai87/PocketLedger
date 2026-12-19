@@ -193,14 +193,15 @@ const normalized = (s?: string | null) => s?.trim().toLowerCase().replace(/\s+/g
 
 // Only unambiguous, single-category charges can stand in for a scheduled
 // occurrence. Matching is local to the forecast and never confirms a rule.
-function manualBills(state: ReportState, currency: string, start: ISODate, today: ISODate, fromRule: Set<string>) {
+export function manualBills(state: ReportState, currency: string, start: ISODate, today: ISODate, fromRule: Set<string>) {
   const lines = linesByEntry(state.postings);
   type Charge = { id: string; date: ISODate; amount: number };
   const groups = new Map<string, Map<string, Charge[]>>();
   const since = addMonths(start, -2).slice(0, 7);
   const key = (account: string, category: string, merchant: string) => JSON.stringify([account, category, merchant]);
   for (const e of state.entries) {
-    const merchant = normalized(e.merchant);
+    // A bill typed without a merchant is grouped by its description.
+    const merchant = normalized(e.merchant) || normalized(e.description);
     if (!merchant || e.kind !== 'expense' || !isCounted(e) || e.date > today || e.date.slice(0, 7) < since) continue;
     const postings = lines.get(e.id) ?? [];
     const account = postings.find(l => l.ledgerKind === 'account');
@@ -225,7 +226,8 @@ function manualBills(state: ReportState, currency: string, start: ISODate, today
       if (!current || current.date < start) continue;
       const previous = single(addMonths(current.date, -1).slice(0, 7));
       const oldest = single(addMonths(current.date, -2).slice(0, 7));
-      if (!previous || !oldest || current.amount !== previous.amount || previous.amount !== oldest.amount) continue;
+      // A bill's amount can vary (power, water, phone): within double of the smallest counts as the same bill.
+      if (!previous || !oldest || Math.max(current.amount, previous.amount, oldest.amount) > 2 * Math.min(current.amount, previous.amount, oldest.amount)) continue;
       if ([diffDays(oldest.date, previous.date), diffDays(previous.date, current.date)].every(gap => gap >= 25 && gap <= 35)) {
         for (const charge of [current, previous, oldest]) ids.add(charge.id);
       }

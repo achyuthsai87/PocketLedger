@@ -50,6 +50,19 @@ describe('safe to spend', () => {
     expect(r.limitations[0]).toMatch(/no checking or cash account in USD/);
   });
 
+  it('holds back a recurring bill once when it is also recorded as pending', () => {
+    const { b, chk } = setup();
+    const rent = rule({ accountId: chk.id, name: 'Rent', amountMinor: 120_000, categoryId: 'sys-housing', startDate: '2026-12-15' });
+    expect(line(run(b, { recurring: [rent] }), 'bills')).toBe(120_000);
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 118_000, date: '2026-12-13', categoryId: 'sys-housing', status: 'pending' });
+    const r = run(b, { recurring: [rent] });
+    expect(line(r, 'bills')).toBe(0);
+    expect(line(r, 'pending')).toBe(118_000);
+    // A pending purchase in another category is a different payment.
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 5_000, date: '2026-12-11', categoryId: 'sys-dining', status: 'pending' });
+    expect(line(run(b, { recurring: [rent] }), 'bills')).toBe(0);
+  });
+
   it('holds back pending money going out, but never counts pending money coming in', () => {
     const { b, chk } = setup();
     b.entry({ type: 'expense', accountId: chk.id, amountMinor: 4_000, date: '2026-12-09', categoryId: 'sys-dining', status: 'pending' });

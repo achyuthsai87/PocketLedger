@@ -65,6 +65,8 @@ export interface DebtProfile {
   /** APR in basis points (24.99% = 2499); null when unknown. */
   aprBp?: number | null;
   minimumPaymentMinor?: number | null;
+  /** Cards: the minimum is this share of the balance (basis points) when larger than minimumPaymentMinor. */
+  minimumRateBp?: number | null;
   /** Cards: day of month the payment is due and the billing cycle closes. */
   paymentDueDay?: number | null;
   statementCloseDay?: number | null;
