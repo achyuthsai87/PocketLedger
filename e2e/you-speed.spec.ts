@@ -8,11 +8,14 @@ test('screens open from the You sheet without waiting', async ({ page }) => {
   for (const link of ['Settings', 'Backup & sync', 'Categories']) {
     const sheet = await openYou(page);
     await page.waitForTimeout(400);
+    await page.evaluate(() => { performance.clearMarks(); performance.mark('click'); });
     const start = Date.now();
     await sheet.getByRole('link', { name: new RegExp(`^${link}`) }).click();
     await expect(page.locator('#main h1').first()).not.toHaveText(/^(Home|Good|Hi)/, { timeout: 10_000 });
     // The screen is on the page now; the slide that carries it over You is not part of the wait.
     times.push(Date.now() - start);
+    await page.waitForTimeout(800);
+    console.log('[you-speed marks]', link, await page.evaluate(() => { const t0 = performance.getEntriesByName('click')[0]?.startTime ?? 0; return performance.getEntriesByType('mark').map(m => `${m.name}+${Math.round(m.startTime - t0)}`).join(' '); }));
     await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden({ timeout: 10_000 });
     await page.goBack();
     await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
