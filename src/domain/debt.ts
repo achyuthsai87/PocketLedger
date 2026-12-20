@@ -126,7 +126,7 @@ export interface StatementProgress {
 }
 
 /**
- * Works like a card issuer: a payment pays the latest bill that closed on or before
+ * Works like a card issuer: a payment pays the latest bill that closed before
  * its date, and once a newer bill closes, an unpaid older one is carried into it
  * (the newer balance already includes it), so it is never owed twice. Without the
  * card's statements, only payments linked to this one count. A zero card balance
@@ -137,7 +137,12 @@ export function statementProgress(st: CardStatement, state: Books & { statements
   const payments: DebtPayment[] = [];
   const cardStatements = state.statements?.filter((s) => s.accountId === st.accountId) ?? [];
   const nextClose = cardStatements.reduce<ISODate | null>((m, s) => (s.statementDate > st.statementDate && (!m || s.statementDate < m) ? s.statementDate : m), null);
-  const pays = (e: JournalEntry) => (state.statements ? e.date >= st.statementDate && (!nextClose || e.date < nextClose) : e.statementId === st.id);
+  // As issuers count it: a statement's balance includes everything through its closing day, so payments
+  // after that day, through the next closing day, pay it (a late one marked for it pays the newer one it was
+  // carried into).
+  const pays = (e: JournalEntry) => (state.statements
+    ? e.date > st.statementDate && (!nextClose || e.date <= nextClose)
+    : e.statementId === st.id);
   for (const e of state.entries) {
     if (!isCounted(e) || e.date > today || !pays(e)) continue;
     const p = paymentTo(st.accountId, e, lines.get(e.id) ?? []);

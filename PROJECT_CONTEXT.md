@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.23 adds tests/reference/ (hand-worked scenarios) and fixes closing-day card payments: a payment pays a statement from the day after it closes through the next close.
 - v0.54.22 makes each shared money figure one function (cardMinimum, debtTerms/monthlyMinimums, isSpendable) and adds tests/unit/cross-screen.test.ts. The More menu's debt-free date now uses % minimums like Debt.
 - v0.54.21 fixes the second (outside) audit: card % minimums, blank minimums, duplicate/future statements, Amount missing chip, early pay, income questions, dated goal contributions, unlinked pending card payments, budget pace mark, interest wording, erase removes push, reminders card when not installed, build ID in Settings.
 - v0.54.20 lets any phone turn on iPhone reminders with no key (own random token, up to 20 phones, 5 new a day). The worker must be deployed for this; until then phones with the old key keep using the old single-phone path.

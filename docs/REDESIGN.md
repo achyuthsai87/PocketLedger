@@ -73,6 +73,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] 4 · NAV-02. See back-dismiss, back, holdings and scroll tests for picker, draft, confirmation, sheet and route order.
 - [x] 5 · NAV-04/05. See session and budget browser tests plus session-state and write-feedback tests for restoration, repeat taps and erasure.
 - [x] 6 · LIFE-01–04. See draft, entry-sheet and reminder-popup tests in Denver and Kolkata plus resume and simulated Sheets browser tests. Physical iOS suspension remains unverified.
+- [x] Hand-checked scenarios · v0.54.23 · Cards, Safe to spend, accounting, dates and currencies checked against hand-worked numbers; closing-day payments fixed.
 - [x] Shared money calculations · v0.54.22 · Card minimum, debt terms and spendable money each come from one function; a test checks the screens agree.
 - [x] Second audit fixes · v0.54.21 · Card minimums use the % rule, duplicate and future statements refused, early pay not counted twice, goals count contributions when dated, clearer Safe to spend.
 - [x] Reminders for every phone · v0.54.20 · iPhone reminders turn on with one tap, no key, for up to 20 phones.
