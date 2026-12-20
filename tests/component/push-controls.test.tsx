@@ -8,8 +8,8 @@ import * as repo from '@/data/repo';
 import { forgetPushDevice, PushControls } from '@/app/PushControls';
 
 const subscription = { endpoint: 'https://web.push.apple.com/abc', toJSON: () => ({ endpoint: 'https://web.push.apple.com/abc', keys: {} }), unsubscribe: async () => true };
-let calls: { url: string; auth: string; method: string }[] = [];
-function fakePhone(status: (url: string) => number) {
+let calls: { url: string; auth: string; method: string; body?: string }[] = [];
+function fakePhone(status: (url: string, body?: string) => number) {
   calls = [];
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('standalone'), addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('Notification', { permission: 'granted', requestPermission: async () => 'granted' });
@@ -17,8 +17,9 @@ function fakePhone(status: (url: string) => number) {
   const pushManager = { getSubscription: async () => subscription, subscribe: async () => subscription };
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ pushManager }), addEventListener() {}, removeEventListener() {} } });
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    calls.push({ url, method: init.method!, auth: (init.headers as Record<string, string>).Authorization ?? "" });
-    return new Response(null, { status: status(url) });
+    calls.push({ url, method: init.method!, auth: (init.headers as Record<string, string>).Authorization ?? "", ...(init.body ? { body: String(init.body) } : {}) });
+    const code = status(url, init.body ? String(init.body) : undefined);
+    return code === 4030 ? new Response('{"error":"invite"}', { status: 403 }) : new Response(null, { status: code });
   });
 }
 beforeEach(async () => {
@@ -39,7 +40,7 @@ describe('iPhone reminders', () => {
     expect(await screen.findByRole('button', { name: 'Turn off iPhone reminders' })).toBeInTheDocument();
     const token = localStorage.getItem('pl-device-push-v2')!;
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(calls).toEqual([{ url: expect.stringMatching(/\/v2\/schedule$/), method: 'PUT', auth: 'Bearer ' + token }]);
+    expect(calls).toEqual([{ url: expect.stringMatching(/\/v2\/schedule$/), method: 'PUT', auth: 'Bearer ' + token, body: expect.any(String) }]);
   });
 
   it('a phone with the old key keeps working until the worker is updated, then moves over', async () => {
@@ -51,11 +52,28 @@ describe('iPhone reminders', () => {
     expect(localStorage.getItem('pl-device-push-v1')).toBeNull();
   });
 
+  it('asks a new phone for an invite code and sends it', async () => {
+    fakePhone((_url, body) => (body && JSON.parse(body).invite === 'FAMILY-7Q2K-9XMB' ? 204 : 4030));
+    renderPush();
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on iPhone reminders' }));
+    const field = await screen.findByLabelText(/Invite code/);
+    expect(screen.getByText(/Enter the invite code/)).toBeInTheDocument();
+    expect(localStorage.getItem('pl-device-push-v2')).toBeNull();
+    fireEvent.change(field, { target: { value: 'wrong-code-0000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on iPhone reminders' }));
+    expect(await screen.findByText(/didn’t work/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Invite code/), { target: { value: ' FAMILY-7Q2K-9XMB ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on iPhone reminders' }));
+    expect(await screen.findByRole('button', { name: 'Turn off iPhone reminders' })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Invite code/)).toBeNull();
+    expect(localStorage.getItem('pl-device-push-v2')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
   it('says so when the group is full', async () => {
     fakePhone(() => 429);
     renderPush();
     fireEvent.click(await screen.findByRole('button', { name: 'Turn on iPhone reminders' }));
-    expect(await screen.findByText(/full for today/)).toBeInTheDocument();
+    expect(await screen.findByText(/can’t take new phones right now/)).toBeInTheDocument();
     expect(localStorage.getItem('pl-device-push-v2')).toBeNull();
   });
 
