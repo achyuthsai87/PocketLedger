@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ArrowLeftRight, PiggyBank, Plus, Target } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, EmptyState, IconTile, Page, ProgressBar, SectionTitle, Segmented, StatusBadge } from '@/components/ui';
+import { DailyAmount } from '@/components/DailyAmount';
 import { HeroAmount } from '@/components/HeroAmount';
 import { categoryIcon } from '@/features/transactions/EntryPickers';
 import { budgetHistory, budgetPeriod, budgetProgress, budgetTotals, daysLeft, elapsedShare, projectBudget, spendingByCategory, unbudgetedSpending, type BudgetProgress, type BudgetTotals } from '@/domain/budgets';
@@ -37,15 +38,11 @@ function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: str
   return (
     <section className={`hero ${over ? 'short' : ''}`} aria-labelledby="budget-hero">
       <div className="relative z-[1]">
-        <div className="flex flex-wrap items-start justify-between gap-x-3">
-          <div className="min-w-0">
-            <p id="budget-hero" className="text-[13px] font-semibold text-hero-muted">{over ? `Over budget in ${month}` : `Left to spend in ${month}`}</p>
-            <HeroAmount text={m(Math.abs(totals.remainingMinor))} currency={totals.currency} />
-          </div>
-          {totals.perDayMinor !== null && (
-            <p className="mt-6 whitespace-nowrap text-right"><span className="tnum text-[20px] font-bold">{m(totals.perDayMinor)}</span><span className="text-[13px] text-hero-muted"> /day</span><span className="block text-[12px] text-hero-muted">for {totals.daysLeft} {totals.daysLeft === 1 ? 'day' : 'days'}</span></p>
-          )}
-        </div>
+        <p id="budget-hero" className="text-[13px] font-semibold text-hero-muted">{over ? `Over budget in ${month}` : `Budget left in ${month}`}</p>
+        <HeroAmount text={m(Math.abs(totals.remainingMinor))} currency={totals.currency} />
+        {totals.perDayMinor !== null && (
+          <p className="mt-3 text-[15px] text-ink"><DailyAmount kind="budget" result={totals} /></p>
+        )}
         <div className="relative mt-4">
           <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" aria-hidden><div className={`h-full rounded-full ${over ? 'bg-[#ff453a]' : 'bg-btn'}`} style={{ width: `${share * 100}%` }} /></div>
           <span aria-hidden className="absolute -top-1 h-[18px] w-[2px] -translate-x-1/2 rounded-full bg-ink" style={{ left: `${totals.elapsedShare * 100}%` }} />

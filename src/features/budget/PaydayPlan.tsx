@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
+import { DailyAmount } from '@/components/DailyAmount';
 import { HeroAmount } from '@/components/HeroAmount';
 import { DateTile } from '@/components/DateTile';
 import { SectionTitle } from '@/components/ui';
@@ -37,10 +38,12 @@ export function LowestPointHero({ f }: { f: CashForecast }) {
         </div>
         <HeroAmount text={signed(m, low.balanceMinor)} currency={f.currency} className="mt-3 text-ink" />
         <p className="mt-3 text-[17px] text-ink">
-          {low.date === L.today ? <>Checking and cash <strong className="font-semibold text-ink">today</strong></> : <>Checking and cash on <strong className="font-semibold text-ink">{day}</strong>{beforePayday ? ', the day before payday' : ''}</>}
-          {f.paceMinor ? <>, if you keep spending about {m(f.paceMinor)} a day.</> : '.'}
+          {low.date === L.today ? <>Checking and cash <strong className="font-semibold text-ink">today</strong></> : <>Checking and cash on <strong className="font-semibold text-ink">{day}</strong>{beforePayday ? ', the day before payday' : ''}</>}.
           {names.length > 0 && low.date !== L.today && <> {listNames(names)} {names.length === 1 ? 'lands' : 'land'} before {payday && beforePayday ? `the ${fmt.date(payday, 'short')} payday` : 'then'}.</>}
         </p>
+        {f.paceMinor !== null && (
+          <p className="mt-2 text-[15px] text-ink"><DailyAmount kind="forecast" result={f} /></p>
+        )}
         <ForecastChart f={f} />
       </div>
     </section>
@@ -216,7 +219,7 @@ export function UsualMonthCard({ u, currency }: { u: UsualMonth; currency: strin
     { label: 'Money in', value: u.inMinor, color: 'bg-income' },
     { label: 'Bills and loans', value: u.billsMinor, color: 'bg-expense' },
     { label: 'To savings', value: u.goalsMinor, color: 'bg-ink2/40' },
-    { label: `Everyday · ${m(u.everydayPerDayMinor)} a day`, value: u.everydayMinor, color: 'bg-transfer' },
+    { label: `Everyday average · ${m(u.everydayPerDayMinor)} a day`, value: u.everydayMinor, color: 'bg-transfer' },
   ];
   return (
     <>
