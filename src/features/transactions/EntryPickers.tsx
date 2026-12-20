@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, CreditCard, Landmark, LayoutGrid, Pencil, PiggyBank, Plus, Receipt, Search, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 import { categoryIcon } from '@/components/categoryIcons';
-import { categoryTone } from '@/components/categoryTone';
 import { useContextMenu } from '@/components/ContextMenu';
 import { CategoryEditor } from '@/components/CategoryEditor';
 export { categoryIcon } from '@/components/categoryIcons';
@@ -125,13 +124,14 @@ export function useRankedCategories(type: Category['type'], selected: string) {
 type CategoryProps = { items: Category[]; value: string; onPick: (id: string) => void };
 
 function CategoryTile({ c, selected, pick }: { c: Category; selected: boolean; pick: () => void }) {
+  const { toneOf } = useLedger();
   const [editing, setEditing] = useState(false);
   const { trigger, menu } = useContextMenu(() => [[{
     label: 'Edit category', icon: <Pencil aria-hidden />, onSelect: () => setEditing(true),
   }]], { label: c.name });
   return <>
     <button {...trigger} type="button" aria-pressed={selected} onClick={pick}>
-      <Tile icon={categoryIcon(c.iconKey)} tone={categoryTone(c)} />
+      <Tile icon={categoryIcon(c.iconKey)} tone={toneOf(c.id)} />
       <span>{c.name}</span>
     </button>
     {menu}

@@ -8,7 +8,6 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useFmt, useLedger, type Ledger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { TxIcon, kindLabel } from '@/components/ui';
-import { categoryTone } from '@/components/categoryTone';
 import { categoryIcon } from './EntryPickers';
 import { addDays } from '@/domain/dates';
 import { dayNet, type ActivityItem } from './items';
@@ -21,9 +20,9 @@ function amountClass(item: ActivityItem) {
 }
 
 /** The icon and colour of an entry with one category, as its row shows it. */
-export function categoryLook(L: Pick<Ledger, 'categoriesById'>, item: Pick<ActivityItem, 'categoryIds'>) {
+export function categoryLook(L: Pick<Ledger, 'categoriesById' | 'toneOf'>, item: Pick<ActivityItem, 'categoryIds'>) {
   const cat = item.categoryIds.length === 1 ? L.categoriesById.get(item.categoryIds[0] as string) : undefined;
-  return cat ? { icon: categoryIcon(cat.iconKey), tone: categoryTone(cat) } : undefined;
+  return cat ? { icon: categoryIcon(cat.iconKey), tone: L.toneOf(cat.id) } : undefined;
 }
 
 function TxRow({ item }: { item: ActivityItem }) {

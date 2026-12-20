@@ -10,7 +10,6 @@ import { useFmt, useLedger } from '@/app/ledger';
 import { Page, Segmented } from '@/components/ui';
 import { CategoryBars } from '@/components/CategoryBars';
 import { CategoryDonut } from '@/components/CategoryDonut';
-import { categoryTone } from '@/components/categoryTone';
 import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
 import { InsightFeed, useInsightItems } from './InsightFeed';
 import { SavingsRateCard } from './SavingsRateCard';
@@ -42,7 +41,7 @@ export function Analytics() {
     const top = positive.reduce<(typeof positive)[number] | null>((t, r) => (!t || r.amountMinor > t.amountMinor ? r : t), null);
     return top && total ? `${top.name} was ${Math.round((top.amountMinor * 100) / total)}% of ${of}.` : `Nothing ${of === 'what came in' ? 'came in' : 'spent'} yet.`;
   };
-  const donut = report.spending.map((c) => ({ ...rows([c])[0]!, tone: categoryTone(L.categoriesById.get(c.categoryId)) }));
+  const donut = report.spending.map((c) => ({ ...rows([c])[0]!, tone: L.toneOf(c.categoryId) }));
   const duplicate = useMemo(() => possibleDuplicates(L.state, base, L.today, L.settings.notDuplicates)
     .find(d => d.firstDate >= period.start && d.secondDate <= period.end), [L.state, base, L.today, period, L.settings.notDuplicates]);
   const windowPeriod = report.current;

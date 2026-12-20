@@ -1,3 +1,4 @@
+import { categoryTones, type Tone } from '@/components/categoryTone';
 import { trackedPlans, trackedState, viewSettings } from '@/domain/tracking';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -26,6 +27,9 @@ export interface Ledger {
   base: string;
   accountsById: Map<string, Account>;
   categoriesById: Map<string, Category>;
+  /** Each category's colour: unique within spending and within income, exactly as chosen in the editor. */
+  categoryTones: Map<string, Tone>;
+  toneOf: (categoryId: string | null | undefined) => Tone;
   /** Cleared balances (posted only). */
   balances: Map<string, number | null>;
   /** Including pending entries. */
@@ -107,6 +111,7 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
     const recurring = !tracking ? data.recurring : data.recurring.filter(r => ids.has(r.accountId) && (!r.toAccountId || ids.has(r.toAccountId)));
     const holdings = !tracking ? data.holdings : data.holdings.filter(h => ids.has(h.accountId));
     const savedFilters = data.savedFilters;
+    const tones = categoryTones(state.categories);
     return {
       state,
       fullState: data.state,
@@ -122,6 +127,8 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
       base: settings.baseCurrency,
       accountsById: new Map(state.accounts.map((a) => [a.id, a])),
       categoriesById: new Map(state.categories.map((c) => [c.id, c])),
+      categoryTones: tones,
+      toneOf: (id) => (id && tones.get(id)) || 'grey',
       // Balances run through today: an entry dated later counts from its own date.
       balances: balancesByAccount(state, { asOf: today }),
       available: balancesByAccount(state, { asOf: today, includePending: true }),

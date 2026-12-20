@@ -11,7 +11,6 @@ import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { useUpdates } from '@/app/updates';
 import { Card, EmptyState, Field, HeaderAdd, ListLink, Page, SectionTitle, Segmented, StatusBadge, Switch } from '@/components/ui';
-import { categoryTone } from '@/components/categoryTone';
 import { CushionCard, PaydayCard } from './PaydayCard';
 import { SYNC_LABEL } from '@/features/backup/status';
 import { useSync } from '@/app/sync';
@@ -264,7 +263,7 @@ const CATEGORY_GROUPS: { title: string; ids: string[] }[] = [
 
 function CategoryRow({ c, count, open, onToggle }: { c: Category; count: number; open: boolean; onToggle: () => void }) {
   const { toast, confirm } = useUI();
-  const { state } = useLedger();
+  const { state, toneOf } = useLedger();
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [target, setTarget] = useState('');
@@ -288,7 +287,7 @@ function CategoryRow({ c, count, open, onToggle }: { c: Category; count: number;
   return (
     <li className="border-t border-line first:border-t-0">
       <button type="button" className="flex min-h-[60px] w-full items-center gap-3.5 text-left active:opacity-70" aria-expanded={open} onClick={onToggle}>
-        <span className={`tone-${categoryTone(c)} grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--tone-bg)] text-[var(--tone-ink)]`}><CategoryGlyph iconKey={c.iconKey} /></span>
+        <span className={`tone-${toneOf(c.id)} grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--tone-bg)] text-[var(--tone-ink)]`}><CategoryGlyph iconKey={c.iconKey} /></span>
         <span className={`min-w-0 flex-1 break-words text-[17px] ${c.isArchived ? 'muted line-through' : ''}`}>{c.name}</span>
         <span className="muted tnum text-[15px]" aria-label={`${count} this month`}>{count}</span>
         <ChevronRight className={`size-4 flex-none text-ink2 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden />

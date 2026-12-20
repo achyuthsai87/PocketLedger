@@ -2,7 +2,7 @@ import { currencyExponent } from '@/domain/money';
 import { CategoryGlyph } from './categoryIcons';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useFmt } from '@/app/ledger';
-import type { Tone } from './categoryTone';
+import { CATEGORY_TONES, type Tone } from './categoryTone';
 
 export interface DonutRow { id: string; iconKey?: string; name: string; amountMinor: number; tone: Tone }
 
@@ -16,11 +16,13 @@ export function forgetDonutSweep() { sweptThisLaunch = false; }
 
 /** Slices drawn in their own colour; the rest share one grey "Everything else" slice. */
 const SLICES = 5;
-const ORDER: Tone[] = ['violet', 'mint', 'rose', 'gold', 'blue', 'peach'];
+// Only needed when there are more categories than colours: every category normally has its own (categoryTones).
+const ORDER = CATEGORY_TONES;
 
 /**
  * Give each slice its category's colour, unless a bigger slice already has it: then the next free one.
- * Five slices and six colours, so no two slices ever match, and grey stays for "Everything else".
+ * Categories already have colours of their own, so this changes nothing unless there are more categories
+ * than colours. Grey stays for "Everything else".
  */
 export function sliceTones(rows: { tone: Tone }[]): Tone[] {
   const used = new Set<Tone>();

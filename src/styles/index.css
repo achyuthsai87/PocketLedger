@@ -58,7 +58,7 @@
   --color-hero-muted: var(--ink2);
 }
 
-/* Category colours (from the Activity and Categories mockups): tile background, icon ink, list dot. */
+/* Category colours: tile background, icon ink, list dot. Categories pick from all but mint and grey (see categoryTone.ts). */
 .tone-mint { --tone-bg: #e3f2ea; --tone-ink: #197653; --tone-dot: #34c759; }
 .tone-rose { --tone-bg: #fbe3ec; --tone-ink: #a8325e; --tone-dot: #ff2d55; }
 .tone-gold { --tone-bg: #fbeedc; --tone-ink: #995300; --tone-dot: #ffcc00; }
@@ -66,12 +66,38 @@
 .tone-blue { --tone-bg: #e2eefa; --tone-ink: #1f5f99; --tone-dot: #007aff; }
 .tone-violet { --tone-bg: #ede7fa; --tone-ink: #7355bd; --tone-dot: #af52de; }
 .tone-grey { --tone-bg: #ece9f1; --tone-ink: #5a5670; --tone-dot: #c7c7cc; }
+.tone-red { --tone-bg: #ffe6e4; --tone-ink: #bf2c24; --tone-dot: #ff3b30; }
+.tone-coral { --tone-bg: #ffeeec; --tone-ink: #a85449; --tone-dot: #ff7f6e; }
+.tone-sand { --tone-bg: #f8f3ec; --tone-ink: #846c46; --tone-dot: #c8a46a; }
+.tone-brown { --tone-bg: #f2eee9; --tone-ink: #755c3f; --tone-dot: #9c7a54; }
+.tone-wine { --tone-bg: #f3e2e8; --tone-ink: #7a183a; --tone-dot: #a3204d; }
+.tone-magenta { --tone-bg: #fae6f7; --tone-ink: #a22f90; --tone-dot: #d83fc0; }
+.tone-lavender { --tone-bg: #f4f0fd; --tone-ink: #7560a6; --tone-dot: #a98bf0; }
+.tone-indigo { --tone-bg: #e9e9fa; --tone-ink: #4240a0; --tone-dot: #5856d6; }
+.tone-navy { --tone-bg: #e2e7f2; --tone-ink: #1a3276; --tone-dot: #23439e; }
+.tone-sky { --tone-bg: #e8f6fd; --tone-ink: #327497; --tone-dot: #4fb8f0; }
+.tone-teal { --tone-bg: #e2f3f6; --tone-ink: #167584; --tone-dot: #1fa3b8; }
+.tone-slate { --tone-bg: #ebeef1; --tone-ink: #4d5c6f; --tone-dot: #677a94; }
+.tone-plum { --tone-bg: #eee6f0; --tone-ink: #5d2f6b; --tone-dot: #7c3f8f; }
 [data-theme=dark] .tone-mint { --tone-bg: #173226; --tone-ink: #6ad3a4; --tone-dot: #30d158 }
 [data-theme=dark] .tone-rose { --tone-bg: #3e1e2b; --tone-ink: #f49ab8; --tone-dot: #ff375f }
 [data-theme=dark] .tone-gold { --tone-bg: #3a2c17; --tone-ink: #e8b163; --tone-dot: #ffd60a }
 [data-theme=dark] .tone-peach { --tone-bg: #3a2416; --tone-ink: #f2a874; --tone-dot: #ff9f0a }
 [data-theme=dark] .tone-blue { --tone-bg: #1a2a3b; --tone-ink: #8dbcf0; --tone-dot: #0a84ff }
 [data-theme=dark] .tone-violet { --tone-bg: #2e2840; --tone-ink: #b7a2f0; --tone-dot: #bf5af2 }
+[data-theme=dark] .tone-red { --tone-bg: #492424; --tone-ink: #ff7d75; --tone-dot: #ff453a }
+[data-theme=dark] .tone-coral { --tone-bg: #493231; --tone-ink: #ffaea3; --tone-dot: #ff8c7c }
+[data-theme=dark] .tone-sand { --tone-bg: #413a31; --tone-ink: #e2caa3; --tone-dot: #d6b47c }
+[data-theme=dark] .tone-brown { --tone-bg: #3a332c; --tone-ink: #c8b094; --tone-dot: #b08e66 }
+[data-theme=dark] .tone-wine { --tone-bg: #402530; --tone-ink: #e07ea2; --tone-dot: #d2477a }
+[data-theme=dark] .tone-magenta { --tone-bg: #442942; --tone-ink: #ee8ce0; --tone-dot: #e65bd3 }
+[data-theme=dark] .tone-lavender { --tone-bg: #3c374b; --tone-ink: #cfbfff; --tone-dot: #bba3ff }
+[data-theme=dark] .tone-indigo { --tone-bg: #2c2c48; --tone-ink: #9a98f4; --tone-dot: #6e6cf0 }
+[data-theme=dark] .tone-navy { --tone-bg: #2d3346; --tone-ink: #9ab1ef; --tone-dot: #6f8fe8 }
+[data-theme=dark] .tone-sky { --tone-bg: #2a404b; --tone-ink: #92e0ff; --tone-dot: #64d2ff }
+[data-theme=dark] .tone-teal { --tone-bg: #233e45; --tone-ink: #79d8e9; --tone-dot: #40c8e0 }
+[data-theme=dark] .tone-slate { --tone-bg: #34373e; --tone-ink: #b3bfd0; --tone-dot: #93a4bc }
+[data-theme=dark] .tone-plum { --tone-bg: #3a2d3f; --tone-ink: #c89ad6; --tone-dot: #b06fc4 }
 /* iOS dark: a sheet is raised one step (#1c1c1e) and its grouped rows sit a step above it (#2c2c2e). */
 [data-theme=dark] [role=dialog]:not([data-full-screen] > *) { --bg: #1c1c1e; --card: #2c2c2e; --line: #48484a; --chip: #3a3a3c; --ink2: #aeaeb2; --chip-line: #48484a; }
 [data-theme=dark] .tone-grey { --tone-bg: #2c2c2e; --tone-ink: #98989f; --tone-dot: #636366; }
