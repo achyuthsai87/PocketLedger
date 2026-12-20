@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Book, NOW } from '../helpers';
 import { DEFAULT_PERIOD_PREFS } from '@/domain/dates';
 import { possibleDuplicates, duplicateKey, spendingLeaks } from '@/domain/leaks';
-import { subscriptionCandidates, subscriptionSummary } from '@/domain/subscriptions';
+import { subscriptionSummary } from '@/domain/subscriptions';
 import { baseline, whatIf } from '@/domain/whatIf';
 import { monthlyReport, reportableMonths } from '@/domain/healthReport';
 import type { Budget, RecurringRule } from '@/domain/types';
@@ -36,21 +36,6 @@ describe('subscription tracker', () => {
     expect(s.monthlyMinor).toBe(8_000 + 1_599 + 100);
     expect(s.pausedCount).toBe(2);
   });
-
-  it('suggests merchants charged about monthly at about the same amount, and not ones already tracked or irregular', () => {
-    const b = new Book();
-    const chk = b.account('Checking', 'checking', 500_000);
-    const charge = (merchant: string, date: string, amountMinor: number) => b.entry({ type: 'expense', accountId: chk.id, amountMinor, date, categoryId: 'sys-subscriptions', merchant });
-    for (const d of ['2026-09-05', '2026-10-05', '2026-11-05']) charge('StreamCo', d, 1_299);
-    for (const d of ['2026-09-07', '2026-10-08', '2026-11-06']) charge('Cloud Storage', d, 299);
-    for (const d of ['2026-09-05', '2026-10-05', '2026-11-05']) charge('Gym', d, 2_000);      // tracked below
-    for (const d of ['2026-09-05', '2026-10-05', '2026-11-05']) charge('Grocer', d, d === '2026-10-05' ? 9_000 : 3_000); // amount varies
-    for (const d of ['2026-09-01', '2026-10-20', '2026-11-05']) charge('Irregular', d, 500);   // gaps vary
-    charge('Twice', '2026-10-05', 700); charge('Twice', '2026-11-05', 700);                     // only two
-    const found = subscriptionCandidates(b.state, [rule({ accountId: chk.id, name: 'gym' })], 'USD', TODAY);
-    expect(found.map((c) => c.merchant)).toEqual(['StreamCo', 'Cloud Storage']);
-    expect(found[0]).toMatchObject({ amountMinor: 1_299, count: 3, lastDate: '2026-11-05', yearlyMinor: 15_588 });
-  });
 });
 
 describe('leaks', () => {
@@ -77,7 +62,7 @@ describe('leaks', () => {
     // A third identical charge is a new pair, so it is asked about.
     e('2026-12-09');
     expect(possibleDuplicates(b.state, 'USD', TODAY, [duplicateKey(d!)])).toHaveLength(1);
-    expect(spendingLeaks(b.state, [], 'USD', TODAY, PREFS, [duplicateKey(d!)]).duplicates).toHaveLength(1);
+    expect(spendingLeaks(b.state, 'USD', TODAY, PREFS, [duplicateKey(d!)]).duplicates).toHaveLength(1);
   });
 
   it('adds up interest and fees for the last three months', () => {
@@ -87,7 +72,7 @@ describe('leaks', () => {
     b.entry({ type: 'expense', accountId: chk.id, amountMinor: 700, date: '2026-10-15', categoryId: 'sys-fees' });
     b.entry({ type: 'expense', accountId: chk.id, amountMinor: 4_200, date: '2026-11-15', categoryId: 'sys-interest' });
     b.entry({ type: 'expense', accountId: chk.id, amountMinor: 9_900, date: '2026-08-15', categoryId: 'sys-interest' }); // too old
-    const l = spendingLeaks(b.state, [], 'USD', TODAY, PREFS);
+    const l = spendingLeaks(b.state, 'USD', TODAY, PREFS);
     expect(l).toMatchObject({ feesMinor: 2_200, interestMinor: 4_200, months: 3 });
   });
 });

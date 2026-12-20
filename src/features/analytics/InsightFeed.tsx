@@ -7,6 +7,8 @@ import { StatusBadge } from '@/components/ui';
 import { periodContaining } from '@/domain/dates';
 import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { duplicateKey, spendingLeaks } from '@/domain/leaks';
+import { billLikeIds } from '@/domain/billQuestions';
+import { useBillSuggestions } from '@/features/recurring/BillSuggestions';
 import { useAction } from '@/app/useAction';
 import { getDb } from '@/data/db';
 import { updateSettings } from '@/data/repo';
@@ -54,8 +56,11 @@ export function useInsightItems(currency: string) {
   const { openSheet } = useUI();
   const action = useAction();
   const m = (n: number) => fmt.money(n, currency);
-  const leaks = useMemo(() => spendingLeaks(L.state, L.recurring, currency, L.today, L.prefs, L.settings.notDuplicates), [L.state, L.recurring, currency, L.today, L.prefs, L.settings.notDuplicates]);
-  const found = useMemo(() => spendingInsights(L.state, L.plans.budgets, L.today, currency, L.prefs).insights, [L.state, L.plans.budgets, currency, L.today, L.prefs]);
+  const leaks = useMemo(() => spendingLeaks(L.state, currency, L.today, L.prefs, L.settings.notDuplicates), [L.state, currency, L.today, L.prefs, L.settings.notDuplicates]);
+  const allSuggestions = useBillSuggestions();
+  const suggestions = useMemo(() => allSuggestions.filter((x) => x.currency === currency), [allSuggestions, currency]);
+  const billIds = useMemo(() => billLikeIds(L.recurring, allSuggestions), [L.recurring, allSuggestions]);
+  const found = useMemo(() => spendingInsights(L.state, L.plans.budgets, L.today, currency, L.prefs, billIds).insights, [L.state, L.plans.budgets, currency, L.today, L.prefs, billIds]);
   const budgets = useMemo(() => monthlyBudgetSummary(L.state, L.plans.budgets, { ...periodContaining('month', L.today, L.prefs), end: L.today }, currency), [L.state, L.plans.budgets, L.today, L.prefs, currency]);
   const name = (id?: string) => (id ? L.categoriesById.get(id)?.name ?? 'Category' : 'Overall');
   const describe = (i: (typeof found)[number]) => describeInsight(i, { money: (n, c) => fmt.money(n, c), categoryName: (id) => name(id) });
@@ -99,25 +104,22 @@ export function useInsightItems(currency: string) {
       </>,
     });
   }
-  if (leaks.subscriptions.length > 0) {
-    const subs = leaks.subscriptions;
+  if (suggestions.length > 0) {
     items.push({
-      key: 'subs', tag: 'Repeating charges', tone: 'accent', impactMinor: subs.reduce((s, x) => s + Math.max(0, x.amountMinor), 0), hideImpact: true,
-      title: `${subs.length === 1 ? 'One charge repeats' : `${subs.length} charges repeat`} with no recurring bill set up.`,
+      key: 'bills', tag: 'Looks like a bill', tone: 'accent', impactMinor: suggestions.reduce((s, x) => s + x.amountMinor, 0), hideImpact: true,
+      title: `${suggestions.length === 1 ? 'One payee is' : `${suggestions.length} payees are`} paid by hand about once a month.`,
+      body: <p className="muted text-[15px]">Until you add them to Bills, they count as everyday spending. Answer once in Bills or on Home.</p>,
       evidence: (
         <ul className="divide-y divide-line text-[15px]">
-          {subs.map((x) => (
-            <li key={x.merchant} className="flex justify-between gap-2 py-2 [overflow-wrap:anywhere]">
-              <div>{x.merchant}<p className="muted text-xs">{x.count} charges · Last {fmt.date(x.lastDate, 'short')}</p></div>
-              <div className="tnum text-right font-semibold">
-                {m(x.yearlyMinor === null ? x.netTotalMinor : x.amountMinor)}
-                <p className="muted text-xs font-normal">{x.yearlyMinor === null ? 'Net total' : 'Typical charge'}</p>
-              </div>
+          {suggestions.map((x) => (
+            <li key={x.key} className="flex justify-between gap-2 py-2 [overflow-wrap:anywhere]">
+              <div>{x.name}<p className="muted text-xs">{x.charges.length} months in a row · Last {fmt.date(x.charges[x.charges.length - 1]!.date, 'short')}</p></div>
+              <div className="tnum text-right font-semibold">{m(x.amountMinor)}<p className="muted text-xs font-normal">Last charge</p></div>
             </li>
           ))}
         </ul>
       ),
-      actions: <Link className={linkAction} to="/recurring">Review recurring bills<ChevronRight className="size-4" aria-hidden /></Link>,
+      actions: <Link className={linkAction} to="/recurring">Answer in Bills<ChevronRight className="size-4" aria-hidden /></Link>,
     });
   }
   for (const [n, i] of found.entries()) {

@@ -210,3 +210,21 @@ describe('answering the bill questions', () => {
     ]);
   });
 });
+
+describe('restoring settings from a file', () => {
+  it('keeps well-formed settings and drops damaged ones', async () => {
+    const { cleanSettings } = await import('@/data/backup');
+    const good = cleanSettings({ baseCurrency: 'EUR', timeZone: 'Asia/Kolkata', theme: 'dark', notBills: ['a'], notDuplicates: ['x|y'], cushions: { USD: 500 }, payday: { frequency: 'monthly', days: [15], weekend: 'same' } });
+    expect(good).toMatchObject({ baseCurrency: 'EUR', timeZone: 'Asia/Kolkata', theme: 'dark', notBills: ['a'], notDuplicates: ['x|y'], cushions: { USD: 500 } });
+    expect(good.payday).toBeTruthy();
+    const bad = cleanSettings({ baseCurrency: 'XXX', timeZone: 'Mars/Base', theme: 'neon', notBills: 'oops', notDuplicates: { a: 1 }, cushions: 'x', tracking: { mode: 'separate' }, monthStartDay: 40 });
+    expect(bad).not.toHaveProperty('baseCurrency');
+    expect(bad).not.toHaveProperty('timeZone');
+    expect(bad).not.toHaveProperty('theme');
+    expect(bad).not.toHaveProperty('tracking');
+    expect(bad).not.toHaveProperty('monthStartDay');
+    expect(bad).not.toHaveProperty('payday');
+    expect(bad).toMatchObject({ notBills: [], notDuplicates: [], cushions: {} });
+    expect(cleanSettings('nonsense')).toEqual({});
+  });
+});
