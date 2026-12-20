@@ -30,7 +30,27 @@ describe('wealth history', () => {
     const h = wealthHistory(b.state, lastMonths(3, today), 'USD', today);
     expect(h.map((p) => p.netWorth)).toEqual([50_000, 120_000, 120_000]);
     expect(wealthHistory(b.state, lastMonths(1, today), 'EUR', today)[0]?.netWorth).toBe(9_900);
-    expect(wealthHistory(b.state, lastMonths(1, today), 'GBP', today)[0]?.netWorth).toBe(0);
+    expect(wealthHistory(b.state, lastMonths(1, today), 'GBP', today)).toEqual([]);
+  });
+
+  it('starts when the first account opened, not with zeros before it', () => {
+    const b = new Book();
+    b.account('Checking', 'checking', 50_000, { openingDate: '2026-10-15' });
+    const h = wealthHistory(b.state, lastMonths(12, today), 'USD', today);
+    expect(h.map((p) => p.period.start)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01']);
+    expect(h.map((p) => p.netWorth)).toEqual([50_000, 50_000, 50_000]);
+  });
+
+  it('starts a debt history with the first debt, even when other accounts are older', () => {
+    const b = new Book();
+    b.account('Checking', 'checking', 100_000, { openingDate: '2026-01-01' });
+    const card = b.account('Visa', 'credit_card', -840_805, { openingDate: '2026-10-03' });
+    b.entry({ type: 'expense', accountId: card.id, amountMinor: 30_000, date: '2026-11-10', categoryId: 'sys-groceries', status: 'posted' });
+    const all = wealthHistory(b.state, lastMonths(12, today), 'USD', today);
+    expect(all).toHaveLength(12);
+    const owed = wealthHistory(b.state, lastMonths(12, today), 'USD', today, { of: 'debts' });
+    expect(owed.map((p) => p.period.start)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01']);
+    expect(owed.map((p) => p.liabilities)).toEqual([840_805, 870_805, 870_805]);
   });
 });
 
