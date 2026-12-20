@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.54.21.
+Kept up to date as work continues. Last updated for v0.54.39.
 
 - Opt-in iPhone reminders need an installed app, notification permission and an online refresh at least monthly (alerts are scheduled five weeks ahead). Changes made offline can leave old alerts scheduled. Delivery is best effort.
 ## Open
@@ -14,6 +14,48 @@ Kept up to date as work continues. Last updated for v0.54.21.
 7. **iPhone tests run in a slow simulator.** GitHub runs the iPhone tests in software-rendered WebKit, where a slide takes about half a second to start. Tests wait for slides and time the app inside the page; a failure that passes on a re-run is still worth a look.
 8. **Main bundle size.** The main script is about 1 MB (320 KB compressed) because every screen is loaded up front, so opening a screen never waits on the network. The service worker caches it after the first visit; charts and PDF export load on demand.
 9. **Dates, not times.** Entries have a date but no time, so a purchase on a statement's closing day is always counted in that statement, as most issuers do. A charge the issuer posts after its cut-off will show in the next statement instead; record the statement as the issuer shows it.
+
+## Premium audit (v0.54.39, 2026-12-20)
+
+Found by checking every screen in light and dark mode with sample data at iPhone 16 Pro size (Chromium, not a real iPhone; motion and touch not checked). Ordered small to big. **(premium)** marks the ones that most stop the app feeling premium.
+
+### Small
+1. **(premium)** Activity filter chips are clipped: the selected "All" chip's glow is cut off in a hard square and "Pending" is sliced at the right edge with no fade.
+2. **(premium)** Activity's search field has no background; the placeholder floats on the page.
+3. **(premium)** Plain browser ▶ disclosure triangles in 8 places (How it's recorded, Show as a table, Does the minimum depend…, Monthly breakdown, What if…). Use chevron rows.
+4. Titles truncated: "Sample Visa (rest of s…", "Pay in full to avoid intere…", "Sample Car loan (i…", "Example Apartments, D…".
+5. Bad wraps: "Last entry Dec / 15", "24.99% · $35.00 / minimum", "Debt-free May / 2029" on You, "Payment to Sample Car / loan"; Home's Available cash card puts "Checking" and its amount on separate lines.
+6. Transaction detail sheet says "Cancel" on a read-only view (should be Done); its title is just "Spending".
+7. Split expenses and transfers show a generic ↗ arrow icon instead of a category icon.
+8. Goals shows "No date" twice on one row.
+9. Account icons are plain grey (car loan uses a bank icon), unlike Settings' coloured squares.
+10. Dashed-border cards look like wireframes ("… isn't in any budget", "New goal").
+11. Onboarding shows a generic bank icon, not the PocketLedger mark; the splash mark's dot is green while the app tint is violet.
+12. "Auto decimal on · 1250 → 12.50" helper shows under the amount on every new entry.
+13. Inconsistent signs: Plan's Coming up shows "$312.16" beside "−$285.00"; an Activity day with only a transfer has no day total.
+14. "1 visit · $60.00 total · $60.00 each" shown for a single visit.
+15. Card page's "Low" pill doesn't say what is low.
+16. Settings' cushion footnote sits at the bottom, under the unrelated "You and your data" group.
+
+### Medium
+17. **(premium)** Tab bar glass is too transparent: text behind it is readable through the labels.
+18. **(premium)** Prose instead of figures: Debt's "Interest so far: … this month, … this year; … repaid this year", Analytics' "Nov 1 – Nov 20: … in, … out, … net", net worth hidden in a sentence on Accounts.
+19. **(premium)** Button pile-ups: three stacked buttons on transaction detail; card page has "Record payment" alone then two below; Bills' "Looks like a bill" has three pairs of large purple buttons; Budget has both an "Add budget" link and a floating "New budget" button.
+20. **(premium)** Section headings are large and sit right on the cards (Accounts' Spendable / Owed / Saved); Settings uses big headings where iOS uses small grey group labels.
+21. Budget's top bar is purple while the Groceries bar is green for the same measure.
+22. Analytics disagrees with itself: the monthly report's "Everything else" ($66.74) and the donut's ($33.99) group categories differently on one screen.
+23. Payoff planner shows two interest totals for no extra: the hero ($918.43, rollover plan) and the table's "None (minimums)" ($919.02, minimums only). The "Saved" column compares against the table's row, not the plan above.
+24. Payoff planner repeats controls: extra amount set three ways (stepper, $0–$200 chips, "Try another extra amount"); method chosen twice (tabs and the "Avalanche or snowball?" card).
+25. "What if you pay a little more?" table is cramped: 4 columns wrap each cell onto 3–4 lines.
+26. Account page puts "How this balance is calculated" above the activity list; Reconcile floats alone.
+27. Insights' "What if…" is a large card holding only a ▶ triangle.
+
+### Big
+28. **(premium, biggest)** Explanation text everywhere: Budget ("The upright mark shows…"), Accounts (two paragraphs), Debt, Notifications, Goals, Plan (three footnotes), Insights (spells out "total kept ÷ total income"), card page ("It is not a credit score"). Show the figure; move explanations behind an ⓘ.
+29. **(premium)** Charts look like defaults: Debt chart's $0–$10K axis makes a flat line, Home sparkline starts with a vertical spike, "What changed" draws a full-width red bar for $3, Plan chart has no scale and a kink, and no chart can be scrubbed for exact values.
+30. **(premium)** Screens are too dense: Analytics stacks 7+ cards, the Payoff planner 8 sections. One answer per screen, the rest one tap deeper.
+31. **(premium)** Inconsistent look across screens: button styles, grey vs coloured icons, bar colours, dashed vs solid cards and heading sizes vary. One design-system pass would fix much of the list above.
+32. Main script is about 1 MB (342 KB compressed), slowing the first open (see Open item 8).
 
 ## Fixed in 0.54.9 to 0.54.11
 
