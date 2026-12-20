@@ -67,6 +67,19 @@ async function updateLegacy(key: string, subscription?: PushSubscription, times?
   if (!result.ok) throw new Error('Schedule unavailable');
 }
 
+/**
+ * Erasing the app's data also removes this phone from the reminder service, so no alerts arrive for data
+ * that's gone. Best effort: offline, the service drops the phone after 36 days unused.
+ */
+export async function forgetPushDevice() {
+  if (!deviceKey()) return;
+  try { await update(ensureToken()); } catch { /* offline: the worker expires it */ }
+  try { await (await navigator.serviceWorker?.ready)?.pushManager.getSubscription().then((s) => s?.unsubscribe()); } catch { /* already gone */ }
+  for (const k of [storage, legacyStorage]) try { localStorage.removeItem(k); } catch { /* blocked */ }
+  lastSent = '';
+  report('');
+}
+
 // Every currency's dates, whichever one is on screen: the phone holds one schedule for all of them.
 function schedule(L: ReturnType<typeof useLedger>) {
   return pushTimes({ state: L.fullState, recurring: L.fullRecurring, today: L.today,
@@ -133,8 +146,24 @@ export function PushControls() {
     nightlyListeners.forEach(fn => void fn());
   }
   const message = useSyncExternalStore(listen, () => status);
-  if (!active && (!window.matchMedia?.('(display-mode: standalone)').matches ||
-    !('Notification' in window) || !navigator.serviceWorker || !('PushManager' in window))) return null;
+  // Say why reminders can't be turned on here, instead of hiding the option.
+  const installed = !!window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+  const supported = 'Notification' in window && !!navigator.serviceWorker && 'PushManager' in window;
+  if (!active && (!installed || !supported)) {
+    return (
+      <Card>
+        <div className="flex items-center gap-3">
+          <IconTile tone="neutral"><BellRing className="size-5" aria-hidden /></IconTile>
+          <div className="min-w-0 flex-1">
+            <h2 className="[font:var(--type-row)] font-semibold">iPhone reminders</h2>
+            <p className="muted text-[15px]">{!installed
+              ? 'To get reminders on your phone, add PocketLedger to your Home Screen (Share, then Add to Home Screen) and open it from there.'
+              : 'This phone can’t receive reminders from the app. Update to iOS 16.4 or later and open PocketLedger from your Home Screen.'}</p>
+          </div>
+        </div>
+      </Card>
+    );
+  }
   async function toggle() {
     setBusy(true);
     let created: PushSubscription | undefined;

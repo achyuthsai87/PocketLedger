@@ -1,6 +1,7 @@
 import { addDays, addMonths, daysInMonth, diffDays, inPeriod, makeDate, parts, type ISODate, type Period } from './dates';
 import { accountBalance, balancesByAccount } from './ledger';
 import { accountLine, isCounted, isLive, linesByEntry, transferParts, type Books } from './journal';
+import { projectedMinimum } from './payoff';
 import { ACCOUNT_TYPES, type Account, type CardStatement, type JournalEntry, type LedgerState, type PaymentFrequency, type Posting } from './types';
 
 /** Credit limit in force on a date, from the limit history. Null when never set. */
@@ -237,6 +238,17 @@ function reminderStatus(today: ISODate, due: ISODate, leadDays: number): Reminde
 }
 
 /** Optional remainders and satisfied estimates remain available to card detail only. */
+/**
+ * A card's usual minimum for a balance: the larger of the fixed amount and the percentage rule, never more
+ * than the balance. Null when neither is known.
+ */
+export function cardMinimum(debt: Account['debt'], owedMinor: number): number | null {
+  const floor = debt?.minimumPaymentMinor ?? null;
+  const rate = debt?.minimumRateBp ?? null;
+  if (floor === null && !rate) return null;
+  return Math.min(Math.max(owedMinor, 0), projectedMinimum(Math.max(owedMinor, 0), floor ?? 0, rate ?? undefined));
+}
+
 export function paymentRequired(p: UpcomingPayment): boolean {
   return p.label !== 'statement_balance' && p.amountMinor !== 0;
 }
@@ -244,8 +256,7 @@ export function paymentRequired(p: UpcomingPayment): boolean {
 /** Review the last estimated date without creating a second obligation or declaring arrears. */
 export function recentEstimateReview(card: Account, state: Books & Pick<LedgerState, 'statements'>, today: ISODate, leadDays: number) {
   const day = card.debt?.paymentDueDay;
-  const minimum = card.debt?.minimumPaymentMinor;
-  if (card.isArchived || card.accountType !== 'credit_card' || !day || minimum === 0) return null;
+  if (card.isArchived || card.accountType !== 'credit_card' || !day) return null;
   const { y, m } = parts(today);
   const anchor = makeDate(y, m, Math.min(day, daysInMonth(y, m)));
   const dueDate = anchor < today ? anchor : addMonths(anchor, -1, day);
@@ -257,6 +268,8 @@ export function recentEstimateReview(card: Account, state: Books & Pick<LedgerSt
   const owedThen = -(accountBalance(card, state, { asOf: dueDate }) ?? 0);
   const owedNow = -(accountBalance(card, state, { asOf: today }) ?? 0);
   if (owedThen <= 0 || owedNow <= 0) return null;
+  const minimum = cardMinimum(card.debt, owedThen);
+  if (minimum === 0) return null;
   const since = addMonths(dueDate, -1, day);
   let onTime = 0;
   let late = 0;
@@ -316,7 +329,8 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
           const pay = paymentTo(a.id, e, lines.get(e.id) ?? []);
           if (pay) paidSince += pay.amountMinor;
         }
-        const minLeft = d.minimumPaymentMinor != null ? Math.min(Math.max(d.minimumPaymentMinor - paidSince, 0), owed) : null;
+        const usual = cardMinimum(d, owed + paidSince);
+        const minLeft = usual !== null ? Math.min(Math.max(usual - paidSince, 0), owed) : null;
         if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: minLeft, source: 'estimate', label: 'minimum', status: reminderStatus(today, due, leadDays) });
       }
     } else if (d.nextPaymentDate) {

@@ -10,9 +10,10 @@ import { ACCOUNT_TYPES, type Account, type Goal, type GoalContribution } from '.
  * ordinary transfer in the journal, linked to the contribution for reference.
  */
 
-export function goalSaved(goalId: string, contributions: readonly GoalContribution[]): number {
+/** Saved so far. With `asOf`, contributions dated later aren't counted yet. */
+export function goalSaved(goalId: string, contributions: readonly GoalContribution[], asOf?: ISODate): number {
   let s = 0;
-  for (const c of contributions) if (c.goalId === goalId) s += c.amountMinor;
+  for (const c of contributions) if (c.goalId === goalId && (!asOf || c.date <= asOf)) s += c.amountMinor;
   return s;
 }
 
@@ -40,7 +41,7 @@ export interface GoalProgress {
 }
 
 export function goalProgress(goal: Goal, contributions: readonly GoalContribution[], today: ISODate): GoalProgress {
-  const savedMinor = goalSaved(goal.id, contributions);
+  const savedMinor = goalSaved(goal.id, contributions, today);
   const remainingMinor = Math.max(goal.targetMinor - savedMinor, 0);
   const reached = savedMinor >= goal.targetMinor;
   const target = goal.targetDate ?? null;
@@ -56,11 +57,11 @@ export function goalProgress(goal: Goal, contributions: readonly GoalContributio
 }
 
 /** Money set aside for goals, per account they're kept in. */
-export function allocatedByAccount(goals: readonly Goal[], contributions: readonly GoalContribution[]): Map<string, number> {
+export function allocatedByAccount(goals: readonly Goal[], contributions: readonly GoalContribution[], asOf?: ISODate): Map<string, number> {
   const out = new Map<string, number>();
   for (const g of goals) {
     if (!g.accountId) continue;
-    const saved = goalSaved(g.id, contributions);
+    const saved = goalSaved(g.id, contributions, asOf);
     if (saved) out.set(g.accountId, (out.get(g.accountId) ?? 0) + saved);
   }
   return out;

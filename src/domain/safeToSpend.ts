@@ -1,7 +1,7 @@
 import { billMatches } from './billQuestions';
 import { linesByEntry, transferParts } from './journal';
 import { addDays, diffDays, periodContaining, type ISODate, type Period, type PeriodPrefs } from './dates';
-import { paymentRequired, upcomingPayments } from './debt';
+import { paymentRequired, statementProgress, upcomingPayments } from './debt';
 import { budgetPeriod, budgetProgress, daysLeft } from './budgets';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
@@ -159,6 +159,9 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
   // this period without treating a future paycheck as available.
   const scheduled: { accountId: string; date: ISODate; left: number; statementId?: string | null }[] = [];
   const pendingByStatement = new Map<string, number>();
+  // Pending payments to a card or loan that aren't tied to a statement: already reserved as pending, so they
+  // cover that account's next payment instead of being held back a second time.
+  const pendingByAccount = new Map<string, number>();
   const postings = linesByEntry(state.postings);
   // These amounts already reserve cash but are absent from posted budget progress.
   const reservedExpenses: { categoryId?: string | null; date: ISODate; amountMinor: number }[] = [];
@@ -197,11 +200,13 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     // Only the linked principal overlaps a minimum. Fees stay reserved in full.
     if (e.statementId && transfer && transfer.destination.currencyCode === currency) {
       pendingByStatement.set(e.statementId, (pendingByStatement.get(e.statementId) ?? 0) + transfer.toAmountMinor);
+    } else if (transfer && transfer.destination.currencyCode === currency) {
+      pendingByAccount.set(transfer.destination.ledgerId, (pendingByAccount.get(transfer.destination.ledgerId) ?? 0) + transfer.toAmountMinor);
     }
   }
 
   // Money already labelled for goals, when it sits in a spendable account.
-  const alloc = allocatedByAccount(input.goals.filter((g) => g.currencyCode === currency), input.contributions);
+  const alloc = allocatedByAccount(input.goals.filter((g) => g.currencyCode === currency), input.contributions, input.today);
   for (const [accountId, amount] of alloc) {
     if (spendableIds.has(accountId) && amount > 0) add('goals', `Goals kept in ${name.get(accountId) ?? 'an account'}`, amount);
   }
@@ -268,7 +273,10 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     if (!paymentRequired(p)) continue;
     const a = state.accounts.find((x) => x.id === p.accountId);
     const label = `${a?.name ?? 'Account'}${p.label === 'minimum' ? ' (minimum)' : p.label === 'installment' ? ' (installment)' : ''}`;
-    const pending = p.statementId ? pendingByStatement.get(p.statementId) ?? 0 : 0;
+    const linkedPending = p.statementId ? pendingByStatement.get(p.statementId) ?? 0 : 0;
+    const loose = p.amountMinor === null ? 0 : Math.min(pendingByAccount.get(p.accountId) ?? 0, Math.max(p.amountMinor - linkedPending, 0));
+    if (loose) pendingByAccount.set(p.accountId, (pendingByAccount.get(p.accountId) ?? 0) - loose);
+    const pending = linkedPending + loose;
     let reserve = p.amountMinor === null ? null : Math.max(p.amountMinor - pending, 0);
     // Consume each planned dollar once, earliest deadline first. A later
     // transfer cannot cover an earlier obligation. Reminders remain unpaid.
@@ -291,6 +299,12 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     if (amountMinor !== 0) commitments.push(reminder);
     if (reserve !== 0) debtOutflows.push({ ...reminder, amountMinor: reserve });
     if (p.amountMinor === null) limitations.push(`${a?.name ?? 'An account'} has a payment due ${p.dueDate} but no amount is known. Enter a minimum payment so it can be held back.`);
+    // Say plainly that the minimum, not the whole statement, is held back.
+    const st = p.label === 'minimum' && p.statementId ? state.statements.find((s) => s.id === p.statementId) : undefined;
+    const full = st ? statementProgress(st, state, today, input.leadDays).remainingMinor : 0;
+    if (st && p.amountMinor !== null && full > p.amountMinor) {
+      limitations.push(`Only ${a?.name ?? 'the card'}’s minimum is held back. Paying the full statement balance by ${p.dueDate} usually avoids interest, so set the rest aside too if you can.`);
+    }
   }
   const balanceOf = (id: string) => balances.get(id) ?? 0;
   for (const a of state.accounts) {
@@ -298,7 +312,7 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     if (balanceOf(a.id) < 0) limitations.push(`${a.name} has a balance owed, but no payment due before ${end} is recorded, so none is held back.`);
   }
 
-  const asking = billMatches(state, input.recurring, today).filter((m) => m.date <= listUntil && spendableIds.has(m.rule.accountId));
+  const asking = billMatches(state, input.recurring, today).filter((m) => m.rule.kind === 'expense' && m.date <= listUntil && spendableIds.has(m.rule.accountId));
   if (asking.length) limitations.push(asking.length === 1
     ? `${asking[0]!.rule.name} may already be recorded as a payment you added. Both are held back until you answer on Home.`
     : `${asking.length} bills may already be recorded as payments you added. Both of each are held back until you answer on Home.`);

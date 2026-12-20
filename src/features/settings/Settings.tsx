@@ -1,4 +1,5 @@
 import { clearSessionState } from '@/app/sessionState';
+import { forgetPushDevice } from '@/app/PushControls';
 import { useAction } from '@/app/useAction';
 import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearTrace, onTrace, setTracing, traceLines, traceText, tracing } from '@/app/trace';
@@ -432,16 +433,17 @@ export function About() {
       </Card>
       <Card title="About">
         <dl className="tnum flex flex-col gap-1 text-sm">
-          <div className="row"><dt className="muted">App version</dt><dd>{__APP_VERSION__}</dd></div>
+          <div className="row"><dt className="muted">App version</dt><dd>{__APP_VERSION__} · build {__BUILD_ID__}</dd></div>
           <div className="row"><dt className="muted">Database schema</dt><dd>v{SCHEMA_VERSION}</dd></div>
           <div className="row"><dt className="muted">Storage</dt><dd>IndexedDB (this device only)</dd></div>
         </dl>
         <button type="button" className="btn btn-ghost -ml-2 mt-2 min-h-11 justify-start text-accent" onClick={() => setTouring(true)}><PlayCircle className="size-4" aria-hidden />Take the tour</button>
       </Card>
       <Card title="Erase all data">
-        <p className="muted text-sm">Permanently deletes every account, entry, statement, category change and setting on this device, and disconnects Google here. Your Google Sheet, Drive backups and any backup files you saved are not affected.</p>
+        <p className="muted text-sm">Permanently deletes every account, entry, statement, category change and setting on this device, disconnects Google here and turns off iPhone reminders. Your Google Sheet, Drive backups and any backup files you saved are not affected.</p>
         <button type="button" className="btn btn-danger mt-3" disabled={action.busy} onClick={() => void action.run(async () => {
           if (await confirm({ title: 'Erase everything?', message: 'This can’t be undone. Export a backup first if you might need this data.', confirmLabel: 'Erase all data', danger: true, requireText: 'DELETE' })) {
+            await forgetPushDevice();
             await repo.clearAllData(getDb());
             clearSessionState();
             try {

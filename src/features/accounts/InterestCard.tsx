@@ -66,7 +66,7 @@ export function InterestCard({ account }: { account: Account }) {
               </div>
             )}
           </div>
-          {o.inGrace && <p className="mt-3 text-[15px]">You paid your last bill in full on time, so new purchases usually aren’t charged interest. Keep paying each bill in full by its due date and this stays at zero.</p>}
+          {o.inGrace && <p className="mt-3 text-[15px]">You paid your last bill in full on time, so new purchases usually aren’t charged interest. Keep paying each bill in full by its due date and it usually stays that way. Cash advances, balance transfers and promotional rates follow their own rules, so check your statement.</p>}
           {!o.inGrace && o.statementBalanceMinor !== null && o.statementBalanceMinor !== owed && (
             <p className="muted mt-3 text-[13px]">Your statement balance ({m(o.statementBalanceMinor)}) differs from what you owe now ({m(owed)}). The estimate uses what you owe now. Many cards charge no interest when the full statement balance is paid by the due date.</p>
           )}

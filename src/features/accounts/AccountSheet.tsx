@@ -7,7 +7,7 @@ import { Field, Sheet } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { creditLimitOn } from '@/domain/debt';
+import { cardMinimum, creditLimitOn } from '@/domain/debt';
 import { isISODate } from '@/domain/dates';
 import { accountHasEntries, openingBalanceOf } from '@/domain/journal';
 import { formatBasisPoints, parseMoneyInput, parseMoneyMessage, parsePercentToBasisPoints, SUPPORTED_CURRENCIES, toInputString } from '@/domain/money';
@@ -124,6 +124,9 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
     const stBalance = isCard && !existing ? money('stBalance', f.stBalance) : null;
     const stMin = isCard && !existing ? money('stMin', f.stMin) : null;
     const wantsStatement = stBalance !== null || stMin !== null || !!f.stDue;
+    if (wantsStatement && stBalance !== null && stMin === null && !f.stMin.trim() && cardMinimum({ minimumPaymentMinor: money('minPay', f.minPay), minimumRateBp }, stBalance) === null) {
+      e.stMin = 'Enter the minimum from the statement (0 if there isn’t one).';
+    }
     if (wantsStatement && (stBalance === null || !f.stDue)) e.stDue = 'A statement needs its balance and payment due date.';
     const input: AccountInput = { name: f.name, savingsTier: f.reserve ? 'reserve' : null, accountType: f.accountType, currencyCode: f.currencyCode, openingBalanceMinor: signedOpening, openingDate: f.openingDate, institutionLabel: f.institution, debt };
     try {
@@ -136,7 +139,7 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
         else accId = await repo.createAccount(db, input);
         savedId = accId;
         if (accId && wantsStatement && stBalance !== null) {
-          await repo.saveStatement(db, { accountId: accId, statementDate: f.stClose || f.openingDate, statementBalanceMinor: stBalance, minimumPaymentMinor: stMin ?? 0, dueDate: f.stDue });
+          await repo.saveStatement(db, { accountId: accId, statementDate: f.stClose || f.openingDate, statementBalanceMinor: stBalance, minimumPaymentMinor: stMin ?? cardMinimum(input.debt, stBalance) ?? 0, dueDate: f.stDue });
         }
         if (!existing && !L.settings.onboarded) {
           await repo.updateSettings(db, { onboarded: true, ...(setup && { tracking: setup, baseCurrency: setup.active }) });

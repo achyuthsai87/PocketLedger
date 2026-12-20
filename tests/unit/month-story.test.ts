@@ -114,10 +114,12 @@ describe('budget and goal totals', () => {
   it('adds category budgets, or uses the all-spending one when there is one', () => {
     const t = budgetTotals([row('a', 40_000, 10_000), row('b', 10_000, 5_000)], 'USD', today)!;
     expect(t).toMatchObject({ amountMinor: 50_000, spentMinor: 15_000, remainingMinor: 35_000, daysLeft: 15, perDayMinor: 2_333, overall: false });
-    expect(t.elapsedShare).toBeCloseTo(16 / 31);
+    expect(t.elapsedShare).toBeCloseTo(17 / 31); // through today
     expect(budgetTotals([row('a', 40_000, 10_000), row(null, 100_000, 60_000)], 'USD', today)).toMatchObject({ amountMinor: 100_000, overall: true });
     expect(budgetTotals([row('a', 1_000, 2_000)], 'USD', today)!.perDayMinor).toBeNull();
     expect(elapsedShare(period, '2026-11-01')).toBe(0);
+    expect(elapsedShare(period, '2026-12-01')).toBeCloseTo(1 / 31);
+    expect(elapsedShare(period, '2026-12-31')).toBe(1);
     expect(elapsedShare(period, '2027-01-05')).toBe(1);
   });
 

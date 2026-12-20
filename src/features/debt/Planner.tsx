@@ -153,7 +153,7 @@ export function Planner() {
             <div className="relative z-[1] flex flex-col gap-3">
               <div className="flex items-center justify-between gap-3">
                 <p id="payoff-hero" className="text-[17px] font-semibold text-hero-muted">Debt-free in</p>
-                <span className="hero-chip good">{extraMinor > 0 ? `With ${fmt.money(extraMinor, currency, { whole: true })} extra` : 'Minimums only'}</span>
+                <span className="hero-chip good">{extraMinor > 0 ? `With ${fmt.money(extraMinor, currency, { whole: true })} extra` : 'No extra'}</span>
               </div>
               <p className="tnum text-[40px] font-bold leading-none tracking-[-0.01em]">{fmt.date(plan.debtFreeDate as string, 'monthShort')}<span className="text-hero-muted">&nbsp;{(plan.debtFreeDate as string).slice(0, 4)}</span></p>
               <p className="text-[17px] leading-snug text-hero-muted">

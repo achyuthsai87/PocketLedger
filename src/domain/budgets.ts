@@ -315,5 +315,7 @@ export function unbudgetedSpending(byCategory: ReadonlyMap<string, number>, budg
 /** Share of a period gone by, today included: where spending sits if spread evenly. */
 export function elapsedShare(period: Period, today: ISODate): number {
   const total = diffDays(period.start, period.end) + 1;
-  return total > 0 ? Math.min(total, Math.max(0, total - daysLeft(period, today))) / total : 0;
+  if (total <= 0 || today < period.start) return 0;
+  // Spending so far includes today's, so the even-pace mark does too.
+  return Math.min(total, total - daysLeft(period, today) + 1) / total;
 }

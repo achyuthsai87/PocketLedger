@@ -61,7 +61,7 @@ export function emergencyFund(
     savings += bal.get(a.id) ?? 0;
   }
   // Money already labelled for a goal in a savings account is spoken for.
-  for (const g of goals) if (!g.isArchived && g.accountId && savingsIds.has(g.accountId)) savings -= goalSaved(g.id, contributions);
+  for (const g of goals) if (!g.isArchived && g.accountId && savingsIds.has(g.accountId)) savings -= goalSaved(g.id, contributions, today);
   savings = Math.max(savings, 0);
 
   const essential = new Set(state.categories.filter(isEssentialCategory).map((c) => c.id));
@@ -215,7 +215,7 @@ export function purchaseSources(input: SafeToSpendInput) {
     if (!['checking', 'cash', 'savings', 'credit_card'].includes(type)) return [];
     const payFrom: PayFrom = type === 'credit_card' ? 'card' : type === 'savings' ? 'savings' : 'spendable';
     const reserved = goals.filter(g => !g.isArchived && g.accountId === account.id && g.currencyCode === currency)
-      .reduce((sum, g) => sum + goalSaved(g.id, contributions), 0);
+      .reduce((sum, g) => sum + goalSaved(g.id, contributions, today), 0);
     const limit = payFrom === 'card' ? creditLimitOn(account, today) : 0;
     const available = limit === null ? null : Math.max(0, limit + balance - reserved - (holds.get(account.id) ?? 0));
     return [{ account, payFrom, available }];
@@ -299,7 +299,7 @@ export function savingsBuckets(state: Pick<LedgerState, 'accounts' | 'entries' |
     if (a.isArchived || a.currencyCode !== currency) continue;
     const buckets = goals
       .filter((g) => !g.isArchived && g.accountId === a.id && g.currencyCode === currency)
-      .map((g) => ({ goal: g, savedMinor: goalSaved(g.id, contributions) }))
+      .map((g) => ({ goal: g, savedMinor: goalSaved(g.id, contributions, today) }))
       .filter((b) => b.savedMinor !== 0)
       .sort((x, y) => y.savedMinor - x.savedMinor);
     if (!buckets.length) continue;

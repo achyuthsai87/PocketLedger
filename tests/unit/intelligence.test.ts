@@ -556,12 +556,13 @@ describe('card minimum reservations', () => {
     expect(line(run(b, { recurring }), 'payments')).toBe(10_000);
   });
 
-  it('offsets principal only and leaves unlinked pending transfers separate', () => {
+  it('offsets principal only, and an unlinked pending payment to the card covers its next payment too', () => {
     const { b, payment } = fixture();
     b.transfer({ ...payment, amountMinor: 1_000, feeMinor: 150, status: 'pending' });
     b.transfer({ ...payment, statementId: null, amountMinor: 700, status: 'pending' });
     expect(line(run(b), 'pending')).toBe(1_850);
-    expect(line(run(b), 'payments')).toBe(2_500);
+    // Once it posts it pays the statement, so it isn't held back a second time.
+    expect(line(run(b), 'payments')).toBe(1_800);
   });
 
   it('reserves pending linked cash once without clearing the reminder', () => {

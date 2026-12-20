@@ -38,14 +38,15 @@ export interface BillMatch {
   amountMinor: number;
 }
 
-/** One simple expense: an account line and a spending-category line. */
+/** One simple expense or income: an account line and a category line. */
 function simpleExpense(e: JournalEntry, lines: Map<string, LedgerState['postings']>) {
-  if (e.kind !== 'expense') return null;
+  if (e.kind !== 'expense' && e.kind !== 'income') return null;
   const ps = lines.get(e.id) ?? [];
   const account = ps.find((p) => p.ledgerKind === 'account');
   const category = ps.find((p) => p.ledgerKind === 'category');
-  if (ps.length !== 2 || !account || !category || category.amountMinor <= 0) return null;
-  return { accountId: account.ledgerId, categoryId: category.ledgerId, amountMinor: category.amountMinor, currency: category.currencyCode };
+  const amountMinor = e.kind === 'income' ? -(category?.amountMinor ?? 0) : category?.amountMinor ?? 0;
+  if (ps.length !== 2 || !account || !category || amountMinor <= 0) return null;
+  return { kind: e.kind, accountId: account.ledgerId, categoryId: category.ledgerId, amountMinor, currency: category.currencyCode };
 }
 
 /**
@@ -54,7 +55,8 @@ function simpleExpense(e: JournalEntry, lines: Map<string, LedgerState['postings
  * is a different payment. Each entry and due date is asked about once, closest dates first.
  */
 export function billMatches(state: Books, recurring: readonly RecurringRule[], today: ISODate): BillMatch[] {
-  const rules = recurring.filter((r) => r.kind === 'expense' && !r.isPaused && r.categoryId);
+  // Income too: pay that arrived early is asked about, so it isn't counted again on its usual day.
+  const rules = recurring.filter((r) => (r.kind === 'expense' || r.kind === 'income') && !r.isPaused && r.categoryId);
   if (!rules.length) return [];
   const linked = linkedEntryIds(recurring);
   const lines = linesByEntry(state.postings);
@@ -70,7 +72,7 @@ export function billMatches(state: Books, recurring: readonly RecurringRule[], t
     for (const o of due) {
       const r = o.rule;
       const gap = Math.abs(diffDays(e.date, o.date));
-      if (gap > MATCH_DAYS || r.accountId !== x.accountId || r.categoryId !== x.categoryId || r.notMatched?.includes(e.id) || !sameSize([r.amountMinor, x.amountMinor])) continue;
+      if (gap > MATCH_DAYS || r.kind !== x.kind || r.accountId !== x.accountId || r.categoryId !== x.categoryId || r.notMatched?.includes(e.id) || !sameSize([r.amountMinor, x.amountMinor])) continue;
       pairs.push({ rule: r, date: o.date, entry: e, amountMinor: x.amountMinor, gap });
     }
   }

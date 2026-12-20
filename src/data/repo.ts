@@ -1,6 +1,6 @@
 import { validTracking } from '@/domain/tracking';
 import { defaultCategories } from '@/domain/categories';
-import { nowISO, type ISODate } from '@/domain/dates';
+import { nowISO, todayIn, type ISODate } from '@/domain/dates';
 import { accountBalance } from '@/domain/ledger';
 import { isSupportedCurrency } from '@/domain/money';
 import { statementCheck } from '@/domain/reconcile';
@@ -361,9 +361,10 @@ export async function setCategoryEssential(db: PocketLedgerDB, id: string, isEss
 /* ---------------- statements ---------------- */
 
 export async function saveStatement(db: PocketLedgerDB, input: StatementInput, id?: string): Promise<string> {
+  const today = todayIn((await getSettings(db)).timeZone);
   return db.transaction('rw', JOURNAL_TABLES(db), async () => {
     const ctx = await ctxFor(db);
-    const errors = validateStatement(input, ctx);
+    const errors = validateStatement(input, ctx, { id, today });
     if (Object.keys(errors).length) fail(errors);
     const now = nowISO();
     const existing = id ? await db.statements.get(id) : undefined;

@@ -70,7 +70,8 @@ function textScale(): Plugin {
 export default defineConfig({
   base: './',
   // PL_TEST_VERSION is only set by the end-to-end update test, to build a "newer" copy.
-  define: { __APP_VERSION__: JSON.stringify(process.env.PL_TEST_VERSION || pkg.version) },
+  // __BUILD_ID__ tells two builds of the same version apart (the commit GitHub built).
+  define: { __APP_VERSION__: JSON.stringify(process.env.PL_TEST_VERSION || pkg.version), __BUILD_ID__: JSON.stringify((process.env.GITHUB_SHA || 'local').slice(0, 7)) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // Recharts is split into its own lazily loaded chunk; the app shell stays under this limit.
   build: { chunkSizeWarningLimit: 700 },
