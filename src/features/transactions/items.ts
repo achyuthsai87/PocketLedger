@@ -18,7 +18,10 @@ export interface ActivityItem {
   pending: boolean;
   accountIds: string[];
   categoryIds: string[];
+  /** Fee and interest paid with a transfer, in the source currency: spending. */
   extrasMinor: number;
+  /** The part of amountMinor that only moved between accounts (transfers and payments; 0 otherwise). */
+  movedMinor: number;
   search: string;
 }
 
@@ -57,10 +60,10 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
       const subtitle = [isPayment ? `From ${accName(src)}` : 'Transfer', ...(parts.length ? [`incl. ${parts.join(' + ')}`] : []), ...(e.notes ? [e.notes] : [])].join(' · ');
       items.push({
         key: e.id, entry: e, kind: isPayment ? 'payment' : 'transfer', date: e.date, title, subtitle,
-        amountMinor: perspectiveDst ? t.toAmountMinor : t.amountMinor + (opts.accountId ? extrasMinor : 0),
+        amountMinor: perspectiveDst ? t.toAmountMinor : t.paidMinor,
         sign: opts.accountId ? (perspectiveDst ? '+' : '−') : '', currency: perspectiveDst ? t.destination.currencyCode : t.source.currencyCode,
-        pending: e.status === 'pending', accountIds: [src, dst], categoryIds: categoryLines(ls).map((l) => l.ledgerId), extrasMinor,
-        search: [title, subtitle, e.notes, toDecimalString(t.amountMinor, t.source.currencyCode)].join(' ').toLowerCase(),
+        pending: e.status === 'pending', accountIds: [src, dst], categoryIds: categoryLines(ls).map((l) => l.ledgerId), extrasMinor, movedMinor: perspectiveDst ? t.toAmountMinor : t.principalMinor,
+        search: [title, subtitle, e.notes, toDecimalString(t.paidMinor, t.source.currencyCode), toDecimalString(t.principalMinor, t.source.currencyCode)].join(' ').toLowerCase(),
       });
       continue;
     }
@@ -84,7 +87,7 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
     items.push({
       key: e.id, entry: e, kind, date: e.date, title, subtitle, amountMinor,
       sign: acct.amountMinor > 0 ? '+' : '−', currency: acct.currencyCode, pending: e.status === 'pending',
-      accountIds: [acct.ledgerId], categoryIds: cats.map((c) => c.ledgerId), extrasMinor: 0,
+      accountIds: [acct.ledgerId], categoryIds: cats.map((c) => c.ledgerId), extrasMinor: 0, movedMinor: 0,
       search: [title, subtitle, e.merchant, e.payer, e.notes, e.description, category, toDecimalString(amountMinor, acct.currencyCode)].join(' ').toLowerCase(),
     });
   }
@@ -117,9 +120,8 @@ export function listTotals(list: readonly ActivityItem[]): { spentMinor: number;
     else if (it.kind === 'income') inMinor += it.amountMinor;
     else {
       // Interest and fees paid with a transfer are spending, as in Analytics; only the rest moved.
-      // Seen from the paying account the row's amount includes them.
       spentMinor += it.extrasMinor;
-      movedMinor += it.amountMinor - (it.sign === '−' ? it.extrasMinor : 0);
+      movedMinor += it.movedMinor;
     }
   }
   return { spentMinor, inMinor, movedMinor, currency: posted[0]!.currency };

@@ -3,7 +3,7 @@ import { Book, readable } from '../helpers';
 import { v1Balances, v1Fixture } from '../fixtures/v1';
 import { customPeriod, periodContaining } from '@/domain/dates';
 import { migrateV1 } from '@/domain/legacy/migrate';
-import { assertBalanced, balanceProblem, checkBooks, linesByEntry, UnbalancedEntryError } from '@/domain/journal';
+import { assertBalanced, balanceProblem, checkBooks, entryAmount, linesByEntry, transferParts, UnbalancedEntryError } from '@/domain/journal';
 import { balancesByAccount, totalsByCurrency } from '@/domain/ledger';
 import { periodSummary } from '@/domain/reports';
 import { statementProgress } from '@/domain/debt';
@@ -291,5 +291,17 @@ describe('upgrade from schema v1 (single-entry) to v2 (double-entry)', () => {
 
   it('does not touch the original data it was given', () => {
     expect(v1).toEqual(v1Fixture());
+  });
+});
+
+describe('transferParts names both amounts of a debt payment', () => {
+  it('paid is what left the source; principal is paid less interest and fees', () => {
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 500_000);
+    const loan = b.account('Car loan', 'auto_loan', -1_000_000);
+    const e = b.transfer({ fromAccountId: chk.id, toAccountId: loan.id, amountMinor: 23_670, interestMinor: 4_830, feeMinor: 100, date: '2026-12-15' });
+    const lines = linesByEntry(b.state.postings).get(e.id)!;
+    expect(transferParts(lines)).toMatchObject({ paidMinor: 28_600, principalMinor: 23_670, toAmountMinor: 23_670, interestMinor: 4_830, feeMinor: 100 });
+    expect(entryAmount(e, lines)).toBe(28_600);
   });
 });

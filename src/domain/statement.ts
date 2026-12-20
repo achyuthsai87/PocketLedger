@@ -59,7 +59,7 @@ export function buildStatement(state: Books, period: Period, currency: string): 
     const description = e.description || e.merchant || e.payer || (KIND_LABEL[e.kind] ?? e.kind);
     const t = transferParts(ls);
     if (t) {
-      transactions.push({ date: e.date, description, transfer: true, category: 'Transfer', account: `${accName(t.source.ledgerId)} → ${accName(t.destination.ledgerId)}`, amountMinor: t.amountMinor });
+      transactions.push({ date: e.date, description, transfer: true, category: 'Transfer', account: `${accName(t.source.ledgerId)} → ${accName(t.destination.ledgerId)}`, amountMinor: t.principalMinor });
     }
     if (cats.length) {
       // A debt payment's interest and fees are charges of their own, next to the transfer.

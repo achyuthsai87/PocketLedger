@@ -84,7 +84,7 @@ export function periodSummary(state: ReportState, period: Period, currency: stri
         const dstLiability = ACCOUNT_TYPES[dst.accountType].liability;
         if (dstLiability && !srcLiability && t.destination.currencyCode === currency) s.debtRepayments += t.toAmountMinor;
         if (dst.accountType === 'savings' && src.accountType !== 'savings' && t.destination.currencyCode === currency) s.movedToSavings += t.toAmountMinor;
-        if (src.accountType === 'savings' && dst.accountType !== 'savings' && t.source.currencyCode === currency) s.movedToSavings -= t.amountMinor;
+        if (src.accountType === 'savings' && dst.accountType !== 'savings' && t.source.currencyCode === currency) s.movedToSavings -= t.principalMinor;
       }
     }
   }

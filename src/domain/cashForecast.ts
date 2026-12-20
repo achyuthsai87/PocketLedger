@@ -134,7 +134,7 @@ export function usualMonth(state: Books, currency: string, today: ISODate, prefs
       const src = accounts.get(t.source.ledgerId);
       const dst = accounts.get(t.destination.ledgerId);
       if (!src || !dst || src.currencyCode !== currency) continue;
-      const out = -t.source.amountMinor;
+      const out = t.paidMinor;
       const dstType = ACCOUNT_TYPES[dst.accountType];
       if (!ACCOUNT_TYPES[src.accountType].liability && dstType.liability && dstType.cls !== 'credit_card') billsMinor += out;
       else if (isSpendable(src) && isSaving(dst)) goalsMinor += out;

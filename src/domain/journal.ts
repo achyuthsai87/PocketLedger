@@ -117,8 +117,13 @@ export interface TransferParts {
   source: Posting;
   /** The account money reaches (debited). */
   destination: Posting;
-  /** Leaves the source, in its currency: the principal of a debt payment. */
-  amountMinor: number;
+  /**
+   * Everything that leaves the source, in its currency: principal + fee + interest.
+   * This is the payment's amount as the paying account (and the person) sees it.
+   */
+  paidMinor: number;
+  /** The part of paidMinor that is not a fee or interest: what is moved, or the principal of a debt payment. */
+  principalMinor: number;
   /** Reaches the destination, in its currency. */
   toAmountMinor: number;
   feeMinor: number;
@@ -140,12 +145,13 @@ export function transferParts(lines: readonly Posting[]): TransferParts | null {
     if (l.role === 'fee') feeMinor += l.amountMinor;
     else if (l.role === 'interest') interestMinor += l.amountMinor;
   }
-  return { source, destination, amountMinor: -source.amountMinor - feeMinor - interestMinor, toAmountMinor: destination.amountMinor, feeMinor, interestMinor };
+  const paidMinor = -source.amountMinor;
+  return { source, destination, paidMinor, principalMinor: paidMinor - feeMinor - interestMinor, toAmountMinor: destination.amountMinor, feeMinor, interestMinor };
 }
 
 /** The amount a person thinks of as "the" amount of an entry. */
 export function entryAmount(entry: JournalEntry, lines: readonly Posting[]): number {
-  if (entry.kind === 'transfer') return transferParts(lines)?.amountMinor ?? 0;
+  if (entry.kind === 'transfer') return transferParts(lines)?.paidMinor ?? 0;
   return Math.abs(accountLine(lines)?.amountMinor ?? 0);
 }
 

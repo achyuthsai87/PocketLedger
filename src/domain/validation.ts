@@ -504,7 +504,7 @@ export function transferDraftFromEntry(entry: JournalEntry, lines: readonly Post
   return {
     fromAccountId: t.source.ledgerId,
     toAccountId: t.destination.ledgerId,
-    amountMinor: t.amountMinor,
+    amountMinor: t.principalMinor,
     toAmountMinor: same ? null : t.toAmountMinor,
     feeMinor: t.feeMinor || null,
     interestMinor: t.interestMinor || null,
@@ -586,7 +586,7 @@ function shapeProblem(e: JournalEntry, lines: readonly Posting[], ctx: Ctx): str
       const t = transferParts(lines);
       if (!t) return 'a transfer needs exactly one account the money leaves and one it reaches';
       if (t.source.ledgerId === t.destination.ledgerId) return 'a transfer needs two different accounts';
-      if (t.amountMinor <= 0) return 'a transfer must move an amount above zero';
+      if (t.principalMinor <= 0) return 'a transfer must move an amount above zero';
       if (!cats.every((c) => (c.role === 'fee' || c.role === 'interest') && catType(c) === 'expense' && c.amountMinor > 0 && c.currencyCode === t.source.currencyCode)) return 'only a fee or interest can be charged with a transfer';
       const same = t.source.currencyCode === t.destination.currencyCode;
       if (same && eq.length) return 'a same-currency transfer has no exchange lines';

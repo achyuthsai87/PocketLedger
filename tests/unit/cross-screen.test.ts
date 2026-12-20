@@ -97,3 +97,21 @@ describe('the same ledger gives the same answer on every screen', () => {
     expect(currentPlan(debtTerms(debtAccounts(b.state.accounts, 'USD'), balances), TODAY)!.debtFreeDate).toBe(plan.debtFreeDate);
   });
 });
+
+describe('a loan payment with interest shows what left the paying account', () => {
+  it('all activity and the checking list both show the full $285.00', () => {
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 500_000);
+    const loan = b.account('Car loan', 'auto_loan', -1_000_000);
+    b.transfer({ fromAccountId: chk.id, toAccountId: loan.id, amountMinor: 23_670, interestMinor: 4_830, date: '2026-12-15' });
+    const maps = { state: b.state, accountsById: new Map(b.state.accounts.map((a) => [a.id, a])), categoriesById: new Map(b.state.categories.map((c) => [c.id, c])) };
+    const all = buildItems(maps)[0]!;
+    const fromChecking = buildItems(maps, { accountId: chk.id })[0]!;
+    const fromLoan = buildItems(maps, { accountId: loan.id })[0]!;
+    expect(all.subtitle).toContain('incl. $48.30 interest');
+    expect(all.amountMinor).toBe(28_500);
+    expect(fromChecking.amountMinor).toBe(28_500);
+    expect(fromLoan.amountMinor).toBe(23_670);
+    for (const it of [all, fromChecking, fromLoan]) expect(listTotals([it])).toMatchObject({ spentMinor: 4_830, movedMinor: 23_670 });
+  });
+});

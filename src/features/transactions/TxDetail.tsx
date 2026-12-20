@@ -78,9 +78,9 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
   if (entry.kind === 'transfer') {
     const t = transferParts(lines);
     if (t) {
-      rows.push(['From', `${acc(t.source.ledgerId)} · ${fmt.money(t.amountMinor, t.source.currencyCode)}`]);
+      rows.push(['From', `${acc(t.source.ledgerId)} · ${fmt.money(t.paidMinor, t.source.currencyCode)}`]);
       rows.push(['To', `${acc(t.destination.ledgerId)} · ${fmt.money(t.toAmountMinor, t.destination.currencyCode)}`]);
-      if (t.source.currencyCode !== t.destination.currencyCode) rows.push(['Exchange rate', `1 ${t.source.currencyCode} = ${impliedRate(t.amountMinor, t.source.currencyCode, t.toAmountMinor, t.destination.currencyCode)} ${t.destination.currencyCode}`]);
+      if (t.source.currencyCode !== t.destination.currencyCode) rows.push(['Exchange rate', `1 ${t.source.currencyCode} = ${impliedRate(t.principalMinor, t.source.currencyCode, t.toAmountMinor, t.destination.currencyCode)} ${t.destination.currencyCode}`]);
       if (t.feeMinor) rows.push(['Fee (spending)', fmt.money(t.feeMinor, t.source.currencyCode)]);
       if (t.interestMinor) rows.push(['Interest (spending)', fmt.money(t.interestMinor, t.source.currencyCode)]);
     }
