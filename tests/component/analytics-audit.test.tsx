@@ -22,6 +22,18 @@ const shell = (ui: React.ReactNode) => render(<MemoryRouter><UIProvider><LedgerP
 beforeEach(async () => { const db = getDb(); await db.open(); await repo.clearAllData(db); });
 afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 
+it('shows Average day for payment interest without inventing a purchase', async () => {
+  const db = getDb();
+  const common = { currencyCode: 'USD', openingDate: '2020-01-01' };
+  const bank = await repo.createAccount(db, { ...common, name: 'Bank', accountType: 'checking', openingBalanceMinor: 500_000 });
+  const card = await repo.createAccount(db, { ...common, name: 'Card', accountType: 'credit_card', openingBalanceMinor: -50_000 });
+  await repo.addTransfer(db, { fromAccountId: bank, toAccountId: card, date: today, amountMinor: 10_000, interestMinor: 500 });
+  shell(<Analytics />);
+  expect(await screen.findByText('Average day')).toBeInTheDocument();
+  expect(screen.queryByText('Largest purchase')).not.toBeInTheDocument();
+  expect(screen.queryByText('Biggest day')).not.toBeInTheDocument();
+});
+
 describe('refunds larger than purchases', () => {
   it('CategoryBars shows a net refund as a labelled, non-zero bar and keeps shares to positive amounts', async () => {
     shell(<CategoryBars currency="USD" emptyText="none" rows={[{ id: 'a', name: 'Groceries', amountMinor: 30_000 }, { id: 'b', name: 'Shopping', amountMinor: -15_000 }]} />);
@@ -46,7 +58,11 @@ describe('refunds larger than purchases', () => {
     const acc = await repo.createAccount(db, { name: 'Card', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 500_000, openingDate: '2020-01-01' });
     const buy = await repo.addEntry(db, { type: 'expense', accountId: acc, amountMinor: 10_000, date: addDays(today, -70), categoryId: 'sys-shopping' });
     await repo.addEntry(db, { type: 'refund', accountId: acc, amountMinor: 10_000, date: today, categoryId: 'sys-shopping', refundOfId: typeof buy === 'string' ? buy : (buy as { id: string }).id });
+    await repo.addEntry(db, { type: 'expense', accountId: acc, amountMinor: 500, date: today, categoryId: 'sys-shopping' });
     shell(<Analytics />);
+    expect(await screen.findByText('Biggest day')).toBeInTheDocument();
+    expect(screen.getByText('Largest purchase')).toBeInTheDocument();
+    expect(screen.getByText('Average day')).toBeInTheDocument();
     expect(await screen.findByText('Net refund', { selector: 'span' })).toBeInTheDocument();
   }, 20_000);
 });

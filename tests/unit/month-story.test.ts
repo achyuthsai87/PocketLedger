@@ -96,8 +96,8 @@ describe('regulars and records', () => {
     b.transfer({ fromAccountId: accountId, toAccountId: card.id, amountMinor: 10_000, interestMinor: 500, feeMinor: 100, date: '2026-12-02' });
     const r = periodRecords(b.state, 'USD', customPeriod('2026-12-01', '2026-12-02'), today);
     expect(r.averageDayMinor).toBe(300);
-    expect(r.biggestDay).toEqual({ date: '2026-12-02', amountMinor: 600 });
-    expect(r.noSpendDays).toEqual(['2026-12-01']);
+    expect(r.biggestDay).toBeNull();
+    expect(r.noSpendDays).toEqual(['2026-12-01', '2026-12-02']);
     expect(r.largest).toBeNull();
   });
 
@@ -108,6 +108,18 @@ describe('regulars and records', () => {
     b.entry({ type: 'refund', accountId, categoryId: 'sys-shopping', amountMinor: 400, date: '2026-12-02', refundOfId: purchase.id });
     const r = periodRecords(b.state, 'USD', customPeriod('2026-12-01', '2026-12-02'), today);
     expect(r.averageDayMinor).toBe(300);
+  });
+
+  it('keeps purchase records when a larger refund posts on the same day', () => {
+    const { b, accountId, buy } = book();
+    const old = buy('2026-11-30', 2_000);
+    buy('2026-12-01', 1_000);
+    b.entry({ type: 'refund', accountId, categoryId: 'sys-shopping', amountMinor: 2_000, date: '2026-12-01', refundOfId: old.id });
+    const r = periodRecords(b.state, 'USD', customPeriod('2026-12-01', '2026-12-02'), today);
+    expect(r.averageDayMinor).toBe(-500);
+    expect(r.biggestDay).toEqual({ date: '2026-12-01', amountMinor: 1_000 });
+    expect(r.noSpendDays).toEqual(['2026-12-02']);
+    expect(r.largest?.netMinor).toBe(1_000);
   });
 
   it('counts only finished days: today is not a no-spend day and does not lower the average', () => {
