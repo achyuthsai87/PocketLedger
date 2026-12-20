@@ -123,3 +123,18 @@ it('does not clear a recorded minimum with a future payment', () => {
   b.transfer({ fromAccountId: bank.id, toAccountId: card.id, date: '2026-12-14', amountMinor: 2_500, statementId: st.id });
   expect(openingReminders({ state: b.state, recurring: [], today: TODAY, leadDays: 5 })).toMatchObject([{ tone: 'today', amountMinor: 2_500 }]);
 });
+
+describe('private push schedule', () => {
+  it('groups bills at 9am local and removes handled bills', async () => {
+    const { pushTimes } = await import('@/domain/pushSchedule');
+    const b = new Book();
+    const a = b.account('Bank', 'checking');
+    const bill = rule({ accountId: a.id, startDate: '2026-12-14' });
+    const input = { state: b.state, recurring: [bill, { ...bill, id: 'another' }], today: TODAY, leadDays: 1 };
+    const now = Date.parse('2026-12-12T12:00Z');
+    for (const [zone, hour] of [['America/Denver', '16:00'], ['Asia/Kolkata', '03:30']] as const) {
+      expect(pushTimes(input, zone, now)).toEqual([13,14].map(day => Date.parse(`2026-12-${day}T${hour}Z`)));
+      expect(pushTimes({ ...input, recurring: [{ ...bill, handled: [{ date: '2026-12-14', outcome: 'skipped' }] }] }, zone, now)).toEqual([]);
+    }
+  });
+});

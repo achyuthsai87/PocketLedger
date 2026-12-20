@@ -1,0 +1,11 @@
+name = "pocketledger-reminders"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+[triggers]
+crons = ["*/5 * * * *"]
+[[d1_databases]]
+binding = "DB"
+database_name = "pocketledger-reminders"
+database_id = "f8ef7ee7-f2ea-474b-96bb-ecdc3d2f8a1d"

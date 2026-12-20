@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 import pkg from './package.json' with { type: 'json' };
 import { scaleFontSizes } from './src/app/textScaleCss';
+import pushConfig from './src/app/push-config.json' with { type: 'json' };
 
 /**
  * A Content-Security-Policy for the built app: its own files, the inline startup scripts in
@@ -31,7 +32,7 @@ function contentSecurityPolicy(): Plugin {
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob:",
           "font-src 'self' data:",
-          "connect-src 'self' https://script.google.com https://script.googleusercontent.com",
+          `connect-src 'self' https://script.google.com https://script.googleusercontent.com ${pushConfig.origin}`.trim(),
           "worker-src 'self'",
           "manifest-src 'self'",
           "object-src 'none'",
@@ -98,6 +99,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ['reminder-push.js'],
         // Only the app's own files are cached. Financial data lives in
         // IndexedDB and is never stored in, or served from, this cache.
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ttf}'],

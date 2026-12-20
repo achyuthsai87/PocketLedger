@@ -18,7 +18,7 @@ function Icon({ r }: { r: OpeningReminder }) {
 /**
  * The floating alert. Once a day, when the app opens or comes back, the payments that must move today (late, due
  * today, or an estimate to check) float over Home one at a time. Never over an open form, sheet or picker. Closing it
- * changes no record; anything unresolved stays in Notifications. The app can't notify while it is closed, so this is
+ * changes no record; anything unresolved stays in Notifications. Push alerts are optional, so this is
  * the reminder.
  */
 export function ReminderPopup({ blocked = false }: { blocked?: boolean }) {
