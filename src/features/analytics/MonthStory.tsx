@@ -244,8 +244,8 @@ export function RecordsSection({ report, title }: { report: Report; title: strin
   const fmt = useFmt();
   const cur = report.summary.currency;
   const { current, previous, before } = report;
-  const now = useMemo(() => periodRecords(L.state, cur, current), [L.state, cur, current]);
-  const then = useMemo(() => (before ? periodRecords(L.state, cur, previous) : null), [L.state, cur, before, previous]);
+  const now = useMemo(() => periodRecords(L.state, cur, current, L.today), [L.state, cur, current, L.today]);
+  const then = useMemo(() => (before ? periodRecords(L.state, cur, previous, L.today) : null), [L.state, cur, before, previous, L.today]);
   if (!now.biggestDay) return null;
   const m = (n: number) => fmt.money(n, cur);
   const nos = now.noSpendDays;
@@ -254,7 +254,8 @@ export function RecordsSection({ report, title }: { report: Report; title: strin
       <h2 id="records-title" className="muted mb-2 px-1 text-[13px] font-semibold">{title}</h2>
       <div className="grid grid-cols-2 gap-3">
         <Tile label="Biggest day" value={m(now.biggestDay.amountMinor)} sub={fmt.date(now.biggestDay.date, 'weekday')} />
-        <Tile label="Average day" value={m(now.averageDayMinor)} sub={then ? `Last period ${m(then.averageDayMinor)}` : `Over ${now.days} days`} />
+        <Tile label="Average day" value={now.averageDayMinor === null ? '—' : m(now.averageDayMinor)}
+          sub={now.averageDayMinor === null ? 'After today ends' : then?.averageDayMinor != null ? `Last period ${m(then.averageDayMinor)}` : `Over ${now.days} ${now.days === 1 ? 'day' : 'days'}`} />
         <Tile label="No-spend days" value={String(nos.length)} tone={nos.length ? 'good' : undefined}
           sub={nos.length === 0 ? 'Every day had spending' : nos.length <= 2 ? nos.map((d) => fmt.date(d, 'short')).join(' and ') : `Latest ${fmt.date(nos[nos.length - 1]!, 'short')}`} />
         {now.largest && <Tile label="Largest purchase" value={m(now.largest.netMinor)} sub={`${now.largest.merchant || 'No merchant'}, ${fmt.date(now.largest.date, 'short')}`} />}
