@@ -14,6 +14,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 
 ## Current baseline (verify on every new session)
 - v0.54.16 fixes the audit: Activity's Spent includes transfer interest and fees, no page is taller than the screen, phone reminders cover every currency, restored settings are checked, one Looks like a bill list on Home, Bills and Insights, and a restyled iPhone reminders panel.
+- All pull-down sheets guard the left edge across the panel and backdrop on phones. Pushed routes and transaction pickers retain native Back. Check edge gestures on an installed iPhone after navigation changes.
 - v0.54.15 adds Both are real to Insights' possible double charge, so a pair of real identical charges isn't flagged again (both always counted).
 - v0.54.14 adds optional iPhone Web Push from Notifications. The personal Cloudflare Worker has its own deployment and D1 database. Keep private keys outside Git. See push-worker/README.md for tests and operational limits. Real device delivery still needs verification.
 - v0.54.13 asks instead of guessing: Home's Check these card asks whether a recorded payment is a recurring bill (both held back until answered) and suggests adding payments made by hand each month to Bills; only linked entries count as bills.
