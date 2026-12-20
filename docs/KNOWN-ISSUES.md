@@ -5,7 +5,7 @@ Kept up to date as work continues. Last updated for v0.54.21.
 - Opt-in iPhone reminders need an installed app, notification permission and an online refresh at least monthly (alerts are scheduled five weeks ahead). Changes made offline can leave old alerts scheduled. Delivery is best effort.
 ## Open
 
-1. **Bills paid by hand are suggested, not assumed.** Home suggests adding a payee to Bills once it has been paid about a month apart three times in a row (amounts within double). Split bills, irregular dates and quarterly bills aren't suggested; add those in Bills yourself.
+1. **Bills paid by hand are suggested, not assumed.** Home suggests adding a payee to Bills once it has been paid about a month apart three times in a row with the highest charge at most 10% above the lowest. Groceries and Dining out are excluded. Split bills, irregular dates and quarterly bills aren't suggested; add those in Bills yourself.
 2. **Issuer-specific minimums.** A card can save a percentage with a floor; fees, interest-plus-principal rules and past-due adjustments aren't modelled. Use the actual statement for payments.
 3. **Interest is an estimate (APR / 12).** The grace period is recognised (last bill paid in full on time), but the issuer's daily-balance method and payment timing differ. Promotional rates and cash-advance rates aren't modelled. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.

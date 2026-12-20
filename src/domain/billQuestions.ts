@@ -24,7 +24,14 @@ export function linkedEntryIds(recurring: readonly RecurringRule[]): Set<string>
 }
 
 const normalized = (s?: string | null) => s?.trim().toLowerCase().replace(/\s+/g, ' ') ?? '';
-const sameSize = (amounts: number[]) => Math.max(...amounts) <= 2 * Math.min(...amounts);
+// A known bill can vary more than an inferred one.
+const matchesBillAmount = (a: number, b: number) => Math.max(a, b) <= 2 * Math.min(a, b);
+
+const excludedSuggestionCategories = new Set(['sys-groceries', 'sys-dining']);
+function similarCharges(amounts: number[]): boolean {
+  const lowest = Math.min(...amounts);
+  return Math.max(...amounts) - lowest <= Math.floor(lowest / 10);
+}
 
 /** How far either side of a due date a recorded payment can fall and still be asked about. */
 const MATCH_DAYS = 5;
@@ -72,7 +79,7 @@ export function billMatches(state: Books, recurring: readonly RecurringRule[], t
     for (const o of due) {
       const r = o.rule;
       const gap = Math.abs(diffDays(e.date, o.date));
-      if (gap > MATCH_DAYS || r.kind !== x.kind || r.accountId !== x.accountId || r.categoryId !== x.categoryId || r.notMatched?.includes(e.id) || !sameSize([r.amountMinor, x.amountMinor])) continue;
+      if (gap > MATCH_DAYS || r.kind !== x.kind || r.accountId !== x.accountId || r.categoryId !== x.categoryId || r.notMatched?.includes(e.id) || !matchesBillAmount(r.amountMinor, x.amountMinor)) continue;
       pairs.push({ rule: r, date: o.date, entry: e, amountMinor: x.amountMinor, gap });
     }
   }
@@ -107,7 +114,8 @@ export const suggestionKey = (accountId: string, categoryId: string, payee: stri
 
 /**
  * Payees you pay by hand about once a month: at least three months in a row, one charge a month, 25 to 35
- * days apart, amounts within double of each other, the latest in the last 40 days. Payees that already
+ * days apart, highest at most 10% above lowest, latest in the last 40 days. Skip groceries and dining out.
+ * Payees that already
  * have a recurring bill, charges already linked to one, and payees you said aren't bills are left out.
  */
 export function billSuggestions(state: Books, recurring: readonly RecurringRule[], today: ISODate, dismissed: readonly string[] = []): BillSuggestion[] {
@@ -128,7 +136,7 @@ export function billSuggestions(state: Books, recurring: readonly RecurringRule[
     const name = (e.merchant || e.description || '').trim();
     if (!normalized(name)) continue;
     const x = simpleExpense(e, lines);
-    if (!x || (refunded.get(e.id) ?? 0) >= x.amountMinor) continue;
+    if (!x || excludedSuggestionCategories.has(x.categoryId) || (refunded.get(e.id) ?? 0) >= x.amountMinor) continue;
     const key = suggestionKey(x.accountId, x.categoryId, name);
     const g = groups.get(key) ?? { accountId: x.accountId, categoryId: x.categoryId, currency: x.currency, charges: [] };
     g.charges.push({ id: e.id, date: e.date, amountMinor: x.amountMinor, name });
@@ -150,7 +158,7 @@ export function billSuggestions(state: Books, recurring: readonly RecurringRule[
       if (prev?.length !== 1) break;
       const p = prev[0]!;
       const gap = diffDays(p.date, head.date);
-      if (gap < 25 || gap > 35 || !sameSize([...run, p].map((c) => c.amountMinor))) break;
+      if (gap < 25 || gap > 35 || !similarCharges([...run, p].map((c) => c.amountMinor))) break;
       run.unshift(p);
     }
     if (run.length < 3) continue;
