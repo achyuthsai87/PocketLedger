@@ -79,33 +79,47 @@ const newestFirst = (a: DebtPayment, b: DebtPayment) =>
   a.entry.date < b.entry.date ? 1 : a.entry.date > b.entry.date ? -1 : b.entry.createdAt.localeCompare(a.entry.createdAt);
 
 /**
- * Payments into each account (posted or pending), newest first, indexed once per
- * ledger. The app never edits its entry and line arrays in place (each change
- * reads new ones), so the index is reused until either array is replaced or grows.
+ * Which transfers go into each account, indexed once per ledger. Only that link is cached: amounts,
+ * status, deletion and dates are read from the entry and its lines each time, so an edit that keeps
+ * the same number of records is still seen. The app never edits its entry and line arrays in place
+ * (each change reads new ones), so the index is rebuilt whenever either array is replaced or resized.
  */
-const paymentIndex = new WeakMap<readonly JournalEntry[], { postings: readonly Posting[]; entryCount: number; lineCount: number; byAccount: Map<string, DebtPayment[]> }>();
-function paymentsByAccount(state: Books): Map<string, DebtPayment[]> {
-  const hit = paymentIndex.get(state.entries);
-  if (hit && hit.postings === state.postings && hit.entryCount === state.entries.length && hit.lineCount === state.postings.length) return hit.byAccount;
-  const lines = linesByEntry(state.postings);
-  const byAccount = new Map<string, DebtPayment[]>();
-  for (const e of state.entries) {
-    if (!isLive(e) || e.kind !== 'transfer') continue;
-    const t = transferParts(lines.get(e.id) ?? []);
-    if (!t) continue;
-    const p: DebtPayment = { entry: e, amountMinor: t.toAmountMinor, currencyCode: t.destination.currencyCode, interestMinor: t.interestMinor, feeMinor: t.feeMinor, fromAccountId: t.source.ledgerId };
-    const list = byAccount.get(t.destination.ledgerId);
-    if (list) list.push(p);
-    else byAccount.set(t.destination.ledgerId, [p]);
+const paymentIndex = new WeakMap<readonly JournalEntry[], { postings: readonly Posting[]; entryCount: number; lineCount: number; byAccount: Map<string, { entry: JournalEntry; lines: readonly Posting[] }[]> }>();
+function transfersInto(state: Books, accountId: string): { entry: JournalEntry; lines: readonly Posting[] }[] {
+  let hit = paymentIndex.get(state.entries);
+  if (!hit || hit.postings !== state.postings || hit.entryCount !== state.entries.length || hit.lineCount !== state.postings.length) {
+    const lines = linesByEntry(state.postings);
+    const byAccount = new Map<string, { entry: JournalEntry; lines: readonly Posting[] }[]>();
+    for (const e of state.entries) {
+      if (e.kind !== 'transfer') continue;
+      const ls = lines.get(e.id) ?? [];
+      const into = ls.find((l) => l.ledgerKind === 'account' && l.amountMinor > 0);
+      if (!into) continue;
+      const list = byAccount.get(into.ledgerId);
+      if (list) list.push({ entry: e, lines: ls });
+      else byAccount.set(into.ledgerId, [{ entry: e, lines: ls }]);
+    }
+    hit = { postings: state.postings, entryCount: state.entries.length, lineCount: state.postings.length, byAccount };
+    paymentIndex.set(state.entries, hit);
   }
-  for (const list of byAccount.values()) list.sort(newestFirst);
-  paymentIndex.set(state.entries, { postings: state.postings, entryCount: state.entries.length, lineCount: state.postings.length, byAccount });
-  return byAccount;
+  return hit.byAccount.get(accountId) ?? [];
+}
+
+/** Live payments into an account (posted or pending), in ledger order, read fresh from each entry. */
+function paymentsByAccountFor(state: Books, accountId: string): DebtPayment[] {
+  const out: DebtPayment[] = [];
+  for (const { entry: e, lines } of transfersInto(state, accountId)) {
+    if (!isLive(e)) continue;
+    const t = transferParts(lines);
+    if (!t || t.destination.ledgerId !== accountId) continue;
+    out.push({ entry: e, amountMinor: t.toAmountMinor, currencyCode: t.destination.currencyCode, interestMinor: t.interestMinor, feeMinor: t.feeMinor, fromAccountId: t.source.ledgerId });
+  }
+  return out;
 }
 
 /** Payments into a debt (posted or pending), newest first. */
 export function paymentsToDebt(accountId: string, state: Books): DebtPayment[] {
-  return [...(paymentsByAccount(state).get(accountId) ?? [])];
+  return paymentsByAccountFor(state, accountId).sort(newestFirst);
 }
 
 /* ------------------------------------------------------------------ */
@@ -152,7 +166,7 @@ export function statementProgress(st: CardStatement, state: Books & { statements
   const pays = (e: JournalEntry) => (state.statements
     ? e.date > st.statementDate && (!nextClose || e.date <= nextClose)
     : e.statementId === st.id);
-  const payments = (paymentsByAccount(state).get(st.accountId) ?? []).filter((p) => isCounted(p.entry) && p.entry.date <= today && pays(p.entry));
+  const payments = paymentsByAccountFor(state, st.accountId).filter((p) => isCounted(p.entry) && p.entry.date <= today && pays(p.entry)).sort(newestFirst);
   const paid = payments.reduce((a, p) => a + p.amountMinor, 0);
   const paidByDue = payments.filter((p) => p.entry.date <= st.dueDate).reduce((a, p) => a + p.amountMinor, 0);
   const remaining = Math.max(st.statementBalanceMinor - paid, 0);
@@ -201,7 +215,7 @@ export function chargesForDebt(account: Account, state: Pick<LedgerState, 'entri
       }
     }
   }
-  for (const p of paymentsByAccount(state).get(account.id) ?? []) {
+  for (const p of paymentsByAccountFor(state, account.id)) {
     if (!isCounted(p.entry) || (period && !inPeriod(p.entry.date, period))) continue;
     interest += p.interestMinor;
     fees += p.feeMinor;
@@ -327,7 +341,7 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
   for (const a of state.accounts) {
     if (a.isArchived || !ACCOUNT_TYPES[a.accountType].liability) continue;
     const d = a.debt ?? {};
-    const payments = paymentsByAccount(state).get(a.id) ?? [];
+    const payments = paymentsByAccountFor(state, a.id);
     if (a.accountType === 'credit_card') {
       const progress = statementsFor(a.id, state.statements).map((s) => statementProgress(s, state, today, leadDays));
       const open = progress.filter((p) => p.status !== 'paid' && p.status !== 'carried' && !(p.daysUntilDue < 0 && p.remainingMinimumMinor === 0));

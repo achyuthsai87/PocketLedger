@@ -65,3 +65,42 @@ for (const n of [5_000, 20_000]) {
     time('search "shop 1"', () => items.filter((i) => i.search.includes('shop 1')));
   }, 600_000);
 }
+
+/**
+ * A realistic five-year ledger (about 10,000 transactions with card statements, refunds, splits and a
+ * loan) with a limit on every screen's calculation. Each takes under about 30 ms on a laptop, so 250 ms
+ * leaves room for a slow test machine while still catching a calculation that starts rescanning the
+ * whole ledger per item, as statement checks once did (430 ms at this size).
+ */
+it('every screen’s calculation stays under 250 ms on five years of realistic activity', async () => {
+  const { generateLedger } = await import('../stress/generate');
+  const { checkBooks } = await import('@/domain/journal');
+  const { statementProgress } = await import('@/domain/debt');
+  const { cardOverview } = await import('@/domain/cardOverview');
+  const { billSuggestions } = await import('@/domain/billQuestions');
+  const { spendingByCategory } = await import('@/domain/budgets');
+  const { listTotals } = await import('@/features/transactions/items');
+  const { customPeriod } = await import('@/domain/dates');
+  const g = generateLedger({ from: '2022-01-01', to: '2026-12-31', perDay: 5 });
+  const s = g.state, today = '2026-12-31';
+  expect(g.count).toBeGreaterThan(9_000);
+  const input = { state: s, recurring: [], budgets: [], goals: [], contributions: [], today, currency: 'USD', prefs: DEFAULT_PERIOD_PREFS, leadDays: 5, payday: { frequency: 'twice_monthly' as const, days: [1, 15] } };
+  const month = customPeriod('2026-12-01', '2026-12-31');
+  const L = { state: s, accountsById: new Map(s.accounts.map((a) => [a.id, a])), categoriesById: new Map(s.categories.map((c) => [c.id, c])) };
+  const limit = (label: string, f: () => unknown, ms = 250) => { const t = performance.now(); f(); expect(performance.now() - t, label).toBeLessThan(ms); };
+  limit('balances', () => balancesByAccount(s));
+  limit('Home overview', () => financialOverview(s, 'USD', today, DEFAULT_PERIOD_PREFS));
+  limit('Safe to spend', () => safeToSpend(input));
+  limit('forecast', () => cashForecast(input));
+  limit('usual month', () => usualMonth(s, 'USD', today, DEFAULT_PERIOD_PREFS, []));
+  limit('Activity list', () => listTotals(buildItems(L as never).filter((i) => i.currency === 'USD')));
+  limit('Analytics month', () => periodSummary(s, month, 'USD'));
+  limit('Budget by category', () => spendingByCategory(s, month, 'USD'));
+  limit('upcoming payments', () => upcomingPayments(s, today, 5));
+  // About 4 ms now; rescanning the ledger per statement took over 300 ms.
+  limit('every statement', () => s.statements.forEach((st) => statementProgress(st, s, today, 5)), 100);
+  limit('card overview', () => cardOverview(g.accounts.visa!, s, balancesByAccount(s).get(g.accounts.visa!.id) ?? 0, today, 5));
+  limit('bill suggestions', () => billSuggestions(s, [], today));
+  limit('insights', () => spendingInsights(s, [], today, 'USD', DEFAULT_PERIOD_PREFS));
+  limit('check books', () => checkBooks(s));
+}, 120_000);
