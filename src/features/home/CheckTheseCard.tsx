@@ -31,7 +31,7 @@ export function CheckTheseCard() {
           const what = m.entry.merchant || m.entry.description || 'payment';
           return (
             <li key={`m-${m.rule.id}-${m.entry.id}`} className="py-3 first:pt-0 last:pb-0">
-              <p className="font-medium">Is this {m.entry.status === 'pending' ? 'pending ' : ''}{money} {what === m.rule.name ? 'payment' : `“${what}”`} your {m.rule.name}?</p>
+              <p className="font-medium">Is this {m.entry.status === 'pending' ? 'pending ' : ''}{money} {what === m.rule.name ? (m.rule.kind === 'income' ? 'deposit' : 'payment') : `“${what}”`} your {m.rule.name}?</p>
               <p className="muted text-[15px]">Recorded {fmt.date(m.entry.date, 'short')} · {m.rule.name} due {fmt.date(m.date, 'short')}. Until you answer, both are held back.</p>
               <div className="mt-2 flex gap-2">
                 <button type="button" className="btn btn-primary min-h-11 flex-1" disabled={action.busy} onClick={() => void action.run(() => linkOccurrence(db, m.rule.id, m.date, m.entry.id), `Linked to ${m.rule.name}`)}>Yes, it’s {m.rule.name}</button>

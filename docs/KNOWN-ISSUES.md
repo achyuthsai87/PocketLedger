@@ -1,8 +1,8 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.54.14.
+Kept up to date as work continues. Last updated for v0.54.21.
 
-- Opt-in iPhone reminders need an installed app, notification permission and an online refresh at least weekly. Changes made offline can leave old alerts scheduled. Delivery is best effort.
+- Opt-in iPhone reminders need an installed app, notification permission and an online refresh at least monthly (alerts are scheduled five weeks ahead). Changes made offline can leave old alerts scheduled. Delivery is best effort.
 ## Open
 
 1. **Bills paid by hand are suggested, not assumed.** Home suggests adding a payee to Bills once it has been paid about a month apart three times in a row (amounts within double). Split bills, irregular dates and quarterly bills aren't suggested; add those in Bills yourself.

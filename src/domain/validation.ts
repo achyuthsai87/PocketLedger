@@ -531,11 +531,19 @@ export interface StatementInput {
   notes?: string | null;
 }
 
-export function validateStatement(s: StatementInput, ctx: Pick<Ctx, 'accounts'>): FieldErrors {
+/**
+ * With `opts` (saving from the app): the closing date can't be ahead of today, and a card can't have two
+ * statements closing the same day, so one statement is never held back twice.
+ */
+export function validateStatement(s: StatementInput, ctx: Pick<Ctx, 'accounts'> & Partial<Pick<Ctx, 'statements'>>, opts?: { id?: string; today: ISODate }): FieldErrors {
   const e: FieldErrors = {};
   const acc = ctx.accounts.get(s.accountId);
   if (!acc || acc.accountType !== 'credit_card') e.accountId = 'Statements belong to a credit card.';
   if (!isISODate(s.statementDate)) e.statementDate = 'Choose the closing date.';
+  else if (opts && s.statementDate > opts.today) e.statementDate = 'The closing date can’t be in the future. Add the statement once it closes.';
+  else if (opts && [...(ctx.statements?.values() ?? [])].some((o) => o.id !== opts.id && o.accountId === s.accountId && o.statementDate === s.statementDate)) {
+    e.statementDate = 'This card already has a statement closing on this date. Edit that one instead.';
+  }
   if (!isISODate(s.dueDate)) e.dueDate = 'Choose the payment due date.';
   else if (isISODate(s.statementDate) && s.dueDate < s.statementDate) e.dueDate = 'The due date comes after the closing date.';
   if (!isMinor(s.statementBalanceMinor) || s.statementBalanceMinor < 0) e.statementBalanceMinor = 'Enter the statement balance (zero or more).';

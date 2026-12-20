@@ -95,6 +95,8 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
   const cushion = r.status === 'cushion';
   const inMonth = r.commitments.filter((c) => c.date <= r.period.end && !c.afterPayday);
   const overdue = inMonth.filter((c) => c.overdue).length;
+  // A payment with no known amount isn't held back, so the figure can't be called on track.
+  const unknown = inMonth.some((c) => c.amountMinor === null);
   const endShort = fmt.date(r.period.end, 'short');
   const until = r.payday ? 'payday' : endShort;
   const line = summary(r, inMonth, m, r.payday ? 'payday' : endShort, r.latePayday ? fmt.date(r.latePayday, 'short') : null);
@@ -107,6 +109,7 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
           {short ? <span className="hero-chip bad">Short</span>
             : cushion ? <span className="hero-chip warn">Using cushion</span>
             : overdue ? <span className="hero-chip bad">{overdue} overdue</span>
+            : unknown ? <span className="hero-chip warn">Amount missing</span>
               : <span className="hero-chip good">On track</span>}
         </div>
         <HeroAmount text={amount} currency={r.currency} className="mt-3 text-ink" />

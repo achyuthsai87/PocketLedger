@@ -111,12 +111,12 @@ const slides = (spendTitle: string): (Slide | null)[] => [
   {
     art: box('Card statement', <>
       {row(CreditCard, '#5856d6', 'Statement balance', 'Due June 22', '$500')}
-      {line('Pay in full', <span className="tag">$500 · no interest</span>)}
+      {line('Pay in full', <span className="tag">$500 · usually no interest</span>)}
       {line('Estimated minimum', '$35')}
       {line('If you pay only $35', <span className="warn">$465 + interest</span>)}
     </>),
     title: 'How much should you plan to pay?',
-    body: 'Pay the full statement balance by the due date to avoid interest. The minimum keeps your account in good standing, but the rest starts charging interest.',
+    body: 'Paying the full statement balance by the due date usually avoids interest on purchases. The minimum keeps your account in good standing, but the rest starts charging interest.',
     more: 'Paying only $35 leaves $465 that collects interest, and new purchases may too. Always check the exact amounts on your statement.',
   },
   {

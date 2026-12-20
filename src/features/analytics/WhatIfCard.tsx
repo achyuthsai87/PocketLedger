@@ -29,7 +29,7 @@ export function WhatIfCard({ currency }: { currency: string }) {
   const tgt = parseMoneyInput(target, currency);
   const startGoal = goals.find((g) => g.id === startMode);
   const startManual = parseMoneyInput(startText, currency);
-  const startingMinor = startGoal ? goalSaved(startGoal.id, L.plans.contributions) : startMode === 'manual' && startManual.ok ? Math.max(startManual.minor, 0) : 0;
+  const startingMinor = startGoal ? goalSaved(startGoal.id, L.plans.contributions, L.today) : startMode === 'manual' && startManual.ok ? Math.max(startManual.minor, 0) : 0;
   const startLabel = startGoal ? `${m(startingMinor)} already saved toward “${startGoal.name}” (from your recorded contributions)` : startMode === 'manual' && startManual.ok && startingMinor > 0 ? `${m(startingMinor)} you entered (not from your records)` : null;
   const r = whatIf({
     baseline: base, cuts: Object.entries(cuts).map(([categoryId, percent]) => ({ categoryId, percent })),

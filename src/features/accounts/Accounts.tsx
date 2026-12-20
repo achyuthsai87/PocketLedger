@@ -172,7 +172,7 @@ function CardFocus({ card }: { card: Account }) {
           {ov.limitMinor !== null && (
             <div>
               <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Card utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ov.utilization === null ? undefined : Math.round(Math.min(Math.max(ov.utilization, 0), 1) * 100)}>
-                <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-[#ff453a]' : level === 'high' ? 'bg-[#ff9f0a]' : 'bg-white'}`} style={{ width: `${Math.min(Math.max(ov.utilization ?? 0, 0), 1) * 100}%` }} />
+                <div className={`h-full rounded-full ${level === 'very_high' ? 'bg-bad' : level === 'high' ? 'bg-warn' : 'bg-good'}`} style={{ width: `${Math.min(Math.max(ov.utilization ?? 0, 0), 1) * 100}%` }} />
               </div>
               <div className="tnum mt-2 flex justify-between gap-2 text-[13px] text-hero-muted">
                 <span>{ov.utilization === null ? '' : `${fmt.pct(ov.utilization)} of your ${m(ov.limitMinor)} limit`}</span>

@@ -94,7 +94,7 @@ function label(el: Element | null): string {
 
 function header() {
   const standalone = (navigator as { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches;
-  lines.push(`PocketLedger ${__APP_VERSION__} · ${new Date().toISOString()}`);
+  lines.push(`PocketLedger ${__APP_VERSION__} (${__BUILD_ID__}) · ${new Date().toISOString()}`);
   lines.push(`${navigator.userAgent}`);
   lines.push(`screen ${screen.width}x${screen.height} @${devicePixelRatio} · viewport ${innerWidth}x${innerHeight} · ${standalone ? 'installed app' : 'browser tab'} · iOS 100vh fix ${document.documentElement.hasAttribute('data-ios-app') ? 'on' : 'off'}`);
   lines.push(`motion ${document.documentElement.dataset.motion ?? 'system'} · theme ${document.documentElement.dataset.theme ?? '?'}`);

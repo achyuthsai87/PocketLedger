@@ -5,7 +5,7 @@ import { UIProvider } from '@/app/ui';
 import { LedgerProvider } from '@/app/ledger';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { PushControls } from '@/app/PushControls';
+import { forgetPushDevice, PushControls } from '@/app/PushControls';
 
 const subscription = { endpoint: 'https://web.push.apple.com/abc', toJSON: () => ({ endpoint: 'https://web.push.apple.com/abc', keys: {} }), unsubscribe: async () => true };
 let calls: { url: string; auth: string; method: string }[] = [];
@@ -56,6 +56,22 @@ describe('iPhone reminders', () => {
     renderPush();
     fireEvent.click(await screen.findByRole('button', { name: 'Turn on iPhone reminders' }));
     expect(await screen.findByText(/full for today/)).toBeInTheDocument();
+    expect(localStorage.getItem('pl-device-push-v2')).toBeNull();
+  });
+
+  it('explains how to get reminders when the app isn’t on the Home Screen', async () => {
+    fakePhone(() => 204);
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    renderPush();
+    expect(await screen.findByText(/add PocketLedger to your Home Screen/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Turn on iPhone reminders' })).toBeNull();
+  });
+
+  it('erasing the app’s data removes this phone from the reminder service', async () => {
+    localStorage.setItem('pl-device-push-v2', 'a'.repeat(43));
+    fakePhone(() => 204);
+    await forgetPushDevice();
+    expect(calls).toEqual([{ url: expect.stringMatching(/\/v2\/schedule$/), method: 'DELETE', auth: 'Bearer ' + 'a'.repeat(43) }]);
     expect(localStorage.getItem('pl-device-push-v2')).toBeNull();
   });
 });

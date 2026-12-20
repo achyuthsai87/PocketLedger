@@ -1,4 +1,5 @@
 import { useDirty } from '@/app/modalLayer';
+import { cardMinimum } from '@/domain/debt';
 import { useAction } from '@/app/useAction';
 import { useState } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -49,9 +50,16 @@ export function StatementSheet({ accountId, id, onClose }: { accountId: string; 
       if (!r.ok) { e[k] = parseMoneyMessage(r.error, cur); return 0; }
       return r.minor;
     };
+    // A blank minimum uses the card's own rule; without one it has to be entered (0 if the statement has none).
+    const minimum = () => {
+      if (f.min.trim()) return m('min', f.min, false);
+      const rule = cardMinimum(acc!.debt, m('balance', f.balance, false));
+      if (rule === null) e.min = 'Enter the minimum from the statement (0 if there isn’t one).';
+      return rule ?? 0;
+    };
     const input = {
       accountId, statementDate: f.statementDate, dueDate: f.dueDate,
-      statementBalanceMinor: m('balance', f.balance, false), minimumPaymentMinor: m('min', f.min, true),
+      statementBalanceMinor: m('balance', f.balance, false), minimumPaymentMinor: minimum(),
       interestChargedMinor: m('interest', f.interest, true), feesChargedMinor: m('fees', f.fees, true), notes: f.notes,
     };
     try {

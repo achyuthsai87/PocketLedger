@@ -4,7 +4,7 @@ import { currencyExponent } from './money';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
 import { dueOccurrences, upcomingOccurrences } from './recurring';
-import { paydaysBetween, type PaySchedule } from './payday';
+import { lastPayday, paydaysBetween, type PaySchedule } from './payday';
 import { cashReserves, type SafeToSpendInput } from './safeToSpend';
 import { linkedEntryIds } from './billQuestions';
 import { ACCOUNT_TYPES, type Account, type LedgerState, type PaymentFrequency, type RecurringRule } from './types';
@@ -281,8 +281,18 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
   if (unplaced.size) limitations.push(`Bills charged to ${[...unplaced].sort().join(', ')} aren’t counted because the card’s statement and due days aren’t set. Add them in the card’s details.`);
   // Paydays without a recurring income rule: estimated from recent pay, low end counted.
   const pay = schedule ? estimatePay(state, currency, schedule, today) : null;
+  // Pay that came in early, within three days before a coming payday (and after the last one), is already
+  // in today's balance, so that payday isn't counted again.
+  const last = schedule ? lastPayday(schedule, today) : null;
+  const lines = linesByEntry(state.postings);
+  const paidEarly = (d: ISODate) => {
+    const from = last && addDays(last, 4) > addDays(d, -3) ? addDays(last, 4) : addDays(d, -3);
+    return state.entries.some((e) => !e.deletedAt && e.status === 'posted' && e.kind === 'income' && e.date >= from && e.date <= today
+      && (lines.get(e.id) ?? []).some((p) => p.ledgerKind === 'account' && spendableIds.has(p.ledgerId) && p.amountMinor > 0));
+  };
   for (const d of paydays) {
     if (ruleIncome.some((r) => Math.abs(diffDays(r, d)) <= 3)) continue;
+    if (paidEarly(d)) continue;
     events.push({
       date: d, label: 'Payday', kind: 'pay', amountMinor: pay ? pay.lowMinor : null, estimated: true, overdue: false,
       ...(pay && pay.highMinor !== pay.lowMinor ? { range: { lowMinor: pay.lowMinor, highMinor: pay.highMinor } } : {}),
@@ -332,7 +342,7 @@ function waysToStayAbove(state: SafeToSpendInput['state'], input: SafeToSpendInp
   const firstBelow = points.find((p) => p.balanceMinor < 0)!;
   const byDate = firstBelow.date > from ? addDays(firstBelow.date, -1) : from;
   const balances = balancesByAccount(state, { asOf: input.today });
-  const alloc = allocatedByAccount(input.goals.filter((g) => g.currencyCode === currency), input.contributions);
+  const alloc = allocatedByAccount(input.goals.filter((g) => g.currencyCode === currency), input.contributions, input.today);
   const savings = state.accounts.filter((a) => isSaving(a) && a.currencyCode === currency && a.accountType === 'savings')
     .map((a) => ({ a, balance: balances.get(a.id) ?? 0, free: (balances.get(a.id) ?? 0) - Math.max(alloc.get(a.id) ?? 0, 0) }))
     .filter((x) => x.balance >= amount)

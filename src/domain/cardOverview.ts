@@ -1,5 +1,5 @@
 import { addMonths, daysInMonth, makeDate, parts, type ISODate } from './dates';
-import { cardSnapshot, paymentRequired, paymentsToDebt, statementProgress, statementsFor, upcomingPayments } from './debt';
+import { cardMinimum, cardSnapshot, paymentRequired, paymentsToDebt, statementProgress, statementsFor, upcomingPayments } from './debt';
 import { isCounted } from './journal';
 import { estimateInterest, type InterestEstimate } from './interest';
 import type { Account, LedgerState } from './types';
@@ -67,15 +67,15 @@ export function cardOverview(account: Account, state: Pick<LedgerState, 'account
   if (account.accountType === 'credit_card') {
     if (snap.limitMinor === null) missing.push('credit limit');
     if (!d.paymentDueDay && !latest) missing.push('payment due day');
-    if (d.minimumPaymentMinor == null && !latest) missing.push('minimum payment');
+    if (d.minimumPaymentMinor == null && !d.minimumRateBp && !latest) missing.push('minimum payment');
   }
   return {
     accountId: account.id, currency: account.currencyCode, owedMinor: snap.owedMinor,
     statementBalanceMinor: latest ? latest.statementBalanceMinor : null, statementDate: latest ? latest.statementDate : null,
     limitMinor: snap.limitMinor, availableMinor: snap.availableMinor, utilization: snap.utilization,
     aprBp,
-    minimumPaymentMinor: due?.label === 'statement_balance' ? 0 : due?.label === 'minimum' ? due.amountMinor : d.minimumPaymentMinor ?? null,
-    monthlyComparisonMinor: d.minimumPaymentMinor ?? latest?.minimumPaymentMinor ?? null,
+    minimumPaymentMinor: due?.label === 'statement_balance' ? 0 : due?.label === 'minimum' ? due.amountMinor : cardMinimum(d, snap.owedMinor),
+    monthlyComparisonMinor: cardMinimum(d, snap.owedMinor) ?? latest?.minimumPaymentMinor ?? null,
     nextDueDate: due ? due.dueDate : null, dueIsEstimate: !!due && due.source === 'estimate',
     nextClosingDate: d.statementCloseDay ? nextDayOfMonth(d.statementCloseDay, today) : null,
     lastPayment: pay ? { date: pay.entry.date, amountMinor: pay.amountMinor } : null,
