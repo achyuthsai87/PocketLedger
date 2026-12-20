@@ -82,7 +82,7 @@ Kept up to date as work continues. Last updated for v0.54.14.
 ## Fixed in 0.18.3
 
 - Cross-month linked refunds now reduce rolling merchant totals and the 90-day purchase baseline. Net refund comparisons show amounts without misleading percentages.
-- Fully reversed charges no longer trigger duplicate warnings or an annual estimate for a fully refunded subscription pattern. Partially refunded patterns show observed net cost.
+- Fully reversed charges no longer trigger duplicate warnings, and a charge refunded in full doesn't count toward a Looks like a bill pattern.
 
 ## Fixed in 0.18.2
 

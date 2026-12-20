@@ -97,3 +97,18 @@ describe('suggesting a bill paid by hand', () => {
     expect(billSuggestions(b.state, [linked], TODAY)).toEqual([]);
   });
 });
+
+describe('one-off purchases', () => {
+  it('never calls a bill, or a payment that looks like one, a one-off purchase', async () => {
+    const { spendingInsights } = await import('@/domain/spendingInsights');
+    const { billLikeIds } = await import('@/domain/billQuestions');
+    const { DEFAULT_PERIOD_PREFS } = await import('@/domain/dates');
+    const { b, chk } = setup();
+    let rent = '';
+    for (const date of ['2026-10-01', '2026-11-01', '2026-12-01']) rent = b.entry({ type: 'expense', accountId: chk.id, amountMinor: 95_000, date, categoryId: 'sys-housing', merchant: 'Example Apartments' }).id;
+    for (const [date, amt] of [['2026-12-03', 3_000], ['2026-12-05', 2_000], ['2026-12-07', 1_500]] as const) b.entry({ type: 'expense', accountId: chk.id, amountMinor: amt, date, categoryId: 'sys-dining' });
+    const big = (ids?: Set<string>) => spendingInsights(b.state, [], TODAY, 'USD', DEFAULT_PERIOD_PREFS, ids).insights.filter((i) => i.kind === 'large_expense');
+    expect(big()[0]?.entryId).toBe(rent);
+    expect(big(billLikeIds([], billSuggestions(b.state, [], TODAY)))).toEqual([]);
+  });
+});

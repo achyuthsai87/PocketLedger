@@ -114,13 +114,19 @@ export function billSuggestions(state: Books, recurring: readonly RecurringRule[
   // A recurring bill starts within the last year, so older charges aren't used.
   const since = addDays(today, -366);
   type Charge = { id: string; date: ISODate; amountMinor: number; name: string };
+  // A charge refunded in full wasn't really paid, so it can't make a monthly pattern.
+  const refunded = new Map<string, number>();
+  for (const e of state.entries) {
+    if (e.kind !== 'refund' || !e.refundOfId || !isCounted(e)) continue;
+    for (const p of lines.get(e.id) ?? []) if (p.ledgerKind === 'category' && p.amountMinor < 0) refunded.set(e.refundOfId, (refunded.get(e.refundOfId) ?? 0) - p.amountMinor);
+  }
   const groups = new Map<string, { accountId: string; categoryId: string; currency: string; charges: Charge[] }>();
   for (const e of state.entries) {
     if (!isCounted(e) || e.date > today || e.date < since || linked.has(e.id) || e.recurringOccurrenceId) continue;
     const name = (e.merchant || e.description || '').trim();
     if (!normalized(name)) continue;
     const x = simpleExpense(e, lines);
-    if (!x) continue;
+    if (!x || (refunded.get(e.id) ?? 0) >= x.amountMinor) continue;
     const key = suggestionKey(x.accountId, x.categoryId, name);
     const g = groups.get(key) ?? { accountId: x.accountId, categoryId: x.categoryId, currency: x.currency, charges: [] };
     g.charges.push({ id: e.id, date: e.date, amountMinor: x.amountMinor, name });
@@ -149,4 +155,11 @@ export function billSuggestions(state: Books, recurring: readonly RecurringRule[
     out.push({ key, name: latest.name, accountId: g.accountId, categoryId: g.categoryId, currency: g.currency, amountMinor: latest.amountMinor, charges: run.map(({ name: _n, ...c }) => c) });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Payments linked to a bill or in a suggested bill's monthly run: bills, not one-off purchases. */
+export function billLikeIds(recurring: readonly RecurringRule[], suggestions: readonly BillSuggestion[]): Set<string> {
+  const out = linkedEntryIds(recurring);
+  for (const s of suggestions) for (const c of s.charges) out.add(c.id);
+  return out;
 }

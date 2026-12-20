@@ -1,6 +1,6 @@
 # Personal iPhone payment reminders
 
-Install PocketLedger on the iPhone Home Screen using iOS 16.4 or newer. Open the installed app, tap the bell, expand **iPhone reminders**, paste the private activation key, tap **Enable reminders** and allow notifications. Keep the key in a password manager. It grants control over the schedule. The app keeps it in local storage on this device, outside ledger exports. Use only one phone. Turn reminders off online before changing phones or clearing site data.
+Install PocketLedger on the iPhone Home Screen using iOS 16.4 or newer. Open the installed app, tap the bell, find **iPhone reminders**, paste the private activation key, tap **Turn on iPhone reminders** and allow notifications. Keep the key in a password manager. It grants control over the schedule. The app keeps it in local storage on this device, outside ledger exports. Use only one phone. Turn reminders off online before changing phones or clearing site data.
 
 The phone schedules one generic alert at 9 AM in the ledger time zone on the configured lead date and the due date. Dates already past 9 AM are skipped. Open online at least weekly and after payments. Offline changes and pending deliveries can leave stale alerts. The bell remains available independently. Always check actual statements.
 
