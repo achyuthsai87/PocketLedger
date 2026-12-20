@@ -3,6 +3,8 @@ import { useLedger } from './ledger';
 import { anyBusy, anyDirty } from './modalLayer';
 import { pushTimes } from '@/domain/pushSchedule';
 import config from './push-config.json';
+import { BellRing } from 'lucide-react';
+import { Card, Field, IconTile } from '@/components/ui';
 
 const storage = 'pl-device-push-v1';
 function deviceKey() {
@@ -30,10 +32,14 @@ async function update(key: string, subscription?: PushSubscription, times?: numb
   if (!result.ok) throw new Error('Schedule unavailable');
 }
 
+// Every currency's dates, whichever one is on screen: the phone holds one schedule for all of them.
 function schedule(L: ReturnType<typeof useLedger>) {
-  return pushTimes({ state: L.state, recurring: L.recurring, today: L.today,
+  return pushTimes({ state: L.fullState, recurring: L.fullRecurring, today: L.today,
     leadDays: L.settings.reminderLeadDays }, L.settings.timeZone);
 }
+// What this launch last sent. The first refresh after each launch always goes out, which also keeps
+// the phone's subscription from expiring; after that only a changed schedule is sent.
+let lastSent = '';
 
 export function usePaymentPush() {
   const L = useLedger();
@@ -58,7 +64,11 @@ export function usePaymentPush() {
           report('Permission or subscription lost. Turn reminders off and enable again.');
           return;
         }
-        await update(key, sub, schedule(L));
+        const times = schedule(L);
+        const sent = JSON.stringify([key, sub.endpoint, times]);
+        if (sent === lastSent) return;
+        await update(key, sub, times);
+        lastSent = sent;
         if (!cancelled) report('Schedule updated.');
       } catch {
         if (!cancelled) report('Couldn’t refresh. Earlier alerts may still arrive. Reopen online.');
@@ -84,6 +94,7 @@ export function PushControls() {
     try {
       if (active) {
         await update(deviceKey());
+        lastSent = '';
         localStorage.removeItem(storage);
         setActive(false);
         report('Reminders turned off.');
@@ -99,7 +110,9 @@ export function PushControls() {
         if (!existing) created = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: config.publicKey });
         const sub = existing ?? created;
         if (!sub) throw new Error();
-        await update(key.trim(), sub, schedule(L));
+        const times = schedule(L);
+        await update(key.trim(), sub, times);
+        lastSent = JSON.stringify([key.trim(), sub.endpoint, times]);
         localStorage.setItem(storage, key.trim());
         setKey('');
         setActive(true);
@@ -110,15 +123,26 @@ export function PushControls() {
       report(active ? 'Couldn’t finish turning off. Retry online.' : 'Check your activation key, connection and notification permission.');
     } finally { setBusy(false); }
   }
-  return <details className="card">
-    <summary className="font-semibold">iPhone reminders · {active ? 'On' : 'Off'}</summary>
-    <p className="muted my-3 text-sm">One private alert at 9 AM on lead and due dates in your ledger time zone.
-      Cloudflare receives only delivery times and a push subscription for one iPhone. Enabling replaces the previous phone.
-      Open online weekly and after payments to keep alerts current.</p>
-    {!active && <input className="w-full rounded-xl border p-3" type="password" autoComplete="off"
-      placeholder="Private activation key" aria-label="Private activation key" value={key} onChange={e => setKey(e.target.value)} />}
-    <button className="min-h-11 font-semibold text-accent" disabled={busy || (!active && !key.trim())}
-      onClick={toggle}>{busy ? 'Updating…' : active ? 'Turn off reminders' : 'Enable reminders'}</button>
-    <p role="status" className="text-sm">{message}</p>
-  </details>;
+  return (
+    <Card>
+      <div className="flex items-center gap-3">
+        <IconTile tone={active ? 'accent' : 'neutral'}><BellRing className="size-5" aria-hidden /></IconTile>
+        <div className="min-w-0 flex-1">
+          <h2 className="[font:var(--type-row)] font-semibold">iPhone reminders</h2>
+          <p className="muted text-[15px]">{active ? 'On · 9 AM on warning and due days' : 'Off · reminders show only in the app'}</p>
+        </div>
+      </div>
+      <p className="muted mt-3 text-[15px]">One private alert with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Turning it on here replaces any other phone. Open the app online about once a week so the times stay current.</p>
+      {!active && (
+        <div className="mt-3">
+          <Field label="Private activation key" htmlFor="push-key">
+            <input id="push-key" className="input" type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} />
+          </Field>
+        </div>
+      )}
+      <button type="button" className={`btn ${active ? '' : 'btn-primary'} mt-3 min-h-11 w-full`} disabled={busy || (!active && !key.trim())}
+        onClick={toggle}>{busy ? 'Updating…' : active ? 'Turn off iPhone reminders' : 'Turn on iPhone reminders'}</button>
+      {message && <p role="status" className="muted mt-2 text-[15px]">{message}</p>}
+    </Card>
+  );
 }

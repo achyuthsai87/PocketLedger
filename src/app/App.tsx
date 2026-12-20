@@ -339,7 +339,7 @@ function Shell() {
         {/* Keep history across tab changes, but detach the scrolling node with its
             native inertia. Same-tab filters and sheets keep their mounted state. */}
         {!needsOnboarding && <RouteTracker previousRef={previousRoute} />}
-        <main key={TAB_PATHS.includes(loc.pathname) ? loc.pathname : 'detail'} id="main" className="h-full flex-1 overflow-y-auto">
+        <main key={TAB_PATHS.includes(loc.pathname) ? loc.pathname : 'detail'} id="main" className="relative h-full flex-1 overflow-y-auto">
           {needsOnboarding ? <><Onboarding /><SplashDone /></> : (
             <Suspense fallback={<Loading />}>
             <SplashDone />

@@ -2,8 +2,7 @@ import { throughToday } from './analytics';
 import { addDays, diffDays, lastMonths, type ISODate, type PeriodPrefs } from './dates';
 import { categoryTotals } from './reports';
 import { expenseCharges } from './purchases';
-import { subscriptionCandidates, type SubscriptionCandidate } from './subscriptions';
-import type { LedgerState, RecurringRule } from './types';
+import type { LedgerState } from './types';
 
 /**
  * Places money may be slipping away, from recorded transactions. These are
@@ -20,7 +19,6 @@ export interface Leaks {
   feesMinor: number;
   months: number;
   duplicates: PossibleDuplicate[];
-  subscriptions: SubscriptionCandidate[];
 }
 
 const DUPLICATE_WINDOW_DAYS = 60;
@@ -51,7 +49,7 @@ export function possibleDuplicates(state: Pick<LedgerState, 'categories' | 'entr
   return out.sort((x, y) => (x.secondDate < y.secondDate ? 1 : -1));
 }
 
-export function spendingLeaks(state: Pick<LedgerState, 'accounts' | 'categories' | 'entries' | 'postings'>, rules: readonly RecurringRule[], currency: string, today: ISODate, prefs: PeriodPrefs, notDuplicates: readonly string[] = []): Leaks {
+export function spendingLeaks(state: Pick<LedgerState, 'accounts' | 'categories' | 'entries' | 'postings'>, currency: string, today: ISODate, prefs: PeriodPrefs, notDuplicates: readonly string[] = []): Leaks {
   const key = (k: string) => state.categories.find((c) => c.systemKey === k)?.id;
   const interestId = key('interest'), feesId = key('fees');
   let interest = 0, fees = 0;
@@ -60,5 +58,5 @@ export function spendingLeaks(state: Pick<LedgerState, 'accounts' | 'categories'
     if (r.categoryId === interestId) interest += r.amountMinor;
     else if (r.categoryId === feesId) fees += r.amountMinor;
   }
-  return { currency, interestMinor: interest, feesMinor: fees, months: periods.length, duplicates: possibleDuplicates(state, currency, today, notDuplicates), subscriptions: subscriptionCandidates(state, rules, currency, today) };
+  return { currency, interestMinor: interest, feesMinor: fees, months: periods.length, duplicates: possibleDuplicates(state, currency, today, notDuplicates) };
 }

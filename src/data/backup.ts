@@ -8,6 +8,10 @@ import { checkRecurringIntegrity } from '@/domain/recurring';
 import { SCHEMA_VERSION, type Account, type Budget, type CardStatement, type Category, type Goal, type GoalContribution, type Holding, type JournalEntry, type LedgerState, type Posting, type RecurringRule, type SavedFilter, type Settings } from '@/domain/types';
 import { checkLedgerIntegrity } from '@/domain/validation';
 import { DATASET_KEY, DATASET_RE, getDatasetId } from './dataset';
+import { pickSynced } from './syncModel';
+import { readPaySchedule } from '@/domain/payday';
+import { validTracking } from '@/domain/tracking';
+import { isSupportedCurrency } from '@/domain/money';
 import { defaultSettings, type BackupLogRow, type PocketLedgerDB, type SyncRecordRow } from './db';
 
 /**
@@ -362,7 +366,7 @@ export async function restoreBackup(db: PocketLedgerDB, backup: BackupFile, sync
     await db.savedFilters.bulkAdd(d.savedFilters);
     await db.recurring.bulkAdd(d.recurring);
     await db.holdings.bulkAdd(d.holdings);
-    await db.settings.put({ ...defaultSettings(), ...(d.settings ?? {}), onboarded: true, key: 'app' });
+    await db.settings.put({ ...defaultSettings(), ...cleanSettings(d.settings), onboarded: true, key: 'app' });
     await db.meta.put({ key: 'lastRestore', value: { at: nowISO(), from: backup.exportedAt, counts: countsOf(d) } });
     // The restored data brings its data-set identity with it.
     if (backup.datasetId && DATASET_RE.test(backup.datasetId)) await db.meta.put({ key: DATASET_KEY, value: backup.datasetId });
@@ -377,4 +381,30 @@ export async function recordBackup(db: PocketLedgerDB, row: Omit<BackupLogRow, '
     const old = expiredHistory((await db.backupLog.toArray()).map((r) => ({ id: r.id, at: r.createdAt })), new Date());
     if (old.length) await db.backupLog.bulkDelete(old);
   });
+}
+
+const validZone = (z: unknown) => { try { return typeof z === 'string' && !!new Intl.DateTimeFormat('en-US', { timeZone: z }); } catch { return false; } };
+const validLocale = (l: unknown) => { try { return typeof l === 'string' && !!new Intl.NumberFormat(l); } catch { return false; } };
+
+/**
+ * Settings from a backup file, keeping only values of the right shape: a damaged or hand-edited file
+ * can't put something into settings that a screen would trip over. Anything dropped takes its default.
+ */
+export function cleanSettings(raw: unknown): Partial<Settings> {
+  if (!raw || typeof raw !== 'object') return {};
+  const o = raw as Record<string, unknown>;
+  const { baseCurrency, ...synced } = pickSynced(o);
+  const out: Partial<Settings> = { ...synced };
+  if (baseCurrency && isSupportedCurrency(baseCurrency)) out.baseCurrency = baseCurrency;
+  if (o.payday === undefined) delete out.payday; // never set: Home still offers to set it
+  if (validLocale(o.locale)) out.locale = o.locale as string;
+  if (validZone(o.timeZone)) out.timeZone = o.timeZone as string;
+  if (o.theme === 'system' || o.theme === 'light' || o.theme === 'dark') out.theme = o.theme;
+  if (o.reducedMotion === 'system' || o.reducedMotion === 'reduce') out.reducedMotion = o.reducedMotion;
+  if (typeof o.notificationsEnabled === 'boolean') out.notificationsEnabled = o.notificationsEnabled;
+  if (validTracking(o.tracking as Settings['tracking'])) out.tracking = o.tracking as Settings['tracking'];
+  if (o.otherPaydays && typeof o.otherPaydays === 'object') {
+    out.otherPaydays = Object.fromEntries(Object.entries(o.otherPaydays as Record<string, unknown>).filter(([c]) => isSupportedCurrency(c)).map(([c, v]) => [c, readPaySchedule(v)]));
+  }
+  return out;
 }

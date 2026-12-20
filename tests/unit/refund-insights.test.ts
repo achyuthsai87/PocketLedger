@@ -3,7 +3,7 @@ import { Book } from '../helpers';
 import { DEFAULT_PERIOD_PREFS, customPeriod } from '@/domain/dates';
 import { describeInsight, spendingInsights } from '@/domain/spendingInsights';
 import { possibleDuplicates } from '@/domain/leaks';
-import { subscriptionCandidates } from '@/domain/subscriptions';
+import { billSuggestions } from '@/domain/billQuestions';
 import { periodSummary } from '@/domain/reports';
 
 const today = '2026-12-10';
@@ -87,15 +87,14 @@ describe('linked refunds across reporting boundaries', () => {
     expect(possibleDuplicates(b.state, 'USD', today)).toHaveLength(1);
   });
 
-  it('shows observed net cost for refunded patterns and drops fully reversed series', () => {
+  it('does not suggest a bill from charges refunded in full', () => {
     const { b, buy, refund } = fixture();
     const charges = ['2026-09-05', '2026-10-05', '2026-11-05'].map(date => buy(date, 1_000));
-    const candidates = () => subscriptionCandidates(b.state, [], 'USD', today);
-    expect(candidates()[0]?.yearlyMinor).toBe(12_000);
+    const names = () => billSuggestions(b.state, [], today).map((s) => s.name);
+    expect(names()).toHaveLength(1);
     refund(charges[0]!.id, today, 500);
-    expect(candidates()[0]).toMatchObject({ yearlyMinor: null, netTotalMinor: 2_500, amountMinor: 1_000 });
+    expect(names()).toHaveLength(1); // partly refunded: still paid
     refund(charges[0]!.id, today, 500);
-    for (const c of charges.slice(1)) refund(c.id, today, 1_000);
-    expect(candidates()).toEqual([]);
+    expect(names()).toEqual([]); // the September charge no longer counts, so only two months remain
   });
 });

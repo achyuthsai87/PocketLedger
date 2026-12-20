@@ -102,7 +102,8 @@ export function dayNet(list: readonly ActivityItem[]): { amountMinor: number; cu
 
 /**
  * Totals for a list of activity rows, posted rows only: spending net of
- * refunds, money in, and money moved between accounts. Null when the rows mix
+ * refunds (interest and fees paid with transfers included), money in, and
+ * money moved between accounts. Null when the rows mix
  * currencies, since those can't be added together.
  */
 export function listTotals(list: readonly ActivityItem[]): { spentMinor: number; inMinor: number; movedMinor: number; currency: string } | null {
@@ -113,7 +114,12 @@ export function listTotals(list: readonly ActivityItem[]): { spentMinor: number;
     if (it.kind === 'expense') spentMinor += it.amountMinor;
     else if (it.kind === 'refund') spentMinor -= it.amountMinor;
     else if (it.kind === 'income') inMinor += it.amountMinor;
-    else movedMinor += it.amountMinor;
+    else {
+      // Interest and fees paid with a transfer are spending, as in Analytics; only the rest moved.
+      // Seen from the paying account the row's amount includes them.
+      spentMinor += it.extrasMinor;
+      movedMinor += it.amountMinor - (it.sign === '−' ? it.extrasMinor : 0);
+    }
   }
   return { spentMinor, inMinor, movedMinor, currency: posted[0]!.currency };
 }

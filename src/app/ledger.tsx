@@ -16,6 +16,8 @@ export interface Ledger {
   savedFilters: SavedFilter[];
   /** Bills, subscriptions and other repeating entries (they only propose entries). */
   recurring: RecurringRule[];
+  /** Every rule, whatever currency is being viewed (for phone reminders). */
+  fullRecurring: RecurringRule[];
   holdings: Holding[];
   settings: Settings;
   fmt: Fmt;
@@ -111,6 +113,7 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
       plans,
       savedFilters,
       recurring,
+      fullRecurring: data.recurring,
       holdings,
       settings,
       fmt: createFormatters(settings),

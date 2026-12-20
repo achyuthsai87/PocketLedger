@@ -49,6 +49,8 @@ const median = (xs: number[]) => {
 
 export function spendingInsights(
   state: Pick<LedgerState, 'accounts' | 'categories' | 'entries' | 'postings'>, budgets: readonly Budget[], today: ISODate, currency: string, prefs: PeriodPrefs,
+  /** Payments that are (or look like) monthly bills: never called a one-off purchase. */
+  billIds: ReadonlySet<string> = new Set(),
 ): InsightsResult {
   const month = periodContaining('month', today, prefs);
   const elapsedDays = diffDays(month.start, today) + 1;
@@ -91,8 +93,9 @@ export function spendingInsights(
     .map(c => ({ ...c, amountMinor: c.netMinor }));
   const monthSpend = all.filter((s) => s.date >= month.start && s.date <= today);
   const monthTotal = monthSpend.reduce((s, x) => s + x.amountMinor, 0);
-  if (monthSpend.length >= 3) {
-    const biggest = monthSpend.reduce((a, b) => (b.amountMinor > a.amountMinor ? b : a));
+  const purchases = monthSpend.filter((s) => !billIds.has(s.entryId));
+  if (monthSpend.length >= 3 && purchases.length) {
+    const biggest = purchases.reduce((a, b) => (b.amountMinor > a.amountMinor ? b : a));
     if (biggest.amountMinor >= monthTotal * 0.25) insights.push({ kind: 'large_expense', currency, entryId: biggest.entryId, merchant: biggest.merchant || undefined, currentMinor: biggest.amountMinor, change: monthTotal > 0 ? biggest.amountMinor / monthTotal : null });
   }
 

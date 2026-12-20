@@ -19,6 +19,7 @@ import { nextPayday, readPaySchedule } from '@/domain/payday';
 import { REMINDER_LABEL, REMINDER_TONE } from '@/features/home/Home';
 import { RuleSheet } from './RuleSheet';
 import { SubscriptionsCard } from './SubscriptionsCard';
+import { BillSuggestionsCard } from './BillSuggestions';
 
 const KIND_WORD = { expense: 'Bill', income: 'Income', transfer: 'Transfer' } as const;
 
@@ -117,6 +118,7 @@ export function Recurring() {
           </ul>
         </>
       )}
+      <BillSuggestionsCard />
       <SubscriptionsCard onOpen={setEditing} />
       {editing && <RuleSheet id={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </Page>
