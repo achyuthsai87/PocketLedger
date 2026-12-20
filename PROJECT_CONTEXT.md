@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.17 adds an Evening check to iPhone reminders: 9 PM, only on days nothing was recorded yet (cancelled once something is added and the app is online). No worker redeploy needed.
 - v0.54.16 fixes the audit: Activity's Spent includes transfer interest and fees, no page is taller than the screen, phone reminders cover every currency, restored settings are checked, one Looks like a bill list on Home, Bills and Insights, and a restyled iPhone reminders panel.
 - All pull-down sheets guard the left edge across the panel and backdrop on phones. Pushed routes and transaction pickers retain native Back. Check edge gestures on an installed iPhone after navigation changes.
 - v0.54.15 adds Both are real to Insights' possible double charge, so a pair of real identical charges isn't flagged again (both always counted).

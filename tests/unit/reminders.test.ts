@@ -137,4 +137,24 @@ describe('private push schedule', () => {
       expect(pushTimes({ ...input, recurring: [{ ...bill, handled: [{ date: '2026-12-14', outcome: 'skipped' }] }] }, zone, now)).toEqual([]);
     }
   });
+
+  it('adds a 9 PM check each day, drops today’s once something is recorded today, and keeps the earliest seven', async () => {
+    const { pushTimes } = await import('@/domain/pushSchedule');
+    const b = new Book();
+    const a = b.account('Bank', 'checking');
+    const bill = rule({ accountId: a.id, startDate: '2026-12-14' });
+    const now = Date.parse('2026-12-12T12:00Z'); // 5 AM in Denver
+    const zone = 'America/Denver';
+    const input = { state: { ...b.state, entries: b.state.entries.map((e) => ({ ...e, createdAt: '2026-12-01T12:00:00Z' })) }, recurring: [bill], today: TODAY, leadDays: 1 };
+    const evening = (day: number) => Date.parse(`2026-12-${day}T04:00Z`) + 86_400_000; // 9 PM Denver = 04:00 UTC next day
+    const t = pushTimes(input, zone, now, { nightly: true });
+    expect(t).toHaveLength(7);
+    expect(t[0]).toBe(evening(12));
+    expect(t).toContain(Date.parse('2026-12-13T16:00Z')); // the bill's 9 AM warning stays
+    expect(pushTimes(input, zone, now)).toHaveLength(2); // off: payments only
+    // Something recorded this morning: tonight's check is dropped.
+    const added = { ...input, state: { ...input.state, entries: [...input.state.entries, { ...input.state.entries[0]!, id: 'new', createdAt: '2026-12-12T13:00:00Z' }] } };
+    expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(evening(12));
+    expect(pushTimes(added, zone, now, { nightly: true })[0]).toBe(Date.parse('2026-12-13T16:00Z'));
+  });
 });
