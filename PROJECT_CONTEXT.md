@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.27 removes sample plans only by explicit isSample flags retained on edits. Older unflagged plans must be reviewed manually because notes are editable. Card details distinguish minimum paid from statement paid without assuming a grace period.
 - v0.54.26 adds e2e/render-perf.spec.ts (10k-transaction backup restored, tab/sheet/scroll timings), tests/integration/cache-edits.test.ts and failing speed limits in tests/perf/large-ledger.test.ts; debt.ts caches only transfer→account links.
 - v0.54.25 is a design consistency pass: flow chart uses category tones, no ✕ on detail screens (back only), full-width fading title bar on tabs, formatMoney uses U+2212 minus, Analytics cards all use Story, sample data adds a budget and goal (SAMPLE_NOTE).
 - v0.54.24 adds tests/stress/ (seeded multi-year generator, invariants, STRESS=1 benchmark), tests/integration/sync-random.test.ts and tests/reference/edge-cases.test.ts; card payments and line/entry lookups are indexed once per ledger (debt.ts paymentsByAccount, journal.ts cached).

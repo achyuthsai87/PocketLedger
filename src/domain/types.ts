@@ -252,6 +252,7 @@ interface BudgetAmount {
 }
 
 export interface Budget {
+  isSample?: boolean;
   id: string;
   /** An expense category, or null for all spending. */
   categoryId: string | null;
@@ -271,6 +272,7 @@ export interface Budget {
 }
 
 export interface Goal {
+  isSample?: boolean;
   id: string;
   name: string;
   targetMinor: number;
