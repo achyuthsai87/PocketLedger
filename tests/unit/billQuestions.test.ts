@@ -65,7 +65,7 @@ describe('asking whether a recorded payment is a bill', () => {
 });
 
 describe('suggesting a bill paid by hand', () => {
-  const power = (b: Book, accountId: string, dates: string[], amounts = [8_000, 11_000, 9_500, 9_000]) =>
+  const power = (b: Book, accountId: string, dates: string[], amounts = [9_000, 9_900, 9_500, 9_000]) =>
     dates.map((date, i) => b.entry({ type: 'expense', accountId, amountMinor: amounts[i]!, date, categoryId: 'sys-utilities', merchant: 'City Power' }));
 
   it('suggests three monthly charges in a row, even when the amount varies', () => {
@@ -75,6 +75,26 @@ describe('suggesting a bill paid by hand', () => {
     expect(s).toHaveLength(1);
     expect(s[0]).toMatchObject({ name: 'City Power', accountId: chk.id, categoryId: 'sys-utilities', amountMinor: 9_500 });
     expect(s[0]!.charges.map((c) => c.id)).toEqual(charges.map((c) => c.id));
+  });
+
+  it.each([
+    ['sys-groceries', 'Corner Market'],
+    ['sys-dining', 'Noodle Bar'],
+  ])('skips %s even at a fixed monthly price', (categoryId, merchant) => {
+    const { b, chk } = setup();
+    for (const date of ['2026-09-05', '2026-10-05', '2026-11-05']) {
+      b.entry({ type: 'expense', accountId: chk.id, categoryId, merchant, date, amountMinor: 2_500 });
+    }
+    expect(billSuggestions(b.state, [], TODAY)).toEqual([]);
+  });
+
+  it.each([
+    [9_000, 9_500, 9_901], // one cent beyond 10% despite small consecutive changes
+    [8_000, 11_000, 9_500], // previously accepted as a variable bill
+  ])('rejects a wide monthly range of %i, %i and %i', (...amounts) => {
+    const { b, chk } = setup();
+    power(b, chk.id, ['2026-09-05', '2026-10-06', '2026-11-05'], amounts);
+    expect(billSuggestions(b.state, [], TODAY)).toEqual([]);
   });
 
   it('does not suggest two months, two charges in a month, or a run that ended long ago', () => {
