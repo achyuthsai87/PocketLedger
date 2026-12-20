@@ -1,29 +1,16 @@
 import { useMemo, useState } from 'react';
-import {
-  Briefcase, Bus, Check, Clock, CreditCard, Film, Gift, GraduationCap, HandCoins,
-  HeartPulse, House, Landmark, Laptop, LayoutGrid, Percent, PiggyBank, Plane, Plus, Receipt,
-  Repeat, Search, ShoppingBag, ShoppingBasket, Sofa, Sparkles, Store, Tag, TrendingUp,
-  Utensils, Wallet, Zap, type LucideIcon,
-} from 'lucide-react';
+import { Check, CreditCard, Landmark, LayoutGrid, Pencil, PiggyBank, Plus, Receipt, Search, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
+import { categoryIcon } from '@/components/categoryIcons';
+import { categoryTone } from '@/components/categoryTone';
+import { useContextMenu } from '@/components/ContextMenu';
+import { CategoryEditor } from '@/components/CategoryEditor';
+export { categoryIcon } from '@/components/categoryIcons';
 import { useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { parseMoneyInput, parseMoneyMessage } from '@/domain/money';
 import { ACCOUNT_TYPES, type Account, type Category } from '@/domain/types';
 import { isCounted } from '@/domain/journal';
-
-const icons: Record<string, LucideIcon> = {
-  'shopping-cart': ShoppingBasket, utensils: Utensils, house: House, zap: Zap, bus: Bus,
-  'shopping-bag': ShoppingBag, sofa: Sofa, repeat: Repeat, 'heart-pulse': HeartPulse,
-  'graduation-cap': GraduationCap, film: Film, plane: Plane, gift: Gift, sparkles: Sparkles,
-  percent: Percent, receipt: Receipt, briefcase: Briefcase, clock: Clock, 'hand-coins': HandCoins,
-  laptop: Laptop, store: Store, landmark: Landmark, 'trending-up': TrendingUp,
-};
-/** The icon for a category's icon key, or a tag when it has none. */
-export function categoryIcon(key?: string | null): LucideIcon {
-  return (key && icons[key]) || Tag;
-}
-const palette = ['mint', 'peach', 'rose', 'gold', 'blue', 'violet'];
 
 function Tile({ icon: Icon, tone }: { icon: LucideIcon; tone?: string }) {
   return <span className={'entry-icon ' + (tone ?? 'violet')}><Icon aria-hidden /></span>;
@@ -137,14 +124,24 @@ export function useRankedCategories(type: Category['type'], selected: string) {
 
 type CategoryProps = { items: Category[]; value: string; onPick: (id: string) => void };
 
+function CategoryTile({ c, selected, pick }: { c: Category; selected: boolean; pick: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const { trigger, menu } = useContextMenu(() => [[{
+    label: 'Edit category', icon: <Pencil aria-hidden />, onSelect: () => setEditing(true),
+  }]], { label: c.name });
+  return <>
+    <button {...trigger} type="button" aria-pressed={selected} onClick={pick}>
+      <Tile icon={categoryIcon(c.iconKey)} tone={categoryTone(c)} />
+      <span>{c.name}</span>
+    </button>
+    {menu}
+    {editing && <CategoryEditor category={c} onClose={() => setEditing(false)} />}
+  </>;
+}
+
 function Tiles({ items, value, onPick, onAll }: CategoryProps & { onAll?: () => void }) {
   return <div className="entry-grid">
-    {items.map(c => (
-      <button key={c.id} type="button" aria-pressed={value === c.id} onClick={() => onPick(c.id)}>
-        <Tile icon={icons[c.iconKey] ?? Tag} tone={palette[c.sortOrder % palette.length]} />
-        <span>{c.name}</span>
-      </button>
-    ))}
+    {items.map(c => <CategoryTile key={c.id} c={c} selected={value === c.id} pick={() => onPick(c.id)} />)}
     {onAll && <button type="button" aria-label="All categories" onClick={onAll}><Tile icon={LayoutGrid} />All</button>}
   </div>;
 }
@@ -156,7 +153,8 @@ export function QuickCategories({ items, value, onPick, onAll }: CategoryProps &
   return <Tiles items={quick} value={value} onPick={onPick} onAll={onAll} />;
 }
 
-export function CategoryPicker({ items, value, onPick }: CategoryProps) {
+export function CategoryPicker({ items, value, onPick, type }: CategoryProps & { type: Category['type'] }) {
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
   const term = query.toLowerCase().trim();
   const matches = items.filter(c => c.name.toLowerCase().includes(term));
@@ -165,6 +163,8 @@ export function CategoryPicker({ items, value, onPick }: CategoryProps) {
       <Search className="size-5" aria-hidden />
       <input type="search" className="min-h-12 min-w-0 flex-1 text-base" aria-label="Search categories" placeholder="Search categories" value={query} onChange={e => setQuery(e.target.value)} />
     </label>
+    <button type="button" className="entry-add w-full" onClick={() => setAdding(true)}><Plus aria-hidden />New category</button>
+    {adding && <CategoryEditor type={type} initialName={query.trim()} onClose={() => setAdding(false)} onSaved={onPick} />}
     <h3 className="entry-label">{term ? 'Results' : 'Quick picks'}</h3>
     {!matches.length && <p role="status">No matching categories</p>}
     <Tiles items={term ? matches : matches.slice(0, 4)} value={value} onPick={onPick} />

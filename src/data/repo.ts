@@ -324,7 +324,7 @@ export async function purgeDeleted(db: PocketLedgerDB): Promise<number> {
 
 /* ---------------- categories ---------------- */
 
-export async function addCategory(db: PocketLedgerDB, name: string, type: CategoryType): Promise<string> {
+export async function addCategory(db: PocketLedgerDB, name: string, type: CategoryType, style?: CategoryStyle): Promise<string> {
   const n = name.trim();
   if (!n) fail({ name: 'Give the category a name.' });
   if (n.length > 40) fail({ name: 'Keep the name under 40 characters.' });
@@ -332,7 +332,7 @@ export async function addCategory(db: PocketLedgerDB, name: string, type: Catego
     const all = await db.categories.toArray();
     if (all.some((c) => c.type === type && !c.isArchived && c.name.toLowerCase() === n.toLowerCase())) fail({ name: 'You already have that category.' });
     const now = nowISO();
-    const c: Category = { id: newId(), name: n, type, iconKey: 'tag', colorToken: `c${(all.length % 8) + 1}`, parentCategoryId: null, isSystem: false, systemKey: null, isArchived: false, sortOrder: all.length, createdAt: now, updatedAt: now };
+    const c: Category = { id: newId(), name: n, type, iconKey: style?.iconKey ?? 'tag', ...(style && { isEssential: type === 'expense' && style.isEssential }), colorToken: style?.colorToken ?? `c${(all.length % 8) + 1}`, parentCategoryId: null, isSystem: false, systemKey: null, isArchived: false, sortOrder: all.length, createdAt: now, updatedAt: now };
     await db.categories.add(c);
     return c.id;
   });
@@ -345,7 +345,13 @@ export async function renameCategory(db: PocketLedgerDB, id: string, name: strin
 }
 
 export async function setCategoryArchived(db: PocketLedgerDB, id: string, isArchived: boolean): Promise<void> {
-  await db.categories.update(id, { isArchived, updatedAt: nowISO() });
+  await db.transaction('rw', db.categories, async () => {
+    const source = await db.categories.get(id);
+    if (!source) fail({ name: 'Category no longer exists.' });
+    if (!isArchived && await db.categories.filter(c => c.id !== id && !c.isArchived && c.type === source.type && c.name.toLowerCase() === source.name.toLowerCase()).first())
+      fail({ name: 'Rename this category before restoring it. A category with that name is already active.' });
+    await db.categories.update(id, { isArchived, updatedAt: nowISO() });
+  });
 }
 
 export async function setCategoryEssential(db: PocketLedgerDB, id: string, isEssential: boolean): Promise<void> {
@@ -450,5 +456,56 @@ export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
     await db.holdings.where('accountId').anyOf(ids).delete();
     await db.recurring.filter((x) => ids.includes(x.accountId) || (!!x.toAccountId && ids.includes(x.toAccountId))).delete();
     await db.accounts.bulkDelete(ids);
+  });
+}
+
+type CategoryStyle = Pick<Category, 'iconKey' | 'colorToken' | 'isEssential'>;
+
+export async function editCategory(db: PocketLedgerDB, id: string, name: string, style: CategoryStyle) {
+  await db.transaction('rw', db.categories, async () => {
+    const category = await db.categories.get(id);
+    if (!category) fail({ name: 'Category no longer exists.' });
+    const n = name.trim();
+    if (!n || n.length > 40) fail({ name: 'Use a name of 1–40 characters.' });
+    if (await db.categories.filter(c => c.id !== id && c.type === category.type && !c.isArchived && c.name.toLowerCase() === n.toLowerCase()).first())
+      fail({ name: 'You already have that category.' });
+    await db.categories.update(id, { name: n, iconKey: style.iconKey, colorToken: style.colorToken,
+      isEssential: category.type === 'expense' && style.isEssential, updatedAt: nowISO() });
+  });
+}
+
+// Inspect the full database, including hidden currencies, split lines and recoverable entries.
+const categoryTables = (db: PocketLedgerDB) => [db.categories, db.entries, db.postings, db.budgets, db.recurring, db.savedFilters];
+async function removalPlan(db: PocketLedgerDB, id: string) {
+  const source = await db.categories.get(id);
+  if (!source || source.isSystem || source.systemKey || id.startsWith('sys-'))
+    fail({ category: 'Built-in categories can only be archived.' });
+  const blockers: string[] = [];
+  if (await db.budgets.filter(b => b.categoryId === id).first()) blockers.push('budgets');
+  if (await db.recurring.filter(r => r.categoryId === id).first()) blockers.push('recurring rules');
+  if (await db.savedFilters.filter(f => f.spec.categoryId === id).first()) blockers.push('saved filters');
+  if (await db.categories.filter(c => c.parentCategoryId === id).first()) blockers.push('subcategories');
+  if (blockers.length) fail({ category: 'Change the linked ' + blockers.join(', ') + ' first, or archive this category.' });
+  const lines = await db.postings.where('ledgerId').equals(id).filter(p => p.ledgerKind === 'category').toArray();
+  const ids = [...new Set(lines.map(p => p.entryId))].sort();
+  return { source, lines, count: ids.length, signature: JSON.stringify([source, ids]) };
+}
+export function previewCategoryRemoval(db: PocketLedgerDB, id: string) {
+  return db.transaction('r', categoryTables(db), () => removalPlan(db, id));
+}
+export async function removeCategory(db: PocketLedgerDB, id: string, signature: string, destination?: string) {
+  await db.transaction('rw', categoryTables(db), async () => {
+    const plan = await removalPlan(db, id);
+    if (signature !== plan.signature) fail({ category: 'Category usage changed. Review it again.' });
+    if (plan.count) {
+      const target = destination && await db.categories.get(destination);
+      if (!target || target.id === id || target.type !== plan.source.type || target.isArchived || target.systemKey)
+        fail({ category: 'Choose another active category of the same type.' });
+      const ids = [...new Set(plan.lines.map(p => p.entryId))];
+      // Preserve line IDs, amounts, dates, links and deleted status.
+      await db.postings.bulkPut(plan.lines.map(p => ({ ...p, ledgerId: target.id })));
+      await db.entries.where('id').anyOf(ids).modify({ updatedAt: nowISO() });
+    }
+    await db.categories.delete(id);
   });
 }

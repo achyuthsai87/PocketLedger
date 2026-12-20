@@ -1,8 +1,9 @@
+import { CategoryGlyph } from './categoryIcons';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useFmt } from '@/app/ledger';
 import type { Tone } from './categoryTone';
 
-export interface DonutRow { id: string; name: string; amountMinor: number; tone: Tone }
+export interface DonutRow { id: string; iconKey?: string; name: string; amountMinor: number; tone: Tone }
 
 /**
  * The ring sweeps in once per app launch: the first time it scrolls into view. Kept in memory only,
@@ -59,8 +60,8 @@ export function CategoryDonut({ rows, currency }: { rows: DonutRow[]; currency: 
   const tones = sliceTones(top);
   const restMinor = rest.reduce((s, r) => s + r.amountMinor, 0);
   const slices = [
-    ...top.map((r, i) => ({ key: r.id, name: r.name, amountMinor: r.amountMinor, tone: tones[i]! })),
-    ...(restMinor ? [{ key: 'rest', name: 'Everything else', amountMinor: restMinor, tone: 'grey' as Tone }] : []),
+    ...top.map((r, i) => ({ key: r.id, iconKey: r.iconKey, name: r.name, amountMinor: r.amountMinor, tone: tones[i]! })),
+    ...(restMinor ? [{ key: 'rest', iconKey: undefined, name: 'Everything else', amountMinor: restMinor, tone: 'grey' as Tone }] : []),
   ];
   // A ring of circumference 100, so a share is its own dash length. A small gap separates slices.
   const R = 15.9155, GAP = slices.length > 1 ? 0.8 : 0;
@@ -99,7 +100,7 @@ export function CategoryDonut({ rows, currency }: { rows: DonutRow[]; currency: 
         {slices.map((s, i) => (
           <li key={s.key} className="donut-row flex min-h-10 items-center gap-3 border-t border-line first:border-t-0" style={{ animationDelay: `${180 + i * 50}ms` }}>
             <span className={`tone-${s.tone} size-3 flex-none rounded-full bg-[var(--tone-dot)]`} aria-hidden />
-            <span className="min-w-0 flex-1 text-[15px] leading-tight">{s.name}{s.key === 'rest' && <span className="muted block text-[12px]">{rest.length} more categor{rest.length === 1 ? 'y' : 'ies'}</span>}</span>
+            <span className="min-w-0 flex-1 text-[15px] leading-tight">{s.iconKey && <CategoryGlyph iconKey={s.iconKey} className="mr-1.5 inline size-4" />}{s.name}{s.key === 'rest' && <span className="muted block text-[12px]">{rest.length} more categor{rest.length === 1 ? 'y' : 'ies'}</span>}</span>
             <span className="tnum text-[15px] font-semibold">{fmt.money(s.amountMinor, currency)}</span>
             <span className="muted tnum w-10 text-right text-[13px]">{share(s.amountMinor)}</span>
           </li>
@@ -107,7 +108,7 @@ export function CategoryDonut({ rows, currency }: { rows: DonutRow[]; currency: 
         {refunds.map((r) => (
           <li key={r.id} className="flex min-h-10 items-center gap-3 border-t border-line">
             <span className="size-3 flex-none rounded-full border border-line" aria-hidden />
-            <span className="min-w-0 flex-1 text-[15px]">{r.name}<span className="ml-1.5 text-xs text-transfer">Net refund</span></span>
+            <span className="min-w-0 flex-1 text-[15px]">{r.iconKey && <CategoryGlyph iconKey={r.iconKey} className="mr-1.5 inline size-4" />}{r.name}<span className="ml-1.5 text-xs text-transfer">Net refund</span></span>
             <span className="tnum text-[15px] font-semibold">{fmt.money(r.amountMinor, currency)}</span>
             <span className="w-10" />
           </li>

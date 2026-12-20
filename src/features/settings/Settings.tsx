@@ -21,8 +21,9 @@ import { clearUpgradeSnapshot } from '@/data/upgradeSnapshot';
 import { deviceTimeZone } from '@/domain/dates';
 import { CurrencySetup, CurrencySwitch } from '@/components/CurrencyTracking';
 import { entryAmount, entryCurrency, linesByEntry } from '@/domain/journal';
-import { isEssentialCategory } from '@/domain/planning';
-import { SCHEMA_VERSION, type Category, type CategoryType, type JournalEntry, type Settings as S } from '@/domain/types';
+import { CategoryEditor } from '@/components/CategoryEditor';
+import { CategoryGlyph } from '@/components/categoryIcons';
+import { SCHEMA_VERSION, type Category, type JournalEntry, type Settings as S } from '@/domain/types';
 import { buildItems } from '@/features/transactions/items';
 import { categoryLook } from '@/features/transactions/TxList';
 
@@ -261,30 +262,49 @@ const CATEGORY_GROUPS: { title: string; ids: string[] }[] = [
 ];
 
 function CategoryRow({ c, count, open, onToggle }: { c: Category; count: number; open: boolean; onToggle: () => void }) {
-  const { toast } = useUI();
-  const [name, setName] = useState(c.name);
+  const { toast, confirm } = useUI();
+  const { state } = useLedger();
+  const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [target, setTarget] = useState('');
+  const choices = state.categories.filter(x => x.type === c.type && x.id !== c.id && !x.isArchived && !x.systemKey);
+  async function remove() {
+    try {
+      const { count, signature } = await repo.previewCategoryRemoval(getDb(), c.id);
+      const to = choices.find(x => x.id === target);
+      if (count && !to) { setMoving(true); return; }
+      const message = count
+        ? `Move ${count} transaction${count === 1 ? '' : 's'} to ${to!.name} across all currencies, including recently deleted entries. This changes past category reports and budgets. No transactions will be deleted. This can’t be undone.`
+        : 'This unused category will be permanently deleted.';
+      if (!await confirm({ title: `Delete ${c.name}?`, message, confirmLabel: count ? 'Move and delete' : 'Delete permanently', danger: true })) return;
+      await repo.removeCategory(getDb(), c.id, signature, to?.id);
+      toast('Category deleted');
+    } catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t delete category.', { tone: 'error' }); }
+  }
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); toast(ok); } catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t save.', { tone: 'error' }); }
   };
-  const essential = isEssentialCategory(c);
   return (
     <li className="border-t border-line first:border-t-0">
       <button type="button" className="flex min-h-[60px] w-full items-center gap-3.5 text-left active:opacity-70" aria-expanded={open} onClick={onToggle}>
-        <span className={`tone-${categoryTone(c)} size-3.5 flex-none rounded-full bg-[var(--tone-dot)] ${c.isArchived ? 'opacity-40' : ''}`} aria-hidden />
+        <span className={`tone-${categoryTone(c)} grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--tone-bg)] text-[var(--tone-ink)]`}><CategoryGlyph iconKey={c.iconKey} /></span>
         <span className={`min-w-0 flex-1 break-words text-[17px] ${c.isArchived ? 'muted line-through' : ''}`}>{c.name}</span>
         <span className="muted tnum text-[15px]" aria-label={`${count} this month`}>{count}</span>
         <ChevronRight className={`size-4 flex-none text-ink2 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden />
       </button>
       {open && (
         <div className="flex flex-col gap-3 pb-4">
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void act(() => repo.renameCategory(getDb(), c.id, name), 'Renamed'); }}>
-            <input className="input" aria-label="Category name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-            <button type="submit" className="btn btn-primary" disabled={!name.trim() || name.trim() === c.name}>Save</button>
-          </form>
-          {c.type === 'expense' && (
-            <Switch label="Essential spending" hint={c.systemKey ? 'Used for debt reports. Essential spending sets your emergency-fund target.' : 'Has to be paid (rent, groceries…). It sets your emergency-fund target.'}
-              checked={essential} onChange={(v) => void act(() => repo.setCategoryEssential(getDb(), c.id, v), v ? `${c.name} marked essential` : `${c.name} is no longer essential`)} />
-          )}
+          <button type="button" className="btn justify-start" onClick={() => setEditing(true)}>Edit category</button>
+          {editing && <CategoryEditor category={c} onClose={() => setEditing(false)} />}
+          {!c.isSystem && !c.systemKey && <>
+            {moving && <label className="text-sm">Move existing transactions before deleting
+              <select className="input" value={target} onChange={e => setTarget(e.target.value)}>
+                <option value="">Choose another category</option>
+                {choices.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>}
+            <button type="button" className="btn justify-start text-bad" onClick={remove}><Trash2 className="size-4" aria-hidden />Delete category</button>
+          </>}
           <button type="button" className="btn justify-start" onClick={() => void act(() => repo.setCategoryArchived(getDb(), c.id, !c.isArchived), c.isArchived ? 'Category restored' : 'Category archived')}>
             {c.isArchived ? <><ArchiveRestore className="size-4" aria-hidden />Restore {c.name}</> : <><Archive className="size-4" aria-hidden />Archive {c.name}</>}
           </button>
@@ -297,10 +317,7 @@ function CategoryRow({ c, count, open, onToggle }: { c: Category; count: number;
 export function Categories() {
   const L = useLedger();
   const fmt = useFmt();
-  const { toast } = useUI();
   const [adding, setAdding] = useState(false);
-  const [type, setType] = useState<CategoryType>('expense');
-  const [name, setName] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const month = L.today.slice(0, 7);
   // How many of this month's entries use each category.
@@ -318,24 +335,9 @@ export function Categories() {
     { title: 'Money in', list: live.filter((c) => c.type === 'income') },
     { title: 'Archived', list: L.state.categories.filter((c) => c.isArchived) },
   ].filter((g) => g.list.length);
-  const add = async () => {
-    try { await repo.addCategory(getDb(), name, type); toast('Category added'); setName(''); setAdding(false); }
-    catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t save.', { tone: 'error' }); }
-  };
   return (
     <Page title="Categories" back="/more" action={<HeaderAdd onClick={() => setAdding((v) => !v)} />} subtitle={`${live.length} categories · ${fmt.date(L.today, 'monthName')} counts`}>
-      {adding && (
-        <Card title="New category">
-          <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-            <Segmented label="Category type" value={type} onChange={setType} options={[{ value: 'expense', label: 'Spending' }, { value: 'income', label: 'Money in' }]} />
-            <div className="flex gap-2">
-              <label className="sr-only" htmlFor="newcat">New category name</label>
-              <input id="newcat" className="input" placeholder="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoFocus />
-              <button type="submit" className="btn btn-primary" disabled={!name.trim()}>Add</button>
-            </div>
-          </form>
-        </Card>
-      )}
+      {adding && <CategoryEditor onClose={() => setAdding(false)} />}
       {groups.map((g) => (
         <section key={g.title} className="flex flex-col gap-3">
           <SectionTitle title={g.title} aside={<span className="tnum">{g.list.length}</span>} />
