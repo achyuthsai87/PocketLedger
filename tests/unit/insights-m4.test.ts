@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Book, NOW } from '../helpers';
 import { DEFAULT_PERIOD_PREFS } from '@/domain/dates';
-import { possibleDuplicates, spendingLeaks } from '@/domain/leaks';
+import { possibleDuplicates, duplicateKey, spendingLeaks } from '@/domain/leaks';
 import { subscriptionCandidates, subscriptionSummary } from '@/domain/subscriptions';
 import { baseline, whatIf } from '@/domain/whatIf';
 import { monthlyReport, reportableMonths } from '@/domain/healthReport';
@@ -65,6 +65,19 @@ describe('leaks', () => {
     const d = possibleDuplicates(b.state, 'USD', TODAY);
     expect(d).toHaveLength(1);
     expect(d[0]).toMatchObject({ merchant: 'Cafe', amountMinor: 1_250, firstDate: '2026-12-08', secondDate: '2026-12-09' });
+  });
+
+  it('stops flagging a pair you said are both real, and still counts both', () => {
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 500_000);
+    const e = (date: string) => b.entry({ type: 'expense', accountId: chk.id, amountMinor: 1_250, date, categoryId: 'sys-dining', merchant: 'Cafe' });
+    e('2026-12-08'); e('2026-12-08');
+    const [d] = possibleDuplicates(b.state, 'USD', TODAY);
+    expect(possibleDuplicates(b.state, 'USD', TODAY, [duplicateKey(d!)])).toEqual([]);
+    // A third identical charge is a new pair, so it is asked about.
+    e('2026-12-09');
+    expect(possibleDuplicates(b.state, 'USD', TODAY, [duplicateKey(d!)])).toHaveLength(1);
+    expect(spendingLeaks(b.state, [], 'USD', TODAY, PREFS, [duplicateKey(d!)]).duplicates).toHaveLength(1);
   });
 
   it('adds up interest and fees for the last three months', () => {

@@ -41,7 +41,7 @@ export const HEADERS: Record<SyncTab, string[]> = {
 };
 
 /** Settings shared between your devices. Theme, motion and similar stay per device. */
-export type SyncedSettings = Pick<Settings, 'ownerName' | 'baseCurrency' | 'weekStartsOn' | 'monthStartDay' | 'reminderLeadDays' | 'payday' | 'cushions' | 'notBills'>;
+export type SyncedSettings = Pick<Settings, 'ownerName' | 'baseCurrency' | 'weekStartsOn' | 'monthStartDay' | 'reminderLeadDays' | 'payday' | 'cushions' | 'notBills' | 'notDuplicates'>;
 
 type Cell = string | number | boolean | null;
 
@@ -105,6 +105,7 @@ function syncedSettingsOf(s: Partial<Settings> | null | undefined): SyncedSettin
     ...(s?.payday ? { payday: s.payday } : {}),
     ...(s?.cushions && Object.keys(s.cushions).length ? { cushions: s.cushions } : {}),
     ...(s?.notBills?.length ? { notBills: s.notBills } : {}),
+    ...(s?.notDuplicates?.length ? { notDuplicates: s.notDuplicates } : {}),
   };
 }
 
@@ -273,7 +274,9 @@ export function pickSynced(v: unknown): Partial<SyncedSettings> {
   // A record without these means none is set (written by a device that has none, or before payday existed).
   out.payday = readPaySchedule(o.payday);
   out.cushions = readCushions(o.cushions);
-  out.notBills = Array.isArray(o.notBills) ? o.notBills.filter((k): k is string => typeof k === 'string' && k.length <= 300).slice(0, 500) : [];
+  const keys = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string' && k.length <= 300).slice(0, 500) : []);
+  out.notBills = keys(o.notBills);
+  out.notDuplicates = keys(o.notDuplicates);
   return out;
 }
 

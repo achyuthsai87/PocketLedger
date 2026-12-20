@@ -225,6 +225,8 @@ export interface Settings {
   cushions?: Record<string, number>;
   /** Payees you said aren't monthly bills (see billSuggestions), so they aren't suggested again. */
   notBills?: string[];
+  /** Pairs of same-looking charges you said are both real (see possibleDuplicates), so they aren't flagged again. */
+  notDuplicates?: string[];
 }
 
 export interface LedgerState {
