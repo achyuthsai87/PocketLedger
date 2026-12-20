@@ -41,3 +41,27 @@ test('create a budget and a goal; they survive a reload and nothing scrolls side
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await page.evaluate(() => { const m = document.getElementById('main')!; return m.scrollWidth - m.clientWidth; })).toBeLessThanOrEqual(1);
 });
+
+test('New budget and New goal guard the edge only while open', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore with sample data' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Budget' }).click();
+  for (const name of ['New budget', 'New goal']) {
+    if (name === 'New goal') await page.getByRole('radio', { name: 'Goals' }).click();
+    await page.getByRole('button', { name }).first().click();
+    const dialog = page.getByRole('dialog', { name });
+    await expect(dialog).toBeVisible();
+    const overlay = page.locator('[data-overlay]').filter({ has: dialog });
+    for (const target of [dialog, overlay.locator('.sheet-backdrop')]) {
+      expect(await target.evaluate(el => [8, 120].map(clientX => {
+        const event = new Event('touchstart', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'touches', { value: [{ clientX, clientY: 200 }] });
+        const blocked = !el.dispatchEvent(event);
+        el.dispatchEvent(new Event('touchcancel', { bubbles: true }));
+        return blocked;
+      }))).toEqual([true, false]);
+    }
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+  }
+});
