@@ -252,7 +252,7 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
                   {(['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'] as PaymentFrequency[]).map((x) => <option key={x} value={x}>{x[0]?.toUpperCase() + x.slice(1)}</option>)}
                 </select>
               </Field>
-              {txt('nextPayment', 'Next payment date', { type: 'date' })}
+              {txt('nextPayment', existing ? 'Schedule starts' : 'Next payment date', { type: 'date', hint: existing ? 'The payment date you set up the loan with. Each payment you record moves the next due date on, so this date stays put.' : 'Each payment you record moves the next due date on from here.' })}
               {txt('startDate', 'Loan start date (optional)', { type: 'date' })}
               {txt('endDate', 'Expected end date (optional)', { type: 'date' })}
               <Field label="Interest calculation" htmlFor="acc-method" hint="Used only to label estimates. Lenders differ.">

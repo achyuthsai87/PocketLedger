@@ -55,7 +55,9 @@ export function cardOverview(account: Account, state: Pick<LedgerState, 'account
   const d = account.debt ?? {};
   const stmts = statementsFor(account.id, state.statements);
   const latest = stmts.length ? stmts.reduce((a, b) => (b.statementDate > a.statementDate ? b : a)) : null;
-  const dates = upcomingPayments(state, today, leadDays, 120).filter((p) => p.accountId === account.id);
+  // Look a full year ahead for loans, so a quarterly or yearly loan still has a next payment.
+  const horizonDays = account.accountType === 'credit_card' ? 120 : 370;
+  const dates = upcomingPayments(state, today, leadDays, horizonDays).filter((p) => p.accountId === account.id);
   const due = dates.find(paymentRequired) ?? dates[0] ?? null;
   const pay = paymentsToDebt(account.id, state).find((p) => isCounted(p.entry) && p.entry.date <= today) ?? null;
   const aprBp = d.aprBp ?? null;

@@ -328,7 +328,8 @@ const PERIODS_PER_YEAR: Record<PaymentFrequency, number> = { weekly: 52, biweekl
  * - Cards: every statement that is not paid; once its minimum is met the
  *   reminder shows the statement remainder until the due date passes.
  * - Cards with no unpaid statement but a known due day: an estimate.
- * - Loans: the schedule starting at the loan's next payment date; each
+ * - Loans: the schedule starting at the loan's stored nextPaymentDate (fixed at
+ *   setup, never moved; this is where the real next due date comes from); each
  *   payment recorded on or after one period before that date covers one
  *   installment, so late payments still count. A payment only counts as an
  *   installment when it covers the loan's minimum payment: smaller payments

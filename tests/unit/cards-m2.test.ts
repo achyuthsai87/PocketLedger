@@ -206,3 +206,20 @@ it('compares a declining minimum with paying the initial amount every month', ()
   expect(minimum!.months!).toBeGreaterThan(fixed!.months!);
   expect(fixed!.savedVsMinimumMinor!).toBeGreaterThan(0);
 });
+
+describe('a loan’s next payment', () => {
+  // The reported case: set up with Oct 15 as the next payment, then Oct, Nov and Dec paid.
+  it('moves on from the setup date with each installment and never reports the setup date once it is paid', () => {
+    const b = new Book();
+    const chk = b.account('Checking', 'checking', 500_000);
+    const loan = b.account('Car loan', 'auto_loan', -600_000, { debt: { nextPaymentDate: '2026-10-15', paymentFrequency: 'monthly', minimumPaymentMinor: 30_000 } });
+    for (const date of ['2026-10-15', '2026-11-15', '2026-12-15']) b.transfer({ fromAccountId: chk.id, toAccountId: loan.id, amountMinor: 30_000, date });
+    expect(cardOverview(loan, b.state, -510_000, '2026-12-20', 5).nextDueDate).toBe('2027-01-15');
+    expect(loan.debt?.nextPaymentDate).toBe('2026-10-15'); // the schedule's start is left as it was set up
+  });
+  it('still has a next payment for a yearly loan due more than four months away', () => {
+    const b = new Book();
+    const loan = b.account('Land loan', 'personal_loan', -600_000, { debt: { nextPaymentDate: '2027-09-01', paymentFrequency: 'yearly', minimumPaymentMinor: 100_000 } });
+    expect(cardOverview(loan, b.state, -600_000, '2026-12-20', 5).nextDueDate).toBe('2027-09-01');
+  });
+});

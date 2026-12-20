@@ -129,11 +129,10 @@ export function AccountDetail() {
             {(charges?.feesMinor ?? 0) > 0 && <Stat label="Fees paid (all time)" value={fmt.money(charges?.feesMinor ?? 0, cur)} />}
             <Stat label="Last payment" value={lastPayment ? fmt.money(lastPayment.amountMinor, lastPayment.currencyCode) : 'None yet'} sub={lastPayment ? fmt.date(lastPayment.entry.date) : undefined} />
             {isCard && ov?.statementBalanceMinor != null && <Stat label="Statement balance" value={fmt.money(ov.statementBalanceMinor, cur)} sub={ov.statementDate ? `as of ${fmt.date(ov.statementDate)} · not the same as what you owe now` : undefined} />}
-            {ov?.nextDueDate && <Stat label={ov.minimumPaymentMinor === 0 && isCard ? (ov.dueIsEstimate ? 'Estimated minimum met' : 'Statement due · minimum met') : 'Next payment due'} value={fmt.date(ov.nextDueDate)} sub={ov.dueIsEstimate ? 'estimated from the usual due day' : undefined} />}
+            {ov?.nextDueDate && <Stat label={ov.minimumPaymentMinor === 0 && isCard ? (ov.dueIsEstimate ? 'Estimated minimum met' : 'Statement due · minimum met') : 'Next payment due'} value={fmt.date(ov.nextDueDate)} sub={ov.dueIsEstimate ? 'estimated from the usual due day' : !isCard ? d.paymentFrequency ?? undefined : undefined} />}
             {isCard && ov?.nextClosingDate && <Stat label="Next statement closes" value={fmt.date(ov.nextClosingDate)} sub="from the usual closing day" />}
             {isCard && d.statementCloseDay && <Stat label="Cycle closes" value={`Day ${d.statementCloseDay}`} />}
             {isCard && d.paymentDueDay && <Stat label="Payment due" value={`Day ${d.paymentDueDay}`} />}
-            {!isCard && d.nextPaymentDate && <Stat label="Next payment" value={fmt.date(d.nextPaymentDate)} sub={d.paymentFrequency ?? undefined} />}
             {!isCard && d.expectedEndDate && <Stat label="Expected end" value={fmt.date(d.expectedEndDate)} />}
           </div>
           {d.notes && <p className="muted mt-3 text-sm">{d.notes}</p>}
