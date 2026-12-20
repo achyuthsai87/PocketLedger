@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLedger } from './ledger';
 import { anyBusy, anyDirty } from './modalLayer';
-import { pushTimes } from '@/domain/pushSchedule';
+import { OLD_WORKER_MAX, pushTimes } from '@/domain/pushSchedule';
 import config from './push-config.json';
 import { BellRing } from 'lucide-react';
-import { Card, Field, IconTile } from '@/components/ui';
+import { Card, Field, IconTile, Switch } from '@/components/ui';
 
 const storage = 'pl-device-push-v1';
 function deviceKey() {
@@ -29,14 +29,22 @@ async function update(key: string, subscription?: PushSubscription, times?: numb
     body: subscription ? JSON.stringify({ subscription: subscription.toJSON(), times, revision }) : undefined,
     redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000),
   });
+  // A worker deployed before 0.54.18 refuses more than seven alerts: send it the earliest seven.
+  if (result.status === 400 && subscription && times && times.length > OLD_WORKER_MAX) return update(key, subscription, times.slice(0, OLD_WORKER_MAX));
   if (!result.ok) throw new Error('Schedule unavailable');
 }
 
 // Every currency's dates, whichever one is on screen: the phone holds one schedule for all of them.
 function schedule(L: ReturnType<typeof useLedger>) {
   return pushTimes({ state: L.fullState, recurring: L.fullRecurring, today: L.today,
-    leadDays: L.settings.reminderLeadDays }, L.settings.timeZone);
+    leadDays: L.settings.reminderLeadDays }, L.settings.timeZone, Date.now(), { nightly: nightlyOn() });
 }
+// The 9 PM "add today's transactions" alert is on unless turned off on this phone.
+const nightlyKey = 'pl-push-nightly';
+function nightlyOn() {
+  try { return localStorage.getItem(nightlyKey) !== 'off'; } catch { return true; }
+}
+const nightlyListeners = new Set<() => void>();
 // What this launch last sent. The first refresh after each launch always goes out, which also keeps
 // the phone's subscription from expiring; after that only a changed schedule is sent.
 let lastSent = '';
@@ -46,8 +54,8 @@ export function usePaymentPush() {
   useEffect(() => {
     if (!navigator.serviceWorker) return;
     function open(event: MessageEvent) {
-      if (event.source === navigator.serviceWorker.controller && event.data?.type === 'open-payment-reminders'
-        && !anyBusy() && !anyDirty()) location.hash = '/notifications';
+      const to = event.data?.type === 'open-payment-reminders' ? '/notifications' : event.data?.type === 'open-activity' ? '/transactions' : null;
+      if (event.source === navigator.serviceWorker.controller && to && !anyBusy() && !anyDirty()) location.hash = to;
     }
     navigator.serviceWorker.addEventListener('message', open);
     return () => navigator.serviceWorker.removeEventListener('message', open);
@@ -76,7 +84,8 @@ export function usePaymentPush() {
     }
     const timer = setTimeout(refresh, 500);
     window.addEventListener('online', refresh);
-    return () => { cancelled = true; clearTimeout(timer); window.removeEventListener('online', refresh); };
+    nightlyListeners.add(refresh);
+    return () => { cancelled = true; clearTimeout(timer); window.removeEventListener('online', refresh); nightlyListeners.delete(refresh); };
   }, [L]);
 }
 
@@ -85,6 +94,12 @@ export function PushControls() {
   const [active, setActive] = useState(() => !!deviceKey());
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState('');
+  const [nightly, setNightly] = useState(nightlyOn);
+  function changeNightly(on: boolean) {
+    try { localStorage.setItem(nightlyKey, on ? 'on' : 'off'); } catch { /* stays as it was */ }
+    setNightly(on);
+    nightlyListeners.forEach(fn => void fn());
+  }
   const message = useSyncExternalStore(listen, () => status);
   if (!active && (!window.matchMedia?.('(display-mode: standalone)').matches ||
     !('Notification' in window) || !navigator.serviceWorker || !('PushManager' in window))) return null;
@@ -129,10 +144,13 @@ export function PushControls() {
         <IconTile tone={active ? 'accent' : 'neutral'}><BellRing className="size-5" aria-hidden /></IconTile>
         <div className="min-w-0 flex-1">
           <h2 className="[font:var(--type-row)] font-semibold">iPhone reminders</h2>
-          <p className="muted text-[15px]">{active ? 'On · 9 AM on warning and due days' : 'Off · reminders show only in the app'}</p>
+          <p className="muted text-[15px]">{active ? `On · reminders at 9 AM, 10 AM and 8 PM${nightly ? ', evening check at 9, 9:30 and 9:50 PM' : ''}` : 'Off · reminders show only in the app'}</p>
         </div>
       </div>
-      <p className="muted mt-3 text-[15px]">One private alert with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Turning it on here replaces any other phone. Open the app online about once a week so the times stay current.</p>
+      <div className="mt-2 border-t border-line pt-1">
+        <Switch label="Evening check at 9, 9:30 and 9:50 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
+      </div>
+      <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Turning it on here replaces any other phone. Open the app online about once a week so the times stay current.</p>
       {!active && (
         <div className="mt-3">
           <Field label="Private activation key" htmlFor="push-key">

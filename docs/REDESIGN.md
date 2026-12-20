@@ -73,6 +73,8 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] 4 · NAV-02. See back-dismiss, back, holdings and scroll tests for picker, draft, confirmation, sheet and route order.
 - [x] 5 · NAV-04/05. See session and budget browser tests plus session-state and write-feedback tests for restoration, repeat taps and erasure.
 - [x] 6 · LIFE-01–04. See draft, entry-sheet and reminder-popup tests in Denver and Kolkata plus resume and simulated Sheets browser tests. Physical iOS suspension remains unverified.
+- [x] More alert times · v0.54.18 · Reminders at 9 AM, 10 AM and 8 PM; evening check at 9, 9:30 and 9:50 PM.
+- [x] Evening check · v0.54.17 · A 9 PM iPhone reminder to add the day's transactions, skipped once anything is recorded that day.
 - [x] Audit · v0.54.16 · Activity spending matches Analytics, no page taller than the screen, reminders for every currency, checked restored settings, one Looks like a bill list, restyled iPhone reminders panel.
 - [x] Duplicates · v0.54.15 · A possible double charge can be marked Both are real and isn't flagged again.
 - [x] Matching · v0.54.13 · The app asks on Home instead of silently matching a recurring bill to a recorded payment or treating payments made by hand as bills.
