@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLedger } from './ledger';
 import { anyBusy, anyDirty } from './modalLayer';
-import { OLD_WORKER_MAX, pushTimes } from '@/domain/pushSchedule';
+import { OLD_WORKER_DAYS, OLD_WORKER_MAX, pushTimes } from '@/domain/pushSchedule';
 import config from './push-config.json';
 import { BellRing } from 'lucide-react';
 import { Card, Field, IconTile, Switch } from '@/components/ui';
@@ -29,8 +29,11 @@ async function update(key: string, subscription?: PushSubscription, times?: numb
     body: subscription ? JSON.stringify({ subscription: subscription.toJSON(), times, revision }) : undefined,
     redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000),
   });
-  // A worker deployed before 0.54.18 refuses more than seven alerts: send it the earliest seven.
-  if (result.status === 400 && subscription && times && times.length > OLD_WORKER_MAX) return update(key, subscription, times.slice(0, OLD_WORKER_MAX));
+  // An older worker refuses more than seven alerts or any past a week: send it what it takes.
+  if (result.status === 400 && subscription && times) {
+    const old = times.filter(t => t <= Date.now() + OLD_WORKER_DAYS * 86_400_000).slice(0, OLD_WORKER_MAX);
+    if (old.length < times.length) return update(key, subscription, old);
+  }
   if (!result.ok) throw new Error('Schedule unavailable');
 }
 
@@ -150,7 +153,7 @@ export function PushControls() {
       <div className="mt-2 border-t border-line pt-1">
         <Switch label="Evening check at 9, 9:30 and 9:50 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
       </div>
-      <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Turning it on here replaces any other phone. Open the app online about once a week so the times stay current.</p>
+      <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Turning it on here replaces any other phone. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
       {!active && (
         <div className="mt-3">
           <Field label="Private activation key" htmlFor="push-key">

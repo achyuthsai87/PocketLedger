@@ -48,7 +48,12 @@ test('personal schedule, cancellation, stale updates and overlapping dispatch', 
   await Promise.all([deliver(env,due,send),deliver(env,due,send)]);
   await deliver(env,due+300000,send);
   assert.equal(sent,1);
-  await deliver(env,now+8*86400000,send);
+  const month = Array.from({length: 200}, (_, i) => now + 60000 + i * 4 * 3600000); // 200 alerts over 34 days
+  assert.equal(await put(now+3,month),204);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM alerts').get().n,200);
+  assert.equal(await put(now+4,[now + 37*86400000]),400);
+  assert.equal(await put(now+5,Array.from({length: 251}, (_, i) => now + 60000 + i)),400);
+  await deliver(env,now+37*86400000,send);
   assert.equal(db.prepare('SELECT count(*) AS n FROM device').get().n,0);
   db.close();
 });

@@ -32,17 +32,19 @@ export async function sync(request, env) {
   const now = Date.now();
   const { subscription, times, revision } = data ?? {};
   if (!validSubscription(subscription) || !Number.isSafeInteger(revision) || Math.abs(revision - now) > 300000 ||
-      !Array.isArray(times) || times.length > 40 ||
-      times.some(t => !Number.isSafeInteger(t) || t < now || t > now + 7 * day)) return reply(400);
+      !Array.isArray(times) || times.length > 250 ||
+      times.some(t => !Number.isSafeInteger(t) || t < now || t > now + 36 * day)) return reply(400);
   const { endpoint, keys } = subscription;
   const sub = JSON.stringify({ endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } });
   const result = await db.batch([
     db.prepare(`INSERT INTO device(id,owner,subscription,revision,expires) VALUES(1,'personal',?,?,?)
       ON CONFLICT(id) DO UPDATE SET subscription=excluded.subscription,revision=excluded.revision,expires=excluded.expires
-      WHERE device.revision < excluded.revision`).bind(sub, revision, now + 7 * day),
+      WHERE device.revision < excluded.revision`).bind(sub, revision, now + 36 * day),
     db.prepare('DELETE FROM alerts WHERE revision < ?').bind(revision),
-    ...times.map(t => db.prepare(`INSERT OR IGNORE INTO alerts(due,revision)
-      SELECT ?,revision FROM device WHERE revision=? AND last_sent < ?`).bind(t, revision, t)),
+    // One statement for every time, so a long schedule stays within D1's per-request query limit.
+    db.prepare(`INSERT OR IGNORE INTO alerts(due,revision)
+      SELECT j.value, d.revision FROM json_each(?) j JOIN device d ON d.revision=? AND d.last_sent < j.value`)
+      .bind(JSON.stringify(times), revision),
   ]);
   return reply(result[0].meta.changes ? 204 : 409);
 }
