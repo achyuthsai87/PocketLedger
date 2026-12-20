@@ -5,27 +5,19 @@ import { Card } from '@/components/ui';
 import { getDb } from '@/data/db';
 import { linkOccurrence, rejectMatch } from '@/data/recurring';
 import { billMatches } from '@/domain/billQuestions';
-import { BillSuggestionItem, MoreSuggestionsLink, useBillSuggestions } from '@/features/recurring/BillSuggestions';
 
-/**
- * Questions the app asks instead of guessing: is a payment you recorded one of your bills, and should a
- * payment you make by hand each month become one. Until you answer, both are counted (the safe side).
- */
+/** Match recorded payments that may already cover scheduled bills. */
 export function CheckTheseCard() {
   const L = useLedger();
   const fmt = useFmt();
   const action = useAction();
   const matches = useMemo(() => billMatches(L.state, L.recurring, L.today), [L.state, L.recurring, L.today]);
-  const suggestions = useBillSuggestions();
-  if (!matches.length && !suggestions.length) return null;
-  // Matches change what Safe to spend holds back, so up to three show. A bill suggestion only shows when
-  // there is no match to answer, and only one: the rest are listed in Bills, so Home stays short.
-  const shown = matches.length ? 0 : 1;
+  if (!matches.length) return null;
   const db = getDb();
   const currencyOf = (accountId: string) => L.state.accounts.find((a) => a.id === accountId)?.currencyCode ?? L.base;
 
   return (
-    <Card title="Check these">
+    <Card title="Check bill payments">
       <ul className="divide-y divide-line">
         {matches.slice(0, 3).map((m) => {
           const money = fmt.money(m.amountMinor, currencyOf(m.rule.accountId));
@@ -41,9 +33,7 @@ export function CheckTheseCard() {
             </li>
           );
         })}
-        {suggestions.slice(0, shown).map((s) => <BillSuggestionItem key={`s-${s.key}`} s={s} action={action} />)}
       </ul>
-      <MoreSuggestionsLink count={suggestions.length - shown} />
     </Card>
   );
 }

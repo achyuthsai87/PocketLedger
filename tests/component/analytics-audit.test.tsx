@@ -4,10 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { UIProvider } from '@/app/ui';
 import { LedgerProvider } from '@/app/ledger';
+import { saveRule } from '@/data/recurring';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { addDays, todayIn } from '@/domain/dates';
+import { addDays, addMonths, todayIn } from '@/domain/dates';
 import { Analytics } from '@/features/analytics/Analytics';
+import { Home } from '@/features/home/Home';
+import { BillSuggestionsCard } from '@/features/recurring/BillSuggestions';
 import { NameCard } from '@/features/settings/Settings';
 import { Toaster } from '@/components/ui';
 import { CategoryBars } from '@/components/CategoryBars';
@@ -130,4 +133,54 @@ describe('possible double charge', () => {
     expect(await db.entries.filter((e) => e.merchant === 'Cafe' && !e.deletedAt).count()).toBe(2);
     expect((await db.settings.get('app'))!.notDuplicates).toHaveLength(1);
   });
+});
+
+it('keeps suggestions in Bills while preserving Home matches and genuine Insights', async () => {
+  const db = getDb();
+  const accountId = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 500_000, openingDate: '2020-01-01' });
+  for (const offset of [-2, -1, 0]) {
+    await repo.addEntry(db, { type: 'expense', accountId, amountMinor: 1_250, date: addMonths(today, offset), categoryId: 'sys-shopping', merchant: 'Monthly Box' });
+  }
+  const bills = shell(<BillSuggestionsCard />);
+  expect(await screen.findByText(/Monthly Box looks like a monthly bill/)).toBeInTheDocument();
+  bills.unmount();
+
+  await saveRule(db, { name: 'Phone', kind: 'expense', accountId, amountMinor: 400, categoryId: 'sys-utilities', frequency: 'monthly', startDate: today }, { today });
+  await repo.addEntry(db, { type: 'expense', accountId, amountMinor: 400, date: today, categoryId: 'sys-utilities', merchant: 'Phone' });
+  const home = shell(<Home />);
+  expect(await screen.findByRole('button', { name: 'Yes, it’s Phone' })).toBeInTheDocument();
+  expect(screen.queryByText(/Add it to Bills/)).toBeNull();
+  home.unmount();
+
+  shell(<Analytics />);
+  const insights = await screen.findByRole('radio', { name: 'Insights' });
+  expect(insights).toHaveTextContent(/^Insights$/);
+  await userEvent.setup().click(insights);
+  expect(screen.queryByText('Looks like a bill')).toBeNull();
+
+  // A real duplicate still adds exactly one item while the bill suggestion is pending.
+  for (let i = 0; i < 2; i++) {
+    await repo.addEntry(db, { type: 'expense', accountId, amountMinor: 500, date: today, categoryId: 'sys-dining', merchant: 'Cafe' });
+  }
+  await screen.findByText('Cafe: $5.00 twice.');
+  expect(screen.getByRole('radio', { name: 'Insights' })).toHaveTextContent(/^Insights1$/);
+});
+
+it('keeps the shorter cash flow summary specific to Month', async () => {
+  const user = userEvent.setup();
+  const db = getDb();
+  const accountId = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 0, openingDate: '2020-01-01' });
+  await repo.addEntry(db, { type: 'income', accountId, amountMinor: 10_000, date: today, categoryId: 'sys-salary' });
+  await repo.addEntry(db, { type: 'expense', accountId, amountMinor: 3_500, date: today, categoryId: 'sys-shopping' });
+  shell(<Analytics />);
+  const hero = () => screen.getByRole('region', { name: /you kept \$65/ });
+  await screen.findByText('Monthly report');
+  expect(hero()).not.toHaveTextContent(/Net cash flow|Savings rate|Income exceeded spending/);
+  for (const name of ['Day', 'Week', 'Year', 'Custom']) {
+    await user.click(screen.getByRole('button', { name: /Change period/ }));
+    await user.click(screen.getByRole('radio', { name }));
+    expect(hero()).toHaveTextContent('Net cash flow');
+    expect(hero()).toHaveTextContent('Savings rate');
+    expect(hero()).toHaveTextContent('Income exceeded spending by $65.00');
+  }
 });

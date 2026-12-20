@@ -9,8 +9,7 @@ import { safeToSpend } from '@/domain/safeToSpend';
 import { periodContaining } from '@/domain/dates';
 import { spendingInsights } from '@/domain/spendingInsights';
 import { useSafeToSpendInput } from './SafeToSpendCard';
-import { billLikeIds } from '@/domain/billQuestions';
-import { useBillSuggestions } from '@/features/recurring/BillSuggestions';
+import { useBillLikeIds } from '@/features/recurring/BillSuggestions';
 
 const TONE: Record<PriorityKind, 'bad' | 'warn' | 'neutral'> = { overdue: 'bad', short: 'bad', due_soon: 'warn', budget_over: 'bad', budget_projected: 'warn', budget_near: 'warn', goal_behind: 'neutral', spending_up: 'neutral' };
 const WORD: Record<PriorityKind, string> = { overdue: 'Overdue', short: 'Short', due_soon: 'Soon', budget_over: 'Over', budget_projected: 'On pace to exceed', budget_near: 'Near limit', goal_behind: 'Behind', spending_up: 'Up' };
@@ -20,7 +19,7 @@ export function PrioritiesCard() {
   const L = useLedger();
   const fmt = useFmt();
   const input = useSafeToSpendInput();
-  const suggestions = useBillSuggestions();
+  const billIds = useBillLikeIds();
   const list = useMemo(() => {
     const safe = safeToSpend(input);
     const budgets = L.plans.budgets
@@ -33,10 +32,10 @@ export function PrioritiesCard() {
     return priorities({
       today: L.today, currency: L.base, safe, budgets, projection: { state: L.state, recurring: L.recurring }, contributedThisMonth, leadDays: L.settings.reminderLeadDays,
       goals: L.plans.goals.map((g) => goalProgress(g, L.plans.contributions, L.today)),
-      insights: spendingInsights(L.state, L.plans.budgets, L.today, L.base, L.prefs, billLikeIds(L.recurring, suggestions)).insights,
+      insights: spendingInsights(L.state, L.plans.budgets, L.today, L.base, L.prefs, billIds).insights,
       money: (n, c) => fmt.money(n, c), categoryName: (id) => L.categoriesById.get(id)?.name ?? 'Category',
     });
-  }, [L, fmt, input, suggestions]);
+  }, [L, fmt, input, billIds]);
   if (!list.length) return null;
   return (
     <Card title="Needs attention">
