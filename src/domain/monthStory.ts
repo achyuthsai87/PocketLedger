@@ -1,11 +1,10 @@
 import { addDays, dayOfWeek, diffDays, inPeriod, lastMonths, type ISODate, type Period, type PeriodPrefs } from './dates';
 import { expenseCharges, type Charge } from './purchases';
-import { cashFlowSeries, type CategoryAmount, type PeriodSummary, type ReportState } from './reports';
+import { cashFlowSeries, periodSummary, reportContext, type CategoryAmount, type PeriodSummary, type ReportState } from './reports';
 import type { LedgerState } from './types';
 
-// Stories for the Analytics overview. Every figure is posted spending in one
-// currency, from purchases net of refunds linked to them (dated on the
-// purchase). Averages are rounded to the nearest minor unit.
+// Stories for the Analytics overview. Daily totals follow reporting dates. Purchase
+// records net linked refunds against the original purchase. Averages are rounded to the nearest minor unit.
 
 type Books = Pick<LedgerState, 'categories' | 'entries' | 'postings'>;
 
@@ -103,13 +102,12 @@ export interface PeriodRecords {
  * biggest day or hold the largest purchase. Day counts (average, no-spend days) use only finished
  * days: a day with nothing spent yet isn't a no-spend day until it's over.
  */
-export function periodRecords(state: Books, currency: string, period: Period, today: ISODate): PeriodRecords {
+export function periodRecords(state: ReportState, currency: string, period: Period, today: ISODate): PeriodRecords {
   const through = period.end > today ? { ...period, end: today } : period;
-  const daily = new Map<ISODate, number>();
+  const ctx = reportContext(state);
   let largest: Charge | null = null;
   for (const c of expenseCharges(state, currency, through.end)) {
     if (!inPeriod(c.date, through) || c.netMinor <= 0) continue;
-    daily.set(c.date, (daily.get(c.date) ?? 0) + c.netMinor);
     if (!largest || c.netMinor > largest.netMinor) largest = c;
   }
   let biggestDay: PeriodRecords['biggestDay'] = null;
@@ -117,12 +115,12 @@ export function periodRecords(state: Books, currency: string, period: Period, to
   let total = 0;
   const noSpendDays: ISODate[] = [];
   for (let d = through.start; d <= through.end; d = addDays(d, 1)) {
-    const amount = daily.get(d) ?? 0;
-    if (amount && (!biggestDay || amount > biggestDay.amountMinor)) biggestDay = { date: d, amountMinor: amount };
+    const { spending: amount, grossSpending } = periodSummary(state, { ...through, start: d, end: d }, currency, ctx);
+    if (amount > 0 && (!biggestDay || amount > biggestDay.amountMinor)) biggestDay = { date: d, amountMinor: amount };
     if (d >= today) continue;
     days++;
     total += amount;
-    if (!amount) noSpendDays.push(d);
+    if (!grossSpending) noSpendDays.push(d);
   }
   return { days, biggestDay, averageDayMinor: days > 0 ? round(total / days) : null, noSpendDays, largest };
 }

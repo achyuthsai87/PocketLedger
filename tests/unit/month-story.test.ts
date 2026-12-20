@@ -90,6 +90,26 @@ describe('regulars and records', () => {
     expect(r.largest?.merchant).toBe('Big');
   });
 
+  it('counts payment interest and fees as spending, excluding principal and keeping purchases separate', () => {
+    const { b, accountId } = book();
+    const card = b.account('Visa', 'credit_card', -50_000);
+    b.transfer({ fromAccountId: accountId, toAccountId: card.id, amountMinor: 10_000, interestMinor: 500, feeMinor: 100, date: '2026-12-02' });
+    const r = periodRecords(b.state, 'USD', customPeriod('2026-12-01', '2026-12-02'), today);
+    expect(r.averageDayMinor).toBe(300);
+    expect(r.biggestDay).toEqual({ date: '2026-12-02', amountMinor: 600 });
+    expect(r.noSpendDays).toEqual(['2026-12-01']);
+    expect(r.largest).toBeNull();
+  });
+
+  it('deducts a refund in the period it posts even for an earlier purchase', () => {
+    const { b, accountId, buy } = book();
+    const purchase = buy('2026-11-30', 800);
+    buy('2026-12-01', 1_000);
+    b.entry({ type: 'refund', accountId, categoryId: 'sys-shopping', amountMinor: 400, date: '2026-12-02', refundOfId: purchase.id });
+    const r = periodRecords(b.state, 'USD', customPeriod('2026-12-01', '2026-12-02'), today);
+    expect(r.averageDayMinor).toBe(300);
+  });
+
   it('counts only finished days: today is not a no-spend day and does not lower the average', () => {
     const { b, buy } = book();
     buy('2026-12-01', 1_000); buy('2026-12-03', 2_000);
