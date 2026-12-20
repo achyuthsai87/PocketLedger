@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createECDH, randomBytes } from 'node:crypto';
-import { sync, deliver, MAX_DEVICES, MAX_NEW_PER_DAY } from './worker.mjs';
+import { sync, deliver, inviteAccepted, MAX_DEVICES, MAX_NEW_PER_DAY, MAX_BAD_INVITES_PER_DAY } from './worker.mjs';
 
 const day = 86400000;
 function pair() {
@@ -20,7 +20,7 @@ function setup() {
     batch: statements => statements.map(s => s.run()),
   };
   const keys = pair();
-  return { db, env: { DB, PUBLIC_KEY: keys.publicKey, PRIVATE_KEY: keys.privateKey } };
+  return { db, env: { DB, PUBLIC_KEY: keys.publicKey, PRIVATE_KEY: keys.privateKey, INVITE_CODES: 'family-7Q2K-9XMB, short, friend-H8CW-1NPV' } };
 }
 const phone = () => ({
   token: randomBytes(32).toString('base64url'),
@@ -29,7 +29,7 @@ const phone = () => ({
 });
 const call = async (env, p, method, body, path = '/v2/schedule') => (await sync(new Request('https://example.org' + path, {
   method, headers: { Origin: 'https://achyuthsai87.github.io', Authorization: 'Bearer ' + p.token },
-  body: body && JSON.stringify({ ...body, subscription: body.subscription ?? p.subscription }),
+  body: body && JSON.stringify({ invite: 'FAMILY 7q2k 9xmb', ...body, subscription: body.subscription ?? p.subscription }),
 }), env)).status;
 const count = (db, table, where = '1') => db.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${where}`).get().n;
 
@@ -89,4 +89,39 @@ test('long schedules, limits, a reinstalled phone, turning off and expiry', asyn
   await deliver(env, now + 37 * day, () => assert.fail());
   assert.equal(count(db, 'devices'), 0);
   db.close();
+});
+
+test('a new phone needs an invite code; phones already in keep working without one', async () => {
+  const { db, env } = setup();
+  const now = Date.now();
+  const a = phone(), b = phone();
+  const res = await sync(new Request('https://example.org/v2/schedule', { method: 'PUT',
+    headers: { Origin: 'https://achyuthsai87.github.io', Authorization: 'Bearer ' + a.token },
+    body: JSON.stringify({ subscription: a.subscription, revision: now, times: [] }) }), env);
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { error: 'invite' });
+  assert.equal(await call(env, a, 'PUT', { revision: now, times: [], invite: 'not-a-code-at-all' }), 403);
+  assert.equal(await call(env, a, 'PUT', { revision: now, times: [], invite: 'short' }), 403, 'codes under 12 characters are never accepted');
+  assert.equal(count(db, 'devices'), 0);
+  assert.equal(await call(env, a, 'PUT', { revision: now, times: [], invite: 'friend-h8cw-1npv' }), 204);
+  // Already in: later refreshes need no code, even after the codes change.
+  env.INVITE_CODES = 'new-code-AAAA-BBBB';
+  assert.equal(await call(env, a, 'PUT', { revision: now + 1, times: [], invite: undefined }), 204);
+  assert.equal(await call(env, b, 'PUT', { revision: now, times: [] }), 403, 'an old code stops working for new phones');
+  // With no codes set, nobody new can join.
+  delete env.INVITE_CODES;
+  assert.equal(await call(env, b, 'PUT', { revision: now, times: [], invite: 'new-code-AAAA-BBBB' }), 403);
+});
+
+test('too many wrong codes in a day stop new phones until the next day', async () => {
+  const { env } = setup();
+  const now = Date.now();
+  for (let i = 0; i < MAX_BAD_INVITES_PER_DAY; i++) assert.equal(await call(env, phone(), 'PUT', { revision: now, times: [], invite: 'guess-number-' + i }), 403);
+  assert.equal(await call(env, phone(), 'PUT', { revision: now, times: [] }), 429, 'even the right code waits for tomorrow');
+});
+
+test('invite codes ignore case, spaces and dashes', async () => {
+  assert.equal(await inviteAccepted('family 7q2k 9xmb', 'FAMILY-7Q2K-9XMB'), true);
+  assert.equal(await inviteAccepted('FAMILY-7Q2K-9XM', 'FAMILY-7Q2K-9XMB'), false);
+  assert.equal(await inviteAccepted('', ''), false);
 });

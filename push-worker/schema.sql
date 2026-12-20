@@ -16,3 +16,8 @@ CREATE TABLE IF NOT EXISTS device_alerts (
   attempts INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (device, due)
 );
+-- Wrong invite codes per UTC day; past days are dropped.
+CREATE TABLE IF NOT EXISTS invite_failures (
+  day INTEGER PRIMARY KEY,
+  n INTEGER NOT NULL
+);

@@ -59,7 +59,7 @@ function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: str
             {risky.length === 1 ? `${risky[0]} is` : `${risky.slice(0, -1).join(', ')} and ${risky[risky.length - 1]} are`} expected to end over the limit at the usual pace.
           </p>
         )}
-        <p className="mt-3 text-[12px] text-hero-muted">{totals.overall ? '' : 'Your category budgets added up. '}The dark mark shows how far through the month you are: spending below it is ahead of an even pace.</p>
+        <p className="mt-3 text-[12px] text-hero-muted">{totals.overall ? '' : 'Your category budgets added up. '}The upright mark shows how far through the month you are: a bar that stops short of it is spending slower than an even pace.</p>
       </div>
     </section>
   );

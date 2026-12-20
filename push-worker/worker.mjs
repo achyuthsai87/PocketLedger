@@ -2,9 +2,17 @@ import { buildPushPayload } from '@block65/webcrypto-web-push';
 
 const origin = 'https://achyuthsai87.github.io';
 const day = 86400000;
-/** A small private group: at most this many phones, and this many new ones a day, so strangers can't fill it. */
+/**
+ * A small private group. A new phone must bring one of the invite codes in the INVITE_CODES secret
+ * (set from the GitHub secret PUSH_INVITE_CODES); with none set, no new phone can join. Phones already
+ * in the group keep working without one. On top of that: at most this many phones, this many new ones a
+ * day, and this many wrong codes a day before new phones are refused until the next day (UTC).
+ */
 export const MAX_DEVICES = 20;
 export const MAX_NEW_PER_DAY = 5;
+export const MAX_BAD_INVITES_PER_DAY = 30;
+/** Codes are read ignoring case, spaces and dashes; shorter ones are ignored, so a guessable code can't be set. */
+export const MIN_INVITE_LENGTH = 12;
 const MAX_TIMES = 250;
 const HORIZON = 36 * day;
 const headers = {
@@ -14,6 +22,29 @@ const headers = {
   'Cache-Control': 'no-store',
 };
 const reply = status => new Response(null, { status, headers });
+// The app shows an invite code field when it gets this.
+const needInvite = () => new Response(JSON.stringify({ error: 'invite' }), { status: 403, headers: { ...headers, 'Content-Type': 'application/json' } });
+
+const normalInvite = code => String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+async function sha256(text) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+/** True when `code` is one of the configured invite codes. Compares hashes, every one, so timing says nothing. */
+export async function inviteAccepted(code, configured) {
+  const given = normalInvite(code);
+  if (given.length < MIN_INVITE_LENGTH || given.length > 128) return false;
+  const want = await sha256(given);
+  let ok = false;
+  for (const c of String(configured ?? '').split(/[,\n]/).map(normalInvite)) {
+    if (c.length < MIN_INVITE_LENGTH) continue;
+    const have = await sha256(c);
+    let diff = 0;
+    for (let i = 0; i < have.length; i++) diff |= have.charCodeAt(i) ^ want.charCodeAt(i);
+    if (!diff) ok = true;
+  }
+  return ok;
+}
 
 export function validSubscription(sub) {
   return /^https:\/\/web\.push\.apple\.com\/[A-Za-z0-9_=-]{10,2048}$/.test(sub?.endpoint) &&
@@ -27,6 +58,7 @@ const schema = [
     revision INTEGER NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, last_sent INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS device_alerts (device TEXT NOT NULL, due INTEGER NOT NULL, revision INTEGER NOT NULL,
     locked_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (device, due))`,
+  'CREATE TABLE IF NOT EXISTS invite_failures (day INTEGER PRIMARY KEY, n INTEGER NOT NULL)',
   'DROP TABLE IF EXISTS alerts',
   'DROP TABLE IF EXISTS device',
 ];
@@ -40,8 +72,7 @@ function init(db) {
 async function deviceId(request) {
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('Authorization') ?? '')?.[1];
   if (!token) return null;
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+  return sha256(token);
 }
 
 export async function sync(request, env) {
@@ -61,11 +92,22 @@ export async function sync(request, env) {
   let data;
   try { data = JSON.parse(raw); } catch { return reply(400); }
   const now = Date.now();
-  const { subscription, times, revision } = data ?? {};
+  const { subscription, times, revision, invite } = data ?? {};
   if (!validSubscription(subscription) || !Number.isSafeInteger(revision) || Math.abs(revision - now) > 300000 ||
       !Array.isArray(times) || times.length > MAX_TIMES ||
       times.some(t => !Number.isSafeInteger(t) || t < now || t > now + HORIZON)) return reply(400);
-  if (!await db.prepare('SELECT 1 AS x FROM devices WHERE id=?').bind(id).first()) {
+  if (!await db.prepare('SELECT 1 AS x FROM devices WHERE id=? AND expires > ?').bind(id, now).first()) {
+    // A new phone (or one away for more than 36 days) needs an invite code.
+    const today = Math.floor(now / day);
+    const bad = await db.prepare('SELECT n FROM invite_failures WHERE day=?').bind(today).first();
+    if ((bad?.n ?? 0) >= MAX_BAD_INVITES_PER_DAY) return reply(429);
+    if (!await inviteAccepted(invite, env.INVITE_CODES)) {
+      if (invite !== undefined && invite !== null && invite !== '') {
+        await db.batch([db.prepare('DELETE FROM invite_failures WHERE day < ?').bind(today),
+          db.prepare('INSERT INTO invite_failures(day,n) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET n=n+1').bind(today)]);
+      }
+      return needInvite();
+    }
     const count = await db.prepare('SELECT count(*) AS n, coalesce(sum(created > ?), 0) AS recent FROM devices WHERE expires > ?').bind(now - day, now).first();
     if (count.n >= MAX_DEVICES || count.recent >= MAX_NEW_PER_DAY) return reply(429);
   }
