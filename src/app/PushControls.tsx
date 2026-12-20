@@ -36,14 +36,20 @@ function report(value: string) {
 }
 let revision = 0;
 class Full extends Error {}
-async function update(token: string, subscription?: PushSubscription, times?: number[]): Promise<void> {
+/** The reminder service takes new phones only with an invite code from the app's owner. */
+class NeedInvite extends Error {}
+async function asksForInvite(result: Response) {
+  try { return (await result.clone().json() as { error?: string })?.error === 'invite'; } catch { return false; }
+}
+async function update(token: string, subscription?: PushSubscription, times?: number[], invite?: string): Promise<void> {
   revision = Math.max(Date.now(), revision + 1);
   const result = await fetch(config.origin + '/v2/schedule', {
     method: subscription ? 'PUT' : 'DELETE',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: subscription ? JSON.stringify({ subscription: subscription.toJSON(), times, revision }) : undefined,
+    body: subscription ? JSON.stringify({ subscription: subscription.toJSON(), times, revision, ...(invite ? { invite } : {}) }) : undefined,
     redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000),
   });
+  if (result.status === 403 && await asksForInvite(result)) throw new NeedInvite();
   // A worker not yet updated knows only the single-phone path.
   const legacy = read(legacyStorage);
   if (result.status === 403 && legacy) return updateLegacy(legacy, subscription, times);
@@ -124,8 +130,10 @@ export function usePaymentPush() {
         await update(key, sub, times);
         lastSent = sent;
         if (!cancelled) report('Schedule updated.');
-      } catch {
-        if (!cancelled) report('Couldn’t refresh. Earlier alerts may still arrive. Reopen online.');
+      } catch (error) {
+        if (!cancelled) report(error instanceof NeedInvite
+          ? 'This iPhone wasn’t opened for over a month, so reminders stopped. Turn them off, then on again with an invite code.'
+          : 'Couldn’t refresh. Earlier alerts may still arrive. Reopen online.');
       }
     }
     const timer = setTimeout(refresh, 500);
@@ -140,6 +148,8 @@ export function PushControls() {
   const [active, setActive] = useState(() => !!deviceKey());
   const [busy, setBusy] = useState(false);
   const [nightly, setNightly] = useState(nightlyOn);
+  // Shown once the service asks for an invite code (a new phone, or one away for over a month).
+  const [invite, setInvite] = useState<string | null>(null);
   function changeNightly(on: boolean) {
     try { localStorage.setItem(nightlyKey, on ? 'on' : 'off'); } catch { /* stays as it was */ }
     setNightly(on);
@@ -189,16 +199,22 @@ export function PushControls() {
         if (!sub) throw new Error();
         const times = schedule(L);
         const token = read(storage) || newToken();
-        await update(token, sub, times);
+        await update(token, sub, times, invite?.trim() || undefined);
         localStorage.setItem(storage, token);
+        setInvite(null);
         lastSent = JSON.stringify([token, sub.endpoint, times]);
         setActive(true);
         report('Schedule updated.');
       }
     } catch (error) {
       await created?.unsubscribe().catch(() => false);
+      if (!active && error instanceof NeedInvite) {
+        report(invite?.trim() ? 'That invite code didn’t work. Check it with the person who gave it to you.' : 'Enter the invite code you were given, then tap Turn on again.');
+        setInvite(invite ?? '');
+        return;
+      }
       report(active ? 'Couldn’t finish turning off. Retry online.' : error instanceof Full
-        ? 'Reminders are full for today. Try again tomorrow.' : 'Couldn’t turn on. Check your connection and try again.');
+        ? 'Reminders can’t take new phones right now. Try again tomorrow.' : 'Couldn’t turn on. Check your connection and try again.');
     } finally { setBusy(false); }
   }
   return (
@@ -214,7 +230,14 @@ export function PushControls() {
         <Switch label="Evening check at 9, 9:30 and 9:50 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
       </div>
       <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Each iPhone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
-      <button type="button" className={`btn ${active ? '' : 'btn-primary'} mt-3 min-h-11 w-full`} disabled={busy}
+      {!active && invite !== null && (
+        <label className="mt-3 block">
+          <span className="text-[15px] font-semibold">Invite code</span>
+          <input className="input mt-1" value={invite} onChange={(e) => setInvite(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={128} />
+          <span className="muted mt-1 block text-[13px]">Only people the app’s owner invites can turn on iPhone reminders.</span>
+        </label>
+      )}
+      <button type="button" className={`btn ${active ? '' : 'btn-primary'} mt-3 min-h-11 w-full`} disabled={busy || (!active && invite !== null && !invite.trim())}
         onClick={toggle}>{busy ? 'Updating…' : active ? 'Turn off iPhone reminders' : 'Turn on iPhone reminders'}</button>
       {message && <p role="status" className="muted mt-2 text-[15px]">{message}</p>}
     </Card>
