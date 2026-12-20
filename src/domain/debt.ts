@@ -75,26 +75,37 @@ export interface DebtPayment {
   fromAccountId: string;
 }
 
-function paymentTo(accountId: string, entry: JournalEntry, lines: readonly Posting[]): DebtPayment | null {
-  if (entry.kind !== 'transfer') return null;
-  const t = transferParts(lines);
-  if (!t || t.destination.ledgerId !== accountId) return null;
-  return { entry, amountMinor: t.toAmountMinor, currencyCode: t.destination.currencyCode, interestMinor: t.interestMinor, feeMinor: t.feeMinor, fromAccountId: t.source.ledgerId };
-}
-
 const newestFirst = (a: DebtPayment, b: DebtPayment) =>
   a.entry.date < b.entry.date ? 1 : a.entry.date > b.entry.date ? -1 : b.entry.createdAt.localeCompare(a.entry.createdAt);
 
+/**
+ * Payments into each account (posted or pending), newest first, indexed once per
+ * ledger. The app never edits its entry and line arrays in place (each change
+ * reads new ones), so the index is reused until either array is replaced or grows.
+ */
+const paymentIndex = new WeakMap<readonly JournalEntry[], { postings: readonly Posting[]; entryCount: number; lineCount: number; byAccount: Map<string, DebtPayment[]> }>();
+function paymentsByAccount(state: Books): Map<string, DebtPayment[]> {
+  const hit = paymentIndex.get(state.entries);
+  if (hit && hit.postings === state.postings && hit.entryCount === state.entries.length && hit.lineCount === state.postings.length) return hit.byAccount;
+  const lines = linesByEntry(state.postings);
+  const byAccount = new Map<string, DebtPayment[]>();
+  for (const e of state.entries) {
+    if (!isLive(e) || e.kind !== 'transfer') continue;
+    const t = transferParts(lines.get(e.id) ?? []);
+    if (!t) continue;
+    const p: DebtPayment = { entry: e, amountMinor: t.toAmountMinor, currencyCode: t.destination.currencyCode, interestMinor: t.interestMinor, feeMinor: t.feeMinor, fromAccountId: t.source.ledgerId };
+    const list = byAccount.get(t.destination.ledgerId);
+    if (list) list.push(p);
+    else byAccount.set(t.destination.ledgerId, [p]);
+  }
+  for (const list of byAccount.values()) list.sort(newestFirst);
+  paymentIndex.set(state.entries, { postings: state.postings, entryCount: state.entries.length, lineCount: state.postings.length, byAccount });
+  return byAccount;
+}
+
 /** Payments into a debt (posted or pending), newest first. */
 export function paymentsToDebt(accountId: string, state: Books): DebtPayment[] {
-  const lines = linesByEntry(state.postings);
-  const out: DebtPayment[] = [];
-  for (const e of state.entries) {
-    if (!isLive(e)) continue;
-    const p = paymentTo(accountId, e, lines.get(e.id) ?? []);
-    if (p) out.push(p);
-  }
-  return out.sort(newestFirst);
+  return [...(paymentsByAccount(state).get(accountId) ?? [])];
 }
 
 /* ------------------------------------------------------------------ */
@@ -130,11 +141,9 @@ export interface StatementProgress {
  * its date, and once a newer bill closes, an unpaid older one is carried into it
  * (the newer balance already includes it), so it is never owed twice. Without the
  * card's statements, only payments linked to this one count. A zero card balance
- * alone never marks a statement paid. Pass `lines` (from linesByEntry) when
- * checking many statements, to index them once.
+ * alone never marks a statement paid. Payments are indexed once per ledger.
  */
-export function statementProgress(st: CardStatement, state: Books & { statements?: readonly CardStatement[] }, today: ISODate, leadDays: number, lines: Map<string, Posting[]> = linesByEntry(state.postings)): StatementProgress {
-  const payments: DebtPayment[] = [];
+export function statementProgress(st: CardStatement, state: Books & { statements?: readonly CardStatement[] }, today: ISODate, leadDays: number): StatementProgress {
   const cardStatements = state.statements?.filter((s) => s.accountId === st.accountId) ?? [];
   const nextClose = cardStatements.reduce<ISODate | null>((m, s) => (s.statementDate > st.statementDate && (!m || s.statementDate < m) ? s.statementDate : m), null);
   // As issuers count it: a statement's balance includes everything through its closing day, so payments
@@ -143,12 +152,7 @@ export function statementProgress(st: CardStatement, state: Books & { statements
   const pays = (e: JournalEntry) => (state.statements
     ? e.date > st.statementDate && (!nextClose || e.date <= nextClose)
     : e.statementId === st.id);
-  for (const e of state.entries) {
-    if (!isCounted(e) || e.date > today || !pays(e)) continue;
-    const p = paymentTo(st.accountId, e, lines.get(e.id) ?? []);
-    if (p) payments.push(p);
-  }
-  payments.sort(newestFirst);
+  const payments = (paymentsByAccount(state).get(st.accountId) ?? []).filter((p) => isCounted(p.entry) && p.entry.date <= today && pays(p.entry));
   const paid = payments.reduce((a, p) => a + p.amountMinor, 0);
   const paidByDue = payments.filter((p) => p.entry.date <= st.dueDate).reduce((a, p) => a + p.amountMinor, 0);
   const remaining = Math.max(st.statementBalanceMinor - paid, 0);
@@ -195,12 +199,12 @@ export function chargesForDebt(account: Account, state: Pick<LedgerState, 'entri
         if (key === 'interest') interest += l.amountMinor;
         else if (key === 'fees') fees += l.amountMinor;
       }
-    } else if (e.kind === 'transfer') {
-      const p = paymentTo(account.id, e, ls);
-      if (!p) continue;
-      interest += p.interestMinor;
-      fees += p.feeMinor;
     }
+  }
+  for (const p of paymentsByAccount(state).get(account.id) ?? []) {
+    if (!isCounted(p.entry) || (period && !inPeriod(p.entry.date, period))) continue;
+    interest += p.interestMinor;
+    fees += p.feeMinor;
   }
   return { interestMinor: interest, feesMinor: fees };
 }
@@ -319,13 +323,13 @@ const PERIODS_PER_YEAR: Record<PaymentFrequency, number> = { weekly: 52, biweekl
 export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'statements'>, today: ISODate, leadDays: number, horizonDays = 45): UpcomingPayment[] {
   const out: UpcomingPayment[] = [];
   const horizon = addDays(today, horizonDays);
-  const lines = linesByEntry(state.postings);
   const balances = balancesByAccount(state, { asOf: today });
   for (const a of state.accounts) {
     if (a.isArchived || !ACCOUNT_TYPES[a.accountType].liability) continue;
     const d = a.debt ?? {};
+    const payments = paymentsByAccount(state).get(a.id) ?? [];
     if (a.accountType === 'credit_card') {
-      const progress = statementsFor(a.id, state.statements).map((s) => statementProgress(s, state, today, leadDays, lines));
+      const progress = statementsFor(a.id, state.statements).map((s) => statementProgress(s, state, today, leadDays));
       const open = progress.filter((p) => p.status !== 'paid' && p.status !== 'carried' && !(p.daysUntilDue < 0 && p.remainingMinimumMinor === 0));
       for (const p of open) {
         if (p.statement.dueDate > horizon) continue;
@@ -344,10 +348,10 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
         // A transfer explicitly applied to a statement belongs only to that statement.
         const since = addMonths(due, -1, d.paymentDueDay);
         let paidSince = 0;
-        for (const e of state.entries) {
+        for (const pay of payments) {
+          const e = pay.entry;
           if (!isCounted(e) || e.statementId || e.date <= since || e.date > today) continue;
-          const pay = paymentTo(a.id, e, lines.get(e.id) ?? []);
-          if (pay) paidSince += pay.amountMinor;
+          paidSince += pay.amountMinor;
         }
         const usual = cardMinimum(d, owed + paidSince);
         const minLeft = usual !== null ? Math.min(Math.max(usual - paidSince, 0), owed) : null;
@@ -360,10 +364,9 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
       const installment = d.minimumPaymentMinor && d.minimumPaymentMinor > 0 ? d.minimumPaymentMinor : null;
       let count = 0;
       let totalMinor = 0;
-      for (const e of state.entries) {
+      for (const pay of payments) {
+        const e = pay.entry;
         if (!isCounted(e) || e.date > today || e.date <= windowStart) continue;
-        const pay = paymentTo(a.id, e, lines.get(e.id) ?? []);
-        if (!pay) continue;
         count += 1;
         totalMinor += pay.amountMinor + pay.interestMinor + pay.feeMinor;
       }

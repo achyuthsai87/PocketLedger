@@ -49,7 +49,7 @@ export class Book {
     return entry;
   }
 
-  lines(entryId: string): Posting[] {
+  lines(entryId: string): readonly Posting[] {
     return linesByEntry(this.state.postings).get(entryId) ?? [];
   }
 
@@ -61,6 +61,6 @@ export class Book {
 }
 
 /** Lines as readable [ledger id, signed amount] pairs, debits first. */
-export function readable(lines: Posting[]): [string, number][] {
+export function readable(lines: readonly Posting[]): [string, number][] {
   return [...lines].sort((a, b) => b.amountMinor - a.amountMinor).map((l) => [l.ledgerId, l.amountMinor]);
 }

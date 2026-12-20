@@ -31,19 +31,36 @@ export function isLive(e: JournalEntry): boolean {
   return e.status !== 'void' && !e.deletedAt;
 }
 
-export function entriesById(entries: readonly JournalEntry[]): Map<string, JournalEntry> {
-  return new Map(entries.map((e) => [e.id, e]));
+/**
+ * Lookups are built once per array and reused: the app never edits its entry
+ * and line arrays in place (each change reads new ones). The length check keeps
+ * code that appends to an array, as tests do, correct.
+ */
+function cached<T, V>(cache: WeakMap<readonly T[], { n: number; v: V }>, list: readonly T[], build: () => V): V {
+  const hit = cache.get(list);
+  if (hit && hit.n === list.length) return hit.v;
+  const v = build();
+  cache.set(list, { n: list.length, v });
+  return v;
 }
 
+const byIdCache = new WeakMap<readonly JournalEntry[], { n: number; v: ReadonlyMap<string, JournalEntry> }>();
+export function entriesById(entries: readonly JournalEntry[]): ReadonlyMap<string, JournalEntry> {
+  return cached(byIdCache, entries, () => new Map(entries.map((e) => [e.id, e])));
+}
+
+const linesCache = new WeakMap<readonly Posting[], { n: number; v: ReadonlyMap<string, readonly Posting[]> }>();
 /** Lines grouped by the entry they belong to. */
-export function linesByEntry(postings: readonly Posting[]): Map<string, Posting[]> {
-  const map = new Map<string, Posting[]>();
-  for (const p of postings) {
-    const list = map.get(p.entryId);
-    if (list) list.push(p);
-    else map.set(p.entryId, [p]);
-  }
-  return map;
+export function linesByEntry(postings: readonly Posting[]): ReadonlyMap<string, readonly Posting[]> {
+  return cached(linesCache, postings, () => {
+    const map = new Map<string, Posting[]>();
+    for (const p of postings) {
+      const list = map.get(p.entryId);
+      if (list) list.push(p);
+      else map.set(p.entryId, [p]);
+    }
+    return map;
+  });
 }
 
 /** Sum of lines per currency; every value is zero for a balanced entry. */

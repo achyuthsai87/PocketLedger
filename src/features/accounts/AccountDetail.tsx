@@ -11,7 +11,7 @@ import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { cardMinimum, cardSnapshot, chargesForDebt, utilizationLevel, UTILIZATION_LABEL, paymentsToDebt, statementProgress, statementsFor, STATEMENT_STATUS_LABEL, type StatementStatus } from '@/domain/debt';
 import { periodContaining } from '@/domain/dates';
-import { accountHasEntries, linesByEntry } from '@/domain/journal';
+import { accountHasEntries } from '@/domain/journal';
 import { balanceBreakdown } from '@/domain/ledger';
 import { statementCheck } from '@/domain/reconcile';
 import { holdingsSummary, unitsText } from '@/domain/holdings';
@@ -50,8 +50,7 @@ export function AccountDetail() {
   const br = balanceBreakdown(acc, L.state, { asOf: L.today });
   const isCard = acc.accountType === 'credit_card';
   const snap = isCard ? cardSnapshot(acc, bal, L.today) : null;
-  const lines = isCard ? linesByEntry(L.state.postings) : undefined;
-  const statements = isCard ? statementsFor(acc.id, L.state.statements).map((s) => statementProgress(s, L.state, L.today, L.settings.reminderLeadDays, lines)) : [];
+  const statements = isCard ? statementsFor(acc.id, L.state.statements).map((s) => statementProgress(s, L.state, L.today, L.settings.reminderLeadDays)) : [];
   const latest = statements[0];
   const charges = meta.liability ? chargesForDebt(acc, L.state) : null;
   const chargesYear = meta.liability ? chargesForDebt(acc, L.state, periodContaining('year', L.today)) : null;

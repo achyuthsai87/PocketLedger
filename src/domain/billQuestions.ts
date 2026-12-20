@@ -1,7 +1,7 @@
 import { addDays, addMonths, diffDays, type ISODate } from './dates';
 import { isCounted, isLive, linesByEntry } from './journal';
 import { dueOccurrences, upcomingOccurrences } from './recurring';
-import type { JournalEntry, LedgerState, RecurringRule } from './types';
+import type { JournalEntry, LedgerState, Posting, RecurringRule } from './types';
 
 /**
  * The app never decides on its own that two things are the same payment.
@@ -39,7 +39,7 @@ export interface BillMatch {
 }
 
 /** One simple expense or income: an account line and a category line. */
-function simpleExpense(e: JournalEntry, lines: Map<string, LedgerState['postings']>) {
+function simpleExpense(e: JournalEntry, lines: ReadonlyMap<string, readonly Posting[]>) {
   if (e.kind !== 'expense' && e.kind !== 'income') return null;
   const ps = lines.get(e.id) ?? [];
   const account = ps.find((p) => p.ledgerKind === 'account');
