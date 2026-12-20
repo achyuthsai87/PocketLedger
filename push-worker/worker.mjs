@@ -26,13 +26,13 @@ export async function sync(request, env) {
   }
   if (request.method !== 'PUT') return reply(405);
   const raw = await request.text();
-  if (raw.length > 4096) return reply(413);
+  if (raw.length > 8192) return reply(413);
   let data;
   try { data = JSON.parse(raw); } catch { return reply(400); }
   const now = Date.now();
   const { subscription, times, revision } = data ?? {};
   if (!validSubscription(subscription) || !Number.isSafeInteger(revision) || Math.abs(revision - now) > 300000 ||
-      !Array.isArray(times) || times.length > 7 ||
+      !Array.isArray(times) || times.length > 40 ||
       times.some(t => !Number.isSafeInteger(t) || t < now || t > now + 7 * day)) return reply(400);
   const { endpoint, keys } = subscription;
   const sub = JSON.stringify({ endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } });

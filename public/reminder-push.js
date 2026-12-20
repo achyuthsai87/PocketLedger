@@ -1,7 +1,7 @@
 /* global self */
-// The push itself carries no data. Payment alerts are sent at 9 AM and the evening check at 9 PM,
-// so the hour on this phone says which one this is.
-const evening = () => new Date().getHours() >= 17;
+// The push itself carries no data. Reminder alerts are sent at 9 AM, 10 AM and 8 PM and the evening
+// check at 9 and 9:30 PM, so the time on this phone says which one this is (8 PM sends can run late).
+const evening = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() >= 20 * 60 + 45; };
 self.addEventListener('push', event => {
   const nightly = evening();
   event.waitUntil(self.registration.showNotification('PocketLedger', {

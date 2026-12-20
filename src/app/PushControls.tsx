@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLedger } from './ledger';
 import { anyBusy, anyDirty } from './modalLayer';
-import { pushTimes } from '@/domain/pushSchedule';
+import { OLD_WORKER_MAX, pushTimes } from '@/domain/pushSchedule';
 import config from './push-config.json';
 import { BellRing } from 'lucide-react';
 import { Card, Field, IconTile, Switch } from '@/components/ui';
@@ -29,6 +29,8 @@ async function update(key: string, subscription?: PushSubscription, times?: numb
     body: subscription ? JSON.stringify({ subscription: subscription.toJSON(), times, revision }) : undefined,
     redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000),
   });
+  // A worker deployed before 0.54.18 refuses more than seven alerts: send it the earliest seven.
+  if (result.status === 400 && subscription && times && times.length > OLD_WORKER_MAX) return update(key, subscription, times.slice(0, OLD_WORKER_MAX));
   if (!result.ok) throw new Error('Schedule unavailable');
 }
 
@@ -142,11 +144,11 @@ export function PushControls() {
         <IconTile tone={active ? 'accent' : 'neutral'}><BellRing className="size-5" aria-hidden /></IconTile>
         <div className="min-w-0 flex-1">
           <h2 className="[font:var(--type-row)] font-semibold">iPhone reminders</h2>
-          <p className="muted text-[15px]">{active ? `On · bills at 9 AM${nightly ? ', evening check at 9 PM' : ''}` : 'Off · reminders show only in the app'}</p>
+          <p className="muted text-[15px]">{active ? `On · reminders at 9 AM, 10 AM and 8 PM${nightly ? ', evening check at 9 and 9:30 PM' : ''}` : 'Off · reminders show only in the app'}</p>
         </div>
       </div>
       <div className="mt-2 border-t border-line pt-1">
-        <Switch label="Evening check at 9 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
+        <Switch label="Evening check at 9 and 9:30 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
       </div>
       <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Turning it on here replaces any other phone. Open the app online about once a week so the times stay current.</p>
       {!active && (
