@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
  * Real rendering with a big history: five years, about 10,000 transactions, restored through the app's
  * own Restore screen. Times, inside the page, each tab from the tap until its screen has drawn (two
  * animation frames after the title changes), opening the add sheet, and frame times while Activity
- * scrolls. Slides are off (reduced motion) so the app is timed, not the animation. The limits are far
+ * scrolls compared with a plain page on the same machine. Slides are off (reduced motion) so the app is timed, not the animation. The limits are far
  * above what a phone needs, because GitHub runs WebKit without a graphics card; the numbers are
  * attached to the report so a slowdown shows before it fails.
  */
@@ -66,31 +66,37 @@ test('screens draw quickly and Activity scrolls smoothly with five years of tran
   await page.keyboard.press('Escape');
   await page.waitForTimeout(600);
 
-  // Scroll Activity for two seconds, one step per frame, and record how long each frame took.
-  await nav.locator('a[href="#/transactions"]').click();
-  await expect(page.locator('#main h1')).toHaveText('Activity');
-  await page.waitForTimeout(800);
-  const frames = await page.evaluate(() => new Promise<number[]>((resolve) => {
-    const el = document.getElementById('main')!;
-    const out: number[] = [];
-    let last = performance.now();
-    const start = last;
-    const step = (now: number) => {
-      out.push(now - last);
-      last = now;
-      el.scrollTop += 40;
-      if (now - start < 2000) requestAnimationFrame(step);
-      else resolve(out.slice(1));
-    };
-    requestAnimationFrame(step);
-  }));
-  const sorted = [...frames].sort((a, b) => a - b);
-  const p95 = Math.round(sorted[Math.floor(sorted.length * 0.95)] ?? 0);
-  const long = frames.filter((f) => f > 50).length;
-  const report = { ...times, 'scroll frames': frames.length, 'scroll p95 ms': p95, 'frames over 50 ms': long };
+  // Scroll for two seconds, one step per frame, and record how long each frame took. Settings (a plain
+  // page with no transactions) is the baseline: it shows what this machine's renderer can do, so a slow
+  // test machine isn't blamed on the app.
+  const scroll = async (href: string, title: string) => {
+    await page.goto(`/#/${href}`);
+    await expect(page.locator('#main h1')).toHaveText(title);
+    await page.waitForTimeout(800);
+    return page.evaluate(() => new Promise<number[]>((resolve) => {
+      const el = document.getElementById('main')!;
+      const out: number[] = [];
+      let last = performance.now();
+      const start = last;
+      const step = (now: number) => {
+        out.push(now - last);
+        last = now;
+        el.scrollTop += 40;
+        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 1) el.scrollTop = 0;
+        if (now - start < 2000) requestAnimationFrame(step);
+        else resolve(out.slice(1));
+      };
+      requestAnimationFrame(step);
+    }));
+  };
+  const p95 = (frames: number[]) => { const sorted = [...frames].sort((x, y) => x - y); return Math.round(sorted[Math.floor(sorted.length * 0.95)] ?? 0); };
+  const baseline = await scroll('settings', 'Settings');
+  const activity = await scroll('transactions', 'Activity');
+  const report = { ...times, 'baseline scroll p95 ms': p95(baseline), 'Activity scroll p95 ms': p95(activity), 'Activity frames': activity.length, 'baseline frames': baseline.length };
   await info.attach('render timings', { body: JSON.stringify(report, null, 2), contentType: 'application/json' });
   console.log(`[${info.project.name}] render timings`, report);
 
   for (const [name, ms] of Object.entries(times)) expect(ms, `${name} drew in ${ms} ms`).toBeLessThan(3_000);
-  expect(long, `${long} of ${frames.length} scroll frames took over 50 ms`).toBeLessThan(frames.length * 0.25);
+  // Activity, with 10,000 transactions, scrolls about as smoothly as a plain page on the same machine.
+  expect(p95(activity), `Activity scroll p95 ${p95(activity)} ms vs ${p95(baseline)} ms on a plain page`).toBeLessThanOrEqual(p95(baseline) * 1.5 + 20);
 });
