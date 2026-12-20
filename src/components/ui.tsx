@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, UserRound, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, UserRound } from 'lucide-react';
 import { markArrowBack, PreviousRoute } from '@/app/routeHistory';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAction } from '@/app/useAction';
@@ -51,22 +51,6 @@ function BackButton({ back, compact }: { back: string; compact?: boolean }) {
   );
 }
 
-function CloseDetails() {
-  const trail = useContext(PreviousRoute);
-  const navigate = useNavigate();
-  function close() {
-    markArrowBack();
-    const distance = trail?.current.tabDistance;
-    if (distance && trail) {
-      trail.current.markClosing();
-      void navigate(-distance);
-    } else {
-      void navigate('/', { replace: true, state: BACK_STATE });
-    }
-  }
-  return <button type="button" className="detail-control" aria-label="Close details" onClick={close}><X aria-hidden /></button>;
-}
-
 /** The round initial (or person) button on the main tabs. Opens the You sheet. */
 export function Avatar({ size = 48 }: { size?: number }) {
   const { openSheet } = useUI();
@@ -98,11 +82,11 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
         <div className="detail-row mx-auto grid max-w-3xl items-center gap-2 px-[var(--gutter)]">
           <BackButton back={back} compact />
           <h1 className="nav-title min-w-0 line-clamp-2 [overflow-wrap:anywhere] text-center text-[17px] font-semibold" data-shown>{title}</h1>
-          <div className="justify-self-end">{action ?? <CloseDetails />}</div>
+          <div className="justify-self-end">{action}</div>
         </div>
       </div>}
       {!wide && !back && <div ref={bar} className="nav-bar pointer-events-none fixed inset-x-0 top-0 z-[36] pt-[var(--safe-top)]">
-        <div className="flex h-[50px] items-center justify-center">
+        <div className="relative flex h-[50px] items-center justify-center">
           <p aria-hidden className="nav-title max-w-[60vw] truncate text-[17px] font-semibold" data-shown={compact || undefined}>{title}</p>
         </div>
       </div>}
@@ -178,7 +162,7 @@ export function SectionTitle({ title, aside }: { title: ReactNode; aside?: React
   return (
     <div className="-mb-[calc(var(--section-gap)-12px)] flex items-baseline justify-between gap-3 px-1">
       <h2 className="h2">{title}</h2>
-      {aside && <span className="muted text-right text-[15px]">{aside}</span>}
+      {aside && <span className="muted shrink-0 whitespace-nowrap text-right text-[15px]">{aside}</span>}
     </div>
   );
 }

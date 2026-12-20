@@ -110,7 +110,7 @@ test('every transaction is recorded as equal debits and credits, and the books c
   const row = (label: string) => page.locator(`dt:text-is("${label}") + dd`);
   await expect(row('Opening balances')).toHaveText('+$1,300.00');
   await expect(row('Income')).toHaveText('+$2,000.00');
-  await expect(row('Spending')).toHaveText('-$135.40');
+  await expect(row('Spending')).toHaveText('−$135.40');
   await expect(row('Net worth')).toHaveText('$3,164.60');
   await expect(row('Your accounts add up to')).toHaveText('$3,164.60 ✓');
 });

@@ -201,3 +201,21 @@ describe('encrypted backup input is validated before any key work', () => {
     expect(await open(tampered)).toMatchObject({ ok: false, reason: 'wrong_password' });
   });
 });
+
+describe('sample data includes a budget and a goal', () => {
+  it('so Budget isn’t empty, and removing the sample takes them out but leaves your own', async () => {
+    const db = await freshDb();
+    const { loadSampleData } = await import('@/data/sample');
+    await loadSampleData(db, TODAY, 'USD');
+    expect(await db.budgets.count()).toBe(1);
+    expect(await db.goals.count()).toBe(1);
+    expect(await db.goalContributions.count()).toBe(1);
+    const mine = await plans.saveBudget(db, { categoryId: 'sys-dining', currencyCode: 'USD', period: 'monthly', amountMinor: 10_000 }, { today: TODAY, prefs: { weekStartsOn: 0, monthStartDay: 1 } });
+    const myGoal = await plans.saveGoal(db, { name: 'Car', targetMinor: 500_000, currencyCode: 'USD' });
+    await repo.removeSampleData(db);
+    expect((await db.budgets.toArray()).map((b) => b.id)).toEqual([mine]);
+    expect((await db.goals.toArray()).map((g) => g.id)).toEqual([myGoal]);
+    expect(await db.goalContributions.count()).toBe(0);
+    expect(await db.accounts.count()).toBe(0);
+  });
+});

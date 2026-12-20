@@ -183,7 +183,9 @@ export function formatMoney(minor: number, currency: string, locale?: string, op
   // Intl accepts exact decimal strings; older engines coerce to a double,
   // which is still exact for every amount below 2^53 minor units.
   const value = toDecimalString(minor, currency) as unknown as number;
-  return nf.format(value);
+  // A true minus sign (−), as typeset numbers use, not the shorter hyphen Intl gives in most locales, so
+  // every negative amount looks the same as the ones written with − by hand.
+  return nf.format(value).replace('-', '\u2212');
 }
 
 /** Decimal string for an input field (no grouping), e.g. 125050 -> "1250.50". */

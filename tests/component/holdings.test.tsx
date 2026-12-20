@@ -78,7 +78,7 @@ describe('account page holdings', () => {
     expect(card).toHaveTextContent('$1,100.00');   // worth now 950 + 150
     expect(card).toHaveTextContent('$1,000.00');   // paid 800 + 200
     expect(card).toHaveTextContent('+$100.00');    // gain
-    expect(card).toHaveTextContent('-$50.00');      // bond fund loss
+    expect(card).toHaveTextContent('−$50.00');      // bond fund loss
     expect(screen.getByText(/recorded balance is \$1,000\.00/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Set balance to $1,100.00' }));
     await user.click(await screen.findByRole('button', { name: 'Adjust balance' }));

@@ -3,6 +3,8 @@ import { ChevronDown } from 'lucide-react';
 import { useSessionState } from '@/app/sessionState';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Segmented } from '@/components/ui';
+import { sliceTones } from '@/components/CategoryDonut';
+import { categoryTone, type Tone } from '@/components/categoryTone';
 import { CashFlowChart, TrendChart } from '@/components/LazyChart';
 import { addDays, dayOfWeek, lastMonths } from '@/domain/dates';
 import { currencyExponent } from '@/domain/money';
@@ -15,10 +17,9 @@ import { Drivers, periodHeadline } from './PeriodStory';
 type Report = ReturnType<typeof periodInsights>;
 type Budgets = { total: number; over: number; near: number } | null;
 
-const FLOW_COLORS = ['#ff375f', '#64d2ff', '#0a84ff', '#ff9f0a', '#bf5af2'];
 
-/** A small heading over a story card: eyebrow, then the sentence it proves. */
-function Story({ eyebrow, title, aside, children }: { eyebrow: string; title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
+/** A small heading over a story card: eyebrow, then the sentence it proves. Every Analytics card uses it. */
+export function Story({ eyebrow, title, aside, children }: { eyebrow: string; title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
   return (
     <section className="card">
       <div className="flex items-start justify-between gap-3">
@@ -42,11 +43,13 @@ function HeroStat({ label, value, tone }: { label: string; value: string; tone?:
 }
 
 /** Income on the left splitting into what was kept and the largest categories. */
-function FlowChart({ flow, label, currency: cur }: { currency: string; flow: MoneyFlow; label: (id: string | null) => string }) {
+function FlowChart({ flow, label, tone, currency: cur }: { currency: string; flow: MoneyFlow; label: (id: string | null) => string; tone: (id: string | null) => Tone }) {
   const fmt = useFmt();
   const H = 174, GAP = 6, W = 100;
-  const items = [{ key: 'kept', name: 'Kept', amount: flow.keptMinor, color: '#30d158' },
-    ...flow.parts.map((p, i) => ({ key: p.categoryId ?? 'rest', name: label(p.categoryId), amount: p.amountMinor, color: FLOW_COLORS[i % FLOW_COLORS.length]! }))]
+  // Categories keep the colours they have in "Spending by category"; what was kept is a pale band, not a category.
+  const tones = sliceTones(flow.parts.map((p) => ({ tone: p.categoryId ? tone(p.categoryId) : 'grey' })));
+  const items = [{ key: 'kept', name: 'Kept', amount: flow.keptMinor, tone: null as Tone | null },
+    ...flow.parts.map((p, i) => ({ key: p.categoryId ?? 'rest', name: label(p.categoryId), amount: p.amountMinor, tone: p.categoryId ? tones[i]! : 'grey' as Tone }))]
     .filter((i) => i.amount > 0);
   const usable = H - GAP * (items.length - 1);
   let left = 0, right = 0;
@@ -63,16 +66,18 @@ function FlowChart({ flow, label, currency: cur }: { currency: string; flow: Mon
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full" style={{ height: H }} role="img" aria-label={`Income of ${fmt.money(flow.incomeMinor, cur)} went to: ${describe}`}>
         <rect x="0" y="0" width="3" height={H} rx="1.5" fill="#fff" />
         {bands.map((b) => (
-          <g key={b.key}>
-            <path d={`M3 ${b.l0} C50 ${b.l0} 50 ${b.r0} 96 ${b.r0} L96 ${b.r1} C50 ${b.r1} 50 ${b.l1} 3 ${b.l1} Z`} fill={b.color} opacity={b.key === 'kept' ? 0.55 : 0.8} />
-            <rect x="96" y={b.r0} width="4" height={b.r1 - b.r0} rx="1.5" fill={b.color} />
+          <g key={b.key} className={b.tone ? `tone-${b.tone}` : undefined}>
+            <path d={`M3 ${b.l0} C50 ${b.l0} 50 ${b.r0} 96 ${b.r0} L96 ${b.r1} C50 ${b.r1} 50 ${b.l1} 3 ${b.l1} Z`} fill={b.tone ? 'var(--tone-dot)' : 'currentColor'} opacity={b.tone ? 0.8 : 0.16} />
+            <rect x="96" y={b.r0} width="4" height={b.r1 - b.r0} rx="1.5" fill={b.tone ? 'var(--tone-dot)' : 'currentColor'} opacity={b.tone ? 1 : 0.4} />
           </g>
         ))}
       </svg>
       <ul aria-hidden className="flex flex-col gap-2 text-[12px] leading-tight">
         {bands.map((b) => (
           <li key={b.key} className="flex items-baseline gap-1">
-            <span className="size-2 shrink-0 rounded-full" style={{ background: b.color }} />
+            {b.tone
+              ? <span className={`tone-${b.tone} size-2 shrink-0 rounded-full bg-[var(--tone-dot)]`} />
+              : <span className="size-2 shrink-0 rounded-full border border-current opacity-60" />}
             <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-1 [overflow-wrap:anywhere]">
               <span>{b.name}</span>
               <span className={`tnum font-semibold ${b.key === 'kept' ? 'text-good' : ''}`}>{fmt.money(b.amount, cur)}</span>
@@ -103,7 +108,7 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
             : periodHeadline(report, L.today, m)}
         </h2>
         {flow && <p className="mt-1 text-[15px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
-        {flow && <FlowChart currency={cur} flow={flow} label={name} />}
+        {flow && <FlowChart currency={cur} flow={flow} label={name} tone={(id) => categoryTone(id ? L.categoriesById.get(id) : undefined)} />}
         {!!s.entryCount && (
           <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line pt-3">
             <HeroStat label="Income" value={m(s.income)} />
@@ -277,6 +282,8 @@ export function LongView({ currency }: { currency: string }) {
   const anySpending = pace.months.some((x) => x.spending > 0);
   if (!anySpending && !completed.length && !hasWorth) return null;
   const m = (n: number) => fmt.money(n, currency, { whole: true });
+  // Totals in sentences keep cents, so they match the same totals elsewhere on the screen; bar labels round.
+  const full = (n: number) => fmt.money(n, currency);
   const month = fmt.date(pace.months[pace.months.length - 1]!.period.start, 'monthName');
   const max = Math.max(1, ...pace.months.map((x) => x.spending), pace.averageMinor ?? 0);
   const options = [{ value: 'spending' as const, label: 'Spending' }, { value: 'flow' as const, label: 'Cash flow' }, ...(hasWorth ? [{ value: 'worth' as const, label: 'Net worth' }] : [])];
@@ -289,7 +296,7 @@ export function LongView({ currency }: { currency: string }) {
         <>
           <h2 className="mt-4 text-[20px] font-semibold leading-snug">
             {pace.typicalSoFarMinor !== null && pace.soFarMinor > 0
-              ? `${m(pace.soFarMinor)} spent in ${month} so far, ${pace.soFarMinor > pace.typicalSoFarMinor ? 'more than' : pace.soFarMinor < pace.typicalSoFarMinor ? 'less than' : 'the same as'} the ${m(pace.typicalSoFarMinor)} you usually spend by this point.`
+              ? `${full(pace.soFarMinor)} spent in ${month} so far, ${pace.soFarMinor > pace.typicalSoFarMinor ? 'more than' : pace.soFarMinor < pace.typicalSoFarMinor ? 'less than' : 'the same as'} the ${full(pace.typicalSoFarMinor)} you usually spend by this point.`
               : 'Net spending, month by month.'}
           </h2>
           <div className="relative mt-4 grid h-[120px] grid-cols-12 items-end gap-1.5" role="img"
@@ -307,7 +314,7 @@ export function LongView({ currency }: { currency: string }) {
           <div aria-hidden className="muted mt-1.5 grid grid-cols-12 gap-1.5 text-center text-[10px]">
             {pace.months.map((x, i) => <span key={x.period.start} className={i === pace.months.length - 1 ? 'font-bold text-ink' : ''}>{fmt.date(x.period.start, 'monthShort').slice(0, 1)}</span>)}
           </div>
-          {pace.averageMinor !== null && <p className="muted mt-3 text-[12px]">The dashed line is your average month, {m(pace.averageMinor)}, over completed months with spending. {month} is still in progress.</p>}
+          {pace.averageMinor !== null && <p className="muted mt-3 text-[12px]">The dashed line is your average month, {full(pace.averageMinor)}, over completed months with spending. {month} is still in progress.</p>}
         </>
       )}
       {shown === 'flow' && completed.length > 0 && (

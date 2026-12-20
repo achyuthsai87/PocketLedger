@@ -4,10 +4,10 @@ import { Link } from 'react-router';
 import { periodInsights } from '@/domain/analytics';
 import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { possibleDuplicates } from '@/domain/leaks';
-import { ChangesCard, FlowHero, LongView, RecordsSection, RegularsCard, WeekCard } from './MonthStory';
+import { ChangesCard, FlowHero, LongView, RecordsSection, RegularsCard, Story, WeekCard } from './MonthStory';
 import { useMemo } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
-import { Card, Page, Segmented } from '@/components/ui';
+import { Page, Segmented } from '@/components/ui';
 import { CategoryBars } from '@/components/CategoryBars';
 import { CategoryDonut } from '@/components/CategoryDonut';
 import { categoryTone } from '@/components/categoryTone';
@@ -35,6 +35,13 @@ export function Analytics() {
     id: c.categoryId, iconKey: L.categoriesById.get(c.categoryId)?.iconKey, name: L.categoriesById.get(c.categoryId)?.name ?? 'Uncategorized', amountMinor: c.amountMinor,
   }));
   const spend = rows(report.spending), income = rows(report.income);
+  // The biggest share, as the sentence over each breakdown.
+  const share = (list: { name: string; amountMinor: number }[], of: string) => {
+    const positive = list.filter((r) => r.amountMinor > 0);
+    const total = positive.reduce((n, r) => n + r.amountMinor, 0);
+    const top = positive.reduce<(typeof positive)[number] | null>((t, r) => (!t || r.amountMinor > t.amountMinor ? r : t), null);
+    return top && total ? `${top.name} was ${Math.round((top.amountMinor * 100) / total)}% of ${of}.` : `Nothing ${of === 'what came in' ? 'came in' : 'spent'} yet.`;
+  };
   const donut = report.spending.map((c) => ({ ...rows([c])[0]!, tone: categoryTone(L.categoriesById.get(c.categoryId)) }));
   const duplicate = useMemo(() => possibleDuplicates(L.state, base, L.today, L.settings.notDuplicates)
     .find(d => d.firstDate >= period.start && d.secondDate <= period.end), [L.state, base, L.today, period, L.settings.notDuplicates]);
@@ -72,18 +79,19 @@ export function Analytics() {
           <FlowHero key={base + period.start + period.end} report={report} title={period.kind === 'month' ? 'Monthly report' : 'This period'} />
           {!!(s.interest || s.fees) && <p className="-mt-2 px-1 text-sm">{[s.interest && m(s.interest) + ' interest', s.fees && m(s.fees) + ' fees'].filter(Boolean).join(' and ')} before refunds. <Link to="/debt" className="tap-44 font-semibold text-accent">Review debts</Link></p>}
           {budget && (
-            <Card title={budget.budget.categoryId ? L.categoriesById.get(budget.budget.categoryId)?.name : 'Overall budget'} action={<Link to="/budget" className="text-sm font-semibold text-accent">Review budget</Link>}>
-              <p>{m(Math.abs(budget.remainingMinor))} {budget.remainingMinor < 0 ? 'over the limit' : 'left'} through {fmt.date(period.end)}. You’ve spent {m(budget.spentMinor)} of {m(budget.amountMinor)}.</p>
-            </Card>
+            <Story eyebrow={budget.budget.categoryId ? `${L.categoriesById.get(budget.budget.categoryId)?.name ?? 'Category'} budget` : 'Overall budget'} aside={<Link to="/budget" className="text-sm font-semibold text-accent">Review budget</Link>}
+              title={<>{m(Math.abs(budget.remainingMinor))} {budget.remainingMinor < 0 ? 'over the limit' : 'left'} through {fmt.date(period.end)}.</>}>
+              <p className="muted mt-1 text-[15px]">You’ve spent {m(budget.spentMinor)} of {m(budget.amountMinor)}.</p>
+            </Story>
           )}
           {duplicate && <button className="card text-left text-sm" onClick={() => setView('insights')}><strong>Possible double charge</strong> · {duplicate.merchant} · {m(duplicate.amountMinor)} twice {duplicate.firstDate === duplicate.secondDate ? `on ${fmt.date(duplicate.firstDate, 'short')}` : `on ${fmt.date(duplicate.firstDate, 'short')} and ${fmt.date(duplicate.secondDate, 'short')}`}. <span className="font-semibold text-accent">Check both</span></button>}
           <ChangesCard key={'c' + base + period.start + period.end} report={report} budgets={budgets} />
-          {spend.length > 0 && <Card title="Spending by category"><CategoryDonut key={base + period.start + period.end} rows={donut} currency={base} /></Card>}
+          {spend.length > 0 && <Story eyebrow="Spending by category" title={share(spend, 'your spending')}><div className="mt-3"><CategoryDonut key={base + period.start + period.end} rows={donut} currency={base} /></div></Story>}
           {period.kind === 'month' && period.start <= L.today && L.today <= period.end && <WeekCard currency={base} />}
           {period.kind !== 'day' && <RegularsCard report={report} />}
           {period.kind !== 'day' && <RecordsSection report={report} title={period.kind === 'month' ? `${fmt.date(period.start, 'monthName')}’s records` : 'Records this period'} />}
           <LongView currency={base} />
-          {income.length > 0 && <Card title="Income by category"><CategoryBars rows={income} currency={base} emptyText="" negativeLabel="Net reversal" /></Card>}
+          {income.length > 0 && <Story eyebrow="Income by category" title={share(income, 'what came in')}><div className="mt-3"><CategoryBars rows={income} currency={base} emptyText="" negativeLabel="Net reversal" /></div></Story>}
           <InvestmentsCard currency={base} />
         </>
       )}

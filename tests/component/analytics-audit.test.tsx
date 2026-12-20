@@ -23,7 +23,7 @@ describe('refunds larger than purchases', () => {
   it('CategoryBars shows a net refund as a labelled, non-zero bar and keeps shares to positive amounts', async () => {
     shell(<CategoryBars currency="USD" emptyText="none" rows={[{ id: 'a', name: 'Groceries', amountMinor: 30_000 }, { id: 'b', name: 'Shopping', amountMinor: -15_000 }]} />);
     expect(await screen.findByText('Net refund')).toBeInTheDocument();
-    expect(screen.getByText('-$150.00')).toBeInTheDocument();
+    expect(screen.getByText('−$150.00')).toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument(); // the only positive row is the whole of the positive total
     const bar = screen.getByText('Shopping').closest('li')!.querySelector('div[style]') as HTMLElement;
     expect(bar.style.width).toBe('50%');
@@ -34,7 +34,7 @@ describe('refunds larger than purchases', () => {
     shell(<CashFlowChart currency="USD" data={[{ label: 'Nov', fullLabel: 'November 2026', income: 100_000, spending: 20_000 }, { label: 'Dec', fullLabel: 'December 2026', income: 0, spending: -8_000 }]} />);
     expect(await screen.findByText(/Net refund \(more refunded/)).toBeInTheDocument();
     const table = screen.getByRole('table', { hidden: true });
-    expect(within(table).getByText('-$80.00')).toBeInTheDocument();
+    expect(within(table).getByText('−$80.00')).toBeInTheDocument();
     expect(within(table).getByText('net refund')).toBeInTheDocument();
   });
 
