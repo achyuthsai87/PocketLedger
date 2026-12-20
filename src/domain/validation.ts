@@ -23,7 +23,7 @@ export interface Ctx {
   categories: Map<string, Category>;
   entries: Map<string, JournalEntry>;
   /** Lines of each entry. */
-  lines: Map<string, Posting[]>;
+  lines: ReadonlyMap<string, readonly Posting[]>;
   statements: Map<string, CardStatement>;
 }
 

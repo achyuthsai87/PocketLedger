@@ -7,12 +7,13 @@ Kept up to date as work continues. Last updated for v0.54.21.
 
 1. **Bills paid by hand are suggested, not assumed.** Home suggests adding a payee to Bills once it has been paid about a month apart three times in a row (amounts within double). Split bills, irregular dates and quarterly bills aren't suggested; add those in Bills yourself.
 2. **Issuer-specific minimums.** A card can save a percentage with a floor; fees, interest-plus-principal rules and past-due adjustments aren't modelled. Use the actual statement for payments.
-3. **Interest is an estimate (APR / 12).** The grace period is recognised (last bill paid in full on time), but the issuer's daily-balance method and payment timing differ. Actual interest is shown separately from recorded statements.
+3. **Interest is an estimate (APR / 12).** The grace period is recognised (last bill paid in full on time), but the issuer's daily-balance method and payment timing differ. Promotional rates and cash-advance rates aren't modelled. Actual interest is shown separately from recorded statements.
 4. **Apps Script changes can't be tested against real Google.** Only the in-memory fake runs here. After redeploying `Code.gs`, do one real sync.
 5. **The live site can't be opened from the workspace.** After each deploy, check Check for updates -> Update now and the version in Privacy & about.
 6. **Text size is capped.** Text follows the iPhone's Display & Text Size up to 135% (the largest standard size); the larger accessibility sizes stop there so screens still fit. Only checked in a desktop browser at that scale; check on the phone.
 7. **iPhone tests run in a slow simulator.** GitHub runs the iPhone tests in software-rendered WebKit, where a slide takes about half a second to start. Tests wait for slides and time the app inside the page; a failure that passes on a re-run is still worth a look.
 8. **Main bundle size.** The main script is about 1 MB (320 KB compressed) because every screen is loaded up front, so opening a screen never waits on the network. The service worker caches it after the first visit; charts and PDF export load on demand.
+9. **Dates, not times.** Entries have a date but no time, so a purchase on a statement's closing day is always counted in that statement, as most issuers do. A charge the issuer posts after its cut-off will show in the next statement instead; record the statement as the issuer shows it.
 
 ## Fixed in 0.54.9 to 0.54.11
 

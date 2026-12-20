@@ -41,7 +41,7 @@ export interface PeriodSummary {
 export interface ReportContext {
   accountsById: Map<string, Account>;
   categoriesById: Map<string, Category>;
-  lines: Map<string, Posting[]>;
+  lines: ReadonlyMap<string, readonly Posting[]>;
 }
 
 export function reportContext(state: Pick<LedgerState, 'accounts' | 'categories' | 'postings'>): ReportContext {

@@ -12,7 +12,7 @@ import * as repo from '@/data/repo';
 import { cardSnapshot, statementProgress, statementsFor } from '@/domain/debt';
 import { toInputString } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
-import { accountLine, linesByEntry } from '@/domain/journal';
+import { accountLine } from '@/domain/journal';
 import { matchName, nameSuggestions } from '@/domain/merchants';
 import { refundableRemaining, ValidationError, type EntryDraft, type TransferDraft } from '@/domain/validation';
 import { amountOf, emptyForm, FIELD_MAP, formFromRecords, readLastUsed, rememberLastUsed, type EntryForm, type EntryFormInit, type EntryMode } from './entryForm';
@@ -116,8 +116,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     const bal = L.balances.get(toAcc.id) ?? 0;
     const snap = cardSnapshot(toAcc, bal, today);
     const sts = statementsFor(toAcc.id, state.statements);
-    const lines = linesByEntry(state.postings);
-    const progress = sts.map((s) => statementProgress(s, state, today, settings.reminderLeadDays, lines));
+    const progress = sts.map((s) => statementProgress(s, state, today, settings.reminderLeadDays));
     return { snap, progress };
   }, [f.mode, toAcc, L.balances, today, state, settings.reminderLeadDays]);
   // A card payment pays the latest bill closed on or before its date, as the issuer applies it.
