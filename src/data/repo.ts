@@ -437,7 +437,7 @@ export async function clearAllData(db: PocketLedgerDB): Promise<void> {
   });
 }
 
-/** The note on the sample budget and goal: they have no sample flag, so removal finds them by it. */
+/** Display only. Legacy notes cannot establish ownership. */
 export const SAMPLE_NOTE = 'Sample: removed with the sample data';
 
 /**
@@ -447,8 +447,8 @@ export const SAMPLE_NOTE = 'Sample: removed with the sample data';
  */
 export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
   await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.goalContributions, db.recurring, db.holdings, db.budgets], async () => {
-    await db.budgets.filter((b) => b.notes === SAMPLE_NOTE).delete();
-    const sampleGoals = (await db.goals.filter((g) => g.description === SAMPLE_NOTE).toArray()).map((g) => g.id);
+    await db.budgets.filter((b) => b.isSample === true).delete();
+    const sampleGoals = (await db.goals.filter((g) => g.isSample === true).toArray()).map((g) => g.id);
     await db.goalContributions.where('goalId').anyOf(sampleGoals).delete();
     await db.goals.bulkDelete(sampleGoals);
     const ids = (await db.accounts.filter((a) => !!a.isSample).toArray()).map((a) => a.id);

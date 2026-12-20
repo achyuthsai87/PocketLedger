@@ -212,6 +212,14 @@ describe('sample data includes a budget and a goal', () => {
     expect(await db.goalContributions.count()).toBe(1);
     const mine = await plans.saveBudget(db, { categoryId: 'sys-dining', currencyCode: 'USD', period: 'monthly', amountMinor: 10_000 }, { today: TODAY, prefs: { weekStartsOn: 0, monthStartDay: 1 } });
     const myGoal = await plans.saveGoal(db, { name: 'Car', targetMinor: 500_000, currencyCode: 'USD' });
+    const budget = await db.budgets.filter(b => b.isSample === true).first();
+    const goal = await db.goals.filter(g => g.isSample === true).first();
+    expect(budget).toBeDefined();
+    expect(goal).toBeDefined();
+    await plans.saveBudget(db, { categoryId: 'sys-groceries', currencyCode: 'USD', period: 'monthly', amountMinor: 30000, notes: 'Edited' }, { id: budget!.id, today: TODAY, prefs: { weekStartsOn: 0, monthStartDay: 1 } });
+    await plans.saveGoal(db, { name: 'Edited', targetMinor: 200000, currencyCode: 'USD' }, goal!.id);
+    await db.budgets.update(mine, { notes: repo.SAMPLE_NOTE });
+    await db.goals.update(myGoal, { description: repo.SAMPLE_NOTE });
     await repo.removeSampleData(db);
     expect((await db.budgets.toArray()).map((b) => b.id)).toEqual([mine]);
     expect((await db.goals.toArray()).map((g) => g.id)).toEqual([myGoal]);

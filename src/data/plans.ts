@@ -42,6 +42,7 @@ export async function saveBudget(db: PocketLedgerDB, input: BudgetInput, opts: {
     const amounts = custom || !existing ? [{ effectiveFrom: from, amountMinor: fixed.amountMinor }] : withAmountFrom(existing.amounts, from, fixed.amountMinor);
     const b: Budget = {
       id: existing?.id ?? newId(),
+      ...(existing?.isSample === true ? { isSample: true } : {}),
       categoryId: fixed.categoryId,
       currencyCode: fixed.currencyCode,
       period: fixed.period,
@@ -77,6 +78,7 @@ export async function saveGoal(db: PocketLedgerDB, input: GoalInput, id?: string
     const now = nowISO();
     const g: Goal = {
       id: existing?.id ?? newId(),
+      ...(existing?.isSample === true ? { isSample: true } : {}),
       name: input.name.trim(),
       targetMinor: input.targetMinor,
       currencyCode: input.currencyCode,

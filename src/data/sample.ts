@@ -49,9 +49,11 @@ async function writeSample(db: PocketLedgerDB, today: ISODate, currency: string)
     await add({ type: 'expense', accountId: card, amountMinor: 640, date: stDate, categoryId: 'sys-interest', notes: 'Statement interest' });
     if (addDays(stDate, 5) <= today) await repo.addTransfer(db, { fromAccountId: chk, toAccountId: card, amountMinor: 20_000, date: addDays(stDate, 5), statementId: st });
   }
-  // A budget and a goal, so Budget isn't empty while exploring. Both carry SAMPLE_NOTE, so removal finds them.
-  await saveBudget(db, { categoryId: 'sys-groceries', currencyCode: currency, period: 'monthly', amountMinor: 25_000, notes: repo.SAMPLE_NOTE }, { today, prefs: DEFAULT_PERIOD_PREFS });
+  // A budget and a goal, so Budget isn't empty while exploring. The flags are written inside the same transaction.
+  const budget = await saveBudget(db, { categoryId: 'sys-groceries', currencyCode: currency, period: 'monthly', amountMinor: 25_000, notes: repo.SAMPLE_NOTE }, { today, prefs: DEFAULT_PERIOD_PREFS });
   const goal = await saveGoal(db, { name: 'Sample trip', targetMinor: 200_000, currencyCode: currency, accountId: sav, description: repo.SAMPLE_NOTE });
+  await db.budgets.update(budget, { isSample: true });
+  await db.goals.update(goal, { isSample: true });
   await addContribution(db, { goalId: goal, date: today, amountMinor: 60_000 });
   await repo.updateSettings(db, { onboarded: true });
 }

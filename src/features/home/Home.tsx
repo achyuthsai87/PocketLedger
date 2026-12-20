@@ -9,7 +9,7 @@ import { useUI } from '@/app/ui';
 import { Avatar, Card, EmptyState, SectionTitle } from '@/components/ui';
 import { HeroAmount } from '@/components/HeroAmount';
 import { getDb } from '@/data/db';
-import { removeSampleData } from '@/data/repo';
+import { removeSampleData, SAMPLE_NOTE } from '@/data/repo';
 import { type ReminderStatus } from '@/domain/debt';
 import { addDays, diffDays, periodContaining } from '@/domain/dates';
 import type { Commitment } from '@/domain/safeToSpend';
@@ -28,16 +28,17 @@ export const REMINDER_LABEL: Record<ReminderStatus, string> = { overdue: 'Overdu
 export const REMINDER_TONE: Record<ReminderStatus, 'bad' | 'warn' | 'neutral'> = { overdue: 'bad', due_today: 'warn', due_soon: 'warn', upcoming: 'neutral' };
 
 export function SampleBanner() {
-  const { sampleActive } = useLedger();
+  const { sampleActive, plans } = useLedger();
   const { confirm, toast } = useUI();
   const action = useAction();
   if (!sampleActive) return null;
+  const legacy = plans.budgets.some(b => !b.isSample && b.notes === SAMPLE_NOTE) || plans.goals.some(g => !g.isSample && g.description === SAMPLE_NOTE);
   return (
     <div className="flex items-center gap-3 rounded-[var(--radius-card)] bg-warn-t px-4 py-2 text-[15px]">
       <FlaskConical className="mt-0.5 size-5 flex-none text-warn" aria-hidden />
       <p className="flex-1 font-medium">Sample data · example accounts and entries</p>
       <button type="button" className="btn tap-44 min-h-9 px-3 text-sm" disabled={action.busy} onClick={() => void action.run(async () => {
-        if (await confirm({ title: 'Remove sample data?', message: 'All sample accounts and their entries are deleted. Anything you added to your own accounts stays.', confirmLabel: 'Remove', danger: true })) {
+        if (await confirm({ title: 'Remove sample data?', message: 'Deletes sample accounts, all transactions involving them, and flagged sample budgets and goals with their contributions.' + (legacy ? ' Older unmarked plans will stay. Review Groceries and Sample trip in Budget.' : ''), confirmLabel: 'Remove', danger: true })) {
           await removeSampleData(getDb());
           toast('Sample data removed');
         }
