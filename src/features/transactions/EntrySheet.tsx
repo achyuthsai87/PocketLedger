@@ -2,6 +2,7 @@ import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronRight, FileText, Plus, SlidersHorizontal, Store, Trash2 } from 'lucide-react';
+import { CategoryEditor } from '@/components/CategoryEditor';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Field, Segmented, Sheet, Switch } from '@/components/ui';
@@ -65,6 +66,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const [picker, setPicker] = useState<Picker | null>(null);
   const [details, setDetails] = useState(false);
   // A new account made from the picker opens over this sheet and comes back selected.
+  const [newPart, setNewPart] = useState<number | null>(null);
   const [addingAccount, setAddingAccount] = useState(false);
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -282,7 +284,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           <label className="entry-label" htmlFor="date">Other date</label>
           <input id="date" type="date" className="input" value={displayDate} min={acc?.openingDate} onChange={e => set('date', e.target.value)} />
           <button type="button" className="btn btn-primary mt-4 w-full" onClick={back}>Done</button>
-        </> : picker === 'categoryId' ? <CategoryPicker items={ranked} value={f.categoryId} onPick={pick} /> :
+        </> : picker === 'categoryId' ? <CategoryPicker type={catType} items={ranked} value={f.categoryId} onPick={pick} /> :
           <AccountPicker accounts={active.filter(a => !other || (a.id !== other.id && (editing || !settings.tracking || a.currencyCode === other.currencyCode)))}
             value={f[picker]} onPick={pick} context={(f.mode === 'income' ? f.payer : f.mode === 'transfer' ? '' : f.merchant) || TITLES[f.mode]} amount={price}
             addCash={hasCash || editing ? undefined : {
@@ -354,8 +356,12 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
                 {f.splits.map((r, i) => (
                   <div key={r.key} className="flex items-end gap-2">
                     <div className="min-w-0 flex-1">
-                      <select className="input" aria-label={`Part ${i + 1} category`} value={r.categoryId} onChange={(e) => set('splits', f.splits.map((x) => (x.key === r.key ? { ...x, categoryId: e.target.value } : x)))}>
+                      <select className="input" aria-label={`Part ${i + 1} category`} value={r.categoryId} onChange={(e) => {
+                        if (e.target.value === '__new__') setNewPart(r.key);
+                        else set('splits', f.splits.map(x => x.key === r.key ? { ...x, categoryId: e.target.value } : x));
+                      }}>
                         <option value="">Category</option>
+                        <option value="__new__">＋ New category</option>
                         {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
                     </div>
@@ -419,6 +425,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
     </Sheet>
+    {newPart !== null && <CategoryEditor type="expense" onClose={() => setNewPart(null)}
+      onSaved={id => set('splits', f.splits.map(x => x.key === newPart ? { ...x, categoryId: id } : x))} />}
     {addingAccount && <AccountSheet onClose={() => setAddingAccount(false)} onSaved={pick} />}
   </>);
 }

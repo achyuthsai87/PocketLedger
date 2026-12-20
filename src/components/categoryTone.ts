@@ -11,9 +11,10 @@ const BUILT_IN: Record<string, Tone> = {
 };
 const BY_TOKEN: Record<string, Tone> = { c1: 'mint', c2: 'rose', c3: 'gold', c4: 'blue', c5: 'violet', c6: 'peach', c7: 'blue', c8: 'rose' };
 
-/** A category's colour: fixed for built-in ones, from its colour token otherwise. Money in is always mint. */
+/** A category's colour: explicit choices override built-in defaults. */
 export function categoryTone(c: Pick<Category, 'id' | 'type' | 'colorToken'> | undefined): Tone {
   if (!c) return 'grey';
+  if (typeof c.colorToken === 'string' && c.colorToken.startsWith('tone-') && Object.values(BY_TOKEN).some(t => 'tone-' + t === c.colorToken)) return c.colorToken.slice(5) as Tone;
   if (c.type === 'income') return 'mint';
   return BUILT_IN[c.id] ?? BY_TOKEN[c.colorToken] ?? 'violet';
 }

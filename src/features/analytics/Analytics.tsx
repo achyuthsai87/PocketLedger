@@ -32,7 +32,7 @@ export function Analytics() {
   const report = useMemo(() => periodInsights(L.state, period, L.today, base, L.prefs), [L.state, period, L.today, base, L.prefs]);
   const s = report.summary;
   const rows = (items: typeof report.spending) => items.map(c => ({
-    id: c.categoryId, name: L.categoriesById.get(c.categoryId)?.name ?? 'Uncategorized', amountMinor: c.amountMinor,
+    id: c.categoryId, iconKey: L.categoriesById.get(c.categoryId)?.iconKey, name: L.categoriesById.get(c.categoryId)?.name ?? 'Uncategorized', amountMinor: c.amountMinor,
   }));
   const spend = rows(report.spending), income = rows(report.income);
   const donut = report.spending.map((c) => ({ ...rows([c])[0]!, tone: categoryTone(L.categoriesById.get(c.categoryId)) }));
