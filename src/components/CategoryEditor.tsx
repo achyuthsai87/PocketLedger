@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { useDirty } from '@/app/modalLayer';
 import { useUI } from '@/app/ui';
@@ -7,7 +7,8 @@ import { addCategory, editCategory } from '@/data/repo';
 import { isEssentialCategory } from '@/domain/planning';
 import type { Category, CategoryType } from '@/domain/types';
 import { CategoryGlyph, icons } from './categoryIcons';
-import { categoryTone } from './categoryTone';
+import { useLedger } from '@/app/ledger';
+import { CATEGORY_TONES, TONE_NAMES, tonesInUse, type Tone } from './categoryTone';
 import { Segmented, Sheet, Switch } from './ui';
 
 const aliases: Record<string, string> = {
@@ -21,10 +22,19 @@ export function CategoryEditor({ category, type, initialName = '', onClose, onSa
   category?: Category; type?: CategoryType; initialName?: string; onClose: () => void; onSaved?: (id: string) => void;
 }) {
   const { toast } = useUI();
+  const L = useLedger();
   const [kind, setKind] = useState<CategoryType>(category?.type ?? type ?? 'expense');
+  // Colours another category of this type already shows can't be picked, so no two ever match in a chart.
+  // Only if every colour is taken are they all offered again.
+  const used = useMemo(() => new Set(L.state.postings.map((p) => p.ledgerId)), [L.state.postings]);
+  const taken = tonesInUse(L.state.categories, L.categoryTones, kind, used, category?.id);
+  const free = CATEGORY_TONES.filter((t) => !taken.has(t));
+  const open = (t: Tone) => !taken.has(t) || !free.length;
   const [name, setName] = useState(category?.name ?? initialName.slice(0, 40));
   const [iconKey, setIcon] = useState(category?.iconKey ?? 'tag');
-  const [tone, setTone] = useState(category ? categoryTone(category) : 'violet');
+  const [picked, setTone] = useState<Tone | null>(category ? L.toneOf(category.id) : null);
+  // A new category starts on the first free colour, and moves off a colour that switching type made taken.
+  const tone: Tone = picked && (open(picked) || picked === (category && L.toneOf(category.id))) ? picked : free[0] ?? CATEGORY_TONES[0]!;
   const [essential, setEssential] = useState(category ? isEssentialCategory(category) : false);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
@@ -36,7 +46,7 @@ export function CategoryEditor({ category, type, initialName = '', onClose, onSa
     if (busy) return;
     setBusy(true);
     try {
-      const style = { iconKey, colorToken: category && categoryTone(category) === tone ? category.colorToken : 'tone-' + tone,
+      const style = { iconKey, colorToken: category && L.toneOf(category.id) === tone ? category.colorToken : 'tone-' + tone,
         isEssential: kind === 'expense' && essential };
       if (category) await editCategory(getDb(), category.id, name, style);
       const id = category?.id ?? await addCategory(getDb(), name, kind, style);
@@ -57,11 +67,17 @@ export function CategoryEditor({ category, type, initialName = '', onClose, onSa
         <span className={`tone-${tone} grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--tone-bg)] text-[var(--tone-ink)]`}><CategoryGlyph iconKey={iconKey} className="size-5 text-[color:var(--tone-ink)]" /></span>
         <input className="input min-w-0" aria-label="Category name" autoComplete="off" placeholder="Category name" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
       </div>
-      <div role="group" aria-label="Color" className="flex justify-between">
-        {(['mint','rose','gold','blue','violet','peach'] as const).map(t => <button type="button" key={t} aria-label={t} aria-pressed={tone === t}
-          className={`tone-${t} grid size-11 place-items-center`} onClick={() => setTone(t)}>
-          <span className="grid size-8 place-items-center rounded-full bg-[var(--tone-dot)]">{tone === t && <Check className="size-5 text-black" aria-hidden />}</span>
-        </button>)}
+      <div>
+        <div role="group" aria-label="Color" className="grid grid-cols-6 justify-items-center">
+          {CATEGORY_TONES.map(t => {
+            const by = taken.get(t);
+            return <button type="button" key={t} aria-label={by ? `${TONE_NAMES[t]}, used by ${by.name}` : TONE_NAMES[t]} aria-pressed={tone === t}
+              disabled={!open(t)} className={`tone-${t} grid size-11 place-items-center disabled:opacity-25`} onClick={() => setTone(t)}>
+              <span className={`grid size-8 place-items-center rounded-full bg-[var(--tone-dot)] ${tone === t ? 'ring-2 ring-[var(--tone-dot)] ring-offset-2 ring-offset-[var(--card)]' : ''}`}>{tone === t && <Check className="size-5 text-white [filter:drop-shadow(0_0_1px_rgb(0_0_0/60%))]" aria-hidden />}</span>
+            </button>;
+          })}
+        </div>
+        <p className="muted mt-1 text-[13px]">{free.length ? 'Faded colours are used by another category.' : 'Every colour is in use, so this one will match another category.'} Green and grey are kept for money kept and “Everything else” in charts.</p>
       </div>
       {kind === 'expense' && <Switch label="Essential spending" hint="Counts toward your emergency fund target." checked={essential} onChange={setEssential} />}
       <input className="input" type="search" aria-label="Search icons" placeholder="Search icons" value={search} onChange={e => setSearch(e.target.value)} />

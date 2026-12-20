@@ -40,11 +40,7 @@ async function mount() {
 const seen = () => waitFor(() => { act(() => fire.forEach((f) => f())); expect(document.querySelector('.donut-wait')).toBeNull(); });
 
 it('two slices never share a colour, and grey is left for everything else', () => {
-  expect(sliceTones([{ tone: 'violet' }, { tone: 'violet' }, { tone: 'mint' }, { tone: 'grey' }])).toEqual(['violet', 'rose', 'mint', 'gold']);
-});
-
-it('a reserved colour is never given to a slice, even one that asks for it', () => {
-  expect(sliceTones([{ tone: 'mint' }, { tone: 'grey' }, { tone: 'violet' }], ['mint'])).toEqual(['violet', 'rose', 'gold']);
+  expect(sliceTones([{ tone: 'violet' }, { tone: 'violet' }, { tone: 'mint' }, { tone: 'grey' }])).toEqual(['violet', 'red', 'mint', 'coral']);
 });
 
 it('sweeps in once per launch: the first time it is seen, not again after leaving and coming back', async () => {

@@ -4,7 +4,7 @@ import { useSessionState } from '@/app/sessionState';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Segmented } from '@/components/ui';
 import { sliceTones } from '@/components/CategoryDonut';
-import { categoryTone, type Tone } from '@/components/categoryTone';
+import type { Tone } from '@/components/categoryTone';
 import { CashFlowChart, TrendChart } from '@/components/LazyChart';
 import { addDays, dayOfWeek, lastMonths } from '@/domain/dates';
 import { currencyExponent } from '@/domain/money';
@@ -46,9 +46,9 @@ function HeroStat({ label, value, tone }: { label: string; value: string; tone?:
 function FlowChart({ flow, label, tone, currency: cur }: { currency: string; flow: MoneyFlow; label: (id: string | null) => string; tone: (id: string | null) => Tone }) {
   const fmt = useFmt();
   const H = 174, GAP = 6, W = 100;
-  // Categories keep the colours they have in "Spending by category", except green: that is kept for Kept,
-  // a soft green band matching its green amount, so a green category takes the next free colour here.
-  const tones = sliceTones(flow.parts.map((p) => ({ tone: p.categoryId ? tone(p.categoryId) : 'grey' })), ['mint']);
+  // Categories show their own colours, as everywhere else. No category can be green: that is Kept's,
+  // a soft green band matching its green amount. Grey is "Everything else".
+  const tones = sliceTones(flow.parts.map((p) => ({ tone: p.categoryId ? tone(p.categoryId) : 'grey' })));
   const items = [{ key: 'kept', name: 'Kept', amount: flow.keptMinor, tone: null as Tone | null },
     ...flow.parts.map((p, i) => ({ key: p.categoryId ?? 'rest', name: label(p.categoryId), amount: p.amountMinor, tone: p.categoryId ? tones[i]! : 'grey' as Tone }))]
     .filter((i) => i.amount > 0);
@@ -109,7 +109,7 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
             : periodHeadline(report, L.today, m)}
         </h2>
         {flow && <p className="mt-1 text-[15px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
-        {flow && <FlowChart currency={cur} flow={flow} label={name} tone={(id) => categoryTone(id ? L.categoriesById.get(id) : undefined)} />}
+        {flow && <FlowChart currency={cur} flow={flow} label={name} tone={L.toneOf} />}
         {!!s.entryCount && (
           <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line pt-3">
             <HeroStat label="Income" value={m(s.income)} />

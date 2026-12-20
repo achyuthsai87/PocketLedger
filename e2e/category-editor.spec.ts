@@ -12,7 +12,10 @@ test('create and edit a category in a draft without losing the amount', async ({
   await expect(page.getByLabel('Category name')).toHaveValue('Café');
   await page.getByLabel('Search icons').fill('coffee');
   await page.getByRole('button', { name: 'coffee icon' }).click();
-  await page.getByRole('button', { name: 'blue', exact: true }).click();
+  // Transport already shows blue, so it can't be picked again; green and grey aren't offered at all.
+  await expect(page.getByRole('button', { name: 'Blue, used by Transport' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Green' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Plum', exact: true }).click();
   await page.getByRole('button', { name: 'Add category' }).click();
   const tile = page.getByRole('button', { name: 'Café', exact: true });
   await expect(tile).toHaveAttribute('aria-pressed', 'true');
