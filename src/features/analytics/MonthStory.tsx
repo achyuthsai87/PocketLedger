@@ -46,8 +46,9 @@ function HeroStat({ label, value, tone }: { label: string; value: string; tone?:
 function FlowChart({ flow, label, tone, currency: cur }: { currency: string; flow: MoneyFlow; label: (id: string | null) => string; tone: (id: string | null) => Tone }) {
   const fmt = useFmt();
   const H = 174, GAP = 6, W = 100;
-  // Categories keep the colours they have in "Spending by category"; what was kept is a soft green band, matching its green amount.
-  const tones = sliceTones(flow.parts.map((p) => ({ tone: p.categoryId ? tone(p.categoryId) : 'grey' })));
+  // Categories keep the colours they have in "Spending by category", except green: that is kept for Kept,
+  // a soft green band matching its green amount, so a green category takes the next free colour here.
+  const tones = sliceTones(flow.parts.map((p) => ({ tone: p.categoryId ? tone(p.categoryId) : 'grey' })), ['mint']);
   const items = [{ key: 'kept', name: 'Kept', amount: flow.keptMinor, tone: null as Tone | null },
     ...flow.parts.map((p, i) => ({ key: p.categoryId ?? 'rest', name: label(p.categoryId), amount: p.amountMinor, tone: p.categoryId ? tones[i]! : 'grey' as Tone }))]
     .filter((i) => i.amount > 0);
@@ -64,7 +65,7 @@ function FlowChart({ flow, label, tone, currency: cur }: { currency: string; flo
   return (
     <div className="mt-3 grid grid-cols-[42%_minmax(0,1fr)] items-center gap-2">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full" style={{ height: H }} role="img" aria-label={`Income of ${fmt.money(flow.incomeMinor, cur)} went to: ${describe}`}>
-        <rect x="0" y="0" width="3" height={H} rx="1.5" fill="#fff" />
+        <rect x="0" y="0" width="3" height={H} rx="1.5" fill="currentColor" opacity={0.85} />
         {bands.map((b) => (
           <g key={b.key} className={b.tone ? `tone-${b.tone}` : undefined}>
             <path d={`M3 ${b.l0} C50 ${b.l0} 50 ${b.r0} 96 ${b.r0} L96 ${b.r1} C50 ${b.r1} 50 ${b.l1} 3 ${b.l1} Z`} fill={b.tone ? 'var(--tone-dot)' : 'var(--good)'} opacity={b.tone ? 0.8 : 0.35} />

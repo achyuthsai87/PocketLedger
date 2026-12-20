@@ -4,7 +4,7 @@ import type { Category } from '@/domain/types';
 export type Tone = 'mint' | 'rose' | 'gold' | 'peach' | 'blue' | 'violet' | 'grey';
 
 const BUILT_IN: Record<string, Tone> = {
-  'sys-groceries': 'mint', 'sys-dining': 'rose', 'sys-housing': 'violet', 'sys-utilities': 'gold',
+  'sys-groceries': 'gold', 'sys-dining': 'rose', 'sys-housing': 'violet', 'sys-utilities': 'gold',
   'sys-transport': 'blue', 'sys-shopping': 'peach', 'sys-household': 'violet', 'sys-subscriptions': 'violet',
   'sys-health': 'violet', 'sys-education': 'blue', 'sys-entertainment': 'rose', 'sys-travel': 'blue',
   'sys-gifts': 'rose', 'sys-personal': 'peach', 'sys-interest': 'grey', 'sys-fees': 'grey', 'sys-other-expense': 'grey',
