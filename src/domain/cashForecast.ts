@@ -7,7 +7,7 @@ import { dueOccurrences, upcomingOccurrences } from './recurring';
 import { lastPayday, paydaysBetween, type PaySchedule } from './payday';
 import { cashReserves, type SafeToSpendInput } from './safeToSpend';
 import { linkedEntryIds } from './billQuestions';
-import { ACCOUNT_TYPES, type Account, type LedgerState, type PaymentFrequency, type RecurringRule } from './types';
+import { ACCOUNT_TYPES, isSpendable, type Account, type LedgerState, type PaymentFrequency, type RecurringRule } from './types';
 
 /**
  * Plan's payday views: where checking and cash are heading, read from the books and plans and never written
@@ -23,7 +23,6 @@ import { ACCOUNT_TYPES, type Account, type LedgerState, type PaymentFrequency, t
  * nothing. "It varies" has no paydays at all. Each currency is its own forecast.
  */
 
-const isSpendable = (a: Account) => !a.isArchived && (a.accountType === 'checking' || a.accountType === 'cash');
 const isSaving = (a: Account) => !a.isArchived && !ACCOUNT_TYPES[a.accountType].liability && !isSpendable(a);
 
 export type ForecastKind = 'pay' | 'income' | 'bill' | 'card' | 'loan' | 'saving' | 'move_in' | 'recorded' | 'pending';

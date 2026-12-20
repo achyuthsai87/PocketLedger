@@ -9,7 +9,7 @@ import { HeroAmount } from '@/components/HeroAmount';
 import { HeroStat } from '@/components/HeroStat';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { cardSnapshot, chargesForDebt, utilizationLevel, UTILIZATION_LABEL, paymentsToDebt, statementProgress, statementsFor, STATEMENT_STATUS_LABEL, type StatementStatus } from '@/domain/debt';
+import { cardMinimum, cardSnapshot, chargesForDebt, utilizationLevel, UTILIZATION_LABEL, paymentsToDebt, statementProgress, statementsFor, STATEMENT_STATUS_LABEL, type StatementStatus } from '@/domain/debt';
 import { periodContaining } from '@/domain/dates';
 import { accountHasEntries, linesByEntry } from '@/domain/journal';
 import { balanceBreakdown } from '@/domain/ledger';
@@ -124,7 +124,7 @@ export function AccountDetail() {
         <Card title="Debt details">
           <div className="grid grid-cols-2 gap-x-3 gap-y-4">
             <Stat label="APR" value={d.aprBp != null ? formatBasisPoints(d.aprBp, L.settings.locale) : 'Not set'} />
-            <Stat label={isCard ? 'Usual minimum' : 'Minimum payment'} value={d.minimumPaymentMinor != null ? fmt.money(d.minimumPaymentMinor, cur) : 'Not set'} />
+            <Stat label={isCard ? 'Usual minimum' : 'Minimum payment'} value={cardMinimum(d, owed) != null ? fmt.money(cardMinimum(d, owed)!, cur) : 'Not set'} />
             <Stat label="Interest paid this year" value={fmt.money(chargesYear?.interestMinor ?? 0, cur)} />
             <Stat label="Interest paid (all time)" value={fmt.money(charges?.interestMinor ?? 0, cur)} />
             {(charges?.feesMinor ?? 0) > 0 && <Stat label="Fees paid (all time)" value={fmt.money(charges?.feesMinor ?? 0, cur)} />}

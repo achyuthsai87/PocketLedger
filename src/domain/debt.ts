@@ -1,7 +1,7 @@
 import { addDays, addMonths, daysInMonth, diffDays, inPeriod, makeDate, parts, type ISODate, type Period } from './dates';
 import { accountBalance, balancesByAccount } from './ledger';
 import { accountLine, isCounted, isLive, linesByEntry, transferParts, type Books } from './journal';
-import { projectedMinimum } from './payoff';
+import { projectedMinimum, type DebtTerms } from './payoff';
 import { ACCOUNT_TYPES, type Account, type CardStatement, type JournalEntry, type LedgerState, type PaymentFrequency, type Posting } from './types';
 
 /** Credit limit in force on a date, from the limit history. Null when never set. */
@@ -247,6 +247,21 @@ export function cardMinimum(debt: Account['debt'], owedMinor: number): number | 
   const rate = debt?.minimumRateBp ?? null;
   if (floor === null && !rate) return null;
   return Math.min(Math.max(owedMinor, 0), projectedMinimum(Math.max(owedMinor, 0), floor ?? 0, rate ?? undefined));
+}
+
+/** Cards and loans of one currency, open ones only: the single list the payoff plan, Debt and More read. */
+export function debtAccounts(accounts: readonly Account[], currency: string): Account[] {
+  return accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode === currency);
+}
+
+/** Each debt's terms for the payoff plan: what's owed now, its rate, and its minimum rule. */
+export function debtTerms(debts: readonly Account[], balances: ReadonlyMap<string, number | null>): DebtTerms[] {
+  return debts.map((a) => ({ id: a.id, name: a.name, owedMinor: -(balances.get(a.id) ?? 0), aprBp: a.debt?.aprBp, minimumMinor: a.debt?.minimumPaymentMinor, minimumRateBp: a.debt?.minimumRateBp }));
+}
+
+/** This month's usual minimums across debts: each one's `cardMinimum` on what it owes now. */
+export function monthlyMinimums(debts: readonly Account[], balances: ReadonlyMap<string, number | null>): number {
+  return debts.reduce((n, a) => n + (cardMinimum(a.debt, -(balances.get(a.id) ?? 0)) ?? 0), 0);
 }
 
 export function paymentRequired(p: UpcomingPayment): boolean {

@@ -8,8 +8,8 @@ import { HeroAmount } from '@/components/HeroAmount';
 import { accountIcon } from '@/features/transactions/EntryPickers';
 import { TrendChart } from '@/components/LazyChart';
 import { wealthHistory } from '@/domain/history';
-import { paymentRequired, upcomingPayments } from '@/domain/debt';
-import { currentPlan, projectedMinimum } from '@/domain/payoff';
+import { cardMinimum, debtAccounts, debtTerms, monthlyMinimums, paymentRequired, upcomingPayments } from '@/domain/debt';
+import { currentPlan } from '@/domain/payoff';
 import type { Tone } from '@/components/categoryTone';
 import { lastMonths, periodContaining } from '@/domain/dates';
 import { periodSummary } from '@/domain/reports';
@@ -21,7 +21,7 @@ export function DebtOverview() {
   const fmt = useFmt();
   const { openSheet } = useUI();
   const base = L.base;
-  const debts = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode === base).sort((a, b) => a.sortOrder - b.sortOrder);
+  const debts = debtAccounts(L.state.accounts, base).sort((a, b) => a.sortOrder - b.sortOrder);
   const otherCur = L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode !== base).sort((a, b) => a.sortOrder - b.sortOrder);
   const month = periodContaining('month', L.today, L.prefs);
   const year = periodContaining('year', L.today);
@@ -40,16 +40,15 @@ export function DebtOverview() {
     );
   }
 
-  const terms = (list: typeof debts) => list.map((a) => ({ id: a.id, name: a.name, owedMinor: -(L.balances.get(a.id) ?? 0), aprBp: a.debt?.aprBp, minimumMinor: a.debt?.minimumPaymentMinor, minimumRateBp: a.debt?.minimumRateBp }));
-  const plan = currentPlan(terms(debts), L.today);
+  const plan = currentPlan(debtTerms(debts, L.balances), L.today);
   // This month's minimums: a card with a percentage rule pays the larger of the two, never more than it owes.
-  const monthlyMin = debts.reduce((n, a) => { const owed = -(L.balances.get(a.id) ?? 0); return n + (owed > 0 ? Math.min(owed, projectedMinimum(owed, a.debt?.minimumPaymentMinor ?? 0, a.debt?.minimumRateBp ?? undefined)) : 0); }, 0);
+  const monthlyMin = monthlyMinimums(debts, L.balances);
   const falling = debts.some((a) => (L.balances.get(a.id) ?? 0) < 0 && !!a.debt?.minimumRateBp);
   const overdue = reminders.filter((r) => r.status === 'overdue').length;
   const owing = debts.map((a) => ({ a, owed: Math.max(-(L.balances.get(a.id) ?? 0), 0) })).filter((x) => x.owed > 0);
   const owedSum = owing.reduce((n, x) => n + x.owed, 0);
   // Name the debts the date waits on, rather than asking for every rate and minimum.
-  const missing = owing.filter((x) => x.a.debt?.aprBp == null || !x.a.debt?.minimumPaymentMinor).map((x) => x.a.name);
+  const missing = owing.filter((x) => x.a.debt?.aprBp == null || !cardMinimum(x.a.debt, x.owed)).map((x) => x.a.name);
   const BAR: Tone[] = ['gold', 'violet', 'blue', 'rose', 'mint', 'peach'];
   return (
     <Page title="Debt" back="/more">
@@ -88,7 +87,7 @@ export function DebtOverview() {
             const Icon = accountIcon(a);
             const facts = [
               a.debt?.aprBp != null ? formatBasisPoints(a.debt.aprBp, L.settings.locale) : 'Rate not set',
-              a.debt?.minimumPaymentMinor != null ? `${fmt.money(a.debt.minimumPaymentMinor, a.currencyCode)} a month` : 'minimum not set',
+              cardMinimum(a.debt, owed) != null ? `${fmt.money(cardMinimum(a.debt, owed)!, a.currencyCode)} minimum` : 'minimum not set',
             ].join(' · ');
             return (
               <li key={a.id} className="border-t border-line first:border-t-0">
