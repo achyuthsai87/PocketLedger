@@ -60,7 +60,7 @@ export async function setUpLedger(page: Page) {
 }
 
 /** Home's money figures now live where they are explained: account totals on Accounts, the month on Analytics. */
-export async function expectHome(page: Page, v: { cash: string; owed: string; worth: string; income: string; spending: string; flow: string; rate: string }) {
+export async function expectHome(page: Page, v: { cash: string; owed: string; worth: string; income: string; spending: string; kept: string; perHundred: string }) {
   await page.goto('/#/accounts');
   await expect(page.locator('[data-stat=cash]')).toHaveText(v.cash);
   await expect(stat(page, 'Owed on cards')).toHaveText(v.owed);
@@ -68,8 +68,10 @@ export async function expectHome(page: Page, v: { cash: string; owed: string; wo
   await page.goto('/#/analytics');
   await expect(stat(page, 'Income')).toHaveText(v.income);
   await expect(stat(page, 'Net spending')).toHaveText(v.spending);
-  await expect(stat(page, 'Net cash flow')).toHaveText(v.flow);
-  await expect(stat(page, 'Savings rate')).toHaveText(v.rate);
+  const hero = page.locator('section[aria-labelledby="flow-title"]');
+  await expect(hero.getByRole('heading')).toContainText(`you kept ${v.perHundred}.`);
+  await expect(hero.getByRole('img')).toHaveAccessibleName(`Income of ${v.income} went to: Kept ${v.kept}, Groceries ${v.spending}`);
+  await expect(hero).not.toContainText(/Net cash flow|Savings rate|Income exceeded spending/);
 }
 
 /** The avatar on a main tab opens You; its links replace the old More tab. */

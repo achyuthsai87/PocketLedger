@@ -7,8 +7,7 @@ import { StatusBadge } from '@/components/ui';
 import { periodContaining } from '@/domain/dates';
 import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { duplicateKey, spendingLeaks } from '@/domain/leaks';
-import { billLikeIds } from '@/domain/billQuestions';
-import { useBillSuggestions } from '@/features/recurring/BillSuggestions';
+import { useBillLikeIds } from '@/features/recurring/BillSuggestions';
 import { useAction } from '@/app/useAction';
 import { getDb } from '@/data/db';
 import { updateSettings } from '@/data/repo';
@@ -23,8 +22,6 @@ interface Item {
   /** Money the pattern affects; the feed is ranked by it. */
   impactMinor: number;
   impactNote?: string;
-  /** Rank by impact without showing it, when the amounts don't add up to one figure. */
-  hideImpact?: boolean;
   title: string;
   body?: ReactNode;
   evidence?: ReactNode;
@@ -37,7 +34,7 @@ function InsightCard({ item, currency }: { item: Item; currency: string }) {
     <section className="card" aria-label={`${item.tag}: ${item.title}`}>
       <div className="flex items-center justify-between gap-3">
         <StatusBadge tone={item.tone}>{item.tag}</StatusBadge>
-        {item.impactMinor > 0 && !item.hideImpact && <span className="muted text-[13px]"><strong className="tnum text-ink">{fmt.money(item.impactMinor, currency)}</strong>{item.impactNote ? ` ${item.impactNote}` : ''}</span>}
+        {item.impactMinor > 0 && <span className="muted text-[13px]"><strong className="tnum text-ink">{fmt.money(item.impactMinor, currency)}</strong>{item.impactNote ? ` ${item.impactNote}` : ''}</span>}
       </div>
       <h2 className="mt-3 text-[17px] font-semibold leading-snug [overflow-wrap:anywhere]">{item.title}</h2>
       {item.body && <div className="mt-2 text-[15px]">{item.body}</div>}
@@ -57,9 +54,7 @@ export function useInsightItems(currency: string) {
   const action = useAction();
   const m = (n: number) => fmt.money(n, currency);
   const leaks = useMemo(() => spendingLeaks(L.state, currency, L.today, L.prefs, L.settings.notDuplicates), [L.state, currency, L.today, L.prefs, L.settings.notDuplicates]);
-  const allSuggestions = useBillSuggestions();
-  const suggestions = useMemo(() => allSuggestions.filter((x) => x.currency === currency), [allSuggestions, currency]);
-  const billIds = useMemo(() => billLikeIds(L.recurring, allSuggestions), [L.recurring, allSuggestions]);
+  const billIds = useBillLikeIds();
   const found = useMemo(() => spendingInsights(L.state, L.plans.budgets, L.today, currency, L.prefs, billIds).insights, [L.state, L.plans.budgets, currency, L.today, L.prefs, billIds]);
   const budgets = useMemo(() => monthlyBudgetSummary(L.state, L.plans.budgets, { ...periodContaining('month', L.today, L.prefs), end: L.today }, currency), [L.state, L.plans.budgets, L.today, L.prefs, currency]);
   const name = (id?: string) => (id ? L.categoriesById.get(id)?.name ?? 'Category' : 'Overall');
@@ -102,24 +97,6 @@ export function useInsightItems(currency: string) {
         ))}
         <button type="button" className="btn btn-primary" disabled={action.busy} onClick={() => void action.run(() => updateSettings(getDb(), { notDuplicates: [...(L.settings.notDuplicates ?? []), duplicateKey(d)] }), 'Kept both')}>Both are real</button>
       </>,
-    });
-  }
-  if (suggestions.length > 0) {
-    items.push({
-      key: 'bills', tag: 'Looks like a bill', tone: 'accent', impactMinor: suggestions.reduce((s, x) => s + x.amountMinor, 0), hideImpact: true,
-      title: `${suggestions.length === 1 ? 'One payee is' : `${suggestions.length} payees are`} paid by hand about once a month.`,
-      body: <p className="muted text-[15px]">Until you add them to Bills, they count as everyday spending. Answer once in Bills or on Home.</p>,
-      evidence: (
-        <ul className="divide-y divide-line text-[15px]">
-          {suggestions.map((x) => (
-            <li key={x.key} className="flex justify-between gap-2 py-2 [overflow-wrap:anywhere]">
-              <div>{x.name}<p className="muted text-xs">{x.charges.length} months in a row · Last {fmt.date(x.charges[x.charges.length - 1]!.date, 'short')}</p></div>
-              <div className="tnum text-right font-semibold">{m(x.amountMinor)}<p className="muted text-xs font-normal">Last charge</p></div>
-            </li>
-          ))}
-        </ul>
-      ),
-      actions: <Link className={linkAction} to="/recurring">Answer in Bills<ChevronRight className="size-4" aria-hidden /></Link>,
     });
   }
   for (const [n, i] of found.entries()) {

@@ -6,8 +6,10 @@ import { UIProvider } from '@/app/ui';
 import { LedgerProvider } from '@/app/ledger';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { addDays, todayIn } from '@/domain/dates';
+import { addDays, addMonths, todayIn } from '@/domain/dates';
 import { Analytics } from '@/features/analytics/Analytics';
+import { Home } from '@/features/home/Home';
+import { BillSuggestionsCard } from '@/features/recurring/BillSuggestions';
 import { NameCard } from '@/features/settings/Settings';
 import { Toaster } from '@/components/ui';
 import { CategoryBars } from '@/components/CategoryBars';
@@ -130,4 +132,26 @@ describe('possible double charge', () => {
     expect(await db.entries.filter((e) => e.merchant === 'Cafe' && !e.deletedAt).count()).toBe(2);
     expect((await db.settings.get('app'))!.notDuplicates).toHaveLength(1);
   });
+});
+
+it('asks about a monthly payee only in Bills and leaves the Insights badge empty', async () => {
+  const db = getDb();
+  const accountId = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 500_000, openingDate: '2020-01-01' });
+  for (const offset of [-2, -1, 0]) {
+    await repo.addEntry(db, { type: 'expense', accountId, amountMinor: 1_250, date: addMonths(today, offset), categoryId: 'sys-shopping', merchant: 'Monthly Box' });
+  }
+  const bills = shell(<BillSuggestionsCard />);
+  expect(await screen.findByText(/Monthly Box looks like a monthly bill/)).toBeInTheDocument();
+  bills.unmount();
+
+  const home = shell(<Home />);
+  await screen.findByRole('heading', { name: 'Safe to spend' });
+  expect(screen.queryByText(/Add it to Bills/)).toBeNull();
+  home.unmount();
+
+  shell(<Analytics />);
+  const insights = await screen.findByRole('radio', { name: 'Insights' });
+  expect(insights).toHaveTextContent(/^Insights$/);
+  await userEvent.setup().click(insights);
+  expect(screen.queryByText('Looks like a bill')).toBeNull();
 });

@@ -162,7 +162,7 @@ test('a second device loads the sheet; a record changed on both asks which to ke
   await b.getByRole('button', { name: 'Download to this device' }).click();
   await b.getByRole('alertdialog').getByRole('button', { name: 'Download', exact: true }).click();
   await expect(b.getByRole('status').getByText('This device now matches the sheet')).toBeVisible();
-  const totals = { cash: '$3,214.60', owed: '$50.00', worth: '$3,164.60', income: '$2,000.00', spending: '$135.40', flow: '+$1,864.60', rate: '93.2%' };
+  const totals = { cash: '$3,214.60', owed: '$50.00', worth: '$3,164.60', income: '$2,000.00', spending: '$135.40', kept: '$1,864.60', perHundred: '$93' };
   await expectHome(b, totals);
 
   // Both devices change the same purchase before syncing.
@@ -190,7 +190,7 @@ test('a second device loads the sheet; a record changed on both asks which to ke
   await expect(b.getByRole('button', { name: 'Bring it back' })).toBeVisible();
   await a.getByRole('button', { name: 'Sync now' }).click();
   await expect(a.getByText('Synced', { exact: true }).first()).toBeVisible();
-  const same = { ...totals, cash: '$3,214.60', owed: '$70.00', worth: '$3,144.60', spending: '$155.40', flow: '+$1,844.60', rate: '92.2%' };
+  const same = { ...totals, cash: '$3,214.60', owed: '$70.00', worth: '$3,144.60', spending: '$155.40', kept: '$1,844.60', perHundred: '$92' };
   await expectHome(a, same);
   await expectHome(b, same);
   await ctxA.close();

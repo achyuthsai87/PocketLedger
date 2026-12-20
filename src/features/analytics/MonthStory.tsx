@@ -33,11 +33,11 @@ export function Story({ eyebrow, title, aside, children }: { eyebrow: string; ti
 }
 
 /** A labelled figure on the plum card. The label sits directly before the value. */
-function HeroStat({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
+function HeroStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <p className="text-[12px] text-hero-muted">{label}</p>
-      <p className={`tnum text-[15px] leading-tight [overflow-wrap:anywhere] font-semibold ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</p>
+      <p className="tnum text-[15px] leading-tight [overflow-wrap:anywhere] font-semibold">{value}</p>
     </div>
   );
 }
@@ -108,14 +108,11 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
             ? <>Of every {fmt.money(hundred, cur, { whole: true })} that came in, you kept <span className="text-good">{fmt.money(flow.keptPerHundred * 10 ** currencyExponent(cur), cur, { whole: true })}</span>.</>
             : periodHeadline(report, L.today, m)}
         </h2>
-        {flow && <p className="mt-1 text-[15px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
         {flow && <FlowChart currency={cur} flow={flow} label={name} tone={L.toneOf} />}
         {!!s.entryCount && (
           <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line pt-3">
             <HeroStat label="Income" value={m(s.income)} />
             <HeroStat label="Net spending" value={m(s.spending)} />
-            {s.savingsRate !== null && s.spending >= 0 && <HeroStat label="Savings rate" value={fmt.pct(s.savingsRate, 1)} />}
-            <HeroStat label="Net cash flow" value={fmt.money(s.netCashFlow, cur, { signDisplay: 'exceptZero' })} tone={s.netCashFlow < 0 ? 'bad' : undefined} />
             {!!s.debtRepayments && <HeroStat label="Debt principal repaid" value={m(s.debtRepayments)} />}
             {!!s.movedToSavings && <HeroStat label={s.movedToSavings > 0 ? 'Moved to savings' : 'Moved from savings'} value={m(Math.abs(s.movedToSavings))} />}
           </div>
