@@ -23,7 +23,7 @@ describe('merchantSummary', () => {
 
 describe('listTotals', () => {
   const item = (kind: ActivityItem['kind'], amountMinor: number, extra: Partial<ActivityItem> = {}) =>
-    ({ kind, amountMinor, currency: 'USD', pending: false, extrasMinor: 0, sign: '', ...extra }) as ActivityItem;
+    ({ kind, amountMinor, currency: 'USD', pending: false, extrasMinor: 0, extrasIncluded: false, sign: '', ...extra }) as ActivityItem;
 
   it('splits posted rows into spending net of refunds, money in and money moved', () => {
     expect(listTotals([item('expense', 5_000), item('refund', 1_000), item('income', 20_000), item('transfer', 3_000), item('payment', 2_000),
@@ -31,9 +31,10 @@ describe('listTotals', () => {
   });
 
   it('counts interest and fees paid with a transfer as spending, as Analytics does', () => {
-    // All activity: the row shows the principal. From the paying account: the row includes the extras.
-    expect(listTotals([item('payment', 23_670, { extrasMinor: 4_830 })])).toMatchObject({ spentMinor: 4_830, movedMinor: 23_670 });
-    expect(listTotals([item('payment', 28_500, { extrasMinor: 4_830, sign: '−' })])).toMatchObject({ spentMinor: 4_830, movedMinor: 23_670 });
+    // Seen from the paying side (all activity or the paying account) the row includes the extras; from the loan's side it does not.
+    expect(listTotals([item('payment', 28_500, { extrasMinor: 4_830, extrasIncluded: true })])).toMatchObject({ spentMinor: 4_830, movedMinor: 23_670 });
+    expect(listTotals([item('payment', 28_500, { extrasMinor: 4_830, extrasIncluded: true, sign: '−' })])).toMatchObject({ spentMinor: 4_830, movedMinor: 23_670 });
+    expect(listTotals([item('payment', 23_670, { extrasMinor: 4_830, sign: '+' })])).toMatchObject({ spentMinor: 4_830, movedMinor: 23_670 });
   });
 
   it('returns null for an empty or mixed-currency list', () => {

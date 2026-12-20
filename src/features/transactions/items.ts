@@ -18,7 +18,10 @@ export interface ActivityItem {
   pending: boolean;
   accountIds: string[];
   categoryIds: string[];
+  /** Fee and interest paid with a transfer, in the source currency. */
   extrasMinor: number;
+  /** True when amountMinor is what left the paying account, so it includes extrasMinor. */
+  extrasIncluded: boolean;
   search: string;
 }
 
@@ -57,9 +60,10 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
       const subtitle = [isPayment ? `From ${accName(src)}` : 'Transfer', ...(parts.length ? [`incl. ${parts.join(' + ')}`] : []), ...(e.notes ? [e.notes] : [])].join(' · ');
       items.push({
         key: e.id, entry: e, kind: isPayment ? 'payment' : 'transfer', date: e.date, title, subtitle,
-        amountMinor: perspectiveDst ? t.toAmountMinor : t.amountMinor + (opts.accountId ? extrasMinor : 0),
+        // What actually left the paying account, which is what "incl." in the subtitle describes.
+        amountMinor: perspectiveDst ? t.toAmountMinor : t.amountMinor + extrasMinor,
         sign: opts.accountId ? (perspectiveDst ? '+' : '−') : '', currency: perspectiveDst ? t.destination.currencyCode : t.source.currencyCode,
-        pending: e.status === 'pending', accountIds: [src, dst], categoryIds: categoryLines(ls).map((l) => l.ledgerId), extrasMinor,
+        pending: e.status === 'pending', accountIds: [src, dst], categoryIds: categoryLines(ls).map((l) => l.ledgerId), extrasMinor, extrasIncluded: !perspectiveDst,
         search: [title, subtitle, e.notes, toDecimalString(t.amountMinor, t.source.currencyCode)].join(' ').toLowerCase(),
       });
       continue;
@@ -84,7 +88,7 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
     items.push({
       key: e.id, entry: e, kind, date: e.date, title, subtitle, amountMinor,
       sign: acct.amountMinor > 0 ? '+' : '−', currency: acct.currencyCode, pending: e.status === 'pending',
-      accountIds: [acct.ledgerId], categoryIds: cats.map((c) => c.ledgerId), extrasMinor: 0,
+      accountIds: [acct.ledgerId], categoryIds: cats.map((c) => c.ledgerId), extrasMinor: 0, extrasIncluded: false,
       search: [title, subtitle, e.merchant, e.payer, e.notes, e.description, category, toDecimalString(amountMinor, acct.currencyCode)].join(' ').toLowerCase(),
     });
   }
@@ -119,7 +123,7 @@ export function listTotals(list: readonly ActivityItem[]): { spentMinor: number;
       // Interest and fees paid with a transfer are spending, as in Analytics; only the rest moved.
       // Seen from the paying account the row's amount includes them.
       spentMinor += it.extrasMinor;
-      movedMinor += it.amountMinor - (it.sign === '−' ? it.extrasMinor : 0);
+      movedMinor += it.amountMinor - (it.extrasIncluded ? it.extrasMinor : 0);
     }
   }
   return { spentMinor, inMinor, movedMinor, currency: posted[0]!.currency };
