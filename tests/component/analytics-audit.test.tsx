@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { UIProvider } from '@/app/ui';
 import { LedgerProvider } from '@/app/ledger';
+import { saveRule } from '@/data/recurring';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { addDays, addMonths, todayIn } from '@/domain/dates';
@@ -134,7 +135,7 @@ describe('possible double charge', () => {
   });
 });
 
-it('asks about a monthly payee only in Bills and leaves the Insights badge empty', async () => {
+it('keeps suggestions in Bills while preserving Home matches and genuine Insights', async () => {
   const db = getDb();
   const accountId = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 500_000, openingDate: '2020-01-01' });
   for (const offset of [-2, -1, 0]) {
@@ -144,8 +145,10 @@ it('asks about a monthly payee only in Bills and leaves the Insights badge empty
   expect(await screen.findByText(/Monthly Box looks like a monthly bill/)).toBeInTheDocument();
   bills.unmount();
 
+  await saveRule(db, { name: 'Phone', kind: 'expense', accountId, amountMinor: 400, categoryId: 'sys-utilities', frequency: 'monthly', startDate: today }, { today });
+  await repo.addEntry(db, { type: 'expense', accountId, amountMinor: 400, date: today, categoryId: 'sys-utilities', merchant: 'Phone' });
   const home = shell(<Home />);
-  await screen.findByRole('heading', { name: 'Safe to spend' });
+  expect(await screen.findByRole('button', { name: 'Yes, it’s Phone' })).toBeInTheDocument();
   expect(screen.queryByText(/Add it to Bills/)).toBeNull();
   home.unmount();
 
@@ -154,4 +157,30 @@ it('asks about a monthly payee only in Bills and leaves the Insights badge empty
   expect(insights).toHaveTextContent(/^Insights$/);
   await userEvent.setup().click(insights);
   expect(screen.queryByText('Looks like a bill')).toBeNull();
+
+  // A real duplicate still adds exactly one item while the bill suggestion is pending.
+  for (let i = 0; i < 2; i++) {
+    await repo.addEntry(db, { type: 'expense', accountId, amountMinor: 500, date: today, categoryId: 'sys-dining', merchant: 'Cafe' });
+  }
+  await screen.findByText('Cafe: $5.00 twice.');
+  expect(screen.getByRole('radio', { name: 'Insights' })).toHaveTextContent(/^Insights1$/);
+});
+
+it('keeps the shorter cash flow summary specific to Month', async () => {
+  const user = userEvent.setup();
+  const db = getDb();
+  const accountId = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 0, openingDate: '2020-01-01' });
+  await repo.addEntry(db, { type: 'income', accountId, amountMinor: 10_000, date: today, categoryId: 'sys-salary' });
+  await repo.addEntry(db, { type: 'expense', accountId, amountMinor: 3_500, date: today, categoryId: 'sys-shopping' });
+  shell(<Analytics />);
+  const hero = () => screen.getByRole('region', { name: /you kept \$65/ });
+  await screen.findByText('Monthly report');
+  expect(hero()).not.toHaveTextContent(/Net cash flow|Savings rate|Income exceeded spending/);
+  for (const name of ['Day', 'Week', 'Year', 'Custom']) {
+    await user.click(screen.getByRole('button', { name: /Change period/ }));
+    await user.click(screen.getByRole('radio', { name }));
+    expect(hero()).toHaveTextContent('Net cash flow');
+    expect(hero()).toHaveTextContent('Savings rate');
+    expect(hero()).toHaveTextContent('Income exceeded spending by $65.00');
+  }
 });
