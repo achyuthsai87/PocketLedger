@@ -35,4 +35,17 @@ describe('history charts', () => {
     expect(await screen.findByText('Total owed, month by month')).toBeInTheDocument();
     expect(await screen.findByRole('img', { name: /Total owed by month: .*\$400\.00/ })).toBeInTheDocument();
   });
+
+  it('Debt overview starts its chart in the month the first debt was added, not with zeros before it', async () => {
+    const today = new Date();
+    const opened = new Date(today.getFullYear(), today.getMonth() - 2, 3);
+    const iso = `${opened.getFullYear()}-${String(opened.getMonth() + 1).padStart(2, '0')}-03`;
+    await repo.createAccount(getDb(), { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
+    await repo.createAccount(getDb(), { name: 'Visa', accountType: 'credit_card', currencyCode: 'USD', openingBalanceMinor: -870_000, openingDate: iso });
+    wrap(<DebtOverview />);
+    const chart = await screen.findByRole('img', { name: /Total owed by month:/ });
+    expect(chart.getAttribute('aria-label')).not.toMatch(/\$0\.00/);
+    expect(chart.getAttribute('aria-label')?.split('; ')).toHaveLength(3);
+    expect(await screen.findByText(/Total owed unchanged since/)).toBeInTheDocument();
+  });
 });

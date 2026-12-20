@@ -28,7 +28,7 @@ export function DebtOverview() {
   const reminders = useMemo(() => upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 60).filter(paymentRequired), [L.state, L.today, L.settings.reminderLeadDays]);
   const sMonth = periodSummary(L.state, month, base);
   const sYear = periodSummary(L.state, year, base);
-  const owedHistory = useMemo(() => wealthHistory(L.state, lastMonths(12, L.today, L.prefs), base, L.today).map((p) => ({
+  const owedHistory = useMemo(() => wealthHistory(L.state, lastMonths(12, L.today, L.prefs), base, L.today, { of: 'debts' }).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), value: p.liabilities,
   })), [L.state, L.today, L.prefs, base, fmt]);
 

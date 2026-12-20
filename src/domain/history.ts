@@ -16,23 +16,31 @@ export interface WealthPoint {
 
 /**
  * Assets, debts and net worth at the end of each period, in one currency.
- * Counts posted entries only, like every balance. An account that did not
- * exist yet contributes nothing, so history never invents data. Nothing is
- * stored: each point is a sum of journal lines up to that date.
+ * Counts posted entries only, like every balance. Nothing is stored: each
+ * point is a sum of journal lines up to that date.
+ *
+ * History never invents data: a period that ends before the first account
+ * in the currency opened has no point at all, rather than a point at zero,
+ * so a chart starts when tracking started instead of showing a jump from
+ * nothing. With `of: 'debts'` the history starts with the first card, loan
+ * or other debt, for charts of what is owed.
  */
 export function wealthHistory(
   state: Pick<LedgerState, 'accounts' | 'entries' | 'postings'>,
   periods: Period[],
   currency: string,
   today: ISODate,
+  opts: { of?: 'all' | 'debts' } = {},
 ): WealthPoint[] {
-  return periods.map((period) => {
+  return periods.flatMap((period) => {
     const asOf = period.end > today ? today : period.end;
     const t = totalsByCurrency(state, { asOf }).get(currency);
-    return {
+    const tracked = opts.of === 'debts' ? t?.debtAccountCount : t?.accountCount;
+    if (!t || !tracked) return [];
+    return [{
       period, asOf,
-      assets: t?.assets ?? 0, liabilities: t?.liabilities ?? 0, netWorth: t?.netWorth ?? 0,
-      creditCardDebt: t?.creditCardDebt ?? 0, loanDebt: t?.loanDebt ?? 0, otherDebt: t?.otherDebt ?? 0,
-    };
+      assets: t.assets, liabilities: t.liabilities, netWorth: t.netWorth,
+      creditCardDebt: t.creditCardDebt, loanDebt: t.loanDebt, otherDebt: t.otherDebt,
+    }];
   });
 }

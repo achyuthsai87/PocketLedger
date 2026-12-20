@@ -119,11 +119,14 @@ export interface Totals {
   otherDebt: number;
   liabilities: number;
   netWorth: number;
+  /** Accounts open on the as-of date; a later-opened account is not counted. */
   accountCount: number;
+  /** Of those, the cards, loans and other debts. */
+  debtAccountCount: number;
 }
 
 function emptyTotals(currency: string): Totals {
-  return { currency, cash: 0, investments: 0, otherAssets: 0, assets: 0, creditCardDebt: 0, loanDebt: 0, otherDebt: 0, liabilities: 0, netWorth: 0, accountCount: 0 };
+  return { currency, cash: 0, investments: 0, otherAssets: 0, assets: 0, creditCardDebt: 0, loanDebt: 0, otherDebt: 0, liabilities: 0, netWorth: 0, accountCount: 0, debtAccountCount: 0 };
 }
 
 /**
@@ -140,6 +143,7 @@ export function totalsByCurrency(state: Pick<LedgerState, 'accounts' | 'entries'
     const t = out.get(a.currencyCode) ?? emptyTotals(a.currencyCode);
     out.set(a.currencyCode, t);
     t.accountCount += 1;
+    if (ACCOUNT_TYPES[a.accountType].liability) t.debtAccountCount += 1;
     switch (ACCOUNT_TYPES[a.accountType].cls) {
       case 'cash': t.cash += bal; break;
       case 'investment': t.investments += bal; break;
