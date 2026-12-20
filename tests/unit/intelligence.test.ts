@@ -546,7 +546,9 @@ describe('card minimum reservations', () => {
     expect(line(run(b), 'payments')).toBe(2_500);
     b.transfer({ ...payment, amountMinor: 2_500 });
     expect(run(b).restOfMonthMinor).toBe(296_500);
-    expect(run(b).commitments).toEqual([]);
+    // The remaining 565.00 is listed so it can be paid in full, but nothing more is held back.
+    expect(line(run(b), 'payments')).toBe(0);
+    expect(run(b).commitments).toEqual([expect.objectContaining({ amountMinor: 56_500, optional: true, note: 'Pay in full to avoid interest' })]);
     expect(line(run(fixture(0).b), 'payments')).toBe(0);
   });
 

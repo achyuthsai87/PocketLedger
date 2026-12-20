@@ -1,14 +1,14 @@
 import { billMatches } from './billQuestions';
 import { linesByEntry, transferParts } from './journal';
 import { addDays, diffDays, periodContaining, type ISODate, type Period, type PeriodPrefs } from './dates';
-import { paymentRequired, statementProgress, upcomingPayments } from './debt';
+import { paymentListed, paymentRequired, payInFullNote, statementProgress, upcomingPayments, type UpcomingPayment } from './debt';
 import { budgetPeriod, budgetProgress, daysLeft } from './budgets';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
 import { dueOccurrences, upcomingOccurrences } from './recurring';
 import { isEssentialCategory } from './planning';
 import { lastPayday, nextPayday, type PaySchedule } from './payday';
-import { ACCOUNT_TYPES, isSpendable, type Budget, type Goal, type GoalContribution, type LedgerState, type RecurringRule } from './types';
+import { ACCOUNT_TYPES, isSpendable, type Account, type Budget, type Goal, type GoalContribution, type LedgerState, type RecurringRule } from './types';
 
 /**
  * Safe to spend: money you could spend without missing something already
@@ -74,6 +74,10 @@ export interface Commitment {
   recurringRuleId?: string;
   /** Due after payday and before the one after: listed, not held back. */
   afterPayday?: boolean;
+  /** Listed so it can be paid, never held back: a card statement's remainder once its minimum is paid. */
+  optional?: boolean;
+  /** How to describe an optional payment, e.g. "Pay in full to avoid interest". */
+  note?: string;
 }
 
 export interface SafeToSpend {
@@ -259,19 +263,21 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
   const horizon = Math.max(diffDays(today, listUntil), 1);
   const upcoming = upcomingPayments(state, today, input.leadDays, horizon).filter((p) => p.currency === currency && p.dueDate <= listUntil);
   const reminders = upcoming.filter((p) => p.dueDate <= end);
+  const labelOf = (p: UpcomingPayment, a: Account | undefined) => `${a?.name ?? 'Account'}${p.label === 'minimum' ? ' (minimum)' : p.label === 'installment' ? ' (installment)' : p.label === 'statement_balance' ? ' (rest of statement)' : ''}`;
+  // What must be paid is held back; a statement's remainder is listed beside it, never held back.
+  const optionalOf = (p: UpcomingPayment, a: Account | undefined) => (paymentRequired(p) ? {} : { optional: true, note: payInFullNote(a) });
   for (const p of upcoming) {
-    if (p.dueDate <= end || !paymentRequired(p)) continue;
+    if (p.dueDate <= end || !paymentListed(p)) continue;
     const a = state.accounts.find((x) => x.id === p.accountId);
-    const label = `${a?.name ?? 'Account'}${p.label === 'minimum' ? ' (minimum)' : p.label === 'installment' ? ' (installment)' : ''}`;
-    commitments.push({ kind: a?.accountType === 'credit_card' ? 'card' : 'loan', label, date: p.dueDate, amountMinor: p.amountMinor, overdue: false, estimated: p.source === 'estimate', accountId: p.accountId, afterPayday: true });
+    commitments.push({ kind: a?.accountType === 'credit_card' ? 'card' : 'loan', label: labelOf(p, a), date: p.dueDate, amountMinor: p.amountMinor, overdue: false, estimated: p.source === 'estimate', accountId: p.accountId, afterPayday: true, ...optionalOf(p, a) });
   }
   // Use restricted transfers first so a flexible plan can cover a later cycle.
   scheduled.sort((a, b) => Number(!!b.statementId) - Number(!!a.statementId));
   for (const p of reminders) {
-    // Keep the balance visible in reminders without treating it as required cash.
-    if (!paymentRequired(p)) continue;
+    if (!paymentListed(p)) continue;
+    const required = paymentRequired(p);
     const a = state.accounts.find((x) => x.id === p.accountId);
-    const label = `${a?.name ?? 'Account'}${p.label === 'minimum' ? ' (minimum)' : p.label === 'installment' ? ' (installment)' : ''}`;
+    const label = labelOf(p, a);
     const linkedPending = p.statementId ? pendingByStatement.get(p.statementId) ?? 0 : 0;
     const loose = p.amountMinor === null ? 0 : Math.min(pendingByAccount.get(p.accountId) ?? 0, Math.max(p.amountMinor - linkedPending, 0));
     if (loose) pendingByAccount.set(p.accountId, (pendingByAccount.get(p.accountId) ?? 0) - loose);
@@ -290,6 +296,11 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
       covered += used;
     }
     const remainingLabel = covered ? label + ' after planned transfers' : label;
+    if (!required) {
+      // Listed with what's left after pending and planned payments, so it's never shown twice; nothing held back.
+      if (reserve) commitments.push({ kind: 'card', label: remainingLabel, date: p.dueDate, amountMinor: reserve, overdue: false, estimated: false, accountId: p.accountId, ...optionalOf(p, a) });
+      continue;
+    }
     if (reserve !== 0) add('payments', pending ? remainingLabel + ' after reserved payment' : remainingLabel, reserve, p.dueDate);
     const amountMinor = p.amountMinor === null ? null : p.amountMinor - covered;
     // Pending cash has already left the forecast pool, but the reminder

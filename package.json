@@ -1,7 +1,7 @@
 {
   "name": "pocketledger",
   "private": true,
-  "version": "0.54.35",
+  "version": "0.54.36",
   "type": "module",
   "scripts": {
     "dev": "vite",

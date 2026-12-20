@@ -22,7 +22,7 @@ export function LowestPointHero({ f }: { f: CashForecast }) {
   const day = fmt.date(low.date, 'short');
   const payday = f.paydays.find((d) => d > low.date) ?? null;
   const beforePayday = payday && diffDays(low.date, payday) === 1;
-  const outs = f.events.filter((e) => e.date <= low.date && e.amountMinor !== null && e.amountMinor < 0 && e.kind !== 'pending' && e.kind !== 'recorded')
+  const outs = f.events.filter((e) => e.date <= low.date && e.amountMinor !== null && e.amountMinor < 0 && !e.optional && e.kind !== 'pending' && e.kind !== 'recorded')
     .sort((a, b) => (a.amountMinor ?? 0) - (b.amountMinor ?? 0));
   const names = [...new Set(outs.map((e) => e.label))];
   const chip = short ? <span className="hero-chip warn">Tight in {fmt.date(low.date, 'monthName')}</span>
@@ -168,11 +168,13 @@ export function ComingUp({ f }: { f: CashForecast }) {
   const m: Money = (n) => fmt.money(n, f.currency);
   const sub = (e: ForecastEvent) => {
     if (e.kind === 'pay') return e.estimated ? (e.range ? `Expected · ${m(e.range.lowMinor)} to ${m(e.range.highMinor)}` : e.amountMinor === null ? 'Expected · amount unknown' : 'Expected · from recent pay') : `Payday · ${e.frequency ? FREQUENCY_LABEL[e.frequency].toLowerCase() : 'expected'}`;
+    if (e.optional) return `${e.note ?? KIND_WORD[e.kind]} · not counted`;
     const freq = e.frequency && e.kind !== 'saving' ? ` · ${FREQUENCY_LABEL[e.frequency].toLowerCase()}` : '';
     return `${KIND_WORD[e.kind]}${freq}${e.overdue ? ' · overdue' : ''}${e.estimated ? ' · estimated' : ''}`;
   };
   const amount = (e: ForecastEvent) => {
     if (e.amountMinor === null) return '—';
+    if (e.optional) return m(-e.amountMinor); // not leaving the balance, so no minus sign
     const typical = e.range && f.pay ? f.pay.typicalMinor : null;
     if (typical !== null) return `~+${m(typical)}`;
     return e.amountMinor > 0 ? `+${m(e.amountMinor)}` : e.kind === 'saving' ? m(-e.amountMinor) : `−${m(-e.amountMinor)}`;

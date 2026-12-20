@@ -60,7 +60,7 @@ function CommitmentRow({ c, asOf, currency }: { c: Commitment; asOf: string; cur
       <span className="min-w-0 flex-1">
         <span className="block truncate [font:var(--type-row)]">{c.label}</span>
         <span className={`block truncate text-[15px] ${c.overdue ? 'text-bad' : days === 0 ? 'text-warn' : 'muted'}`}>
-          {c.overdue || days === 0 ? when[0]!.toUpperCase() + when.slice(1) : `${KIND_WORD[c.kind]} · ${when}`}{c.estimated ? ' · estimated' : ''}
+          {c.overdue || days === 0 ? when[0]!.toUpperCase() + when.slice(1) + (c.note ? ` · ${c.note}` : '') : `${c.note ?? KIND_WORD[c.kind]} · ${when}`}{c.estimated ? ' · estimated' : ''}
         </span>
       </span>
       <span className="tnum whitespace-nowrap [font:var(--type-row)]">{c.amountMinor === null ? '—' : fmt.money(c.amountMinor, currency)}</span>

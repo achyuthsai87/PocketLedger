@@ -39,6 +39,10 @@ export interface ForecastEvent {
   overdue: boolean;
   frequency?: PaymentFrequency;
   recurringRuleId?: string;
+  /** Listed, not counted in the balance: a card statement's remainder once its minimum is paid. */
+  optional?: boolean;
+  /** How to describe an optional event, e.g. "Pay in full to avoid interest". */
+  note?: string;
 }
 
 export interface PayEstimate {
@@ -170,7 +174,7 @@ export function estimatePay(state: Books, currency: string, schedule: PaySchedul
 /** Balances day by day, today first. `pace` may change after a date; `skip` drops events. */
 function simulate(start: number, events: readonly ForecastEvent[], from: ISODate, to: ISODate, paceOn: (d: ISODate) => number, skip?: ReadonlySet<ForecastEvent>): ForecastPoint[] {
   const byDate = new Map<ISODate, number>();
-  for (const e of events) if (!skip?.has(e) && e.amountMinor) byDate.set(e.date, (byDate.get(e.date) ?? 0) + e.amountMinor);
+  for (const e of events) if (!skip?.has(e) && !e.optional && e.amountMinor) byDate.set(e.date, (byDate.get(e.date) ?? 0) + e.amountMinor);
   let balance = start + (byDate.get(from) ?? 0);
   const points: ForecastPoint[] = [{ date: from, balanceMinor: balance }];
   for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) {
@@ -261,6 +265,11 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
   for (const c of reserves.debtOutflows) {
     if (c.kind !== 'card' && c.kind !== 'loan') continue;
     events.push({ date: c.date < today ? today : c.date, label: c.label, kind: c.kind, amountMinor: c.amountMinor === null ? null : -c.amountMinor, estimated: c.estimated, overdue: c.overdue });
+  }
+  // A statement's remainder once its minimum is paid: listed so it can be paid in full, left out of the balance.
+  for (const c of reserves.commitments) {
+    if (!c.optional || c.amountMinor === null) continue;
+    events.push({ date: c.date, label: c.label, kind: c.kind, amountMinor: -c.amountMinor, estimated: false, overdue: false, optional: true, ...(c.note ? { note: c.note } : {}) });
   }
   if (state.accounts.some((a) => !a.isArchived && a.currencyCode === currency && a.accountType === 'credit_card')) {
     limitations.push('Only known statements or the next estimated card minimum are included. Later statements may change the forecast.');
