@@ -13,7 +13,8 @@ test('Copy starts a new entry from an old one, and the new insight cards fit on 
   await expect(page.getByRole('button', { name: /Groceries.*Checking.*85\.40/ })).toHaveCount(2);
 
   await page.goto('/#/analytics');
-  await expect(page.getByText('Income exceeded spending by $1,779.20.')).toBeVisible();
+  const chart = page.getByRole('img', { name: 'Income of $2,000.00 went to: Kept $1,779.20, Groceries $220.80' });
+  await expect(chart).toBeVisible();
   await expect(page.getByText('Monthly report')).toHaveCount(1);
   await page.getByRole('button', { name: 'See the purchases behind it' }).click();
   await expect(page.getByRole('radio', { name: 'Overview' })).toHaveAttribute('aria-checked', 'true');
@@ -28,7 +29,7 @@ test('Copy starts a new entry from an old one, and the new insight cards fit on 
   await expect(page.getByRole('button', { name: /View entry.*85\.40/ })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Insights', exact: true }).click();
   await expect(page.getByText('Monthly report')).toHaveCount(0);
-  await expect(page.getByText('Income exceeded spending by $1,779.20.')).toHaveCount(0);
+  await expect(chart).toHaveCount(0);
   for (const path of ['/#/analytics', '/#/recurring']) {
     await page.goto(path);
     await page.waitForTimeout(400);
