@@ -8,7 +8,7 @@ import { balancesByAccount } from './ledger';
 import { dueOccurrences, upcomingOccurrences } from './recurring';
 import { isEssentialCategory } from './planning';
 import { lastPayday, nextPayday, type PaySchedule } from './payday';
-import { ACCOUNT_TYPES, type Account, type Budget, type Goal, type GoalContribution, type LedgerState, type RecurringRule } from './types';
+import { ACCOUNT_TYPES, isSpendable, type Budget, type Goal, type GoalContribution, type LedgerState, type RecurringRule } from './types';
 
 /**
  * Safe to spend: money you could spend without missing something already
@@ -129,7 +129,6 @@ export interface SafeToSpendInput {
   cushionMinor?: number;
 }
 
-const isSpendable = (a: Account) => !a.isArchived && (a.accountType === 'checking' || a.accountType === 'cash');
 
 // Home reserves through payday and shows later reminders separately.
 // Plan uses the same payment matching through the last day on its chart.

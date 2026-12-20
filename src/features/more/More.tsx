@@ -8,12 +8,11 @@ import { ListLink, Page, SectionTitle, Sheet, StatusBadge } from '@/components/u
 import { useLastCopy } from '@/features/backup/status';
 import { checkBooks } from '@/domain/journal';
 import { dueOccurrences } from '@/domain/recurring';
-import { paymentRequired, upcomingPayments } from '@/domain/debt';
+import { debtAccounts, debtTerms, paymentRequired, upcomingPayments } from '@/domain/debt';
 import { financialOverview } from '@/domain/overview';
 import { currentPlan } from '@/domain/payoff';
 import { nextPayday, readPaySchedule } from '@/domain/payday';
 import { upcomingOccurrences } from '@/domain/recurring';
-import { ACCOUNT_TYPES } from '@/domain/types';
 
 /** Everything that used to be the More tab: money screens, data and safety, preferences. */
 function YouContent() {
@@ -41,8 +40,8 @@ function YouContent() {
     return before ? `${before} before payday` : L.recurring.length ? String(L.recurring.length) : undefined;
   }, [dueCount, L.settings.payday, L.today, L.recurring]);
   // Payoff: the month every debt is gone, paying the recorded minimums (only when every debt has its terms).
-  const debtFree = useMemo(() => currentPlan(L.state.accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability && !a.isArchived && a.currencyCode === L.base)
-    .map((a) => ({ id: a.id, name: a.name, owedMinor: -(L.balances.get(a.id) ?? 0), aprBp: a.debt?.aprBp, minimumMinor: a.debt?.minimumPaymentMinor })), L.today)?.debtFreeDate ?? null, [L.state.accounts, L.balances, L.base, L.today]);
+  // The same plan the Debt page shows.
+  const debtFree = useMemo(() => currentPlan(debtTerms(debtAccounts(L.state.accounts, L.base), L.balances), L.today)?.debtFreeDate ?? null, [L.state.accounts, L.balances, L.base, L.today]);
   const settingsDetail = `${L.base} · ${L.settings.theme === 'dark' ? 'Dark' : L.settings.theme === 'light' ? 'Light' : 'System'} look`;
   return (
     <div className="flex flex-col gap-[var(--section-gap)]">

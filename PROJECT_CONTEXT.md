@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.22 makes each shared money figure one function (cardMinimum, debtTerms/monthlyMinimums, isSpendable) and adds tests/unit/cross-screen.test.ts. The More menu's debt-free date now uses % minimums like Debt.
 - v0.54.21 fixes the second (outside) audit: card % minimums, blank minimums, duplicate/future statements, Amount missing chip, early pay, income questions, dated goal contributions, unlinked pending card payments, budget pace mark, interest wording, erase removes push, reminders card when not installed, build ID in Settings.
 - v0.54.20 lets any phone turn on iPhone reminders with no key (own random token, up to 20 phones, 5 new a day). The worker must be deployed for this; until then phones with the old key keep using the old single-phone path.
 - v0.54.19 schedules iPhone alerts five weeks ahead (up to 250) and adds a GitHub workflow that deploys push-worker/ once CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets exist. Until it deploys, the phone falls back to 7 alerts within a week.

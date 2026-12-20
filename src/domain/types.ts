@@ -422,3 +422,7 @@ export interface CurrencyTracking {
   currencies: string[];
   active: string;
 }
+
+/** Money you can spend today: checking and cash. The one rule Safe to spend, the forecast and Accounts use. */
+export const SPENDABLE_TYPES: readonly AccountType[] = ['checking', 'cash'];
+export const isSpendable = (a: Pick<Account, 'accountType' | 'isArchived'>): boolean => !a.isArchived && SPENDABLE_TYPES.includes(a.accountType);

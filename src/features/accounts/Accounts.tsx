@@ -10,7 +10,7 @@ import { cardSnapshot, overallUtilization, paymentRequired, STATEMENT_STATUS_LAB
 import { cardOverview } from '@/domain/cardOverview';
 import { buildItems } from '@/features/transactions/items';
 import { financialOverview } from '@/domain/overview';
-import { accountTypeLabel, ACCOUNT_TYPES, type Account, type AccountClass, type AccountType } from '@/domain/types';
+import { accountTypeLabel, ACCOUNT_TYPES, SPENDABLE_TYPES, type Account, type AccountClass, type AccountType } from '@/domain/types';
 import { accountIcon } from '@/features/transactions/EntryPickers';
 import { utilizationTone } from './AccountDetail';
 import { useAccountActions } from './useAccountActions';
@@ -18,7 +18,7 @@ import { useContextMenu } from '@/components/ContextMenu';
 
 /** Grouped by what the money is for: what you can spend, what you owe, what you keep. */
 const GROUPS: { title: string; tile: string; match: (t: AccountType, c: AccountClass) => boolean }[] = [
-  { title: 'Spendable', tile: 'bg-accent-t text-ink2', match: (t) => t === 'checking' || t === 'cash' },
+  { title: 'Spendable', tile: 'bg-accent-t text-ink2', match: (t) => SPENDABLE_TYPES.includes(t) },
   { title: 'Owed', tile: 'bg-chip text-ink2', match: (_t, c) => c === 'credit_card' || c === 'loan' || c === 'other_debt' },
   { title: 'Saved', tile: 'bg-chip text-ink2', match: (t, c) => t === 'savings' || c === 'investment' || c === 'other_asset' },
 ];
