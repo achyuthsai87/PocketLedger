@@ -298,21 +298,20 @@ test('fixed detail titles fit between controls above the scrolling page', async 
   await checkLayout();
 });
 
-test('Close exits nested details to the originating tab without reopening You', async ({ page }) => {
+test('detail screens have one way out: the back arrow, which steps back one screen', async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await page.locator('.dock a[href="#/analytics"]').click();
   await expect(page.locator('#main h1')).toHaveText('Analytics');
-  for (const nested of [true, false]) {
-    const sheet = await openYou(page);
-    await sheet.getByRole('link', { name: /^Backup & sync/ }).click();
-    await expect(sheet).toBeHidden();
-    if (nested) await page.getByRole('link', { name: /^Google Sheets & Drive/ }).click();
-    await expect(page.locator('#main h1')).toHaveText(nested ? 'Google Sheets & Drive' : 'Backup & sync');
-    await page.getByRole('button', { name: 'Close details' }).click();
-    await expect(page.locator('#main h1')).toHaveText('Analytics');
-    await slid(page);
-    await expect(sheet).toBeHidden();
-  }
+  const sheet = await openYou(page);
+  await sheet.getByRole('link', { name: /^Backup & sync/ }).click();
+  await expect(sheet).toBeHidden();
+  await page.getByRole('link', { name: /^Google Sheets & Drive/ }).click();
+  await expect(page.locator('#main h1')).toHaveText('Google Sheets & Drive');
+  await expect(page.getByRole('button', { name: 'Close details' })).toHaveCount(0);
+  await page.locator('.detail-bar').getByRole('button', { name: /^Back/ }).click();
+  await expect(page.locator('#main h1')).toHaveText('Backup & sync');
+  await slid(page);
+  await expect(page.getByRole('button', { name: 'Close details' })).toHaveCount(0);
 });
 
 test('You keeps the dock hidden through nested screens and restores it on dismissal', async ({ page }) => {

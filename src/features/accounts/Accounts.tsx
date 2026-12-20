@@ -182,8 +182,8 @@ function CardFocus({ card }: { card: Account }) {
           )}
           {(level === 'high' || level === 'very_high') && <p role="status" className="rounded-[16px] bg-warn-t px-4 py-3 text-[15px] text-warn">{UTILIZATION_LABEL[level]} utilization: you are using {fmt.pct(ov.utilization)} of this card’s limit.</p>}
           <div className="mt-1 grid grid-cols-2 gap-2.5">
-            <button type="button" className="min-h-12 rounded-[15px] bg-btn text-[15px] font-semibold text-btn-ink active:scale-[.97] disabled:opacity-50" onClick={pay} disabled={card.isArchived}>Record payment</button>
-            <Link to={`/accounts/${card.id}`} className="grid min-h-12 place-items-center rounded-[15px] bg-chip text-[15px] font-semibold text-ink active:scale-[.97]">Card details</Link>
+            <button type="button" className="btn btn-primary min-h-12 text-[15px]" onClick={pay} disabled={card.isArchived}>Record payment</button>
+            <Link to={`/accounts/${card.id}`} className="btn min-h-12 text-[15px]">Card details</Link>
           </div>
         </div>
       </section>
@@ -193,14 +193,14 @@ function CardFocus({ card }: { card: Account }) {
           <SectionTitle title="This statement" aside={`Closed ${fmt.date(latest.statementDate, 'short')}`} />
           <div className="card py-0">
             <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line"><span className="text-[17px]">Statement balance</span><span className="tnum font-semibold">{m(latest.statementBalanceMinor)}</span></div>
-            <div className="flex min-h-[64px] items-center justify-between gap-3 border-b border-line py-2"><span><span className="block text-[17px]">Minimum due</span>{prog.remainingMinor > 0 && <span className="muted block text-[13px]">Pay the full {m(prog.remainingMinor)} to avoid interest</span>}</span><span className="tnum font-semibold">{m(prog.remainingMinimumMinor)}</span></div>
+            <div className="flex min-h-[64px] items-center justify-between gap-3 border-b border-line py-2"><span><span className="block text-[17px]">Minimum due</span>{prog.remainingMinor > 0 && <span className="muted block text-[13px]">Pay the full {m(prog.remainingMinor)} to avoid interest</span>}</span>{prog.remainingMinimumMinor === 0 && prog.statement.minimumPaymentMinor > 0 ? <span className="font-semibold text-good">Paid</span> : <span className="tnum font-semibold">{m(prog.remainingMinimumMinor)}</span>}</div>
             <div className="flex min-h-[56px] items-center justify-between gap-3"><span className="text-[17px]">Due</span><span className="tnum font-semibold">{fmt.date(latest.dueDate, 'short')}</span></div>
           </div>
         </section>
       )}
 
       <section className="flex flex-col gap-3">
-        <SectionTitle title={latest ? 'Since the statement' : 'Recent spending'} aside={ov.nextClosingDate ? `Next statement ${fmt.date(ov.nextClosingDate, 'short')}` : undefined} />
+        <SectionTitle title={latest ? 'Since the statement' : 'Recent spending'} aside={ov.nextClosingDate ? `Closes ${fmt.date(ov.nextClosingDate, 'short')}` : undefined} />
         <Link to={`/accounts/${card.id}`} className="card flex min-h-[72px] items-center gap-3.5 active:opacity-70">
           <span className="tone-gold grid size-11 flex-none place-items-center rounded-[14px] bg-[var(--tone-bg)] text-[var(--tone-ink)]"><ShoppingBag className="size-5" aria-hidden /></span>
           <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold">{since.count} new purchase{since.count === 1 ? '' : 's'}</span><span className="muted block text-[13px]">Counted when you bought them</span></span>

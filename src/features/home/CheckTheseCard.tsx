@@ -18,8 +18,9 @@ export function CheckTheseCard() {
   const matches = useMemo(() => billMatches(L.state, L.recurring, L.today), [L.state, L.recurring, L.today]);
   const suggestions = useBillSuggestions();
   if (!matches.length && !suggestions.length) return null;
-  // At most three questions at once, bill matches first; the other suggestions are listed in Bills.
-  const shown = Math.max(0, 3 - Math.min(matches.length, 3));
+  // Matches change what Safe to spend holds back, so up to three show. A bill suggestion only shows when
+  // there is no match to answer, and only one: the rest are listed in Bills, so Home stays short.
+  const shown = matches.length ? 0 : 1;
   const db = getDb();
   const currencyOf = (accountId: string) => L.state.accounts.find((a) => a.id === accountId)?.currencyCode ?? L.base;
 

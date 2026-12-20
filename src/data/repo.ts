@@ -437,13 +437,20 @@ export async function clearAllData(db: PocketLedgerDB): Promise<void> {
   });
 }
 
+/** The note on the sample budget and goal: they have no sample flag, so removal finds them by it. */
+export const SAMPLE_NOTE = 'Sample: removed with the sample data';
+
 /**
  * Remove only the clearly-labelled sample records: sample accounts, every
- * entry that touches one (whole entries, so nothing is left half-recorded)
- * and their statements.
+ * entry that touches one (whole entries, so nothing is left half-recorded),
+ * their statements, and the sample budget and goal.
  */
 export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
-  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.goalContributions, db.recurring, db.holdings], async () => {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.goalContributions, db.recurring, db.holdings, db.budgets], async () => {
+    await db.budgets.filter((b) => b.notes === SAMPLE_NOTE).delete();
+    const sampleGoals = (await db.goals.filter((g) => g.description === SAMPLE_NOTE).toArray()).map((g) => g.id);
+    await db.goalContributions.where('goalId').anyOf(sampleGoals).delete();
+    await db.goals.bulkDelete(sampleGoals);
     const ids = (await db.accounts.filter((a) => !!a.isSample).toArray()).map((a) => a.id);
     const now = nowISO();
     for (const g of await db.goals.filter((x) => !!x.accountId && ids.includes(x.accountId)).toArray()) await db.goals.update(g.id, { accountId: null, updatedAt: now });

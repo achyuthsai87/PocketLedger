@@ -1,3 +1,4 @@
+import { currencyExponent } from '@/domain/money';
 import { CategoryGlyph } from './categoryIcons';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useFmt } from '@/app/ledger';
@@ -92,7 +93,7 @@ export function CategoryDonut({ rows, currency }: { rows: DonutRow[]; currency: 
           </svg>
           <div className="pointer-events-none absolute inset-0 grid place-content-center text-center" aria-hidden>
             <span className="muted text-[12px]">Spent</span>
-            <span className="tnum text-[20px] font-bold leading-tight">{fmt.money(total, currency, { whole: total >= 100000 })}</span>
+            <span className="tnum text-[20px] font-bold leading-tight">{fmt.money(total, currency, { whole: total >= 10_000 * 10 ** currencyExponent(currency) })}</span>
           </div>
         </div>
       </div>}

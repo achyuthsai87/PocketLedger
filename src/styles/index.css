@@ -197,21 +197,13 @@
 :root[data-ios-app] .toaster { bottom: auto !important; top: calc(var(--app-h) - env(safe-area-inset-bottom) - 112px); transform: translateY(-100%); }
 #main { padding-top: var(--safe-top); }
 .app-frame > nav { padding-top: calc(1rem + var(--safe-top)); }
-/* Only the small title and controls need contrast. Leave the canvas visible around them. */
-.nav-bar:not(.detail-bar) .nav-title {
-  border-radius: 999px;
-  background-color: var(--bg);
-  /* No outer shadow: it would reach up into the status bar area as the pills fade. */
-  box-shadow: inset 0 1px 0 var(--glass-shine), inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--glass-rim);
+/* Tabs: once the large title scrolls away, a full-width bar fades in behind the small title (solid at the
+   top, fading out below it), so list text never shows beside the title. */
+.nav-bar:not(.detail-bar)::before {
+  content: ''; position: absolute; inset: 0 0 -18px 0; pointer-events: none; opacity: 0; transition: opacity 160ms;
+  background: linear-gradient(to bottom, var(--bg) calc(100% - 30px), transparent);
 }
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  @media not (prefers-reduced-transparency: reduce) {
-    .nav-bar:not(.detail-bar) .nav-title {
-      background-color: color-mix(in srgb, var(--bg) 70%, transparent);
-      -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%);
-    }
-  }
-}
+.nav-bar:not(.detail-bar):has(.nav-title[data-shown])::before { opacity: 1; }
 /* Segmented control: a glass pill slides over a soft grey track, as in iOS 26 and later. */
 .segmented { background: rgb(118 118 128 / 12%); }
 [data-theme=dark] .segmented { background: rgb(118 118 128 / 24%); }

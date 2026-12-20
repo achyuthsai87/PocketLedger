@@ -1,7 +1,7 @@
 import type { Ledger } from '@/app/ledger';
 import type { TxKind } from '@/components/ui';
 import { accountLine, categoryLines, linesByEntry, transferParts } from '@/domain/journal';
-import { toDecimalString } from '@/domain/money';
+import { formatMoney, toDecimalString } from '@/domain/money';
 import { ACCOUNT_TYPES, type JournalEntry } from '@/domain/types';
 
 export interface ActivityItem {
@@ -26,7 +26,8 @@ export interface ActivityItem {
  * One row per real-world event, read from the journal. Opening balances are
  * bookkeeping, not activity, so they are not listed.
  */
-export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categoriesById'>, opts: { accountId?: string; includeDeleted?: boolean } = {}): ActivityItem[] {
+export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categoriesById'> & Partial<Pick<Ledger, 'fmt'>>, opts: { accountId?: string; includeDeleted?: boolean } = {}): ActivityItem[] {
+  const money = (minor: number, currency: string) => L.fmt ? L.fmt.money(minor, currency) : formatMoney(minor, currency);
   const { state, accountsById, categoriesById } = L;
   const lines = linesByEntry(state.postings);
   const accName = (id: string) => accountsById.get(id)?.name ?? 'Unknown account';
@@ -49,8 +50,8 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
       const isPayment = !!toAcc && ACCOUNT_TYPES[toAcc.accountType].liability;
       const perspectiveDst = opts.accountId === dst || (!opts.accountId && !accountsById.has(src) && !!toAcc);
       const parts = [
-        ...(t.feeMinor ? [`${toDecimalString(t.feeMinor, t.source.currencyCode)} fee`] : []),
-        ...(t.interestMinor ? [`${toDecimalString(t.interestMinor, t.source.currencyCode)} interest`] : []),
+        ...(t.feeMinor ? [`${money(t.feeMinor, t.source.currencyCode)} fee`] : []),
+        ...(t.interestMinor ? [`${money(t.interestMinor, t.source.currencyCode)} interest`] : []),
       ];
       const title = isPayment ? `Payment to ${accName(dst)}` : `${accName(src)} → ${accName(dst)}`;
       const subtitle = [isPayment ? `From ${accName(src)}` : 'Transfer', ...(parts.length ? [`incl. ${parts.join(' + ')}`] : []), ...(e.notes ? [e.notes] : [])].join(' · ');
