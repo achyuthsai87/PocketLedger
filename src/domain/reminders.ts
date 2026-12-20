@@ -6,8 +6,7 @@ import type { LedgerState, RecurringRule } from './types';
 /**
  * What to tell the person when the app opens: payments and bills that are late,
  * due today, or due within their "due soon" warning. Nothing here records or
- * changes anything; it only reads. The app can't send notifications while it is
- * closed, so this is shown when it is opened.
+ * changes anything. Optional push uses the same rules for upcoming dates.
  */
 
 export type ReminderTone = 'overdue' | 'today' | 'soon' | 'review';
