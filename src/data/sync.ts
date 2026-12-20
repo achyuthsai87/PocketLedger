@@ -172,6 +172,12 @@ interface ApplyItem {
   del: boolean;
   value: unknown;
   rev: string;
+  /**
+   * What this device held when the change was chosen (its record hash, or null when it had none).
+   * The record may be edited here while the sheet's reply is on its way; such an item is not
+   * written, and is returned so it can be shown as a conflict instead of overwriting the edit.
+   */
+  expect?: string | null;
 }
 
 const DATA_TABLES = (db: PocketLedgerDB) => [db.accounts, db.entries, db.postings, db.categories, db.statements, db.budgets, db.goals, db.goalContributions, db.savedFilters, db.recurring, db.holdings, db.settings];
@@ -214,10 +220,17 @@ async function writeItem(db: PocketLedgerDB, it: Omit<ApplyItem, 'rev'>): Promis
  * recorded as "in step"; without, the write is a change made here that
  * will be sent on the next sync.
  */
-async function applyItems(db: PocketLedgerDB, items: (Omit<ApplyItem, 'rev'> & { rev?: string })[]): Promise<void> {
-  if (!items.length) return;
-  await db.transaction('rw', [...DATA_TABLES(db), db.syncRecords], async () => {
-    const before = new Set(problemsOf(await readData(db)));
+async function applyItems(db: PocketLedgerDB, items: (Omit<ApplyItem, 'rev'> & { rev?: string })[]): Promise<string[]> {
+  if (!items.length) return [];
+  return db.transaction('rw', [...DATA_TABLES(db), db.syncRecords], async () => {
+    const data = await readData(db);
+    const before = new Set(problemsOf(data));
+    let moved: string[] = [];
+    if (items.some((it) => it.expect !== undefined)) {
+      const now = localRecords(data);
+      moved = items.filter((it) => it.expect !== undefined && (now.get(it.key)?.jsonHash ?? null) !== it.expect).map((it) => it.key);
+      if (moved.length) items = items.filter((it) => !moved.includes(it.key));
+    }
     for (const it of items) await writeItem(db, it);
     const after = await readData(db);
     const fresh = problemsOf(after).filter((p) => !before.has(p));
@@ -229,6 +242,7 @@ async function applyItems(db: PocketLedgerDB, items: (Omit<ApplyItem, 'rev'> & {
       if (it.del || !l) await db.syncRecords.delete(it.key);
       else await db.syncRecords.put({ key: it.key, tab: it.tab, id: it.id, rev: it.rev, jsonHash: l.jsonHash, cellsHash: l.cellsHash });
     }
+    return moved;
   });
 }
 
@@ -411,7 +425,7 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
     const remoteChanged = r.del || !s || rHash !== s.jsonHash;
     if (!remoteChanged && s) { rebased.push({ ...s, rev: r.rev }); continue; }
     if (!localChanged) {
-      toApply.push({ key, tab: r.tab, id: r.id, del: r.del, value, rev: r.rev });
+      toApply.push({ key, tab: r.tab, id: r.id, del: r.del, value, rev: r.rev, expect: l?.jsonHash ?? null });
       if (r.del) down.removed++;
       else if (l) down.changed++;
       else down.added++;
@@ -421,7 +435,19 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
   }
 
   // 3. Apply here (all or nothing), and record what is now in step.
-  await applyItems(db, toApply);
+  // A record edited here while the sheet's changes were downloading is kept, and asked about.
+  const moved = new Set(await applyItems(db, toApply));
+  if (moved.size) {
+    const now = localRecords(await readData(db));
+    for (const it of toApply.filter((x) => moved.has(x.key))) {
+      const r = remote.records.find((x) => recordKey(x.tab, x.id) === it.key) as RemoteRecord;
+      conflicts.push({ key: it.key, tab: r.tab, id: r.id, detectedAt: nowISO(), localJson: now.get(it.key)?.json ?? null, remote: { rev: r.rev, del: r.del, device: r.device, updated: r.updated, json: r.del ? null : r.json } });
+      if (r.del) down.removed--;
+      else if (local.has(it.key)) down.changed--;
+      else down.added--;
+    }
+  }
+  const applied = toApply.length - moved.size;
   await db.transaction('rw', db.syncRecords, db.syncConflicts, async () => {
     for (const r of rebased) await db.syncRecords.put(r);
     for (const k of dropped) await db.syncRecords.delete(k);
@@ -430,14 +456,14 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
   st = await patchSyncState(db, { lastSeq: remote.seq, sheetId: remote.sheetId, sheetDatasetId: remote.datasetId });
 
   // 4. Send what changed here.
-  const data1 = toApply.length ? await readData(db) : data0;
+  const data1 = applied || moved.size ? await readData(db) : data0;
   const synced1 = new Map((await db.syncRecords.toArray()).map((s) => [s.key, s]));
   const skip = new Set((await db.syncConflicts.toArray()).map((c) => c.key));
   const items = localDiff(localRecords(data1), synced1, skip, conn.deviceId);
   const deletes = items.filter((i) => i.del).length;
   if (deletes >= 10 && deletes >= synced1.size * 0.1 && !opts.confirmDeletes) {
     const res = await holdFor(db, { reason: 'deletes', count: deletes }, `Paused before removing ${deletes} records from the sheet`);
-    return { ...res, pulled: toApply.length, conflicts: skip.size };
+    return { ...res, pulled: applied, conflicts: skip.size };
   }
   let out: PushOutcome;
   try {
@@ -454,7 +480,7 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
   if (opts.manual || total(out.counts) || total(down) || newConflicts) {
     await logHistory(db, { kind: 'sync', result: 'ok', uploaded: out.counts, downloaded: down, conflicts: newConflicts });
   }
-  return { pulled: toApply.length, pushed: out.pushed, conflicts: conflictCount, held: null };
+  return { pulled: applied, pushed: out.pushed, conflicts: conflictCount, held: null };
 }
 
 /** Record a failed attempt (the data here is untouched). Repeats of the same error are logged once an hour. */
