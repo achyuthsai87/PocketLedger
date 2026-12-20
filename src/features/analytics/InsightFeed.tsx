@@ -6,7 +6,10 @@ import { useUI } from '@/app/ui';
 import { StatusBadge } from '@/components/ui';
 import { periodContaining } from '@/domain/dates';
 import { monthlyBudgetSummary } from '@/domain/healthReport';
-import { spendingLeaks } from '@/domain/leaks';
+import { duplicateKey, spendingLeaks } from '@/domain/leaks';
+import { useAction } from '@/app/useAction';
+import { getDb } from '@/data/db';
+import { updateSettings } from '@/data/repo';
 import { describeInsight, spendingInsights } from '@/domain/spendingInsights';
 
 type Tone = 'warn' | 'bad' | 'good' | 'accent' | 'neutral';
@@ -49,8 +52,9 @@ export function useInsightItems(currency: string) {
   const L = useLedger();
   const fmt = useFmt();
   const { openSheet } = useUI();
+  const action = useAction();
   const m = (n: number) => fmt.money(n, currency);
-  const leaks = useMemo(() => spendingLeaks(L.state, L.recurring, currency, L.today, L.prefs), [L.state, L.recurring, currency, L.today, L.prefs]);
+  const leaks = useMemo(() => spendingLeaks(L.state, L.recurring, currency, L.today, L.prefs, L.settings.notDuplicates), [L.state, L.recurring, currency, L.today, L.prefs, L.settings.notDuplicates]);
   const found = useMemo(() => spendingInsights(L.state, L.plans.budgets, L.today, currency, L.prefs).insights, [L.state, L.plans.budgets, currency, L.today, L.prefs]);
   const budgets = useMemo(() => monthlyBudgetSummary(L.state, L.plans.budgets, { ...periodContaining('month', L.today, L.prefs), end: L.today }, currency), [L.state, L.plans.budgets, L.today, L.prefs, currency]);
   const name = (id?: string) => (id ? L.categoriesById.get(id)?.name ?? 'Category' : 'Overall');
@@ -86,10 +90,13 @@ export function useInsightItems(currency: string) {
     items.push({
       key: 'dup' + d.secondEntryId, tag: 'Possible double charge', tone: 'warn', impactMinor: d.amountMinor,
       title: `${d.merchant}: ${m(d.amountMinor)} twice.`,
-      body: <p className="muted text-[15px]">Same place and amount within a day. They may both be real.</p>,
-      actions: [d.firstEntryId, d.secondEntryId].map((id, index) => (
-        <button key={id} type="button" className="btn" onClick={() => openSheet({ kind: 'tx', id })}>{index ? 'Second' : 'First'} · {fmt.date(index ? d.secondDate : d.firstDate, 'short')}</button>
-      )),
+      body: <p className="muted text-[15px]">Same place and amount within a day. If you entered it twice, open one and delete it. Both still count until you do.</p>,
+      actions: <>
+        {[d.firstEntryId, d.secondEntryId].map((id, index) => (
+          <button key={id} type="button" className="btn" onClick={() => openSheet({ kind: 'tx', id })}>{index ? 'Second' : 'First'} · {fmt.date(index ? d.secondDate : d.firstDate, 'short')}</button>
+        ))}
+        <button type="button" className="btn btn-primary" disabled={action.busy} onClick={() => void action.run(() => updateSettings(getDb(), { notDuplicates: [...(L.settings.notDuplicates ?? []), duplicateKey(d)] }), 'Kept both')}>Both are real</button>
+      </>,
     });
   }
   if (leaks.subscriptions.length > 0) {

@@ -36,8 +36,8 @@ export function Analytics() {
   }));
   const spend = rows(report.spending), income = rows(report.income);
   const donut = report.spending.map((c) => ({ ...rows([c])[0]!, tone: categoryTone(L.categoriesById.get(c.categoryId)) }));
-  const duplicate = useMemo(() => possibleDuplicates(L.state, base, L.today)
-    .find(d => d.firstDate >= period.start && d.secondDate <= period.end), [L.state, base, L.today, period]);
+  const duplicate = useMemo(() => possibleDuplicates(L.state, base, L.today, L.settings.notDuplicates)
+    .find(d => d.firstDate >= period.start && d.secondDate <= period.end), [L.state, base, L.today, period, L.settings.notDuplicates]);
   const windowPeriod = report.current;
   const budgets = useMemo(() => {
     if (period.kind !== 'month' || period.start > L.today) return null;
