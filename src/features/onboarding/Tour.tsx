@@ -149,6 +149,9 @@ export function Tour({ initialName, onDone }: { initialName: string; onDone: (na
   const [index, setIndex] = useState(0);
   // The screen being moved to, so quick taps during a slide count from it.
   const target = useRef(0);
+  // Set while a Back, Continue or key slide is on its way: until it arrives, a pause in the scroll is a slow
+  // frame, not a swipe that stopped, so it must not change `target`.
+  const sliding = useRef(false);
   const [name, setName] = useState(initialName);
   const trimmed = name.trim();
   // A long name would push the title past two lines.
@@ -160,6 +163,7 @@ export function Tour({ initialName, onDone }: { initialName: string; onDone: (na
     if (!el || i < 0 || i >= COUNT) return;
     const from = target.current;
     target.current = i;
+    sliding.current = Math.abs(el.scrollLeft - i * el.clientWidth) >= 1;
     (document.activeElement as HTMLElement | null)?.blur?.();
     const reduce = document.documentElement.dataset.motion === 'reduce' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     el.scrollTo({ left: i * el.clientWidth, behavior: reduce || Math.abs(i - from) > 1 ? 'instant' : 'smooth' });
@@ -173,12 +177,24 @@ export function Tour({ initialName, onDone }: { initialName: string; onDone: (na
     const at = () => Math.max(0, Math.min(COUNT - 1, Math.round(el.scrollLeft / el.clientWidth)));
     const onScroll = () => {
       setIndex(at());
-      // Once the pages stop, a swipe may have chosen a new screen.
+      if (sliding.current && Math.abs(el.scrollLeft - target.current * el.clientWidth) < 1) sliding.current = false;
+      // Once the pages stop, a swipe may have chosen a new screen. A slide still on its way chose already.
       clearTimeout(settle);
-      settle = window.setTimeout(() => { target.current = at(); }, 150);
+      settle = window.setTimeout(() => { if (!sliding.current) target.current = at(); }, 150);
     };
+    // A finger or wheel takes over from a slide in progress: where it leaves the pages is the new screen.
+    const takeOver = () => { sliding.current = false; };
     el.addEventListener('scroll', onScroll, { passive: true });
-    return () => { clearTimeout(settle); el.removeEventListener('scroll', onScroll); };
+    el.addEventListener('pointerdown', takeOver, { passive: true });
+    el.addEventListener('touchstart', takeOver, { passive: true });
+    el.addEventListener('wheel', takeOver, { passive: true });
+    return () => {
+      clearTimeout(settle);
+      el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('pointerdown', takeOver);
+      el.removeEventListener('touchstart', takeOver);
+      el.removeEventListener('wheel', takeOver);
+    };
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

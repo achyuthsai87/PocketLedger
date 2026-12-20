@@ -7,21 +7,23 @@ test.use({ storageState: { cookies: [], origins: [] } });
 test('the first-launch tour walks through, keeps the name and hands over to setup', async ({ page }) => {
   await page.goto('/');
   const tour = page.getByRole('region', { name: 'PocketLedger tour' });
-  await expect(tour.getByRole('heading', { name: 'Welcome to PocketLedger' })).toBeVisible();
+  // Every screen's heading is on the page (off to the side), so check the one showing.
+  const showing = (name: string) => expect(tour.locator('section.active').getByRole('heading', { name })).toBeVisible();
+  await showing('Welcome to PocketLedger');
   await expect(tour.getByRole('button', { name: 'Back' })).toBeHidden();
   await tour.getByRole('button', { name: 'Take the tour' }).click();
   // Screens other than the current one are inert; type once the name screen has settled.
   await expect(tour.locator('section.active #tour-name')).toBeVisible();
   await tour.locator('#tour-name').fill('Sai');
   await tour.getByRole('button', { name: 'Continue' }).click();
-  await expect(tour.getByRole('heading', { name: 'Why PocketLedger?' })).toBeVisible();
+  await showing('Why PocketLedger?');
   await tour.getByRole('button', { name: 'Continue' }).click();
-  await expect(tour.getByRole('heading', { name: 'Sai, what can you spend before payday?' })).toBeVisible();
+  await showing('Sai, what can you spend before payday?');
   await tour.getByRole('button', { name: 'Back' }).click();
-  await expect(tour.getByRole('heading', { name: 'Why PocketLedger?' })).toBeVisible();
+  await showing('Why PocketLedger?');
   await expect(tour.getByRole('img', { name: 'Screen 3 of 10' })).toBeVisible();
   await page.keyboard.press('End');
-  await expect(tour.getByRole('heading', { name: 'Sync and protect your records' })).toBeVisible();
+  await showing('Sync and protect your records');
   await expect(tour.getByRole('button', { name: 'Skip' })).toHaveCount(0);
   await tour.getByRole('button', { name: 'Get started' }).click();
   await expect(tour).toHaveCount(0);
