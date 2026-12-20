@@ -107,3 +107,22 @@ test('Back keeps the scroll position of You and of Settings', async ({ browser }
   await expect.poll(() => page.getByRole('dialog', { name: 'You' }).locator('.overflow-y-auto').first().evaluate((el) => el.scrollTop)).toBe(youTop);
   await ctx.close();
 });
+
+test('only the You root reserves the left edge, including after Back', async ({ page }) => {
+  await exploreSample(page);
+  const sheet = await openYou(page);
+  const guarded = (x: number) => page.evaluate(clientX => {
+    const target = document.elementFromPoint(clientX, 150)!;
+    const event = new Event('touchstart', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'touches', { value: [{ clientX, clientY: 150 }] });
+    return !target.dispatchEvent(event);
+  }, x);
+  expect(await guarded(8)).toBe(true);
+  expect(await guarded(100)).toBe(false);
+  await sheet.getByRole('link', { name: /^Settings/ }).click();
+  await expect(sheet).toBeHidden();
+  expect(await guarded(8)).toBe(false);
+  await page.goBack();
+  await expect(sheet).toBeVisible();
+  expect(await guarded(8)).toBe(true);
+});

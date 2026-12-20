@@ -118,6 +118,19 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
     body.addEventListener('wheel', stop, { passive: true, once: true });
     return () => { cancelAnimationFrame(frame); body.removeEventListener('touchstart', stop); body.removeEventListener('wheel', stop); };
   }, [returning]);
+  // WebKit decides whether to take the back swipe at touchstart. Keep the
+  // history slot for child routes, hardware Back and keyboard navigation.
+  useLayoutEffect(() => {
+    const dialog = list.current?.closest<HTMLElement>('[role="dialog"]');
+    if (!dialog || pushing) return;
+    const guard = (event: TouchEvent) => {
+      if (event.cancelable && event.touches?.length === 1 && event.touches[0]!.clientX <= 20) {
+        event.preventDefault();
+      }
+    };
+    dialog.addEventListener('touchstart', guard, { passive: false });
+    return () => dialog.removeEventListener('touchstart', guard);
+  }, [pushing]);
   const follow = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest('a');
     const href = link?.getAttribute('href');
