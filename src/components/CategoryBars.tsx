@@ -1,6 +1,7 @@
+import { CategoryGlyph } from './categoryIcons';
 import { useFmt } from '@/app/ledger';
 
-export interface CategoryBarRow { id: string; name: string; amountMinor: number }
+export interface CategoryBarRow { id: string; iconKey?: string; name: string; amountMinor: number }
 
 /**
  * Horizontal bars, amount at the end of each row. A negative amount (refunds
@@ -23,7 +24,7 @@ export function CategoryBars({ rows, currency, emptyText, negativeLabel = 'Net r
           return (
             <li key={r.id}>
               <div className="row mb-1 text-[15px]">
-                <span className="truncate">{r.name}{negative ? <span className="ml-1.5 text-xs font-normal text-transfer">{negativeLabel}</span> : null}</span>
+                <span className="truncate">{r.iconKey && <CategoryGlyph iconKey={r.iconKey} className="mr-1.5 inline size-4" />}{r.name}{negative ? <span className="ml-1.5 text-xs font-normal text-transfer">{negativeLabel}</span> : null}</span>
                 <span className="tnum font-semibold">{fmt.money(r.amountMinor, currency)}<span className="muted ml-1.5 text-xs font-normal">{!negative && positiveTotal > 0 ? fmt.pct(r.amountMinor / positiveTotal) : ''}</span></span>
               </div>
               <div className="h-2 rounded-r bg-transparent" aria-hidden>

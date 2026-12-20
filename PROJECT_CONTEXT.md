@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.16 adds category creation in transaction pickers and split rows. Long-press a tile to edit. Categories supports icon and color selection, protected deletion and confirmed reassignment across all currencies. Linked budgets, recurring rules and saved filters block deletion. No schema or Apps Script change.
 - All pull-down sheets guard the left edge across the panel and backdrop on phones. Pushed routes and transaction pickers retain native Back. Check edge gestures on an installed iPhone after navigation changes.
 - v0.54.15 adds Both are real to Insights' possible double charge, so a pair of real identical charges isn't flagged again (both always counted).
 - v0.54.14 adds optional iPhone Web Push from Notifications. The personal Cloudflare Worker has its own deployment and D1 database. Keep private keys outside Git. See push-worker/README.md for tests and operational limits. Real device delivery still needs verification.
