@@ -30,7 +30,7 @@ function markers(r: SafeToSpend): Marker[] {
   const span = Math.max(1, diffDays(r.asOf, r.period.end));
   const byDay = new Map<string, Marker>();
   for (const c of r.commitments) {
-    if (c.date > r.period.end) continue;
+    if (c.date > r.period.end || c.optional) continue;
     const day = c.overdue ? r.asOf : c.date;
     const kind: Marker['kind'] = c.overdue ? 'overdue' : diffDays(r.asOf, c.date) <= 0 ? 'today' : 'coming';
     const m = byDay.get(day) ?? { at: Math.min(1, Math.max(0, diffDays(r.asOf, day) / span)), kind, labels: [] };
@@ -93,7 +93,8 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
   const m = (n: number) => fmt.money(n, r.currency);
   const short = r.status === 'short';
   const cushion = r.status === 'cushion';
-  const inMonth = r.commitments.filter((c) => c.date <= r.period.end && !c.afterPayday);
+  // What's held back: a statement's optional remainder is listed on Home but isn't part of the figure.
+  const inMonth = r.commitments.filter((c) => c.date <= r.period.end && !c.afterPayday && !c.optional);
   const overdue = inMonth.filter((c) => c.overdue).length;
   // A payment with no known amount isn't held back, so the figure can't be called on track.
   const unknown = inMonth.some((c) => c.amountMinor === null);

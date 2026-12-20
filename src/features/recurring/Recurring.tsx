@@ -11,7 +11,7 @@ import { categoryIcon } from '@/features/transactions/EntryPickers';
 import { MoneyField } from '@/components/MoneyField';
 import { getDb } from '@/data/db';
 import { confirmOccurrence, skipOccurrence, unskipOccurrence } from '@/data/recurring';
-import { paymentRequired, upcomingPayments } from '@/domain/debt';
+import { paymentListed, payInFull, payInFullNote, upcomingPayments } from '@/domain/debt';
 import { parseMoneyInput, parseMoneyMessage, toInputString } from '@/domain/money';
 import { dueOccurrences, FREQUENCY_LABEL, monthlyEquivalent, nextOccurrence, upcomingOccurrences, type Occurrence } from '@/domain/recurring';
 import { ValidationError } from '@/domain/validation';
@@ -31,7 +31,7 @@ export function Recurring() {
   const due = useMemo(() => dueOccurrences(L.recurring, L.today), [L.recurring, L.today]);
   const coming = useMemo(() => {
     const own = upcomingOccurrences(L.recurring, L.today, 30).map((o) => ({ key: `${o.rule.id}-${o.date}`, date: o.date, name: o.rule.name, amount: o.rule.amountMinor, currency: L.accountsById.get(o.rule.accountId)?.currencyCode ?? L.base, sub: KIND_WORD[o.rule.kind], to: undefined as string | undefined, tag: null as null | { tone: 'good' | 'warn' | 'bad' | 'neutral'; text: string } }));
-    const debts = upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 30).filter(paymentRequired).map((p) => ({ key: `d-${p.accountId}-${p.dueDate}-${p.statementId ?? ''}`, date: p.dueDate, name: L.accountsById.get(p.accountId)?.name ?? 'Debt', amount: p.amountMinor, currency: p.currency, sub: p.label === 'installment' ? 'Loan installment' : p.source === 'estimate' ? 'Estimated card minimum' : 'Card minimum', to: `/accounts/${p.accountId}`, tag: { tone: REMINDER_TONE[p.status], text: REMINDER_LABEL[p.status] } }));
+    const debts = upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 30).filter(paymentListed).map((p) => ({ key: `d-${p.accountId}-${p.dueDate}-${p.statementId ?? ''}`, date: p.dueDate, name: L.accountsById.get(p.accountId)?.name ?? 'Debt', amount: p.amountMinor, currency: p.currency, sub: payInFull(p) ? payInFullNote(L.accountsById.get(p.accountId)) : p.label === 'installment' ? 'Loan installment' : p.source === 'estimate' ? 'Estimated card minimum' : 'Card minimum', to: `/accounts/${p.accountId}`, tag: { tone: REMINDER_TONE[p.status], text: REMINDER_LABEL[p.status] } }));
     return [...own, ...debts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.name.localeCompare(b.name)));
   }, [L.recurring, L.state, L.today, L.settings.reminderLeadDays, L.accountsById, L.base]);
   const schedule = readPaySchedule(L.settings.payday);

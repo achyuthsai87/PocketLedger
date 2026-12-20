@@ -287,8 +287,27 @@ export function monthlyMinimums(debts: readonly Account[], balances: ReadonlyMap
   return debts.reduce((n, a) => n + (cardMinimum(a.debt, -(balances.get(a.id) ?? 0)) ?? 0), 0);
 }
 
+/**
+ * Money that must move by the due date, so it is held back: a minimum or a loan installment. A statement's
+ * remainder once its minimum is paid is not, but it is still listed wherever payments are (see `payInFull`).
+ */
 export function paymentRequired(p: UpcomingPayment): boolean {
   return p.label !== 'statement_balance' && p.amountMinor !== 0;
+}
+
+/** The rest of a card statement after its minimum is paid: listed with every coming payment, never held back. */
+export function payInFull(p: UpcomingPayment): boolean {
+  return p.label === 'statement_balance' && p.amountMinor !== null && p.amountMinor > 0;
+}
+
+/** Every payment worth listing: what must be paid, and what should be paid in full to avoid interest. */
+export function paymentListed(p: UpcomingPayment): boolean {
+  return paymentRequired(p) || payInFull(p);
+}
+
+/** How a statement's remainder is described. At a known 0% rate there is no interest to avoid. */
+export function payInFullNote(account: Pick<Account, 'debt'> | undefined): string {
+  return account?.debt?.aprBp === 0 ? 'Rest of statement' : 'Pay in full to avoid interest';
 }
 
 /** Review the last estimated date without creating a second obligation or declaring arrears. */

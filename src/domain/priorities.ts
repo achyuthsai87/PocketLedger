@@ -47,7 +47,7 @@ export function priorities(i: PriorityInput): Priority[] {
   const m = (n: number) => i.money(n, i.currency);
 
   for (const c of i.safe.commitments) {
-    if (c.kind === 'saving') continue;
+    if (c.kind === 'saving' || c.optional) continue;
     const days = diffDays(i.today, c.date);
     if (c.overdue) {
       out.push({ id: `overdue-${c.label}-${c.date}`, kind: 'overdue', urgency: 100, amountMinor: c.amountMinor ?? 0, title: `${c.label} is overdue`, detail: `Due ${c.date}${c.amountMinor !== null ? `, ${m(c.amountMinor)}` : ''}.`, href: c.accountId && c.kind !== 'bill' ? `/accounts/${c.accountId}` : '/recurring' });
