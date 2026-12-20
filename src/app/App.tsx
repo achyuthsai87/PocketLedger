@@ -5,6 +5,7 @@ import { useBackHistory } from './backDismiss';
 import { AvatarName } from './avatarName';
 import { PreviousRoute, RouteTracker, type RouteTrail } from './routeHistory';
 import { inYou, PushRouter } from './pushRouter';
+import { usePaymentPush } from "./PushControls";
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { SheetOpen } from './sheetOpen';
 import { NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router';
@@ -167,6 +168,7 @@ function TabLink({ tab: t, onTap }: { tab: (typeof TABS)[number]; onTap: (event:
 }
 
 function Shell() {
+  usePaymentPush();
   const dockSlide = useDockSlide();
   useBackHistory();
   const closingDetails = useRef(false);

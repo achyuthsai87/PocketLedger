@@ -1,3 +1,4 @@
+import { PushControls } from "@/app/PushControls";
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { Bell, CreditCard, Landmark, Lock, ReceiptText } from 'lucide-react';
@@ -48,6 +49,7 @@ export function Notifications() {
   return (
     <Page title="Notifications" back="/" subtitle={sub}
       action={unread.length ? <button type="button" className="-mr-2 min-h-11 px-2 text-[17px] font-semibold text-accent" onClick={() => markSeen(L.today, unread.map((r) => r.id))}>Mark reminders read</button> : undefined}>
+      <PushControls />
       {!all.length && <Card><EmptyState icon={<Bell className="size-6" aria-hidden />} title="Nothing needs you">Payments and bills show here when they’re due soon, due today or late.</EmptyState></Card>}
       {urgent.length > 0 && (
         <>
@@ -76,7 +78,7 @@ export function Notifications() {
           </div>
         </>
       )}
-      <p className="muted px-1 text-[13px]">The bell counts what needs action plus unread reminders. Reminders are checked whenever you open the app; it can’t notify you while it’s closed. Recording or confirming a payment is always your choice: nothing here saves anything.</p>
+      <p className="muted px-1 text-[13px]">The bell counts what needs action plus unread reminders. Reminders are checked whenever you open the app. Recording or confirming a payment is always your choice: nothing here saves anything.</p>
     </Page>
   );
 }

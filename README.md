@@ -2,17 +2,18 @@
 
 **Open the app:** https://achyuthsai87.github.io/PocketLedger/ (on iPhone, open it in Safari, then Share → Add to Home Screen).
 
-A private, offline-first personal finance app: accounts, income, spending, transfers, credit cards and loans, with balances derived exactly from what you record. Installable on iPhone, Android and desktop as a web app. No account, no server, no tracking.
+A private, offline-first personal finance app: accounts, income, spending, transfers, credit cards and loans, with balances derived exactly from what you record. Installable on iPhone, Android and desktop as a web app. No PocketLedger account or tracking. The ledger works without a server.
 
 Underneath, it keeps **double-entry books**: every transaction is saved as debits and credits that must be equal, so money can't appear or vanish by mistake. On top, the screens stay ordinary: add an expense, income or transfer. Open any transaction's *How it's recorded* panel to see its two sides, or *More → Books check* for proof that everything balances.
 
-**Status:** v0.54.14: double-entry core, Safe to spend that runs to your payday, a plan that shows your lowest balance ahead and a usual month, monthly budgets and savings goals, a debt payoff planner, recurring bills and income you confirm, reconciliation that handles pending items and statement checks, net worth and debt history charts, per-currency reports, PDF statements, merchant suggestions, investment holdings with gain or loss, plus optional Google Sheets sync and encrypted daily Drive backups through your own Apps Script, with every request signed (data schema v5; older data is upgraded automatically on first open). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the accounting rules, decisions and roadmap.
+**Status:** v0.54.15: double-entry core, Safe to spend that runs to your payday, a plan that shows your lowest balance ahead and a usual month, monthly budgets and savings goals, a debt payoff planner, recurring bills and income you confirm, reconciliation that handles pending items and statement checks, net worth and debt history charts, per-currency reports, PDF statements, merchant suggestions, investment holdings with gain or loss, plus optional Google Sheets sync and encrypted daily Drive backups through your own Apps Script, with every request signed (data schema v5; older data is upgraded automatically on first open). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the accounting rules, decisions and roadmap.
 
 ## Where your data lives
 
 | What | Where |
 |---|---|
 | Your financial records | IndexedDB in the browser on each device: always the master copy, works offline. |
+| iPhone payment alerts (optional) | A personal Cloudflare Worker stores one push subscription and up to seven days of alert times. No payment amounts, payees or account names. See [setup and limits](push-worker/README.md). |
 | Google Sheet (optional) | A readable copy in **your own** Google account, kept up to date record by record. Not encrypted. |
 | Google Drive (optional) | Daily full backups, encrypted on the device (AES-256-GCM) before upload. |
 | Backup files | Files you export (optionally password-protected), saved wherever you choose. |
