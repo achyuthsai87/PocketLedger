@@ -115,3 +115,19 @@ describe('Settings name save', () => {
     expect(real).toHaveBeenCalledTimes(1);
   }, 30_000);
 });
+
+describe('possible double charge', () => {
+  it('“Both are real” stops flagging the pair and keeps both charges', async () => {
+    const db = getDb();
+    const acc = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
+    for (let i = 0; i < 2; i += 1) await repo.addEntry(db, { type: 'expense', accountId: acc, amountMinor: 1_250, date: today, categoryId: 'sys-dining', merchant: 'Cafe' });
+    const user = userEvent.setup();
+    shell(<Analytics />);
+    await user.click(await screen.findByRole('radio', { name: 'Insights' }));
+    expect(await screen.findByText('Cafe: $12.50 twice.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Both are real' }));
+    await waitFor(() => expect(screen.queryByText('Cafe: $12.50 twice.')).not.toBeInTheDocument());
+    expect(await db.entries.filter((e) => e.merchant === 'Cafe' && !e.deletedAt).count()).toBe(2);
+    expect((await db.settings.get('app'))!.notDuplicates).toHaveLength(1);
+  });
+});

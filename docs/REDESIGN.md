@@ -73,6 +73,7 @@ Baseline 88b60e8. Use the 43-page interaction plan, 72 screen references and Bui
 - [x] 4 · NAV-02. See back-dismiss, back, holdings and scroll tests for picker, draft, confirmation, sheet and route order.
 - [x] 5 · NAV-04/05. See session and budget browser tests plus session-state and write-feedback tests for restoration, repeat taps and erasure.
 - [x] 6 · LIFE-01–04. See draft, entry-sheet and reminder-popup tests in Denver and Kolkata plus resume and simulated Sheets browser tests. Physical iOS suspension remains unverified.
+- [x] Duplicates · v0.54.14 · A possible double charge can be marked Both are real and isn't flagged again.
 - [x] Matching · v0.54.13 · The app asks on Home instead of silently matching a recurring bill to a recorded payment or treating payments made by hand as bills.
 - [x] 7 · PERF-01–03 · v0.54.12 · 5k and 20k synthetic entries: every calculation under about 50 ms on a laptop and search about 3 ms at 20k; `tests/perf/large-ledger.test.ts` guards against anything growing much faster than the ledger. Save time on an iPhone isn't measured here.
 - [ ] 8 · A11Y-02/03, KB-01. Heading focus, announcements, keyboard hints, arrow keys and axe.

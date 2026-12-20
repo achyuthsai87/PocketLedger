@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.14 adds Both are real to Insights' possible double charge, so a pair of real identical charges isn't flagged again (both always counted).
 - v0.54.13 asks instead of guessing: Home's Check these card asks whether a recorded payment is a recurring bill (both held back until answered) and suggests adding payments made by hand each month to Bills; only linked entries count as bills.
 - v0.54.12 makes text follow the iPhone's Display & Text Size setting (capped at 135%), by scaling every font size in the built CSS.
 - v0.54.11 closes calculation gaps: a recurring bill recorded as pending is held once, varying monthly bills count as bills, cards save a percentage minimum for the debt-free date, the grace period is recognised and loan installments pay interest first.
