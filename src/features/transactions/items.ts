@@ -95,34 +95,50 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
 }
 
 /**
- * A day's net for the Activity date heading: money in minus money out, posted entries only.
- * Transfers and adjustments are left out, and a day with more than one currency gets no total.
+ * What one posted row does to the money totals: spending (net of refunds, with
+ * interest and fees paid alongside a transfer), money in, and money only moved
+ * between accounts. The single rule behind every Activity total, so the day
+ * headings and the period summaries can't disagree about what counts.
+ * Pending rows and balance adjustments count for nothing.
  */
-export function dayNet(list: readonly ActivityItem[]): { amountMinor: number; currency: string } | null {
-  const counted = list.filter((it) => !it.pending && (it.kind === 'income' || it.kind === 'expense' || it.kind === 'refund'));
-  if (!counted.length || new Set(counted.map((it) => it.currency)).size > 1) return null;
-  return { amountMinor: counted.reduce((sum, it) => sum + (it.sign === '+' ? it.amountMinor : -it.amountMinor), 0), currency: counted[0]!.currency };
+export function rowFlow(it: ActivityItem): { spentMinor: number; inMinor: number; movedMinor: number } {
+  if (it.pending || it.kind === 'adjustment') return { spentMinor: 0, inMinor: 0, movedMinor: 0 };
+  switch (it.kind) {
+    case 'expense': return { spentMinor: it.amountMinor, inMinor: 0, movedMinor: 0 };
+    case 'refund': return { spentMinor: -it.amountMinor, inMinor: 0, movedMinor: 0 };
+    case 'income': return { spentMinor: 0, inMinor: it.amountMinor, movedMinor: 0 };
+    // Interest and fees paid with a transfer are spending, as in Analytics; only the rest moved.
+    default: return { spentMinor: it.extrasMinor, inMinor: 0, movedMinor: it.movedMinor };
+  }
 }
 
 /**
- * Totals for a list of activity rows, posted rows only: spending net of
- * refunds (interest and fees paid with transfers included), money in, and
- * money moved between accounts. Null when the rows mix
- * currencies, since those can't be added together.
+ * A day's net for the Activity date heading: money in minus spending, by the
+ * same rule as listTotals, so interest and fees paid with a transfer count.
+ * Money only moved between accounts doesn't. A day whose counted rows mix
+ * currencies gets no total.
+ */
+export function dayNet(list: readonly ActivityItem[]): { amountMinor: number; currency: string } | null {
+  const counted = list.map((it) => ({ it, f: rowFlow(it) })).filter(({ f }) => f.spentMinor !== 0 || f.inMinor !== 0);
+  if (!counted.length || new Set(counted.map(({ it }) => it.currency)).size > 1) return null;
+  return { amountMinor: counted.reduce((sum, { f }) => sum + f.inMinor - f.spentMinor, 0), currency: counted[0]!.it.currency };
+}
+
+/**
+ * Totals for a list of activity rows, posted rows only (see rowFlow): spending
+ * net of refunds (interest and fees paid with transfers included), money in,
+ * and money moved between accounts. Null when the rows mix currencies, since
+ * those can't be added together.
  */
 export function listTotals(list: readonly ActivityItem[]): { spentMinor: number; inMinor: number; movedMinor: number; currency: string } | null {
   const posted = list.filter((it) => !it.pending && it.kind !== 'adjustment');
   if (!posted.length || new Set(posted.map((it) => it.currency)).size > 1) return null;
   let spentMinor = 0, inMinor = 0, movedMinor = 0;
   for (const it of posted) {
-    if (it.kind === 'expense') spentMinor += it.amountMinor;
-    else if (it.kind === 'refund') spentMinor -= it.amountMinor;
-    else if (it.kind === 'income') inMinor += it.amountMinor;
-    else {
-      // Interest and fees paid with a transfer are spending, as in Analytics; only the rest moved.
-      spentMinor += it.extrasMinor;
-      movedMinor += it.movedMinor;
-    }
+    const f = rowFlow(it);
+    spentMinor += f.spentMinor;
+    inMinor += f.inMinor;
+    movedMinor += f.movedMinor;
   }
   return { spentMinor, inMinor, movedMinor, currency: posted[0]!.currency };
 }
