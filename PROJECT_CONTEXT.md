@@ -13,7 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
-- You reserves the left edge for vertical dismissal on phones. Child routes retain native Back. Check edge gestures on an installed iPhone after navigation changes.
+- All pull-down sheets guard the left edge across the panel and backdrop on phones. Pushed routes and transaction pickers retain native Back. Check edge gestures on an installed iPhone after navigation changes.
 - v0.54.15 adds Both are real to Insights' possible double charge, so a pair of real identical charges isn't flagged again (both always counted).
 - v0.54.14 adds optional iPhone Web Push from Notifications. The personal Cloudflare Worker has its own deployment and D1 database. Keep private keys outside Git. See push-worker/README.md for tests and operational limits. Real device delivery still needs verification.
 - v0.54.13 asks instead of guessing: Home's Check these card asks whether a recorded payment is a recurring bill (both held back until answered) and suggests adding payments made by hand each month to Bills; only linked entries count as bills.
