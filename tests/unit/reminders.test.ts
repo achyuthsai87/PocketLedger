@@ -135,8 +135,10 @@ describe('private push schedule', () => {
     // 9 AM, 10 AM and 8 PM local on the warning day (13th) and the due day (14th).
     const local = { 'America/Denver': (d: number, h: number) => Date.parse(`2026-12-${d}T00:00Z`) + (h + 7) * 3_600_000, 'Asia/Kolkata': (d: number, h: number) => Date.parse(`2026-12-${d}T00:00Z`) + (h - 5.5) * 3_600_000 };
     for (const zone of ['America/Denver', 'Asia/Kolkata'] as const) {
-      expect(pushTimes(input, zone, now)).toEqual([13, 14].flatMap(day => [9, 10, 20].map(h => local[zone](day, h))));
-      expect(pushTimes({ ...input, recurring: [{ ...bill, handled: [{ date: '2026-12-14', outcome: 'skipped' }] }] }, zone, now)).toEqual([]);
+      const dec = [13, 14].flatMap(day => [9, 10, 20].map(h => local[zone](day, h)));
+      const jan = dec.map(t => t + 31 * 86_400_000); // next month's bill is within the five weeks too
+      expect(pushTimes(input, zone, now)).toEqual([...dec, ...jan]);
+      expect(pushTimes({ ...input, recurring: [{ ...bill, handled: [{ date: '2026-12-14', outcome: 'skipped' }] }] }, zone, now)).toEqual(jan);
     }
   });
 
@@ -150,10 +152,10 @@ describe('private push schedule', () => {
     const input = { state: { ...b.state, entries: b.state.entries.map((e) => ({ ...e, createdAt: '2026-12-01T12:00:00Z' })) }, recurring: [bill], today: TODAY, leadDays: 1 };
     const evening = (day: number) => Date.parse(`2026-12-${day}T04:00Z`) + 86_400_000; // 9 PM Denver = 04:00 UTC next day
     const t = pushTimes(input, zone, now, { nightly: true });
-    expect(t).toHaveLength(6 + 21); // 3 on each of two reminder days, 3 on each of seven evenings
+    expect(t).toHaveLength(12 + 105); // 3 on each of four reminder days (Dec and Jan), 3 on each of 35 evenings
     expect(t.slice(0, 3)).toEqual([evening(12), evening(12) + 1_800_000, evening(12) + 3_000_000]);
     expect(t).toContain(Date.parse('2026-12-13T16:00Z')); // the bill's 9 AM warning stays
-    expect(pushTimes(input, zone, now)).toHaveLength(6); // off: reminders only
+    expect(pushTimes(input, zone, now)).toHaveLength(12); // off: reminders only
     // Something recorded this morning: tonight's check is dropped.
     const added = { ...input, state: { ...input.state, entries: [...input.state.entries, { ...input.state.entries[0]!, id: 'new', createdAt: '2026-12-12T13:00:00Z' }] } };
     expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(evening(12));

@@ -2,7 +2,16 @@
 
 Install PocketLedger on the iPhone Home Screen using iOS 16.4 or newer. Open the installed app, tap the bell, find **iPhone reminders**, paste the private activation key, tap **Turn on iPhone reminders** and allow notifications. Keep the key in a password manager. It grants control over the schedule. The app keeps it in local storage on this device, outside ledger exports. Use only one phone. Turn reminders off online before changing phones or clearing site data.
 
-The phone schedules generic alerts in the ledger time zone at 9 AM, 10 AM and 8 PM on the configured lead date and the due date, and with Evening check on (the default) at 9 PM, 9:30 PM and 9:50 PM each day, which are dropped once anything is recorded that day. The worker accepts up to 40 alerts (older deployments accepted 7: after updating, run `npx wrangler deploy` once; until then the app falls back to sending the earliest 7). Times already past are skipped. The service worker picks the message by the phone's time (evening from 8:45 PM), so the worker needs no other change. Open online at least weekly and after payments. Offline changes and pending deliveries can leave stale alerts. The bell remains available independently. Always check actual statements.
+The phone schedules generic alerts five weeks ahead in the ledger time zone: 9 AM, 10 AM and 8 PM on the configured lead date and the due date, and with Evening check on (the default) 9 PM, 9:30 PM and 9:50 PM each day, which are dropped once anything is recorded that day. The worker accepts up to 250 alerts up to 36 days ahead (deployments before 0.54.19 accept 7 within a week; the app falls back to those until the worker is updated). Times already past are skipped. The service worker picks the message by the phone's time (evening from 8:45 PM). Open online at least once a month and after payments. Offline changes and pending deliveries can leave stale alerts. The bell remains available independently. Always check actual statements.
+
+## Updating from GitHub (no computer needed)
+
+The `Deploy push worker` workflow deploys this folder whenever it changes on main, and can be run by hand from the Actions tab. It needs two repository secrets (GitHub → Settings → Secrets and variables → Actions):
+
+- `CLOUDFLARE_API_TOKEN`: in Cloudflare, My Profile → API Tokens → Create Token → the "Edit Cloudflare Workers" template.
+- `CLOUDFLARE_ACCOUNT_ID`: shown on the Workers & Pages overview.
+
+Without them the workflow only runs the tests. The worker's own secrets stay in Cloudflare.
 
 Cloudflare D1 holds a push subscription, delivery times and retry metadata. These times may reveal payment patterns. No ledger entries or amounts are uploaded. The Worker clears expired subscriptions after seven days without refresh. D1 recovery history may retain deleted records. Apple handles delivery. Cron checks every five minutes, with up to three attempts for temporary failures and a 30-minute push lifetime. Delivery and exact timing are not guaranteed.
 
