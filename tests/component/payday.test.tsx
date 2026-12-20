@@ -33,12 +33,12 @@ describe('payday and cushion', () => {
   it('saving a once-a-month payday makes Safe to spend run to payday', async () => {
     const user = userEvent.setup();
     renderScreen();
-    expect(await screen.findByText(line(/a day until (?!payday)/))).toBeInTheDocument(); // the end of the month at first
+    expect(await screen.findByText(line(/available cash after reserves.*a day until (?!payday)/))).toBeInTheDocument(); // the end of the month at first
     await user.click(screen.getByLabelText(/Once a month/));
     await user.selectOptions(screen.getByLabelText('Day of the month'), '25');
     await user.click(screen.getByRole('button', { name: 'Save payday' }));
     await waitFor(async () => expect((await getDb().settings.get('app'))?.payday).toEqual({ frequency: 'monthly', days: [25], weekend: 'same' }));
-    expect(await screen.findByText(line(/a day until payday$/))).toBeInTheDocument();
+    expect(await screen.findByText(line(/available cash after reserves.*a day until payday$/))).toBeInTheDocument();
     const day = nextPayday({ frequency: 'monthly', days: [25] }, todayIn())!;
     expect(screen.getByText(/^Payday /)).toBeInTheDocument();
     expect(day).toMatch(/-25$/);

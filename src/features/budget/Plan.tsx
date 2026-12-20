@@ -8,7 +8,7 @@ import { parseMoneyInput } from '@/domain/money';
 import { beforeYouBuy, emergencyFund, savingsBuckets, sinkingFunds, TIGHT_SHARE, purchaseSources } from '@/domain/planning';
 import { useSafeToSpendInput } from '@/features/home/SafeToSpendCard';
 import { SipCalculator } from './SipCalculator';
-import { cashForecast, usualMonth } from '@/domain/cashForecast';
+import { cashForecast } from '@/domain/cashForecast';
 import { ComingUp, ForecastNotes, LowestPointHero, StayAboveCard, UsualMonthCard } from './PaydayPlan';
 
 const VERDICT = {
@@ -28,7 +28,7 @@ export function Plan() {
   const sinking = useMemo(() => sinkingFunds(L.plans.goals, L.plans.contributions, cur, L.today, L.prefs), [L.plans, cur, L.today, L.prefs]);
   const buckets = useMemo(() => savingsBuckets(L.state, L.plans.goals, L.plans.contributions, cur, L.today), [L.state, L.plans, cur, L.today]);
   const forecast = useMemo(() => cashForecast(input), [input]);
-  const usual = useMemo(() => usualMonth(L.state, cur, L.today, L.prefs, L.recurring), [L.state, cur, L.today, L.prefs, L.recurring]);
+  const { usual } = forecast;
 
   const [price, setPrice] = useState('');
   const sources = useMemo(() => purchaseSources(input), [input]);
@@ -87,7 +87,7 @@ export function Plan() {
             {buy.payFrom === 'spendable' && <p className="tnum mt-1 text-[15px]">Safe to spend goes from {m(buy.beforeMinor)} to {buy.afterMinor < 0 ? `−${m(-buy.afterMinor)}` : m(buy.afterMinor)}.</p>}
             {buy.payFrom === 'card' && <p className="tnum mt-1 text-[15px]">Safe to spend today is {m(buy.beforeMinor)} before repayment.</p>}
             {buy.payFrom === 'savings' && buy.monthsBefore !== null && buy.monthsAfter !== null && <p className="tnum mt-1 text-[15px]">Your cushion goes from {buy.monthsBefore.toFixed(1)} to {buy.monthsAfter.toFixed(1)} months.</p>}
-            {buy.daysOfPace !== null && buy.payFrom !== 'savings' && <p className="muted text-[15px]">That’s about {buy.daysOfPace} days of your daily pace.</p>}
+            {buy.daysOfPace !== null && buy.payFrom !== 'savings' && <p className="muted text-[15px]">That’s about {buy.daysOfPace} days of Home’s safe-to-spend amount.</p>}
             {buy.notes.map((n) => <p key={n} className="muted text-[13px]">{n}</p>)}
           </div>
         ) : <p className="muted mt-3 text-[13px]">Enter a price to see how it fits. Nothing is recorded.</p>}

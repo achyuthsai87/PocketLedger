@@ -21,6 +21,18 @@ afterEach(() => localStorage.clear());
 const journalSize = async () => (await getDb().entries.count()) + (await getDb().postings.count());
 
 describe('Plan tab', () => {
+  it('identifies the history behind the forecast daily average', async () => {
+    const db = getDb();
+    const [checking] = await db.accounts.toArray();
+    const date = addDays(todayIn().slice(0, 7) + '-01', -1);
+    await repo.addEntry(db, { type: 'expense', accountId: checking!.id, categoryId: 'sys-groceries', amountMinor: Number(date.slice(-2)) * 1000, date });
+    const user = userEvent.setup();
+    render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Budget /></LedgerProvider></UIProvider></MemoryRouter>);
+    await user.click(await screen.findByRole('radio', { name: 'Plan' }));
+    expect(await screen.findByText(/The forecast uses your average everyday spending/)).toHaveTextContent('$10.00 a day over the last completed month');
+  });
+
+
   it('shows the planning cards, answers “before you buy” without writing anything, and explains an empty emergency fund', async () => {
     await repo.createAccount(getDb(), { name: 'Wallet', accountType: 'cash', currencyCode: 'USD', openingBalanceMinor: 1000, openingDate: '2026-01-01' });
     const card = await repo.createAccount(getDb(), { name: 'Visa', accountType: 'credit_card', currencyCode: 'USD', openingBalanceMinor: 0, openingDate: '2026-01-01' });

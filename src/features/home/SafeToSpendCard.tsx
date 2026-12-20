@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronDown } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
+import { DailyAmount } from '@/components/DailyAmount';
 import { HeroAmount } from '@/components/HeroAmount';
 import { safeToSpend, type Commitment, type SafeToSpend, type SafeToSpendInput } from '@/domain/safeToSpend';
 import { readCushions, readPaySchedule } from '@/domain/payday';
@@ -119,7 +120,7 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
             ? <>Planned payments before {until} are more than your checking and cash.</>
             : cushion
               ? <>Payments before {until} need {m(r.shortfallMinor)} of your {m(r.cushionMinor)} cushion.</>
-              : <>About <strong className="font-semibold text-ink">{m(r.perDayMinor)} a day</strong> until {until}</>}
+              : <DailyAmount kind="cash" result={r} until={until} />}
         </p>
         <Runway r={r} end={r.payday ? `Payday ${endShort}` : `Month end ${endShort}`} payday={!!r.payday} />
         {line && (

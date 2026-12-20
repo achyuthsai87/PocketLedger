@@ -63,6 +63,7 @@ interface StayAbove {
 }
 
 export interface CashForecast {
+  usual: UsualMonth | null;
   currency: string;
   from: ISODate;
   to: ISODate;
@@ -214,7 +215,8 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
   const reserves = cashReserves(input, to);
   const schedule = input.payday && input.payday.frequency !== 'varies' ? input.payday : null;
   const paydays = schedule ? paydaysBetween(schedule, addDays(today, 1), to) : [];
-  const base = { currency, from: today, to, cushionMinor, nextPayday: paydays[0] ?? null, paydays };
+  const usual = usualMonth(state, currency, today, input.prefs, input.recurring);
+  const base = { usual, currency, from: today, to, cushionMinor, nextPayday: paydays[0] ?? null, paydays };
   if (!spendable.length) {
     const p = { date: today, balanceMinor: 0 };
     return { ...base, startMinor: 0, paceMinor: null, events: [], points: [p], lowest: p, pay: null, status: 'none', stayAbove: null, cardPaymentsUntil: null, limitations: [`You have no checking or cash account in ${currency}.`] };
@@ -310,7 +312,6 @@ export function cashForecast(input: SafeToSpendInput): CashForecast {
   else if (!pay && paydays.length && events.some((e) => e.kind === 'pay' && e.amountMinor === null)) limitations.push('No pay is recorded near your recent paydays yet, so upcoming paydays count as nothing.');
   if (pay && pay.lowMinor !== pay.highMinor) limitations.push('Your pay has varied, so the lowest recent paycheck is counted.');
 
-  const usual = usualMonth(state, currency, today, input.prefs, input.recurring);
   const paceMinor = usual && usual.everydayPerDayMinor > 0 ? usual.everydayPerDayMinor : null;
   if (!paceMinor) limitations.push('There isn’t a completed month of spending yet, so everyday spending isn’t included.');
 
