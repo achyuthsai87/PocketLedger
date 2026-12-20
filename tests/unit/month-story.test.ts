@@ -83,11 +83,33 @@ describe('regulars and records', () => {
   it('finds the biggest day, average day, no-spend days and largest purchase', () => {
     const { b, buy } = book();
     buy('2026-12-01', 1_000); buy('2026-12-01', 2_000, 'Big'); buy('2026-12-03', 1_500);
-    const r = periodRecords(b.state, 'USD', customPeriod('2026-12-01', '2026-12-04'));
+    const r = periodRecords(b.state, 'USD', customPeriod('2026-12-01', '2026-12-04'), '2026-12-05');
     expect(r.biggestDay).toEqual({ date: '2026-12-01', amountMinor: 3_000 });
     expect(r.averageDayMinor).toBe(1_125);
     expect(r.noSpendDays).toEqual(['2026-12-02', '2026-12-04']);
     expect(r.largest?.merchant).toBe('Big');
+  });
+
+  it('counts only finished days: today is not a no-spend day and does not lower the average', () => {
+    const { b, buy } = book();
+    buy('2026-12-01', 1_000); buy('2026-12-03', 2_000);
+    const r = periodRecords(b.state, 'USD', customPeriod('2026-12-01', '2026-12-31'), '2026-12-04');
+    expect(r.days).toBe(3);
+    expect(r.noSpendDays).toEqual(['2026-12-02']);
+    expect(r.averageDayMinor).toBe(1_000);
+    buy('2026-12-04', 5_000, 'Today');
+    const t = periodRecords(b.state, 'USD', customPeriod('2026-12-01', '2026-12-31'), '2026-12-04');
+    expect(t.biggestDay).toEqual({ date: '2026-12-04', amountMinor: 5_000 });
+    expect(t.largest?.merchant).toBe('Today');
+    expect(t.averageDayMinor).toBe(1_000);
+  });
+
+  it('has no average before the first day of the period is over', () => {
+    const { b, buy } = book();
+    buy('2026-12-01', 1_000);
+    const r = periodRecords(b.state, 'USD', customPeriod('2026-12-01', '2026-12-31'), '2026-12-01');
+    expect(r).toMatchObject({ days: 0, averageDayMinor: null, noSpendDays: [] });
+    expect(r.biggestDay?.amountMinor).toBe(1_000);
   });
 });
 

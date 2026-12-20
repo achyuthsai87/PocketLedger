@@ -87,34 +87,44 @@ export function regulars(state: Books, currency: string, period: Period, limit =
 }
 
 export interface PeriodRecords {
+  /** Finished days: the period's days before today. Today is still going, so it isn't one yet. */
   days: number;
+  /** The biggest day, today's spending so far included. */
   biggestDay: { date: ISODate; amountMinor: number } | null;
-  averageDayMinor: number;
+  /** Average over finished days. Null before the first one ends. */
+  averageDayMinor: number | null;
+  /** Finished days with no spending. */
   noSpendDays: ISODate[];
   largest: Charge | null;
 }
 
-/** Day-level records for a period, counting days up to its end (pass a period cut at today). */
-export function periodRecords(state: Books, currency: string, period: Period): PeriodRecords {
+/**
+ * Day-level records for a period through `today`. Spending counts up to today, so today can be the
+ * biggest day or hold the largest purchase. Day counts (average, no-spend days) use only finished
+ * days: a day with nothing spent yet isn't a no-spend day until it's over.
+ */
+export function periodRecords(state: Books, currency: string, period: Period, today: ISODate): PeriodRecords {
+  const through = period.end > today ? { ...period, end: today } : period;
   const daily = new Map<ISODate, number>();
   let largest: Charge | null = null;
-  for (const c of expenseCharges(state, currency, period.end)) {
-    if (!inPeriod(c.date, period) || c.netMinor <= 0) continue;
+  for (const c of expenseCharges(state, currency, through.end)) {
+    if (!inPeriod(c.date, through) || c.netMinor <= 0) continue;
     daily.set(c.date, (daily.get(c.date) ?? 0) + c.netMinor);
     if (!largest || c.netMinor > largest.netMinor) largest = c;
   }
-  const days = diffDays(period.start, period.end) + 1;
   let biggestDay: PeriodRecords['biggestDay'] = null;
+  let days = 0;
   let total = 0;
   const noSpendDays: ISODate[] = [];
-  for (let i = 0; i < days; i++) {
-    const d = addDays(period.start, i);
+  for (let d = through.start; d <= through.end; d = addDays(d, 1)) {
     const amount = daily.get(d) ?? 0;
+    if (amount && (!biggestDay || amount > biggestDay.amountMinor)) biggestDay = { date: d, amountMinor: amount };
+    if (d >= today) continue;
+    days++;
     total += amount;
     if (!amount) noSpendDays.push(d);
-    else if (!biggestDay || amount > biggestDay.amountMinor) biggestDay = { date: d, amountMinor: amount };
   }
-  return { days, biggestDay, averageDayMinor: days > 0 ? round(total / days) : 0, noSpendDays, largest };
+  return { days, biggestDay, averageDayMinor: days > 0 ? round(total / days) : null, noSpendDays, largest };
 }
 
 export interface SpendingPace {
