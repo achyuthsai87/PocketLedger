@@ -73,6 +73,13 @@ export interface DebtProfile {
   /** Loans. */
   originalAmountMinor?: number | null;
   paymentFrequency?: PaymentFrequency | null;
+  /**
+   * Where the loan's payment schedule starts: the next payment as it stood when the
+   * loan was set up. It is never moved forward. Recorded payments advance the schedule,
+   * so the date actually due next is derived (upcomingPayments / cardOverview.nextDueDate);
+   * never show this field as the next payment. The stored name is kept for existing
+   * backups, synced sheets and older devices.
+   */
   nextPaymentDate?: ISODate | null;
   startDate?: ISODate | null;
   expectedEndDate?: ISODate | null;
