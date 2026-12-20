@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.20 lets any phone turn on iPhone reminders with no key (own random token, up to 20 phones, 5 new a day). The worker must be deployed for this; until then phones with the old key keep using the old single-phone path.
 - v0.54.19 schedules iPhone alerts five weeks ahead (up to 250) and adds a GitHub workflow that deploys push-worker/ once CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets exist. Until it deploys, the phone falls back to 7 alerts within a week.
 - v0.54.18 adds iPhone alert times: reminders at 9 AM, 10 AM and 8 PM on warning and due days, and an Evening check at 9, 9:30 and 9:50 PM only on days nothing was recorded yet. Redeploy the push worker once (`wrangler deploy`) to allow more than 7 alerts; until then the app sends the earliest 7.
 - v0.54.17 adds category creation in transaction pickers and split rows. Long-press a tile to edit. Categories supports icon and color selection, protected deletion and confirmed reassignment across all currencies. Linked budgets, recurring rules and saved filters block deletion. No schema or Apps Script change.

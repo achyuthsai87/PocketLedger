@@ -5,7 +5,7 @@ import { openingReminders } from './reminders';
 export const HORIZON_DAYS = 35;
 /** The worker keeps at most this many alerts; the earliest are sent. */
 export const MAX_ALERTS = 250;
-/** A worker deployed before 0.54.19 takes at most 7 alerts within the next 7 days. */
+/** The single-phone worker of 0.54.18 takes at most 7 alerts within the next 7 days. */
 export const OLD_WORKER_MAX = 7;
 export const OLD_WORKER_DAYS = 7;
 /** Reminder alerts on warning and due days, and the "add today's transactions" checks each evening, as [hour, minute]. */

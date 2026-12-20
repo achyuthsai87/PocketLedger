@@ -2,6 +2,11 @@ import { buildPushPayload } from '@block65/webcrypto-web-push';
 
 const origin = 'https://achyuthsai87.github.io';
 const day = 86400000;
+/** A small private group: at most this many phones, and this many new ones a day, so strangers can't fill it. */
+export const MAX_DEVICES = 20;
+export const MAX_NEW_PER_DAY = 5;
+const MAX_TIMES = 250;
+const HORIZON = 36 * day;
 const headers = {
   'Access-Control-Allow-Origin': origin,
   'Access-Control-Allow-Methods': 'PUT, DELETE, OPTIONS',
@@ -15,13 +20,39 @@ export function validSubscription(sub) {
     /^[A-Za-z0-9_-]{87}$/.test(sub?.keys?.p256dh) && /^[A-Za-z0-9_-]{22}$/.test(sub?.keys?.auth);
 }
 
+// The tables are created by the worker itself, so deploying needs no database step. The single-phone
+// tables of 0.54.18 and earlier are dropped.
+const schema = [
+  `CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, endpoint TEXT NOT NULL, subscription TEXT NOT NULL,
+    revision INTEGER NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, last_sent INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS device_alerts (device TEXT NOT NULL, due INTEGER NOT NULL, revision INTEGER NOT NULL,
+    locked_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (device, due))`,
+  'DROP TABLE IF EXISTS alerts',
+  'DROP TABLE IF EXISTS device',
+];
+const ready = new WeakMap();
+function init(db) {
+  if (!ready.has(db)) ready.set(db, Promise.resolve(db.batch(schema.map(sql => db.prepare(sql)))).catch(e => { ready.delete(db); throw e; }));
+  return ready.get(db);
+}
+
+// Each phone makes its own random token; only its hash is stored.
+async function deviceId(request) {
+  const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('Authorization') ?? '')?.[1];
+  if (!token) return null;
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function sync(request, env) {
-  if (request.headers.get('Origin') !== origin || new URL(request.url).pathname !== '/schedule') return reply(403);
+  if (request.headers.get('Origin') !== origin || new URL(request.url).pathname !== '/v2/schedule') return reply(403);
   if (request.method === 'OPTIONS') return reply(204);
-  if (!env.DEVICE_KEY || request.headers.get('Authorization') !== 'Bearer ' + env.DEVICE_KEY) return reply(403);
+  const id = await deviceId(request);
+  if (!id) return reply(401);
   const db = env.DB;
+  await init(db);
   if (request.method === 'DELETE') {
-    await db.batch([db.prepare('DELETE FROM alerts'), db.prepare('DELETE FROM device')]);
+    await db.batch([db.prepare('DELETE FROM device_alerts WHERE device=?').bind(id), db.prepare('DELETE FROM devices WHERE id=?').bind(id)]);
     return reply(204);
   }
   if (request.method !== 'PUT') return reply(405);
@@ -32,48 +63,64 @@ export async function sync(request, env) {
   const now = Date.now();
   const { subscription, times, revision } = data ?? {};
   if (!validSubscription(subscription) || !Number.isSafeInteger(revision) || Math.abs(revision - now) > 300000 ||
-      !Array.isArray(times) || times.length > 250 ||
-      times.some(t => !Number.isSafeInteger(t) || t < now || t > now + 36 * day)) return reply(400);
+      !Array.isArray(times) || times.length > MAX_TIMES ||
+      times.some(t => !Number.isSafeInteger(t) || t < now || t > now + HORIZON)) return reply(400);
+  if (!await db.prepare('SELECT 1 AS x FROM devices WHERE id=?').bind(id).first()) {
+    const count = await db.prepare('SELECT count(*) AS n, coalesce(sum(created > ?), 0) AS recent FROM devices WHERE expires > ?').bind(now - day, now).first();
+    if (count.n >= MAX_DEVICES || count.recent >= MAX_NEW_PER_DAY) return reply(429);
+  }
   const { endpoint, keys } = subscription;
   const sub = JSON.stringify({ endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } });
   const result = await db.batch([
-    db.prepare(`INSERT INTO device(id,owner,subscription,revision,expires) VALUES(1,'personal',?,?,?)
-      ON CONFLICT(id) DO UPDATE SET subscription=excluded.subscription,revision=excluded.revision,expires=excluded.expires
-      WHERE device.revision < excluded.revision`).bind(sub, revision, now + 36 * day),
-    db.prepare('DELETE FROM alerts WHERE revision < ?').bind(revision),
+    // The same phone under an older token (site data cleared): keep only this one, so alerts aren't doubled.
+    db.prepare('DELETE FROM device_alerts WHERE device IN (SELECT id FROM devices WHERE endpoint=? AND id<>?)').bind(endpoint, id),
+    db.prepare('DELETE FROM devices WHERE expires <= ? OR (endpoint=? AND id<>?)').bind(now, endpoint, id),
+    db.prepare(`INSERT INTO devices(id,endpoint,subscription,revision,created,expires) VALUES(?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET endpoint=excluded.endpoint,subscription=excluded.subscription,revision=excluded.revision,expires=excluded.expires
+      WHERE devices.revision < excluded.revision`).bind(id, endpoint, sub, revision, now, now + HORIZON),
+    db.prepare('DELETE FROM device_alerts WHERE device=? AND revision < ?').bind(id, revision),
     // One statement for every time, so a long schedule stays within D1's per-request query limit.
-    db.prepare(`INSERT OR IGNORE INTO alerts(due,revision)
-      SELECT j.value, d.revision FROM json_each(?) j JOIN device d ON d.revision=? AND d.last_sent < j.value`)
-      .bind(JSON.stringify(times), revision),
+    db.prepare(`INSERT OR IGNORE INTO device_alerts(device,due,revision)
+      SELECT d.id, j.value, d.revision FROM json_each(?) j JOIN devices d ON d.id=? AND d.revision=? AND d.last_sent < j.value`)
+      .bind(JSON.stringify(times), id, revision),
   ]);
-  return reply(result[0].meta.changes ? 204 : 409);
+  return reply(result[2].meta.changes ? 204 : 409);
 }
 
-export async function deliver(env, now = Date.now(), send = fetch) {
-  const db = env.DB;
-  const row = await db.prepare(`SELECT * FROM alerts JOIN device USING(revision)
-    WHERE due BETWEEN ? AND ? AND expires > ? AND last_sent < due AND attempts < 3 AND locked_until <= ? ORDER BY due LIMIT 1`)
-    .bind(now - 3600000, now, now, now).first();
-  if (!row) {
-    await db.batch([db.prepare('DELETE FROM device WHERE expires <= ?').bind(now),
-      db.prepare('DELETE FROM alerts WHERE due < ?').bind(now - 3600000)]);
-    return;
-  }
+async function deliverOne(db, env, row, now, send) {
   const sub = JSON.parse(row.subscription);
   if (!validSubscription(sub)) return;
+  const claim = await db.prepare('UPDATE device_alerts SET attempts=attempts+1,locked_until=? WHERE device=? AND due=? AND revision=? AND attempts=?')
+    .bind(now + 120000, row.device, row.due, row.revision, row.attempts).run();
+  if (!claim.meta.changes) return;
   const payload = await buildPushPayload({ data: 'reminder', options: { ttl: 1800 } }, sub, {
     subject: origin + '/PocketLedger/', publicKey: env.PUBLIC_KEY, privateKey: env.PRIVATE_KEY,
   });
-  const claim = await db.prepare('UPDATE alerts SET attempts=attempts+1,locked_until=? WHERE due=? AND revision=? AND attempts=?')
-    .bind(now + 120000, row.due, row.revision, row.attempts).run();
-  if (!claim.meta.changes) return;
-  const response = await send(sub.endpoint, { ...payload, redirect: "error", signal: AbortSignal.timeout(15000) });
+  const response = await send(sub.endpoint, { ...payload, redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (response.ok) {
-    await db.batch([db.prepare('UPDATE device SET last_sent=max(last_sent,?) WHERE id=1').bind(row.due),
-      db.prepare('DELETE FROM alerts WHERE due<=?').bind(row.due)]);
-  } else if ([404,410].includes(response.status)) {
-    await db.prepare('DELETE FROM device WHERE revision=?').bind(row.revision).run();
+    await db.batch([db.prepare('UPDATE devices SET last_sent=max(last_sent,?) WHERE id=?').bind(row.due, row.device),
+      db.prepare('DELETE FROM device_alerts WHERE device=? AND due<=?').bind(row.device, row.due)]);
+  } else if ([404, 410].includes(response.status)) {
+    await db.batch([db.prepare('DELETE FROM device_alerts WHERE device=?').bind(row.device),
+      db.prepare('DELETE FROM devices WHERE id=? AND revision=?').bind(row.device, row.revision)]);
   }
+}
+
+// Runs every five minutes: the earliest due alert of each phone goes out.
+export async function deliver(env, now = Date.now(), send = fetch) {
+  const db = env.DB;
+  await init(db);
+  const { results } = await db.prepare(`SELECT a.device, a.due, a.revision, a.attempts, d.subscription FROM device_alerts a
+    JOIN devices d ON d.id=a.device AND d.revision=a.revision
+    WHERE a.due BETWEEN ? AND ? AND d.expires > ? AND d.last_sent < a.due AND a.attempts < 3 AND a.locked_until <= ?
+    ORDER BY a.due`).bind(now - 3600000, now, now, now).all();
+  const first = new Map();
+  for (const row of results) if (!first.has(row.device)) first.set(row.device, row);
+  await Promise.allSettled([...first.values()].map(row => deliverOne(db, env, row, now, send)));
+  await db.batch([
+    db.prepare('DELETE FROM device_alerts WHERE due < ? OR device IN (SELECT id FROM devices WHERE expires <= ?)').bind(now - 3600000, now),
+    db.prepare('DELETE FROM devices WHERE expires <= ?').bind(now),
+  ]);
 }
 
 export default { fetch: sync, scheduled: (_event, env) => deliver(env) };

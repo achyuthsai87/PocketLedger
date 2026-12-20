@@ -4,11 +4,25 @@ import { anyBusy, anyDirty } from './modalLayer';
 import { OLD_WORKER_DAYS, OLD_WORKER_MAX, pushTimes } from '@/domain/pushSchedule';
 import config from './push-config.json';
 import { BellRing } from 'lucide-react';
-import { Card, Field, IconTile, Switch } from '@/components/ui';
+import { Card, IconTile, Switch } from '@/components/ui';
 
-const storage = 'pl-device-push-v1';
+// Each phone makes its own random token, so nobody types a key. Phones set up before 0.54.20 hold
+// the owner's single-phone key instead; it's used only until the worker is updated.
+const storage = 'pl-device-push-v2';
+const legacyStorage = 'pl-device-push-v1';
+const read = (name: string) => { try { return localStorage.getItem(name) || ''; } catch { return ''; } };
 function deviceKey() {
-  try { return localStorage.getItem(storage) || ''; } catch { return ''; }
+  return read(storage) || read(legacyStorage);
+}
+function newToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+// A token for this phone, made once (also for a phone that only has the old key).
+function ensureToken() {
+  const token = read(storage) || newToken();
+  localStorage.setItem(storage, token);
+  return token;
 }
 const listeners = new Set<() => void>();
 function listen(fn: () => void) {
@@ -21,7 +35,23 @@ function report(value: string) {
   listeners.forEach(fn => fn());
 }
 let revision = 0;
-async function update(key: string, subscription?: PushSubscription, times?: number[]) {
+class Full extends Error {}
+async function update(token: string, subscription?: PushSubscription, times?: number[]): Promise<void> {
+  revision = Math.max(Date.now(), revision + 1);
+  const result = await fetch(config.origin + '/v2/schedule', {
+    method: subscription ? 'PUT' : 'DELETE',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: subscription ? JSON.stringify({ subscription: subscription.toJSON(), times, revision }) : undefined,
+    redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000),
+  });
+  // A worker not yet updated knows only the single-phone path.
+  const legacy = read(legacyStorage);
+  if (result.status === 403 && legacy) return updateLegacy(legacy, subscription, times);
+  if (result.status === 429) throw new Full();
+  if (!result.ok) throw new Error('Schedule unavailable');
+  if (legacy) localStorage.removeItem(legacyStorage);
+}
+async function updateLegacy(key: string, subscription?: PushSubscription, times?: number[]): Promise<void> {
   revision = Math.max(Date.now(), revision + 1);
   const result = await fetch(config.origin + '/schedule', {
     method: subscription ? 'PUT' : 'DELETE',
@@ -32,7 +62,7 @@ async function update(key: string, subscription?: PushSubscription, times?: numb
   // An older worker refuses more than seven alerts or any past a week: send it what it takes.
   if (result.status === 400 && subscription && times) {
     const old = times.filter(t => t <= Date.now() + OLD_WORKER_DAYS * 86_400_000).slice(0, OLD_WORKER_MAX);
-    if (old.length < times.length) return update(key, subscription, old);
+    if (old.length < times.length) return updateLegacy(key, subscription, old);
   }
   if (!result.ok) throw new Error('Schedule unavailable');
 }
@@ -66,11 +96,11 @@ export function usePaymentPush() {
   useEffect(() => {
     let cancelled = false;
     async function refresh() {
-      const key = deviceKey();
-      if (!key || !L.settings.onboarded) return;
+      if (!deviceKey() || !L.settings.onboarded) return;
+      const key = ensureToken();
       try {
         const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-        if (cancelled || key !== deviceKey()) return;
+        if (cancelled || key !== read(storage)) return;
         if (!sub || Notification.permission !== 'granted') {
           report('Permission or subscription lost. Turn reminders off and enable again.');
           return;
@@ -96,7 +126,6 @@ export function PushControls() {
   const L = useLedger();
   const [active, setActive] = useState(() => !!deviceKey());
   const [busy, setBusy] = useState(false);
-  const [key, setKey] = useState('');
   const [nightly, setNightly] = useState(nightlyOn);
   function changeNightly(on: boolean) {
     try { localStorage.setItem(nightlyKey, on ? 'on' : 'off'); } catch { /* stays as it was */ }
@@ -111,9 +140,10 @@ export function PushControls() {
     let created: PushSubscription | undefined;
     try {
       if (active) {
-        await update(deviceKey());
+        await update(ensureToken());
         lastSent = '';
         localStorage.removeItem(storage);
+        localStorage.removeItem(legacyStorage);
         setActive(false);
         report('Reminders turned off.');
         const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
@@ -129,16 +159,17 @@ export function PushControls() {
         const sub = existing ?? created;
         if (!sub) throw new Error();
         const times = schedule(L);
-        await update(key.trim(), sub, times);
-        lastSent = JSON.stringify([key.trim(), sub.endpoint, times]);
-        localStorage.setItem(storage, key.trim());
-        setKey('');
+        const token = read(storage) || newToken();
+        await update(token, sub, times);
+        localStorage.setItem(storage, token);
+        lastSent = JSON.stringify([token, sub.endpoint, times]);
         setActive(true);
         report('Schedule updated.');
       }
-    } catch {
+    } catch (error) {
       await created?.unsubscribe().catch(() => false);
-      report(active ? 'Couldn’t finish turning off. Retry online.' : 'Check your activation key, connection and notification permission.');
+      report(active ? 'Couldn’t finish turning off. Retry online.' : error instanceof Full
+        ? 'Reminders are full for today. Try again tomorrow.' : 'Couldn’t turn on. Check your connection and try again.');
     } finally { setBusy(false); }
   }
   return (
@@ -153,15 +184,8 @@ export function PushControls() {
       <div className="mt-2 border-t border-line pt-1">
         <Switch label="Evening check at 9, 9:30 and 9:50 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
       </div>
-      <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Turning it on here replaces any other phone. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
-      {!active && (
-        <div className="mt-3">
-          <Field label="Private activation key" htmlFor="push-key">
-            <input id="push-key" className="input" type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} />
-          </Field>
-        </div>
-      )}
-      <button type="button" className={`btn ${active ? '' : 'btn-primary'} mt-3 min-h-11 w-full`} disabled={busy || (!active && !key.trim())}
+      <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Each iPhone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
+      <button type="button" className={`btn ${active ? '' : 'btn-primary'} mt-3 min-h-11 w-full`} disabled={busy}
         onClick={toggle}>{busy ? 'Updating…' : active ? 'Turn off iPhone reminders' : 'Turn on iPhone reminders'}</button>
       {message && <p role="status" className="muted mt-2 text-[15px]">{message}</p>}
     </Card>
