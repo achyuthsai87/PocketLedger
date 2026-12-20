@@ -6,7 +6,7 @@ export const MAX_ALERTS = 40;
 export const OLD_WORKER_MAX = 7;
 /** Reminder alerts on warning and due days, and the "add today's transactions" checks each evening, as [hour, minute]. */
 export const PAYMENT_TIMES = [[9, 0], [10, 0], [20, 0]] as const;
-export const NIGHTLY_TIMES = [[21, 0], [21, 30]] as const;
+export const NIGHTLY_TIMES = [[21, 0], [21, 30], [21, 50]] as const;
 
 // Resolve the time on each local calendar date separately, including DST changes.
 function at(date: string, zone: string, [hour, minute]: readonly [number, number]) {
@@ -23,7 +23,7 @@ function at(date: string, zone: string, [hour, minute]: readonly [number, number
 
 /**
  * Alert times for the next week: 9 AM, 10 AM and 8 PM on reminder warning and due days and, with
- * `nightly`, 9 PM and 9:30 PM each day to add that day's transactions. Tonight's are left out once
+ * `nightly`, 9 PM, 9:30 PM and 9:50 PM each day to add that day's transactions. Tonight's are left out once
  * anything was recorded today, so the phone (which sends this list whenever it changes) cancels them.
  */
 export function pushTimes(input: Parameters<typeof openingReminders>[0], zone: string, now = Date.now(), opts: { nightly?: boolean } = {}) {
