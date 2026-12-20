@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Book } from '../helpers';
 import { merchantSummary } from '@/domain/purchases';
-import { listTotals, type ActivityItem } from '@/features/transactions/items';
+import { dayNet, listTotals, type ActivityItem } from '@/features/transactions/items';
 
 describe('merchantSummary', () => {
   it('counts posted purchases at one merchant in the window, net of refunds, ignoring case', () => {
@@ -37,5 +37,22 @@ describe('listTotals', () => {
   it('returns null for an empty or mixed-currency list', () => {
     expect(listTotals([])).toBeNull();
     expect(listTotals([item('expense', 100), item('expense', 100, { currency: 'EUR' })])).toBeNull();
+  });
+});
+
+describe('dayNet', () => {
+  const item = (kind: ActivityItem['kind'], amountMinor: number, extra: Partial<ActivityItem> = {}) =>
+    ({ kind, amountMinor, currency: 'USD', pending: false, extrasMinor: 0, movedMinor: 0, sign: kind === 'income' || kind === 'refund' ? '+' : kind === 'expense' ? '−' : '', ...extra }) as ActivityItem;
+
+  it('takes interest and fees paid with a transfer off the day, as the period totals do', () => {
+    const day = [item('income', 182_000), item('payment', 28_500, { extrasMinor: 4_830, movedMinor: 23_670 })];
+    expect(dayNet(day)).toEqual({ amountMinor: 182_000 - 4_830, currency: 'USD' });
+    const t = listTotals(day)!;
+    expect(dayNet(day)!.amountMinor).toBe(t.inMinor - t.spentMinor);
+  });
+
+  it('leaves out pure moves, pending rows and adjustments', () => {
+    expect(dayNet([item('transfer', 3_000, { movedMinor: 3_000 }), item('expense', 9_000, { pending: true }), item('adjustment', 400)])).toBeNull();
+    expect(dayNet([item('expense', 500), item('transfer', 3_000, { movedMinor: 3_000, currency: 'EUR' })])).toEqual({ amountMinor: -500, currency: 'USD' });
   });
 });
