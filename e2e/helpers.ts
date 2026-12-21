@@ -120,3 +120,11 @@ export async function watchSlides(page: Page) {
   });
   return () => page.evaluate(() => (window as unknown as { slides: string[] }).slides.splice(0));
 }
+
+export async function dismissPopup(page: Page) {
+  if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+    await page.getByRole('dialog').getByRole('button', { name: /^(Cancel|Done)$/ }).first().click();
+  } else {
+    await page.goBack();
+  }
+}

@@ -1,4 +1,4 @@
-import { exploreSample, openYou, setUpLedger, slid } from './helpers';
+import { dismissPopup, exploreSample, openYou, setUpLedger, slid } from './helpers';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
@@ -153,12 +153,13 @@ test('Edit reuses the transaction detail step without moving the list', async ({
   const before = await top();
   const key = await page.evaluate(() => history.state?.key);
   await row.click();
-  await expect.poll(() => page.evaluate(() => history.state?.pocketLedgerLayer)).toBe(1);
+  const slot = await page.evaluate(() => matchMedia('(pointer: coarse)').matches ? undefined : 1);
+  await expect.poll(() => page.evaluate(() => history.state?.pocketLedgerLayer)).toBe(slot);
   const length = await page.evaluate(() => history.length);
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
-  expect(await page.evaluate(() => history.state?.pocketLedgerLayer)).toBe(1);
-  await page.goBack();
+  expect(await page.evaluate(() => history.state?.pocketLedgerLayer)).toBe(slot);
+  await dismissPopup(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(/#\/transactions$/);
   expect(await page.evaluate(() => history.state?.pocketLedgerLayer)).toBeUndefined();

@@ -1,4 +1,4 @@
-import { exploreSample, openYou } from './helpers';
+import { dismissPopup, exploreSample, openYou } from './helpers';
 import { expect, test } from '@playwright/test';
 
 /** Investment holdings, end to end: add, see gain, survive a reload, never touch the balance by themselves. */
@@ -16,7 +16,7 @@ test('an investment account lists holdings with gain, and they survive a reload'
   const accountUrl = page.url();
   await page.getByRole('button', { name: 'Add holding' }).first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.goBack();
+  await dismissPopup(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(accountUrl);
   await page.getByRole('button', { name: 'Add holding' }).first().click();

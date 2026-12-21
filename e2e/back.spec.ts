@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { closed, exploreSample, openAdd } from './helpers';
+// These tests exercise browser Back on devices with a fine pointer.
+test.use({ hasTouch: false });
 
 const depth = (page: Page) => page.evaluate(() => history.state?.pocketLedgerLayer ?? 0);
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { exploreSample, openYou, slid, watchSlides } from './helpers';
+import { dismissPopup, exploreSample, openYou, slid, watchSlides } from './helpers';
 
 // Back returns to the screen you came from, never to a fixed parent you didn't visit.
 const path = (page: Page) => new URL(page.url()).hash.replace(/^#/, '').split('?')[0];
@@ -16,7 +16,7 @@ test('screens opened from the You sheet go back to it, both with the arrow and t
     await back(page, 'You');
     await expect.poll(() => path(page)).toBe('/analytics');
     await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
-    await page.goBack();
+    await dismissPopup(page);
     await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden();
     await expect.poll(() => path(page)).toBe('/analytics');
   }
@@ -360,4 +360,28 @@ test('You and New transaction block navigation from either edge only while open'
   await page.locator('.dock [data-add]').click();
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(await edges()).toEqual([true, false, true]);
+});
+
+test('touch Back keeps a draft on the same screen', async ({ page }) => {
+  test.skip(!await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'Touch navigation');
+  await page.locator('#main a[href="#/accounts"]').first().click();
+  await expect(page).toHaveURL(/#\/accounts$/);
+  const url = page.url();
+  const before = await page.evaluate(() => history.length);
+  await page.locator('.dock [data-add]').click();
+  const amount = page.getByRole('dialog').getByLabel('Amount', { exact: true });
+  await amount.pressSequentially('1250');
+  expect(await page.evaluate(() => history.length)).toBe(before);
+  await page.evaluate(() => {
+    const go = history.go.bind(history);
+    history.go = delta => {
+      if (delta === 1) performance.mark('restore-draft');
+      go(delta);
+    };
+    history.back();
+  });
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByName('restore-draft').length)).toBe(1);
+  await expect(page).toHaveURL(url);
+  await expect(amount).toHaveValue('12.50');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
 });

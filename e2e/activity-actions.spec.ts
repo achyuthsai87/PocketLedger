@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { exploreSample } from './helpers';
+import { dismissPopup, exploreSample } from './helpers';
 
 test('Activity keeps filters visible and a hold offers safe transaction actions', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
@@ -41,7 +41,7 @@ test('Activity keeps filters visible and a hold offers safe transaction actions'
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
   await expect(menu).toHaveCount(0);
   await expect(page.locator('body')).not.toHaveAttribute('data-rewound', 'yes');
-  await page.goBack();
+  await dismissPopup(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(row).toBeVisible();
   await expect(activity).toHaveAttribute('aria-current', 'page');

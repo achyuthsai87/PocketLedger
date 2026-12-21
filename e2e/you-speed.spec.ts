@@ -45,8 +45,13 @@ test('screens open from the You sheet without waiting', async ({ page }) => {
 test('a tapped link opens once and Back returns to You', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true });
   const touch = await ctx.newPage();
+  await touch.addInitScript(() => window.addEventListener('popstate', () => {
+    if (location.hash === '#/settings') performance.mark('forward-attempt');
+  }, true));
   await exploreSample(touch);
+  const initial = await touch.evaluate(() => history.length);
   const sheet = await openYou(touch);
+  expect(await touch.evaluate(() => history.length)).toBe(initial);
   const before = await touch.evaluate(() => history.length);
   await sheet.getByRole('link', { name: /^Settings/ }).tap();
   await expect(touch.getByRole('button', { name: 'Back to You' })).toBeVisible();
@@ -54,8 +59,13 @@ test('a tapped link opens once and Back returns to You', async ({ browser }) => 
   await touch.goBack();
   await expect(touch.getByRole('dialog', { name: 'You' })).toBeVisible();
   await expect(touch.getByRole('dialog', { name: 'You' })).toHaveCSS('transform', 'none');
-  await touch.goBack();
-  await expect(touch.getByRole('dialog', { name: 'You' })).toBeHidden();
+  const parent = touch.url();
+  await touch.evaluate(() => history.forward());
+  await expect.poll(() => touch.evaluate(() => performance.getEntriesByName('forward-attempt').length)).toBe(1);
+  await expect(touch).toHaveURL(parent);
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toBeHidden();
   await ctx.close();
 });
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closed, setUpLedger } from './helpers';
+import { closed, dismissPopup, setUpLedger } from './helpers';
 
 test('Copy starts a new entry from an old one, and the new insight cards fit on the screen', async ({ page }) => {
   await setUpLedger(page);
@@ -22,7 +22,7 @@ test('Copy starts a new entry from an old one, and the new insight cards fit on 
   await expect(page.getByRole('button', { name: /View entry.*85\.40/ })).toHaveCount(2);
   await page.getByRole('button', { name: /View entry.*85\.40/ }).first().click();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
-  await page.goBack();
+  await dismissPopup(page);
   await closed(page);
   await expect(page.getByRole('button', { name: 'Hide the purchases behind it' })).toBeVisible();
   await page.getByRole('button', { name: 'Hide the purchases behind it' }).click();

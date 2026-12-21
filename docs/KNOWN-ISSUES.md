@@ -33,7 +33,7 @@ Kept up to date as work continues. Last updated for v0.54.21.
 
 ## Fixed in 0.20.4
 
-- Browser Back dismisses the top picker, confirmation or sheet before navigating. Test edge swipes on a physical iPhone in Safari and standalone mode. A browser retains Forward slots after Back. Reopening to the same depth reuses them.
+- Touch popups stay out of history. Drag down to close a sheet. Desktop Back dismisses the top popup. Check both edge gestures on a physical iPhone in Safari and standalone mode, including after returning to You from Settings.
 
 ## Fixed in 0.20.3
 

@@ -123,7 +123,7 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
     if (!href?.startsWith('#/') || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (pushing) return;
-    // Push the screen on top of You's own history entry. Back (the arrow or the iPhone edge swipe)
+    // Push the screen above the current tab while You is visible. Back (the arrow or the iPhone edge swipe)
     // then lands on that entry, whose snapshot shows You, and You is drawn there in place.
     trace('you', `open ${href} on top of You`);
     youScrollTop = list.current?.parentElement?.scrollTop ?? 0;

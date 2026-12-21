@@ -8,6 +8,15 @@ let expected: number | null = null;
 let route = '';
 let depth = 0;
 
+// On touch screens Back and Forward can be native horizontal gestures.
+// Only full screens belong in the navigation stack there.
+function touchNavigation() {
+  return document.documentElement.hasAttribute('data-ios-app') || window.matchMedia?.('(pointer: coarse)').matches;
+}
+
+let popupRoute: { index: number } | undefined;
+let restoring = false;
+
 // Only depth is stored. Keep the router's existing key, state and URL intact.
 function marker() {
   const value = history.state?.pocketLedgerLayer;
@@ -17,7 +26,7 @@ function marker() {
 // Run after the entire React commit. A detail replaced by Edit or Copy in
 // that commit inherits its slot without an asynchronous Back racing the form.
 function reconcile() {
-  if (!active || expected !== null) return;
+  if (!active || touchNavigation() || expected !== null) return;
   if (!depth || route !== location.href) {
     route = location.href;
     depth = marker();
@@ -36,6 +45,18 @@ function reconcile() {
 }
 
 function onPop(event: PopStateEvent) {
+  // A real page may still be ahead (Settings after returning to You)
+  // or behind a form. Keep the router on the popup's original page.
+  if (popupRoute && Number.isInteger(event.state?.idx)) {
+    const delta = popupRoute.index - event.state.idx;
+    if (delta || restoring) {
+      event.stopImmediatePropagation();
+      restoring = delta !== 0;
+      if (delta) history.go(delta);
+      return;
+    }
+  }
+  if (touchNavigation()) return;
   const next = marker();
   if (route !== location.href || (!depth && !next)) {
     // An actual route change belongs to HashRouter.
@@ -88,13 +109,20 @@ export function useBackDismiss(open: boolean, close: () => void, guarded = false
     if (!open) return;
     const item = layer.current;
     if (!stack.length) {
+      if (touchNavigation() && Number.isInteger(history.state?.idx)) {
+        popupRoute = { index: history.state.idx };
+      }
       window.addEventListener('touchstart', blockEdgeNavigation, { capture: true, passive: false });
     }
     stack.push(item);
     queueMicrotask(reconcile);
     return () => {
       stack.splice(stack.indexOf(item), 1);
-      if (!stack.length) window.removeEventListener('touchstart', blockEdgeNavigation, true);
+      if (!stack.length) {
+        popupRoute = undefined;
+        restoring = false;
+        window.removeEventListener('touchstart', blockEdgeNavigation, true);
+      }
       queueMicrotask(reconcile);
     };
   }, [open]);
@@ -103,7 +131,7 @@ export function useBackDismiss(open: boolean, close: () => void, guarded = false
 /** A route opened from a menu can replace its temporary Back slot.
  * The original page is then immediately underneath the new page. */
 export function menuNavigation() {
-  return marker() === 1 && expected === null && stack.length === 1
+  return !touchNavigation() && marker() === 1 && expected === null && stack.length === 1
     ? { replace: true, state: { replacesMenu: true } }
     : {};
 }
