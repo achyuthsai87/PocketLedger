@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLedger } from './ledger';
 import { anyBusy, anyDirty } from './modalLayer';
-import { OLD_WORKER_DAYS, OLD_WORKER_MAX, pushTimes } from '@/domain/pushSchedule';
+import { OLD_WORKER_DAYS, OLD_WORKER_MAX, pushPlan } from '@/domain/pushSchedule';
 import config from './push-config.json';
 import { BellRing } from 'lucide-react';
 import { Card, IconTile, Switch } from '@/components/ui';
@@ -87,8 +87,16 @@ export async function forgetPushDevice() {
 }
 
 // Every currency's dates, whichever one is on screen: the phone holds one schedule for all of them.
+function scheduleStatus(next: number | undefined, timeZone: string) {
+  if (!next) return 'Schedule updated. No payment alerts in the next five weeks.';
+  const when = new Intl.DateTimeFormat('en-US', {
+    timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  }).format(next);
+  return `Schedule updated. Next payment alert scheduled for ${when}.`;
+}
+
 function schedule(L: ReturnType<typeof useLedger>) {
-  return pushTimes({ state: L.fullState, recurring: L.fullRecurring, today: L.today,
+  return pushPlan({ state: L.fullState, recurring: L.fullRecurring, today: L.today,
     leadDays: L.settings.reminderLeadDays }, L.settings.timeZone, Date.now(), { morning: morningOn(), nightly: nightlyOn() });
 }
 // The 9 PM "add today's transactions" alert is on unless turned off on this phone.
@@ -118,6 +126,7 @@ export function usePaymentPush() {
   }, []);
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       if (!deviceKey() || !L.settings.onboarded) return;
       const key = ensureToken();
@@ -128,19 +137,29 @@ export function usePaymentPush() {
           report('Permission or subscription lost. Turn reminders off and enable again.');
           return;
         }
-        const times = schedule(L);
+        const { times, nextPayment, refreshAfter } = schedule(L);
+        clearTimeout(timer);
+        if (refreshAfter) {
+          report('Payment alert window in progress. Keep the app open or reopen online in 16 minutes to sync changes.');
+          timer = setTimeout(refresh, Math.max(1000, refreshAfter - Date.now()));
+          return;
+        }
+        if (nextPayment) timer = setTimeout(refresh, Math.min(2_147_000_000, Math.max(1000, nextPayment - Date.now())));
         const sent = JSON.stringify([key, sub.endpoint, times]);
-        if (sent === lastSent) return;
+        if (sent === lastSent) {
+          report(scheduleStatus(nextPayment, L.settings.timeZone));
+          return;
+        }
         await update(key, sub, times);
         lastSent = sent;
-        if (!cancelled) report('Schedule updated.');
+        if (!cancelled) report(scheduleStatus(nextPayment, L.settings.timeZone));
       } catch (error) {
         if (!cancelled) report(error instanceof NeedInvite
           ? 'This iPhone wasn’t opened for over a month, so reminders stopped. Turn them off, then on again with an invite code.'
           : 'Couldn’t refresh. Earlier alerts may still arrive. Reopen online.');
       }
     }
-    const timer = setTimeout(refresh, 500);
+    timer = setTimeout(refresh, 500);
     window.addEventListener('online', refresh);
     scheduleListeners.add(refresh);
     return () => { cancelled = true; clearTimeout(timer); window.removeEventListener('online', refresh); scheduleListeners.delete(refresh); };
@@ -207,14 +226,15 @@ export function PushControls() {
         if (!existing) created = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: config.publicKey });
         const sub = existing ?? created;
         if (!sub) throw new Error();
-        const times = schedule(L);
+        const { times, nextPayment } = schedule(L);
         const token = read(storage) || newToken();
         await update(token, sub, times, invite?.trim() || undefined);
         localStorage.setItem(storage, token);
         setInvite(null);
         lastSent = JSON.stringify([token, sub.endpoint, times]);
         setActive(true);
-        report('Schedule updated.');
+        scheduleListeners.forEach(fn => void fn());
+        report(scheduleStatus(nextPayment, L.settings.timeZone));
       }
     } catch (error) {
       await created?.unsubscribe().catch(() => false);
