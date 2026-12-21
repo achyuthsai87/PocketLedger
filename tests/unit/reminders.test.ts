@@ -9,6 +9,20 @@ const rule = (o: Partial<RecurringRule> & Pick<RecurringRule, 'accountId'>): Rec
 });
 const TODAY = '2026-12-12';
 
+it('protects the five-day estimated card warning during delivery and keeps later slots', async () => {
+  const { pushPlan } = await import('@/domain/pushSchedule');
+  const b = new Book();
+  b.account('Card', 'credit_card', -50_000, { debt: { paymentDueDay: 17, minimumPaymentMinor: 2_500 } });
+  const input = { state: b.state, recurring: [], today: TODAY, leadDays: 5 };
+  const slot = Date.parse('2026-12-12T16:00Z'); // 9 AM Denver
+  const plan = (minutes: number) => pushPlan(input, 'America/Denver', slot + minutes * 60_000, { morning: true });
+  expect(plan(-1).nextPayment).toBe(slot);
+  expect(plan(2).refreshAfter).toBe(slot + 16 * 60_000);
+  expect(plan(16).refreshAfter).toBeUndefined();
+  expect(plan(16).nextPayment).toBe(slot + 60 * 60_000);
+  expect(plan(405).nextPayment).toBe(Date.parse('2026-12-13T03:00Z')); // 3:45 PM → 8 PM
+});
+
 describe('opening reminders', () => {
   it('lists late, due-today and due-soon payments and bills, most urgent first, and nothing further out', () => {
     const b = new Book();
