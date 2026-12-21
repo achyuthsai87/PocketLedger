@@ -30,7 +30,7 @@ function at(date: string, zone: string, [hour, minute]: readonly [number, number
  * `nightly`, 9 PM, 9:30 PM and 9:50 PM each day to add that day's transactions. Tonight's are left out once
  * anything was recorded today, so the phone (which sends this list whenever it changes) cancels them.
  */
-export function pushTimes(input: Parameters<typeof openingReminders>[0], zone: string, now = Date.now(), opts: { morning?: boolean; nightly?: boolean } = {}) {
+export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: string, now = Date.now(), opts: { morning?: boolean; nightly?: boolean } = {}) {
   const today = todayIn(zone, new Date(now));
   const reminders = openingReminders({ ...input, today, leadDays: input.leadDays + HORIZON_DAYS });
   const inRange = (d: string) => d >= today && d < addDays(today, HORIZON_DAYS);
@@ -41,6 +41,10 @@ export function pushTimes(input: Parameters<typeof openingReminders>[0], zone: s
       if (inRange(d)) for (const t of PAYMENT_TIMES) times.add(at(d, zone, t));
     }
   }
+  // A PUT replaces the whole queue. Leave a due payment in place through three
+  // five-minute delivery attempts, including the small cutoff before the slot.
+  const payments = [...times].sort((a, b) => a - b);
+  const pending = payments.find(time => time <= now + 5000 && time + 16 * 60_000 > now);
   // Keep this slot separate from the 9 and 10 AM payment alerts (pushes have no payload).
   if (opts.morning) {
     for (let i = 0; i < HORIZON_DAYS; i++) times.add(at(addDays(today, i), zone, [9, 30]));
@@ -49,5 +53,14 @@ export function pushTimes(input: Parameters<typeof openingReminders>[0], zone: s
     const addedToday = input.state.entries.some(e => !e.deletedAt && todayIn(zone, new Date(e.createdAt)) === today);
     for (let i = addedToday ? 1 : 0; i < HORIZON_DAYS; i++) for (const t of NIGHTLY_TIMES) times.add(at(addDays(today, i), zone, t));
   }
-  return [...times].filter(t => t > now + 5000).sort((a, b) => a - b).slice(0, MAX_ALERTS);
+  const future = [...times].filter(t => t > now + 5000).sort((a, b) => a - b).slice(0, MAX_ALERTS);
+  return {
+    times: future,
+    nextPayment: payments.find(time => future.includes(time)),
+    refreshAfter: pending === undefined ? undefined : pending + 16 * 60_000,
+  };
+}
+
+export function pushTimes(...args: Parameters<typeof pushPlan>) {
+  return pushPlan(...args).times;
 }
