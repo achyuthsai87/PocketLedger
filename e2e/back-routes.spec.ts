@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dismissPopup, exploreSample, openYou, slid, watchSlides } from './helpers';
+import { dismissPopup, exploreSample, openAdd, openYou, slid, watchSlides } from './helpers';
 
 // Back returns to the screen you came from, never to a fixed parent you didn't visit.
 const path = (page: Page) => new URL(page.url()).hash.replace(/^#/, '').split('?')[0];
@@ -357,8 +357,7 @@ test('You and New transaction block navigation from either edge only while open'
   await you.getByRole('button', { name: 'Done' }).click();
   await expect(you).toBeHidden();
   expect(await edges()).toEqual([false, false, false]);
-  await page.locator('.dock [data-add]').click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await openAdd(page);
   expect(await edges()).toEqual([true, false, true]);
 });
 
