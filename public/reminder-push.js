@@ -7,7 +7,7 @@ self.addEventListener('push', event => {
   const morning = minutes >= 9 * 60 + 30 && minutes < 10 * 60;
   event.waitUntil(self.registration.showNotification('PocketLedger', {
     body: morning ? 'Don’t forget to check your Safe to Spend amount for today.' : nightly ? 'Have you added today’s transactions yet?' : 'Open PocketLedger to check your payment reminders.',
-    tag: morning ? 'pocketledger-safe-to-spend' : nightly ? 'pocketledger-evening' : 'pocketledger-reminders',
+    tag: morning ? 'pocketledger-safe-to-spend' : nightly ? 'pocketledger-evening' : `pocketledger-reminders-${Math.floor(now.getTime() / 3600000)}`,
     data: { nightly, morning },
     icon: new URL('pwa-192.png', self.registration.scope).href,
   }));
