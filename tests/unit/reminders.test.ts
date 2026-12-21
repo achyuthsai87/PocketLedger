@@ -151,6 +151,10 @@ describe('private push schedule', () => {
     const zone = 'America/Denver';
     const input = { state: { ...b.state, entries: b.state.entries.map((e) => ({ ...e, createdAt: '2026-12-01T12:00:00Z' })) }, recurring: [bill], today: TODAY, leadDays: 1 };
     const evening = (day: number) => Date.parse(`2026-12-${day}T04:00Z`) + 86_400_000; // 9 PM Denver = 04:00 UTC next day
+    const mornings = pushTimes({ ...input, recurring: [] }, zone, now, { morning: true });
+    expect(mornings).toHaveLength(35);
+    expect(mornings[0]).toBe(Date.parse('2026-12-12T16:30Z'));
+    expect(pushTimes(input, zone, now, { morning: true })).toHaveLength(35 + 12);
     const t = pushTimes(input, zone, now, { nightly: true });
     expect(t).toHaveLength(12 + 105); // 3 on each of four reminder days (Dec and Jan), 3 on each of 35 evenings
     expect(t.slice(0, 3)).toEqual([evening(12), evening(12) + 1_800_000, evening(12) + 3_000_000]);

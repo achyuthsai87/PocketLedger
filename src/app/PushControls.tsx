@@ -89,14 +89,18 @@ export async function forgetPushDevice() {
 // Every currency's dates, whichever one is on screen: the phone holds one schedule for all of them.
 function schedule(L: ReturnType<typeof useLedger>) {
   return pushTimes({ state: L.fullState, recurring: L.fullRecurring, today: L.today,
-    leadDays: L.settings.reminderLeadDays }, L.settings.timeZone, Date.now(), { nightly: nightlyOn() });
+    leadDays: L.settings.reminderLeadDays }, L.settings.timeZone, Date.now(), { morning: morningOn(), nightly: nightlyOn() });
 }
 // The 9 PM "add today's transactions" alert is on unless turned off on this phone.
+const morningKey = 'pl-push-morning';
+function morningOn() {
+  try { return localStorage.getItem(morningKey) !== 'off'; } catch { return true; }
+}
 const nightlyKey = 'pl-push-nightly';
 function nightlyOn() {
   try { return localStorage.getItem(nightlyKey) !== 'off'; } catch { return true; }
 }
-const nightlyListeners = new Set<() => void>();
+const scheduleListeners = new Set<() => void>();
 // What this launch last sent. The first refresh after each launch always goes out, which also keeps
 // the phone's subscription from expiring; after that only a changed schedule is sent.
 let lastSent = '';
@@ -106,7 +110,7 @@ export function usePaymentPush() {
   useEffect(() => {
     if (!navigator.serviceWorker) return;
     function open(event: MessageEvent) {
-      const to = event.data?.type === 'open-payment-reminders' ? '/notifications' : event.data?.type === 'open-activity' ? '/transactions' : null;
+      const to = event.data?.type === 'open-safe-to-spend' ? '/' : event.data?.type === 'open-payment-reminders' ? '/notifications' : event.data?.type === 'open-activity' ? '/transactions' : null;
       if (event.source === navigator.serviceWorker.controller && to && !anyBusy() && !anyDirty()) location.hash = to;
     }
     navigator.serviceWorker.addEventListener('message', open);
@@ -138,8 +142,8 @@ export function usePaymentPush() {
     }
     const timer = setTimeout(refresh, 500);
     window.addEventListener('online', refresh);
-    nightlyListeners.add(refresh);
-    return () => { cancelled = true; clearTimeout(timer); window.removeEventListener('online', refresh); nightlyListeners.delete(refresh); };
+    scheduleListeners.add(refresh);
+    return () => { cancelled = true; clearTimeout(timer); window.removeEventListener('online', refresh); scheduleListeners.delete(refresh); };
   }, [L]);
 }
 
@@ -147,13 +151,19 @@ export function PushControls() {
   const L = useLedger();
   const [active, setActive] = useState(() => !!deviceKey());
   const [busy, setBusy] = useState(false);
+  const [morning, setMorning] = useState(morningOn);
+  function changeMorning(on: boolean) {
+    try { localStorage.setItem(morningKey, on ? 'on' : 'off'); } catch { return; }
+    setMorning(on);
+    scheduleListeners.forEach(fn => void fn());
+  }
   const [nightly, setNightly] = useState(nightlyOn);
   // Shown once the service asks for an invite code (a new phone, or one away for over a month).
   const [invite, setInvite] = useState<string | null>(null);
   function changeNightly(on: boolean) {
     try { localStorage.setItem(nightlyKey, on ? 'on' : 'off'); } catch { /* stays as it was */ }
     setNightly(on);
-    nightlyListeners.forEach(fn => void fn());
+    scheduleListeners.forEach(fn => void fn());
   }
   const message = useSyncExternalStore(listen, () => status);
   // Say why reminders can't be turned on here, instead of hiding the option.
@@ -223,10 +233,11 @@ export function PushControls() {
         <IconTile tone={active ? 'accent' : 'neutral'}><BellRing className="size-5" aria-hidden /></IconTile>
         <div className="min-w-0 flex-1">
           <h2 className="[font:var(--type-row)] font-semibold">iPhone reminders</h2>
-          <p className="muted text-[15px]">{active ? `On · reminders at 9 AM, 10 AM and 8 PM${nightly ? ', evening check at 9, 9:30 and 9:50 PM' : ''}` : 'Off · reminders show only in the app'}</p>
+          <p className="muted text-[15px]">{active ? `On · payment reminders at 9 AM, 10 AM and 8 PM${nightly ? ', evening check at 9, 9:30 and 9:50 PM' : ''}` : 'Off · reminders show only in the app'}</p>
         </div>
       </div>
       <div className="mt-2 border-t border-line pt-1">
+        <Switch label="Safe to Spend at 9:30 AM" hint="A daily reminder to check today’s amount" checked={morning} onChange={changeMorning} />
         <Switch label="Evening check at 9, 9:30 and 9:50 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
       </div>
       <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Each iPhone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
