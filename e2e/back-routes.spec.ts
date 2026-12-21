@@ -344,3 +344,20 @@ test('You keeps the dock hidden through nested screens and restores it on dismis
   await you.getByRole('button', { name: 'Done' }).click();
   await expect(dock).toHaveCSS('animation-name', 'none');
 });
+
+test('You and New transaction block navigation from either edge only while open', async ({ page }) => {
+  const edges = () => page.evaluate(() => [10, innerWidth / 2, innerWidth - 10].map(clientX => {
+    const event = new Event('touchstart', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'touches', { value: [{ clientX, clientY: 150 }] });
+    document.body.dispatchEvent(event);
+    return event.defaultPrevented;
+  }));
+  const you = await openYou(page);
+  expect(await edges()).toEqual([true, false, true]);
+  await you.getByRole('button', { name: 'Done' }).click();
+  await expect(you).toBeHidden();
+  expect(await edges()).toEqual([false, false, false]);
+  await page.locator('.dock [data-add]').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await edges()).toEqual([true, false, true]);
+});

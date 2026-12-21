@@ -359,20 +359,6 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   // Every sheet closes with a drag down, as on iOS; a picker inside a sheet goes back with its Back button.
   const vertical = open && !pushing && entry !== 'picker';
   const scrollBody = usePullDown(ref, vertical, requestClose, dirty);
-  // WebKit chooses native Back at touchstart, even on the exposed backdrop.
-  // Scope the guard to this overlay so pushed screens keep edge navigation.
-  useLayoutEffect(() => {
-    if (!vertical) return;
-    const overlay = ref.current?.closest<HTMLElement>('[data-overlay]');
-    if (!overlay) return;
-    const guard = (event: TouchEvent) => {
-      if (event.cancelable && event.touches?.length === 1 && event.touches[0]!.clientX <= 20) {
-        event.preventDefault();
-      }
-    };
-    overlay.addEventListener('touchstart', guard, { passive: false });
-    return () => overlay.removeEventListener('touchstart', guard);
-  }, [vertical]);
   useModalLayer(ref, open, requestClose, dirty, busy);
   useBackDismiss(open && !pushing, requestClose, dirty || busy);
   useBackDismiss(open && entry === 'picker', requestClose, busy);

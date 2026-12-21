@@ -73,16 +73,28 @@ export function useBackHistory() {
   }, []);
 }
 
+// WebKit decides whether to navigate at touchstart. Cover both edges,
+// including backdrops and nested portals, only while a popup is open.
+function blockEdgeNavigation(event: TouchEvent) {
+  if (!event.cancelable || event.touches?.length !== 1) return;
+  const x = event.touches[0]!.clientX;
+  if (x <= 20 || x >= window.innerWidth - 20) event.preventDefault();
+}
+
 export function useBackDismiss(open: boolean, close: () => void, guarded = false) {
   const layer = useRef<Layer>({ close, guarded });
   useLayoutEffect(() => { Object.assign(layer.current, { close, guarded }); });
   useLayoutEffect(() => {
     if (!open) return;
     const item = layer.current;
+    if (!stack.length) {
+      window.addEventListener('touchstart', blockEdgeNavigation, { capture: true, passive: false });
+    }
     stack.push(item);
     queueMicrotask(reconcile);
     return () => {
       stack.splice(stack.indexOf(item), 1);
+      if (!stack.length) window.removeEventListener('touchstart', blockEdgeNavigation, true);
       queueMicrotask(reconcile);
     };
   }, [open]);
