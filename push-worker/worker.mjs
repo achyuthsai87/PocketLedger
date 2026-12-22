@@ -17,7 +17,7 @@ const MAX_TIMES = 250;
 const HORIZON = 36 * day;
 const headers = {
   'Access-Control-Allow-Origin': origin,
-  'Access-Control-Allow-Methods': 'PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Methods': 'PUT, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
   'Cache-Control': 'no-store',
 };
@@ -59,6 +59,7 @@ const schema = [
   `CREATE TABLE IF NOT EXISTS device_alerts (device TEXT NOT NULL, due INTEGER NOT NULL, revision INTEGER NOT NULL,
     locked_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (device, due))`,
   'CREATE TABLE IF NOT EXISTS invite_failures (day INTEGER PRIMARY KEY, n INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS test_limits (device TEXT PRIMARY KEY, sent INTEGER NOT NULL)',
   'DROP TABLE IF EXISTS alerts',
   'DROP TABLE IF EXISTS device',
 ];
@@ -75,13 +76,37 @@ async function deviceId(request) {
   return sha256(token);
 }
 
-export async function sync(request, env) {
+async function sendPush(env, sub, data, send) {
+  const payload = await buildPushPayload({ data, options: { ttl: data === 'test' ? 60 : 1800, urgency: 'high' } }, sub, {
+    subject: origin + '/PocketLedger/', publicKey: env.PUBLIC_KEY, privateKey: env.PRIVATE_KEY,
+  });
+  return send(sub.endpoint, { ...payload, redirect: 'error', signal: AbortSignal.timeout(15000) });
+}
+
+export async function sync(request, env, send = fetch) {
   if (request.headers.get('Origin') !== origin || new URL(request.url).pathname !== '/v2/schedule') return reply(403);
   if (request.method === 'OPTIONS') return reply(204);
   const id = await deviceId(request);
   if (!id) return reply(401);
   const db = env.DB;
   await init(db);
+  if (request.method === 'POST') {
+    // Only the registered phone can test its own saved subscription. Never change the queue.
+    const now = Date.now();
+    const row = await db.prepare('SELECT subscription FROM devices WHERE id=? AND expires>?').bind(id, now).first();
+    if (!row) return reply(410);
+    const sub = JSON.parse(row.subscription);
+    if (!validSubscription(sub)) return reply(410);
+    const claim = await db.prepare(`INSERT INTO test_limits(device,sent) VALUES(?,?)
+      ON CONFLICT(device) DO UPDATE SET sent=excluded.sent WHERE test_limits.sent <= ?`)
+      .bind(id, now, now - 60000).run();
+    if (!claim.meta.changes) return reply(429);
+    try {
+      const response = await sendPush(env, sub, 'test', send);
+      if (response.ok) return reply(204);
+      return reply([404, 410].includes(response.status) ? 410 : 502);
+    } catch { return reply(503); }
+  }
   if (request.method === 'DELETE') {
     await db.batch([db.prepare('DELETE FROM device_alerts WHERE device=?').bind(id), db.prepare('DELETE FROM devices WHERE id=?').bind(id)]);
     return reply(204);
@@ -135,10 +160,7 @@ async function deliverOne(db, env, row, now, send) {
   const claim = await db.prepare('UPDATE device_alerts SET attempts=attempts+1,locked_until=? WHERE device=? AND due=? AND revision=? AND attempts=?')
     .bind(now + 120000, row.device, row.due, row.revision, row.attempts).run();
   if (!claim.meta.changes) return;
-  const payload = await buildPushPayload({ data: 'reminder', options: { ttl: 1800 } }, sub, {
-    subject: origin + '/PocketLedger/', publicKey: env.PUBLIC_KEY, privateKey: env.PRIVATE_KEY,
-  });
-  const response = await send(sub.endpoint, { ...payload, redirect: 'error', signal: AbortSignal.timeout(15000) });
+  const response = await sendPush(env, sub, 'reminder', send);
   if (response.ok) {
     await db.batch([db.prepare('UPDATE devices SET last_sent=max(last_sent,?) WHERE id=?').bind(row.due, row.device),
       db.prepare('DELETE FROM device_alerts WHERE device=? AND due<=?').bind(row.device, row.due)]);
@@ -160,9 +182,10 @@ export async function deliver(env, now = Date.now(), send = fetch) {
   for (const row of results) if (!first.has(row.device)) first.set(row.device, row);
   await Promise.allSettled([...first.values()].map(row => deliverOne(db, env, row, now, send)));
   await db.batch([
+    db.prepare('DELETE FROM test_limits WHERE sent < ?').bind(now - 60000),
     db.prepare('DELETE FROM device_alerts WHERE due < ? OR device IN (SELECT id FROM devices WHERE expires <= ?)').bind(now - 3600000, now),
     db.prepare('DELETE FROM devices WHERE expires <= ?').bind(now),
   ]);
 }
 
-export default { fetch: sync, scheduled: (_event, env) => deliver(env) };
+export default { fetch: (request, env) => sync(request, env), scheduled: (_event, env) => deliver(env) };
