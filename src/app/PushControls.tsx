@@ -140,7 +140,7 @@ export function usePaymentPush() {
         const { times, nextPayment, refreshAfter } = schedule(L);
         clearTimeout(timer);
         if (refreshAfter) {
-          report('Payment alert window in progress. Keep the app open or reopen online in 16 minutes to sync changes.');
+          report('Reminder delivery in progress. Keep the app open or reopen online in 16 minutes to sync changes.');
           timer = setTimeout(refresh, Math.max(1000, refreshAfter - Date.now()));
           return;
         }
