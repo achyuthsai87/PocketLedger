@@ -80,7 +80,8 @@ async function sendPush(env, sub, data, send) {
   const payload = await buildPushPayload({ data, options: { ttl: data === 'test' ? 60 : 1800, urgency: 'high' } }, sub, {
     subject: origin + '/PocketLedger/', publicKey: env.PUBLIC_KEY, privateKey: env.PRIVATE_KEY,
   });
-  return send(sub.endpoint, { ...payload, redirect: 'error', signal: AbortSignal.timeout(15000) });
+  // Workers rejects redirect: 'error'. Manual mode prevents forwarding the signed request.
+  return send(sub.endpoint, { ...payload, redirect: 'manual', signal: AbortSignal.timeout(15000) });
 }
 
 export async function sync(request, env, send = fetch) {
