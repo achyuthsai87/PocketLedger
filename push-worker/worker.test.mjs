@@ -125,3 +125,23 @@ test('invite codes ignore case, spaces and dashes', async () => {
   assert.equal(await inviteAccepted('FAMILY-7Q2K-9XM', 'FAMILY-7Q2K-9XMB'), false);
   assert.equal(await inviteAccepted('', ''), false);
 });
+
+test('test push uses only the registered phone and preserves its schedule', async () => {
+  const { db, env } = setup();
+  const a = phone();
+  const now = Date.now();
+  const sent = [];
+  const check = () => sync(new Request('https://example.org/v2/schedule', {
+    method: 'POST', headers: { Origin: 'https://achyuthsai87.github.io', Authorization: 'Bearer ' + a.token },
+  }), env, async (url, init) => {
+    sent.push(url);
+    assert.equal(new Headers(init.headers).get('ttl'), '60');
+    return new Response(null, { status: 201 });
+  });
+  assert.equal((await check()).status, 410);
+  assert.equal(await call(env, a, 'PUT', { revision: now, times: [now + 3600000] }), 204);
+  assert.equal((await check()).status, 204);
+  assert.equal((await check()).status, 429);
+  assert.deepEqual(sent, [a.subscription.endpoint]);
+  assert.equal(count(db, 'device_alerts'), 1);
+});
