@@ -1,5 +1,5 @@
-import { PushControls } from "@/app/PushControls";
-import { useMemo } from 'react';
+import { PushControls, useDailyPreferences } from "@/app/PushControls";
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Bell, CreditCard, Landmark, Lock, ReceiptText } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -7,6 +7,38 @@ import { markSeen, useSeen } from '@/app/reminderSeen';
 import { useReminderAction, useReminders, whenText } from '@/app/reminderActions';
 import { Card, EmptyState, IconTile, Page, SectionTitle } from '@/components/ui';
 import { needsAction, type OpeningReminder } from '@/domain/reminders';
+
+import { todayIn } from '@/domain/dates';
+import { NIGHTLY_TIMES } from '@/domain/pushSchedule';
+
+// These are due reminders, independent of whether iOS presented a banner.
+function useDailyChecks() {
+  const L = useLedger();
+  const { morning, nightly } = useDailyPreferences();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!morning && !nightly) return;
+    const tick = () => setNow(new Date());
+    const timer = setInterval(tick, 30000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+  }, [morning, nightly]);
+  return useMemo(() => {
+    const checks: { id: string; title: string; to: string }[] = [];
+    if (!morning && !nightly) return checks;
+    const zone = L.settings.timeZone;
+    const [hour, minute] = new Intl.DateTimeFormat('en-GB', {
+      timeZone: zone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
+    }).format(now).split(':').map(Number);
+    const minutes = hour! * 60 + minute!;
+    if (morning && minutes >= 570) checks.push({ id: 'daily-safe', title: 'Check today’s Safe to Spend amount', to: '/' });
+    const slot = NIGHTLY_TIMES.filter(([h, m]) => h * 60 + m <= minutes).length;
+    if (nightly && slot && !L.fullState.entries.some(e => !e.deletedAt && todayIn(zone, new Date(e.createdAt)) === L.today)) {
+      checks.push({ id: 'daily-entry-' + slot, title: 'Have you added today’s transactions yet?', to: '/transactions' });
+    }
+    return checks;
+  }, [morning, nightly, L.fullState.entries, L.today, L.settings.timeZone, now]);
+}
 
 function ReminderIcon({ r }: { r: OpeningReminder }) {
   const L = useLedger();
@@ -40,17 +72,32 @@ export function Notifications() {
   const L = useLedger();
   const fmt = useFmt();
   const all = useReminders();
+  const daily = useDailyChecks();
   const seen = useSeen();
   const urgent = all.filter(needsAction);
   const soon = all.filter((r) => !needsAction(r));
   const read = useMemo(() => new Set(seen?.day === L.today ? seen.ids : []), [seen, L.today]);
-  const unread = soon.filter((r) => !read.has(r.id));
+  const unread = [...soon, ...daily].filter((r) => !read.has(r.id));
   const sub = [urgent.length ? `${urgent.length} need${urgent.length === 1 ? 's' : ''} action` : null, unread.length ? `${unread.length} unread` : null].filter(Boolean).join(' · ') || 'All clear';
   return (
     <Page title="Notifications" back="/" subtitle={sub}
       action={unread.length ? <button type="button" className="-mr-2 min-h-11 px-2 text-[17px] font-semibold text-accent" onClick={() => markSeen(L.today, unread.map((r) => r.id))}>Mark reminders read</button> : undefined}>
       <PushControls />
-      {!all.length && <Card><EmptyState icon={<Bell className="size-6" aria-hidden />} title="Nothing needs you">Payments and bills show here when they’re due soon, due today or late.</EmptyState></Card>}
+      {daily.length > 0 && (
+        <>
+          <SectionTitle title="Today’s checks" />
+          <div className="card py-1">
+            {daily.map(item => (
+              <Link key={item.id} to={item.to} onClick={() => markSeen(L.today, [item.id])}
+                className="flex min-h-[56px] items-center gap-3 border-t border-line py-2 first:border-t-0">
+                <span className={`size-2 flex-none rounded-full ${read.has(item.id) ? '' : 'bg-accent'}`} aria-hidden />
+                <span className={read.has(item.id) ? 'text-ink2' : 'font-semibold'}>{item.title}</span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+      {!daily.length && !all.length && <Card><EmptyState icon={<Bell className="size-6" aria-hidden />} title="Nothing needs you">Payments and bills show here when they’re due soon, due today or late.</EmptyState></Card>}
       {urgent.length > 0 && (
         <>
           <SectionTitle title="Needs action" aside={<span className="inline-flex items-center gap-1"><Lock className="size-3.5" aria-hidden />Stays until resolved</span>} />
@@ -87,9 +134,10 @@ export function Notifications() {
 export function NotificationBell({ size = 48 }: { size?: number }) {
   const L = useLedger();
   const all = useReminders();
+  const daily = useDailyChecks();
   const seen = useSeen();
   const urgent = all.filter(needsAction).length;
-  const unread = all.filter((r) => !needsAction(r) && !(seen?.day === L.today && seen.ids.includes(r.id))).length;
+  const unread = [...all.filter(r => !needsAction(r)), ...daily].filter((r) => !(seen?.day === L.today && seen.ids.includes(r.id))).length;
   const count = urgent || unread;
   const label = urgent ? `Notifications: ${urgent} need${urgent === 1 ? 's' : ''} action` : unread ? `Notifications: ${unread} unread` : 'Notifications';
   return (

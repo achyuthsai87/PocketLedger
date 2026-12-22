@@ -32,6 +32,15 @@ afterEach(() => vi.unstubAllGlobals());
 const renderPush = () => render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><PushControls /></LedgerProvider></UIProvider></MemoryRouter>);
 
 describe('iPhone reminders', () => {
+  it('tests the registered phone without replacing the schedule', async () => {
+    localStorage.setItem('pl-device-push-v2', 'a'.repeat(43));
+    fakePhone(() => 204);
+    renderPush();
+    fireEvent.click(await screen.findByRole('button', { name: 'Send test notification' }));
+    expect(await screen.findByText(/Apple accepted the test/)).toBeInTheDocument();
+    expect(calls.map(c => c.method)).toEqual(['POST']);
+  });
+
   it('turns on with no key: the phone makes its own token', async () => {
     fakePhone(() => 204);
     renderPush();

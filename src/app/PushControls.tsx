@@ -108,6 +108,10 @@ const nightlyKey = 'pl-push-nightly';
 function nightlyOn() {
   try { return localStorage.getItem(nightlyKey) !== 'off'; } catch { return true; }
 }
+export function useDailyPreferences() {
+  const flags = useSyncExternalStore(listen, () => deviceKey() ? Number(morningOn()) + 2 * Number(nightlyOn()) : 0);
+  return { morning: !!(flags & 1), nightly: !!(flags & 2) };
+}
 const scheduleListeners = new Set<() => void>();
 // What this launch last sent. The first refresh after each launch always goes out, which also keeps
 // the phone's subscription from expiring; after that only a changed schedule is sent.
@@ -174,6 +178,7 @@ export function PushControls() {
   function changeMorning(on: boolean) {
     try { localStorage.setItem(morningKey, on ? 'on' : 'off'); } catch { return; }
     setMorning(on);
+    listeners.forEach(fn => fn());
     scheduleListeners.forEach(fn => void fn());
   }
   const [nightly, setNightly] = useState(nightlyOn);
@@ -182,6 +187,7 @@ export function PushControls() {
   function changeNightly(on: boolean) {
     try { localStorage.setItem(nightlyKey, on ? 'on' : 'off'); } catch { /* stays as it was */ }
     setNightly(on);
+    listeners.forEach(fn => fn());
     scheduleListeners.forEach(fn => void fn());
   }
   const message = useSyncExternalStore(listen, () => status);
@@ -203,6 +209,31 @@ export function PushControls() {
       </Card>
     );
   }
+  const testPush = async () => {
+    setBusy(true);
+    report('Checking notification permission and subscription…');
+    try {
+      if (!supported || Notification.permission !== 'granted') {
+        report('Allow notifications and banners for PocketLedger in iPhone Settings → Notifications.');
+        return;
+      }
+      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (!sub) {
+        report('This phone has no push subscription. Turn reminders off and back on with your invite code.');
+        return;
+      }
+      const result = await fetch(config.origin + '/v2/schedule', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + deviceKey() },
+        redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000),
+      });
+      if (result.ok) report('Apple accepted the test. If no banner appears within a minute, check Notification Center, Focus and PocketLedger’s notification settings.');
+      else if (result.status === 429) report('Wait a minute before sending another test.');
+      else if (result.status === 410) report('Registration expired. Turn reminders off and back on with your invite code.');
+      else if (result.status === 502) report('Apple rejected the test. Check the reminder service configuration.');
+      else report('The reminder service could not send the test. Try again later.');
+    } catch { report('Couldn’t reach the reminder service. Check your connection and try again.'); }
+    finally { setBusy(false); }
+  };
   async function toggle() {
     setBusy(true);
     let created: PushSubscription | undefined;
@@ -270,6 +301,7 @@ export function PushControls() {
       )}
       <button type="button" className={`btn ${active ? '' : 'btn-primary'} mt-3 min-h-11 w-full`} disabled={busy || (!active && invite !== null && !invite.trim())}
         onClick={toggle}>{busy ? 'Updating…' : active ? 'Turn off iPhone reminders' : 'Turn on iPhone reminders'}</button>
+      {active && <button type="button" className="btn mt-2 min-h-11 w-full" disabled={busy} onClick={testPush}>Send test notification</button>}
       {message && <p role="status" className="muted mt-2 text-[15px]">{message}</p>}
     </Card>
   );
