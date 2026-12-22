@@ -48,6 +48,7 @@ test('each phone keeps its own schedule; stale updates and overlapping dispatch 
   assert.equal(await call(env, a, 'PUT', { revision: now + 2, times: [due] }), 204);
   const sent = [];
   const send = async (url, init) => {
+    assert.equal(init.redirect, 'manual');
     assert.equal(new Headers(init.headers).get('content-encoding'), 'aes128gcm');
     sent.push(url);
     await deliver(env, due, () => assert.fail('claimed alerts are not sent twice'));
@@ -135,6 +136,7 @@ test('test push uses only the registered phone and preserves its schedule', asyn
     method: 'POST', headers: { Origin: 'https://achyuthsai87.github.io', Authorization: 'Bearer ' + a.token },
   }), env, async (url, init) => {
     sent.push(url);
+    assert.equal(init.redirect, 'manual');
     assert.equal(new Headers(init.headers).get('ttl'), '60');
     return new Response(null, { status: 201 });
   });
