@@ -15,7 +15,7 @@ function fakePhone(status: (url: string, body?: string) => number) {
   vi.stubGlobal('Notification', { permission: 'granted', requestPermission: async () => 'granted' });
   vi.stubGlobal('PushManager', function PushManager() {});
   const pushManager = { getSubscription: async () => subscription, subscribe: async () => subscription };
-  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ pushManager }), addEventListener() {}, removeEventListener() {} } });
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ pushManager, showNotification: vi.fn().mockResolvedValue(undefined) }), addEventListener() {}, removeEventListener() {} } });
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     calls.push({ url, method: init.method!, auth: (init.headers as Record<string, string>).Authorization ?? "", ...(init.body ? { body: String(init.body) } : {}) });
     const code = status(url, init.body ? String(init.body) : undefined);
@@ -32,6 +32,16 @@ afterEach(() => vi.unstubAllGlobals());
 const renderPush = () => render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><PushControls /></LedgerProvider></UIProvider></MemoryRouter>);
 
 describe('iPhone reminders', () => {
+  it('checks banner display without contacting the push service', async () => {
+    localStorage.setItem('pl-device-push-v2', 'a'.repeat(43));
+    fakePhone(() => 204);
+    renderPush();
+    fireEvent.click(await screen.findByRole('button', { name: 'Test banner on this iPhone only' }));
+    expect(await screen.findByText(/Local test requested/)).toBeInTheDocument();
+    expect((await navigator.serviceWorker.ready).showNotification).toHaveBeenCalledOnce();
+    expect(calls).toEqual([]);
+  });
+
   it('tests the registered phone without replacing the schedule', async () => {
     localStorage.setItem('pl-device-push-v2', 'a'.repeat(43));
     fakePhone(() => 204);
