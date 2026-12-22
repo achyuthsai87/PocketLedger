@@ -253,12 +253,12 @@ export function PushControls() {
         <IconTile tone={active ? 'accent' : 'neutral'}><BellRing className="size-5" aria-hidden /></IconTile>
         <div className="min-w-0 flex-1">
           <h2 className="[font:var(--type-row)] font-semibold">iPhone reminders</h2>
-          <p className="muted text-[15px]">{active ? `On · payment reminders at 9 AM, 10 AM and 8 PM${nightly ? ', evening check at 9, 9:30 and 9:50 PM' : ''}` : 'Off · reminders show only in the app'}</p>
+          <p className="muted text-[15px]">{active ? `On · payment reminders at 9 AM, 10 AM and 8 PM${nightly ? ', evening check at 7, 9, 9:30 and 9:50 PM' : ''}` : 'Off · reminders show only in the app'}</p>
         </div>
       </div>
       <div className="mt-2 border-t border-line pt-1">
         <Switch label="Safe to Spend at 9:30 AM" hint="A daily reminder to check today’s amount" checked={morning} onChange={changeMorning} />
-        <Switch label="Evening check at 9, 9:30 and 9:50 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
+        <Switch label="Evening check at 7, 9, 9:30 and 9:50 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
       </div>
       <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Each iPhone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
       {!active && invite !== null && (

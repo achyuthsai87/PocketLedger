@@ -156,7 +156,7 @@ describe('private push schedule', () => {
     }
   });
 
-  it('adds 9, 9:30 and 9:50 PM checks each day and drops tonight’s once something is recorded today', async () => {
+  it('adds 7, 9, 9:30 and 9:50 PM checks each day and drops tonight’s once something is recorded today', async () => {
     const { pushTimes } = await import('@/domain/pushSchedule');
     const b = new Book();
     const a = b.account('Bank', 'checking');
@@ -170,12 +170,13 @@ describe('private push schedule', () => {
     expect(mornings[0]).toBe(Date.parse('2026-12-12T16:30Z'));
     expect(pushTimes(input, zone, now, { morning: true })).toHaveLength(35 + 12);
     const t = pushTimes(input, zone, now, { nightly: true });
-    expect(t).toHaveLength(12 + 105); // 3 on each of four reminder days (Dec and Jan), 3 on each of 35 evenings
-    expect(t.slice(0, 3)).toEqual([evening(12), evening(12) + 1_800_000, evening(12) + 3_000_000]);
+    expect(t).toHaveLength(12 + 140); // 3 on each of four reminder days (Dec and Jan), 4 on each of 35 evenings
+    expect(t.slice(0, 4)).toEqual([evening(12) - 7_200_000, evening(12), evening(12) + 1_800_000, evening(12) + 3_000_000]);
     expect(t).toContain(Date.parse('2026-12-13T16:00Z')); // the bill's 9 AM warning stays
     expect(pushTimes(input, zone, now)).toHaveLength(12); // off: reminders only
     // Something recorded this morning: tonight's check is dropped.
     const added = { ...input, state: { ...input.state, entries: [...input.state.entries, { ...input.state.entries[0]!, id: 'new', createdAt: '2026-12-12T13:00:00Z' }] } };
+    expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(evening(12) - 7_200_000);
     expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(evening(12));
     expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(evening(12) + 1_800_000);
     expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(evening(12) + 3_000_000);

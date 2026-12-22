@@ -3,7 +3,7 @@
 self.addEventListener('push', event => {
   const now = new Date();
   const minutes = now.getHours() * 60 + now.getMinutes();
-  const nightly = minutes >= 20 * 60 + 45;
+  const nightly = now.getHours() === 19 || minutes >= 20 * 60 + 45;
   const morning = minutes >= 9 * 60 + 30 && minutes < 10 * 60;
   event.waitUntil(self.registration.showNotification('PocketLedger', {
     body: morning ? 'Don’t forget to check your Safe to Spend amount for today.' : nightly ? 'Have you added today’s transactions yet?' : 'Open PocketLedger to check your payment reminders.',
