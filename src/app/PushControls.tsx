@@ -173,6 +173,7 @@ export function usePaymentPush() {
 export function PushControls() {
   const L = useLedger();
   const [active, setActive] = useState(() => !!deviceKey());
+  const [testResult, setTestResult] = useState('');
   const [busy, setBusy] = useState(false);
   const [morning, setMorning] = useState(morningOn);
   function changeMorning(on: boolean) {
@@ -209,32 +210,39 @@ export function PushControls() {
       </Card>
     );
   }
-  const testPush = async () => {
+  const testPush = async (local: boolean) => {
     setBusy(true);
-    report('Checking notification permission and subscription…');
+    setTestResult('Checking notification permission and subscription…');
     try {
       if (!supported || Notification.permission !== 'granted') {
-        report('Allow notifications and banners for PocketLedger in iPhone Settings → Notifications.');
+        setTestResult('Allow notifications and banners for PocketLedger in iPhone Settings → Notifications.');
         return;
       }
-      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      const registration = await navigator.serviceWorker.ready;
+      if (local) {
+        await registration.showNotification('PocketLedger', { body: 'This is a local banner test on this iPhone.' });
+        setTestResult('Local test requested. If no banner appears, check iPhone notification settings and Focus.');
+        return;
+      }
+      const sub = await registration.pushManager.getSubscription();
       if (!sub) {
-        report('This phone has no push subscription. Turn reminders off and back on with your invite code.');
+        setTestResult('This phone has no push subscription. Turn reminders off and back on with your invite code.');
         return;
       }
       const result = await fetch(config.origin + '/v2/schedule', {
         method: 'POST', headers: { Authorization: 'Bearer ' + deviceKey() },
         redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000),
       });
-      if (result.ok) report('Apple accepted the test. If no banner appears within a minute, check Notification Center, Focus and PocketLedger’s notification settings.');
-      else if (result.status === 429) report('Wait a minute before sending another test.');
-      else if (result.status === 410) report('Registration expired. Turn reminders off and back on with your invite code.');
-      else if (result.status === 502) report('Apple rejected the test. Check the reminder service configuration.');
-      else report('The reminder service could not send the test. Try again later.');
-    } catch { report('Couldn’t reach the reminder service. Check your connection and try again.'); }
+      if (result.ok) setTestResult('Apple accepted the test. If no banner appears within a minute, check Notification Center, Focus and PocketLedger’s notification settings.');
+      else if (result.status === 429) setTestResult('Wait a minute before sending another test.');
+      else if (result.status === 410) setTestResult('Registration expired. Turn reminders off and back on with your invite code.');
+      else if (result.status === 502) setTestResult('Apple rejected the test. Check the reminder service configuration.');
+      else setTestResult(`The reminder service could not send the test (HTTP ${result.status}).`);
+    } catch { setTestResult(local ? 'This iPhone could not show the local test.' : 'Couldn’t reach the reminder service. Check your connection and try again.'); }
     finally { setBusy(false); }
   };
   async function toggle() {
+    setTestResult('');
     setBusy(true);
     let created: PushSubscription | undefined;
     try {
@@ -301,7 +309,9 @@ export function PushControls() {
       )}
       <button type="button" className={`btn ${active ? '' : 'btn-primary'} mt-3 min-h-11 w-full`} disabled={busy || (!active && invite !== null && !invite.trim())}
         onClick={toggle}>{busy ? 'Updating…' : active ? 'Turn off iPhone reminders' : 'Turn on iPhone reminders'}</button>
-      {active && <button type="button" className="btn mt-2 min-h-11 w-full" disabled={busy} onClick={testPush}>Send test notification</button>}
+      {active && <button type="button" className="btn mt-2 min-h-11 w-full" disabled={busy} onClick={() => testPush(false)}>Send test notification</button>}
+      {active && <button type="button" className="mt-1 min-h-11 w-full text-accent" disabled={busy} onClick={() => testPush(true)}>Test banner on this iPhone only</button>}
+      {testResult && <p role="status" className="mt-2 text-[15px]">{testResult}</p>}
       {message && <p role="status" className="muted mt-2 text-[15px]">{message}</p>}
     </Card>
   );
