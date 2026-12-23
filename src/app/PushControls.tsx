@@ -78,6 +78,7 @@ async function updateLegacy(key: string, subscription?: PushSubscription, times?
  * that's gone. Best effort: offline, the service drops the phone after 36 days unused.
  */
 export async function forgetPushDevice() {
+  if (typeof caches !== 'undefined') await caches.delete('pl-alert-zone').catch(() => false);
   if (!deviceKey()) return;
   try { await update(ensureToken()); } catch { /* offline: the worker expires it */ }
   try { await (await navigator.serviceWorker?.ready)?.pushManager.getSubscription().then((s) => s?.unsubscribe()); } catch { /* already gone */ }
@@ -95,11 +96,19 @@ function scheduleStatus(next: number | undefined, timeZone: string) {
   return `Schedule updated. Next payment alert scheduled for ${when}.`;
 }
 
+// Keep the ledger zone on this device so a delayed push can be classified after travel.
+async function rememberZone(zone: string) {
+  try {
+    const cache = await caches.open('pl-alert-zone');
+    await cache.put(new URL('alert-zone', (await navigator.serviceWorker.ready).scope), new Response(zone));
+  } catch { /* the service worker falls back to phone time */ }
+}
+
 function schedule(L: ReturnType<typeof useLedger>) {
   return pushPlan({ state: L.fullState, recurring: L.fullRecurring, today: L.today,
     leadDays: L.settings.reminderLeadDays }, L.settings.timeZone, Date.now(), { morning: morningOn(), nightly: nightlyOn() });
 }
-// The 9 PM "add today's transactions" alert is on unless turned off on this phone.
+// The 7 PM "add today's transactions" alert is on unless turned off on this phone.
 const morningKey = 'pl-push-morning';
 function morningOn() {
   try { return localStorage.getItem(morningKey) !== 'off'; } catch { return true; }
@@ -152,7 +161,7 @@ export function usePaymentPush() {
           return;
         }
         if (nextPayment) timer = setTimeout(refresh, Math.min(2_147_000_000, Math.max(1000, nextPayment - Date.now())));
-        const sent = JSON.stringify([key, sub.toJSON(), times]);
+        const sent = JSON.stringify([key, sub.toJSON(), times, L.settings.timeZone]);
         if (sent === lastSent) {
           attempt = 0;
           report(scheduleStatus(nextPayment, L.settings.timeZone));
@@ -160,6 +169,7 @@ export function usePaymentPush() {
         }
         lastSent = '';
         await update(key, sub, times);
+        await rememberZone(L.settings.timeZone);
         if (cancelled || current !== generation || key !== read(storage)) return;
         attempt = 0;
         lastSent = sent;
@@ -173,7 +183,7 @@ export function usePaymentPush() {
           return;
         }
         report(error instanceof NeedInvite
-          ? 'This iPhone wasn’t opened for over a month, so reminders stopped. Turn them off, then on again with an invite code.'
+          ? 'This phone wasn’t opened for over a month, so reminders stopped. Turn them off, then on again with an invite code.'
           : 'Couldn’t refresh. Earlier alerts may still arrive. Reopen online.');
       }
     }
@@ -222,14 +232,15 @@ export function PushControls() {
   // Say why reminders can't be turned on here, instead of hiding the option.
   const installed = !!window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
   const supported = 'Notification' in window && !!navigator.serviceWorker && 'PushManager' in window;
-  if (!active && (!installed || !supported)) {
+  const android = /Android/i.test(navigator.userAgent);
+  if (!active && ((!installed && !android) || !supported)) {
     return (
       <Card>
         <div className="flex items-center gap-3">
           <IconTile tone="neutral"><BellRing className="size-5" aria-hidden /></IconTile>
           <div className="min-w-0 flex-1">
-            <h2 className="[font:var(--type-row)] font-semibold">iPhone reminders</h2>
-            <p className="muted text-[15px]">{!installed
+            <h2 className="[font:var(--type-row)] font-semibold">Phone reminders</h2>
+            <p className="muted text-[15px]">{android ? 'Open PocketLedger in Chrome or Firefox on Android and allow site notifications.' : !installed
               ? 'To get reminders on your phone, add PocketLedger to your Home Screen (Share, then Add to Home Screen) and open it from there.'
               : 'This phone can’t receive reminders from the app. Update to iOS 16.4 or later and open PocketLedger from your Home Screen.'}</p>
           </div>
@@ -242,13 +253,13 @@ export function PushControls() {
     setTestResult('Checking notification permission and subscription…');
     try {
       if (!supported || Notification.permission !== 'granted') {
-        setTestResult('Allow notifications and banners for PocketLedger in iPhone Settings → Notifications.');
+        setTestResult('Allow notifications and banners for PocketLedger in your phone’s settings → Notifications.');
         return;
       }
       const registration = await navigator.serviceWorker.ready;
       if (local) {
-        await registration.showNotification('PocketLedger', { body: 'This is a local banner test on this iPhone.' });
-        setTestResult('Local test requested. If no banner appears, check iPhone notification settings and Focus.');
+        await registration.showNotification('PocketLedger', { body: 'This is a local banner test on this phone.' });
+        setTestResult('Local test requested. If no banner appears, check notification settings and Do Not Disturb.');
         return;
       }
       const sub = await registration.pushManager.getSubscription();
@@ -260,12 +271,12 @@ export function PushControls() {
         method: 'POST', headers: { Authorization: 'Bearer ' + deviceKey() },
         redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000),
       });
-      if (result.ok) setTestResult('Apple accepted the test. If no banner appears within a minute, check Notification Center, Focus and PocketLedger’s notification settings.');
+      if (result.ok) setTestResult('The push service accepted the test. If no alert appears within a minute, check notification permissions and Do Not Disturb.');
       else if (result.status === 429) setTestResult('Wait a minute before sending another test.');
       else if (result.status === 410) setTestResult('Registration expired. Turn reminders off and back on with your invite code.');
-      else if (result.status === 502) setTestResult('Apple rejected the test. Check the reminder service configuration.');
+      else if (result.status === 502) setTestResult('The push service rejected the test. Check the reminder service configuration.');
       else setTestResult(`The reminder service could not send the test (HTTP ${result.status}).`);
-    } catch { setTestResult(local ? 'This iPhone could not show the local test.' : 'Couldn’t reach the reminder service. Check your connection and try again.'); }
+    } catch { setTestResult(local ? 'This phone could not show the local test.' : 'Couldn’t reach the reminder service. Check your connection and try again.'); }
     finally { setBusy(false); }
   };
   async function toggle() {
@@ -275,6 +286,7 @@ export function PushControls() {
     try {
       if (active) {
         await update(ensureToken());
+        if (typeof caches !== 'undefined') await caches.delete('pl-alert-zone').catch(() => false);
         lastSent = '';
         localStorage.removeItem(storage);
         localStorage.removeItem(legacyStorage);
@@ -284,7 +296,7 @@ export function PushControls() {
         await sub?.unsubscribe().catch(() => false);
       } else {
         if (await Notification.requestPermission() !== 'granted') {
-          report('Allow PocketLedger notifications in iPhone Settings first.');
+          report('Allow PocketLedger notifications in your phone’s settings first.');
           return;
         }
         const manager = (await navigator.serviceWorker.ready).pushManager;
@@ -295,9 +307,10 @@ export function PushControls() {
         const { times, nextPayment } = schedule(L);
         const token = read(storage) || newToken();
         await update(token, sub, times, invite?.trim() || undefined);
+        await rememberZone(L.settings.timeZone);
         localStorage.setItem(storage, token);
         setInvite(null);
-        lastSent = JSON.stringify([token, sub.toJSON(), times]);
+        lastSent = JSON.stringify([token, sub.toJSON(), times, L.settings.timeZone]);
         setActive(true);
         scheduleListeners.forEach(fn => void fn());
         report(scheduleStatus(nextPayment, L.settings.timeZone));
@@ -318,26 +331,26 @@ export function PushControls() {
       <div className="flex items-center gap-3">
         <IconTile tone={active ? 'accent' : 'neutral'}><BellRing className="size-5" aria-hidden /></IconTile>
         <div className="min-w-0 flex-1">
-          <h2 className="[font:var(--type-row)] font-semibold">iPhone reminders</h2>
-          <p className="muted text-[15px]">{active ? `On · payment reminders at 9 AM, 10 AM and 8 PM${nightly ? ', evening check at 7, 9, 9:30 and 9:50 PM' : ''}` : 'Off · reminders show only in the app'}</p>
+          <h2 className="[font:var(--type-row)] font-semibold">Phone reminders</h2>
+          <p className="muted text-[15px]">{active ? `On · payment reminders at 9 AM on warning and due dates${nightly ? ', evening check at 7 PM' : ''}` : 'Off · reminders show only in the app'}</p>
         </div>
       </div>
       <div className="mt-2 border-t border-line pt-1">
         <Switch label="Safe to Spend at 9:30 AM" hint="A daily reminder to check today’s amount" checked={morning} onChange={changeMorning} />
-        <Switch label="Evening check at 7, 9, 9:30 and 9:50 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
+        <Switch label="Evening check at 7 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
       </div>
-      <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this iPhone’s push address. Each iPhone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
+      <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this phone’s push address. Each phone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
       {!active && invite !== null && (
         <label className="mt-3 block">
           <span className="text-[15px] font-semibold">Invite code</span>
           <input className="input mt-1" value={invite} onChange={(e) => setInvite(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={128} />
-          <span className="muted mt-1 block text-[13px]">Only people the app’s owner invites can turn on iPhone reminders.</span>
+          <span className="muted mt-1 block text-[13px]">Only people the app’s owner invites can turn on phone reminders.</span>
         </label>
       )}
       <button type="button" className={`btn ${active ? '' : 'btn-primary'} mt-3 min-h-11 w-full`} disabled={busy || (!active && invite !== null && !invite.trim())}
-        onClick={toggle}>{busy ? 'Updating…' : active ? 'Turn off iPhone reminders' : 'Turn on iPhone reminders'}</button>
+        onClick={toggle}>{busy ? 'Updating…' : active ? 'Turn off phone reminders' : 'Turn on phone reminders'}</button>
       {active && <button type="button" className="btn mt-2 min-h-11 w-full" disabled={busy} onClick={() => testPush(false)}>Send test notification</button>}
-      {active && <button type="button" className="mt-1 min-h-11 w-full text-accent" disabled={busy} onClick={() => testPush(true)}>Test banner on this iPhone only</button>}
+      {active && <button type="button" className="mt-1 min-h-11 w-full text-accent" disabled={busy} onClick={() => testPush(true)}>Test banner on this phone only</button>}
       {testResult && <p role="status" className="mt-2 text-[15px]">{testResult}</p>}
       {message && <p role="status" className="muted mt-2 text-[15px]">{message}</p>}
     </Card>

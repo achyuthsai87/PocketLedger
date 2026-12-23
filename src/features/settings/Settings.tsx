@@ -439,7 +439,7 @@ export function About() {
         <button type="button" className="btn btn-ghost -ml-2 mt-2 min-h-11 justify-start text-accent" onClick={() => setTouring(true)}><PlayCircle className="size-4" aria-hidden />Take the tour</button>
       </Card>
       <Card title="Erase all data">
-        <p className="muted text-sm">Permanently deletes every account, entry, statement, category change and setting on this device, disconnects Google here and turns off iPhone reminders. Your Google Sheet, Drive backups and any backup files you saved are not affected.</p>
+        <p className="muted text-sm">Permanently deletes every account, entry, statement, category change and setting on this device, disconnects Google here and turns off phone reminders. Your Google Sheet, Drive backups and any backup files you saved are not affected.</p>
         <button type="button" className="btn btn-danger mt-3" disabled={action.busy} onClick={() => void action.run(async () => {
           if (await confirm({ title: 'Erase everything?', message: 'This can’t be undone. Export a backup first if you might need this data.', confirmLabel: 'Erase all data', danger: true, requireText: 'DELETE' })) {
             await forgetPushDevice();

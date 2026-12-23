@@ -180,3 +180,58 @@ test('health reports scheduler freshness without exposing phone data', async () 
   assert.equal(result.configured, true);
   assert.deepEqual(Object.keys(result).sort(), ['configured', 'publicKeyHash', 'scheduler']);
 });
+
+test('mixed phone delivery isolates expired subscriptions and temporary provider failures', async () => {
+  const { env, db } = setup();
+  const now = Date.now();
+  const due = now + 60000;
+  const phones = ['https://web.push.apple.com/', 'https://fcm.googleapis.com/fcm/send/abc:',
+    'https://updates.push.services.mozilla.com/wpush/v2/', 'https://fcm.googleapis.com/wp/'].map(prefix => {
+    const p = phone();
+    p.subscription.endpoint = prefix + randomBytes(32).toString('base64url');
+    return p;
+  });
+  const bad = phone();
+  bad.subscription.endpoint = 'https://fcm.googleapis.com.example.org/fcm/send/not-a-push-address';
+  assert.equal(await call(env, bad, 'PUT', { revision: now, times: [due] }), 400);
+  for (const p of phones) assert.equal(await call(env, p, 'PUT', { revision: now, times: [due] }), 204);
+  const seen = [];
+  const send = async url => {
+    seen.push(url);
+    const index = phones.findIndex(p => p.subscription.endpoint === url);
+    if (index === 1 && seen.filter(x => x === url).length === 1) throw new Error('temporary outage');
+    return new Response(null, { status: index === 0 ? 410 : 201 });
+  };
+  await deliver(env, due, send);
+  assert.deepEqual([...seen].sort(), phones.map(p => p.subscription.endpoint).sort());
+  assert.equal(count(db, 'devices'), 3);
+  assert.equal(count(db, 'device_alerts'), 1);
+  await deliver(env, due + 300000, send);
+  assert.deepEqual(seen.slice(4), [phones[1].subscription.endpoint]);
+  assert.equal(count(db, 'device_alerts'), 0);
+});
+
+test('a full group can share one alert time without duplicates or connection bursts', async () => {
+  const { env, db } = setup();
+  const now = Date.now();
+  const due = now + 60000;
+  for (let i = 0; i < MAX_DEVICES; i++) {
+    if (i > 0 && i % MAX_NEW_PER_DAY === 0) db.prepare('UPDATE devices SET created = created - ?').run(2 * day);
+    assert.equal(await call(env, phone(), 'PUT', { revision: now, times: [due] }), 204);
+  }
+  let active = 0, peak = 0;
+  const sent = [];
+  const send = async url => {
+    peak = Math.max(peak, ++active);
+    sent.push(url);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    active--;
+    return new Response(null, { status: 201 });
+  };
+  await deliver(env, due, send);
+  await deliver(env, due + 300000, send);
+  assert.equal(sent.length, MAX_DEVICES);
+  assert.equal(new Set(sent).size, MAX_DEVICES);
+  assert.ok(peak <= 5);
+  assert.equal(count(db, 'device_alerts'), 0);
+});

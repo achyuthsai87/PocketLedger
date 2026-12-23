@@ -9,8 +9,8 @@ export const MAX_ALERTS = 250;
 export const OLD_WORKER_MAX = 7;
 export const OLD_WORKER_DAYS = 7;
 /** Reminder alerts on warning and due days, and the "add today's transactions" checks each evening, as [hour, minute]. */
-export const PAYMENT_TIMES = [[9, 0], [10, 0], [20, 0]] as const;
-export const NIGHTLY_TIMES = [[19, 0], [21, 0], [21, 30], [21, 50]] as const;
+export const PAYMENT_TIMES = [[9, 0]] as const;
+export const NIGHTLY_TIMES = [[19, 0]] as const;
 
 // Resolve the time on each local calendar date separately, including DST changes.
 function at(date: string, zone: string, [hour, minute]: readonly [number, number]) {
@@ -26,8 +26,8 @@ function at(date: string, zone: string, [hour, minute]: readonly [number, number
 }
 
 /**
- * Alert times for the next five weeks: 9 AM, 10 AM and 8 PM on reminder warning and due days and, with
- * `nightly`, 7 PM, 9 PM, 9:30 PM and 9:50 PM each day to add that day's transactions. Tonight's are left out once
+ * Alert times for the next five weeks: 9 AM on reminder warning and due days and, with
+ * `nightly`, 7 PM each day to add that day's transactions. Tonight's are left out once
  * anything was recorded today, so the phone (which sends this list whenever it changes) cancels them.
  */
 export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: string, now = Date.now(), opts: { morning?: boolean; nightly?: boolean } = {}) {
@@ -42,7 +42,6 @@ export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: st
     }
   }
   const payments = [...times].sort((a, b) => a - b);
-  // Keep this slot separate from the 9 and 10 AM payment alerts (pushes have no payload).
   if (opts.morning) {
     for (let i = 0; i < HORIZON_DAYS; i++) times.add(at(addDays(today, i), zone, [9, 30]));
   }
