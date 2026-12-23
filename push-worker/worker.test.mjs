@@ -147,3 +147,36 @@ test('test push uses only the registered phone and preserves its schedule', asyn
   assert.deepEqual(sent, [a.subscription.endpoint]);
   assert.equal(count(db, 'device_alerts'), 1);
 });
+
+test('an expired push in flight cannot remove a replacement subscription’s alerts', async () => {
+  const { db, env } = setup();
+  const a = phone();
+  const replacement = { ...phone(), token: a.token };
+  const now = Date.now();
+  const due = now + 60000;
+  assert.equal(await call(env, a, 'PUT', { revision: now, times: [due] }), 204);
+  await deliver(env, due, async () => {
+    await call(env, replacement, 'PUT', { revision: now + 1, times: [due + 300000] });
+    return new Response(null, { status: 410 });
+  });
+  assert.equal(count(db, 'device_alerts'), 1);
+  const sent = [];
+  await deliver(env, due + 300000, async url => {
+    sent.push(url);
+    return new Response(null, { status: 201 });
+  });
+  assert.deepEqual(sent, [replacement.subscription.endpoint]);
+});
+
+test('health reports scheduler freshness without exposing phone data', async () => {
+  const { env } = setup();
+  const health = async () => (await sync(new Request('https://example.org/v2/health', {
+    headers: { Origin: 'https://achyuthsai87.github.io' },
+  }), env)).json();
+  assert.equal((await health()).scheduler, false);
+  await deliver(env);
+  const result = await health();
+  assert.equal(result.scheduler, true);
+  assert.equal(result.configured, true);
+  assert.deepEqual(Object.keys(result).sort(), ['configured', 'publicKeyHash', 'scheduler']);
+});
