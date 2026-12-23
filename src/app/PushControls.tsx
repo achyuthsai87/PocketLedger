@@ -1,3 +1,4 @@
+import { alerts, type AlertKind } from '@/domain/alertProtocol';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLedger } from './ledger';
 import { anyBusy, anyDirty } from './modalLayer';
@@ -41,12 +42,29 @@ class NeedInvite extends Error {}
 async function asksForInvite(result: Response) {
   try { return (await result.clone().json() as { error?: string })?.error === 'invite'; } catch { return false; }
 }
-async function update(token: string, subscription?: PushSubscription, times?: number[], invite?: string): Promise<void> {
+// The installed service worker can lag behind the page during an upgrade.
+async function supportedKinds(kinds: AlertKind[]) {
+  const worker = (await navigator.serviceWorker.ready).active;
+  if (!worker || typeof MessageChannel === 'undefined') return;
+  return new Promise<AlertKind[] | undefined>(resolve => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => finish(false), 1000);
+    function finish(ok: boolean) {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(ok ? kinds : undefined);
+    }
+    channel.port1.onmessage = e => finish(e.data === 1);
+    try { worker.postMessage('alert-version', [channel.port2]); } catch { finish(false); }
+  });
+}
+
+async function update(token: string, subscription?: PushSubscription, times?: number[], kinds?: AlertKind[], invite?: string): Promise<void> {
   revision = Math.max(Date.now(), revision + 1);
   const result = await fetch(config.origin + '/v2/schedule', {
     method: subscription ? 'PUT' : 'DELETE',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: subscription ? JSON.stringify({ subscription: subscription.toJSON(), times, revision, ...(invite ? { invite } : {}) }) : undefined,
+    body: subscription ? JSON.stringify({ subscription: subscription.toJSON(), times, revision, ...(kinds && { version: 1, kinds }), ...(invite ? { invite } : {}) }) : undefined,
     redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000),
   });
   if (result.status === 403 && await asksForInvite(result)) throw new NeedInvite();
@@ -137,7 +155,7 @@ export function usePaymentPush() {
   useEffect(() => {
     if (!navigator.serviceWorker) return;
     function open(event: MessageEvent) {
-      const to = event.data?.type === 'open-safe-to-spend' ? '/' : event.data?.type === 'open-payment-reminders' ? '/notifications' : event.data?.type === 'open-activity' ? '/transactions' : null;
+      const to = Object.values(alerts).find(alert => alert.action === event.data?.type)?.route;
       if (event.source === navigator.serviceWorker.controller && to && !anyBusy() && !anyDirty()) location.hash = to;
     }
     navigator.serviceWorker.addEventListener('message', open);
@@ -159,7 +177,7 @@ export function usePaymentPush() {
           report('Permission or subscription lost. Turn reminders off and enable again.');
           return;
         }
-        const { times, nextPayment, refreshAfter, previews } = schedule(L);
+        const { times, kinds, nextPayment, refreshAfter, previews } = schedule(L);
         await rememberAlerts(L.settings.timeZone, previews);
         if (cancelled || current !== generation || key !== read(storage)) return;
         clearTimeout(timer);
@@ -169,14 +187,16 @@ export function usePaymentPush() {
           return;
         }
         if (nextPayment) timer = setTimeout(refresh, Math.min(2_147_000_000, Math.max(1000, nextPayment - Date.now())));
-        const sent = JSON.stringify([key, sub.toJSON(), times, L.settings.timeZone]);
+        const supported = await supportedKinds(kinds);
+        if (cancelled || current !== generation || key !== read(storage)) return;
+        const sent = JSON.stringify([key, sub.toJSON(), times, supported, L.settings.timeZone]);
         if (sent === lastSent) {
           attempt = 0;
           report(scheduleStatus(nextPayment, L.settings.timeZone));
           return;
         }
         lastSent = '';
-        await update(key, sub, times);
+        await update(key, sub, times, supported);
         if (cancelled || current !== generation || key !== read(storage)) return;
         attempt = 0;
         lastSent = sent;
@@ -203,12 +223,14 @@ export function usePaymentPush() {
     document.addEventListener('visibilitychange', resume);
     timer = setTimeout(refresh, 500);
     window.addEventListener('online', refresh);
+    navigator.serviceWorker?.addEventListener('controllerchange', refresh);
     scheduleListeners.add(refresh);
     return () => {
       cancelled = true;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('online', refresh);
+      navigator.serviceWorker?.removeEventListener('controllerchange', refresh);
       scheduleListeners.delete(refresh);
     };
   }, [L]);
@@ -315,13 +337,14 @@ export function PushControls() {
         if (!existing) created = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: config.publicKey });
         const sub = existing ?? created;
         if (!sub) throw new Error();
-        const { times, nextPayment, previews } = schedule(L);
+        const { times, kinds, nextPayment, previews } = schedule(L);
         const token = read(storage) || newToken();
-        await update(token, sub, times, invite?.trim() || undefined);
+        const supported = await supportedKinds(kinds);
+        await update(token, sub, times, supported, invite?.trim() || undefined);
         await rememberAlerts(L.settings.timeZone, previews);
         localStorage.setItem(storage, token);
         setInvite(null);
-        lastSent = JSON.stringify([token, sub.toJSON(), times, L.settings.timeZone]);
+        lastSent = JSON.stringify([token, sub.toJSON(), times, supported, L.settings.timeZone]);
         setActive(true);
         scheduleListeners.forEach(fn => void fn());
         report(scheduleStatus(nextPayment, L.settings.timeZone));
@@ -350,7 +373,7 @@ export function PushControls() {
         <Switch label="Safe to Spend at 9:30 AM" hint="Shows your available amount and daily pace on your lock screen" checked={morning} onChange={changeMorning} />
         <Switch label="Evening check at 7 PM" hint="Every day, even if you’ve already logged transactions" checked={nightly} onChange={changeNightly} />
       </div>
-      <p className="muted mt-2 text-[15px]">Payment and savings alerts show names, amounts and due dates, including on your lock screen if previews are allowed. PocketLedger builds these previews on this phone. Alerts use your ledger’s time zone. Cloudflare receives only the alert times and this phone’s push address. Each phone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
+      <p className="muted mt-2 text-[15px]">Payment and savings alerts show names, amounts and due dates, including on your lock screen if previews are allowed. PocketLedger builds these previews on this phone. Alerts use your ledger’s time zone. Cloudflare receives the alert times, categories and this phone’s push subscription. Each phone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
       {!active && invite !== null && (
         <label className="mt-3 block">
           <span className="text-[15px] font-semibold">Invite code</span>

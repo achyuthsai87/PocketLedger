@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createECDH, randomBytes } from 'node:crypto';
-import { sync, deliver, inviteAccepted, MAX_DEVICES, MAX_NEW_PER_DAY, MAX_BAD_INVITES_PER_DAY } from './worker.mjs';
+import { reminderPayload, sync, deliver, inviteAccepted, MAX_DEVICES, MAX_NEW_PER_DAY, MAX_BAD_INVITES_PER_DAY } from './worker.mjs';
 
 const day = 86400000;
 function pair() {
@@ -234,4 +234,18 @@ test('a full group can share one alert time without duplicates or connection bur
   assert.equal(new Set(sent).size, MAX_DEVICES);
   assert.ok(peak <= 5);
   assert.equal(count(db, 'device_alerts'), 0);
+});
+
+test('typed schedules are validated, revision bound and reversible to legacy', async () => {
+  const { db, env } = setup();
+  const p = phone(), revision = Date.now(), due = revision + 60000;
+  const plan = { times: [due], revision, version: 1, kinds: ['SAFE_TO_SPEND'] };
+  for (const invalid of [{ version: 2 }, { kinds: [] }, { kinds: ['BAD'] }, { kinds: null }]) {
+    assert.equal(await call(env, p, 'PUT', { ...plan, ...invalid }), 400);
+  }
+  assert.equal(await call(env, p, 'PUT', plan), 204);
+  const payload = () => reminderPayload(due, JSON.parse(db.prepare('SELECT subscription FROM devices').get().subscription).types);
+  assert.deepEqual(JSON.parse(payload()), { version: 1, type: 'SAFE_TO_SPEND', scheduledAt: due });
+  assert.equal(await call(env, p, 'PUT', { revision: revision + 1, times: [due] }), 204);
+  assert.equal(payload(), 'reminder:' + due);
 });

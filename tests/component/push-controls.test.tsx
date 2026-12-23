@@ -75,9 +75,27 @@ describe('phone reminders', () => {
     expect(screen.queryByLabelText(/activation key/i)).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Turn on phone reminders' }));
     expect(await screen.findByRole('button', { name: 'Turn off phone reminders' })).toBeInTheDocument();
+    expect(JSON.parse(calls[0]!.body!)).not.toHaveProperty('kinds');
     const token = localStorage.getItem('pl-device-push-v2')!;
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(calls).toEqual([{ url: expect.stringMatching(/\/v2\/schedule$/), method: 'PUT', auth: 'Bearer ' + token, body: expect.any(String) }]);
+  });
+
+  it('uploads aligned categories only after the active worker confirms version 1', async () => {
+    fakePhone(() => 204);
+    Object.assign(await navigator.serviceWorker.ready, {
+      active: { postMessage(message: string, [port]: MessagePort[]) {
+        if (message === 'alert-version') port!.postMessage(1);
+      } },
+    });
+    renderPush();
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on phone reminders' }));
+    await screen.findByRole('button', { name: 'Turn off phone reminders' });
+    const plan = JSON.parse(calls[0]!.body!);
+    expect(plan.version).toBe(1);
+    expect(plan.kinds).toHaveLength(plan.times.length);
+    expect(plan.kinds).toContain('SAFE_TO_SPEND');
+    expect(plan.kinds).toContain('EVENING_REVIEW');
   });
 
   it('a phone with the old key keeps working until the worker is updated, then moves over', async () => {

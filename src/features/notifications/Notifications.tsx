@@ -1,3 +1,4 @@
+import { minuteOf } from '@/domain/alertProtocol';
 import { PushControls, useDailyPreferences } from "@/app/PushControls";
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -33,8 +34,8 @@ function useDailyChecks() {
       timeZone: zone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
     }).format(now).split(':').map(Number);
     const minutes = hour! * 60 + minute!;
-    if (morning && minutes >= 570) checks.push({ id: 'daily-safe', title: morningAlert(safe, L.settings.locale), to: '/' });
-    if (minutes >= 600) {
+    if (morning && minutes >= minuteOf('SAFE_TO_SPEND')) checks.push({ id: 'daily-safe', title: morningAlert(safe, L.settings.locale), to: '/' });
+    if (minutes >= minuteOf('SAVINGS_CONTRIBUTION')) {
       for (const item of savingsAlerts(L.plans, L.today, L.settings.locale)) checks.push({ ...item, to: '/budget' });
     }
     const slot = NIGHTLY_TIMES.filter(([h, m]) => h * 60 + m <= minutes).length;

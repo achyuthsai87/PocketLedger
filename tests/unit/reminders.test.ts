@@ -199,3 +199,14 @@ it('keeps amounts and names local, groups bills and labels estimates on warning 
   expect(full.previews[slot]).toEqual(['Phone · $100.00 · due today (Dec 12)', 'Estimated · Discover minimum payment · $25.00 · due Dec 17']);
   expect(full.previews[Date.parse('2026-12-17T16:00Z')]).toContain('Estimated · Discover minimum payment · $25.00 · due today (Dec 17)');
 });
+
+it('keeps typed local slots across both DST changes', async () => {
+  const { pushPlan } = await import('@/domain/pushSchedule');
+  const input = { state: new Book().state, recurring: [], today: TODAY, leadDays: 1 };
+  for (const [start, hours] of [['2026-03-07', 23], ['2026-10-31', 25]] as const) {
+    const { times, kinds } = pushPlan(input, 'America/New_York', Date.parse(start + 'T07:00Z'), { morning: true, nightly: true });
+    expect(kinds.slice(0, 4)).toEqual(['SAFE_TO_SPEND', 'EVENING_REVIEW', 'SAFE_TO_SPEND', 'EVENING_REVIEW']);
+    expect(times[2]! - times[0]!).toBe(hours * 3600000);
+    expect(times[3]! - times[1]!).toBe(hours * 3600000);
+  }
+});
