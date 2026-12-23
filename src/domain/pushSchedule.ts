@@ -1,4 +1,5 @@
 import { addDays, todayIn } from './dates';
+import { formatMoney } from './money';
 import { openingReminders } from './reminders';
 
 /** Days of alerts sent at once, so they keep coming for about five weeks without opening the app. */
@@ -29,15 +30,25 @@ function at(date: string, zone: string, [hour, minute]: readonly [number, number
  * Alert times for the next five weeks: 9 AM on reminder warning and due days and, with
  * `nightly`, 7 PM every day to review transactions, even after logging entries.
  */
-export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: string, now = Date.now(), opts: { morning?: boolean; nightly?: boolean } = {}) {
+export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: string, now = Date.now(), opts: { morning?: boolean; nightly?: boolean; locale?: string } = {}) {
   const today = todayIn(zone, new Date(now));
   const reminders = openingReminders({ ...input, today, leadDays: input.leadDays + HORIZON_DAYS });
   const inRange = (d: string) => d >= today && d < addDays(today, HORIZON_DAYS);
   const times = new Set<number>();
+  // Local only. The scheduler receives the timestamps, never these previews.
+  const previews: Record<number, string[]> = {};
+  const dates = new Intl.DateTimeFormat(opts.locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   for (const r of reminders) {
     if (r.tone === 'review') continue;
     for (const d of [r.dueDate, ...(input.leadDays && r.daysUntil > 0 ? [addDays(r.dueDate, -input.leadDays)] : [])]) {
-      if (inRange(d)) for (const t of PAYMENT_TIMES) times.add(at(d, zone, t));
+      if (inRange(d)) for (const t of PAYMENT_TIMES) {
+        const time = at(d, zone, t);
+        times.add(time);
+        const amount = r.amountMinor === null ? ' · amount unknown' : ' · ' + formatMoney(r.amountMinor, r.currency, opts.locale);
+        const when = dates.format(new Date(r.dueDate + 'T00:00:00Z'));
+        const due = d === r.dueDate ? 'due today (' + when + ')' : 'due ' + when;
+        (previews[time] ??= []).push((r.estimated ? 'Estimated · ' : '') + r.title + amount + ' · ' + due);
+      }
     }
   }
   const payments = [...times].sort((a, b) => a - b);
@@ -53,6 +64,7 @@ export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: st
   const future = [...times].filter(t => t > now + 5000).sort((a, b) => a - b).slice(0, MAX_ALERTS);
   return {
     times: future,
+    previews,
     nextPayment: payments.find(time => future.includes(time)),
     refreshAfter: pending === undefined ? undefined : pending + 16 * 60_000,
   };

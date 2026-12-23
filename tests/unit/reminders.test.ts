@@ -187,3 +187,15 @@ describe('private push schedule', () => {
     expect(pushTimes(added, zone, now, { nightly: false })).not.toContain(seven);
   });
 });
+
+it('keeps amounts and names local, groups bills and labels estimates on warning and due dates', async () => {
+  const { pushPlan } = await import('@/domain/pushSchedule');
+  const b = new Book();
+  b.account('Discover', 'credit_card', -50000, { debt: { paymentDueDay: 17, minimumPaymentMinor: 2500 } });
+  const accountId = b.account('Checking', 'checking', 50000).id;
+  const input = { state: b.state, recurring: [rule({ accountId, name: 'Phone', startDate: '2026-12-12' })], today: TODAY, leadDays: 5 };
+  const slot = Date.parse('2026-12-12T16:00Z');
+  const full = pushPlan(input, 'America/Denver', slot - 60000, { locale: 'en-US' });
+  expect(full.previews[slot]).toEqual(['Phone · $100.00 · due today (Dec 12)', 'Estimated · Discover minimum payment · $25.00 · due Dec 17']);
+  expect(full.previews[Date.parse('2026-12-17T16:00Z')]).toContain('Estimated · Discover minimum payment · $25.00 · due today (Dec 17)');
+});
