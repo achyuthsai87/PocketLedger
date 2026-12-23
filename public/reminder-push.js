@@ -21,8 +21,17 @@ async function showReminder(data) {
   }
   const nightly = (minutes >= 19 * 60 && minutes < 20 * 60) || minutes >= 20 * 60 + 45;
   const morning = minutes >= 9 * 60 + 30 && minutes < 10 * 60;
+  let summary;
+  if (morning && !payment) {
+    try {
+      summary = await Promise.race([
+        self.PocketMorning.currentMorningAlert(),
+        new Promise(resolve => setTimeout(resolve, 4000)),
+      ]);
+    } catch { /* Storage may be unavailable while the phone is locked. */ }
+  }
   return self.registration.showNotification('PocketLedger', {
-    body: payment || (morning ? 'Don’t forget to check your Safe to Spend amount for today.' : nightly ? 'Review today’s transactions and add anything you missed.' : 'Open PocketLedger to check your payment reminders.'),
+    body: payment || (morning ? summary || 'Safe to Spend is unavailable right now.' : nightly ? 'Review today’s transactions and add anything you missed.' : 'Open PocketLedger to check your payment reminders.'),
     tag: morning ? 'pocketledger-safe-to-spend' : nightly ? `pocketledger-evening-${Math.floor(now.getTime() / 60000)}` : `pocketledger-reminders-${Math.floor(now.getTime() / 3600000)}`,
     data: { nightly: !payment && nightly, morning: !payment && morning },
     icon: new URL('pwa-192.png', self.registration.scope).href,

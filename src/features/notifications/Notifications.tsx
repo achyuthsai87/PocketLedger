@@ -8,11 +8,14 @@ import { useReminderAction, useReminders, whenText } from '@/app/reminderActions
 import { Card, EmptyState, IconTile, Page, SectionTitle } from '@/components/ui';
 import { needsAction, type OpeningReminder } from '@/domain/reminders';
 
+import { morningAlert } from '@/domain/morningAlert';
+import { useSafeToSpend } from '@/features/home/SafeToSpendCard';
 import { NIGHTLY_TIMES } from '@/domain/pushSchedule';
 
 // These are due reminders, independent of whether iOS presented a banner.
 function useDailyChecks() {
   const L = useLedger();
+  const safe = useSafeToSpend();
   const { morning, nightly } = useDailyPreferences();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -30,13 +33,13 @@ function useDailyChecks() {
       timeZone: zone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
     }).format(now).split(':').map(Number);
     const minutes = hour! * 60 + minute!;
-    if (morning && minutes >= 570) checks.push({ id: 'daily-safe', title: 'Check today’s Safe to Spend amount', to: '/' });
+    if (morning && minutes >= 570) checks.push({ id: 'daily-safe', title: morningAlert(safe, L.settings.locale), to: '/' });
     const slot = NIGHTLY_TIMES.filter(([h, m]) => h * 60 + m <= minutes).length;
     if (nightly && slot) {
       checks.push({ id: 'daily-entry-' + slot, title: 'Review today’s transactions and add anything you missed.', to: '/transactions' });
     }
     return checks;
-  }, [morning, nightly, L.settings.timeZone, now]);
+  }, [morning, nightly, safe, L.settings.locale, L.settings.timeZone, now]);
 }
 
 function ReminderIcon({ r }: { r: OpeningReminder }) {
