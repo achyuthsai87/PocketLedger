@@ -47,7 +47,13 @@ export async function inviteAccepted(code, configured) {
 }
 
 export function validSubscription(sub) {
-  return /^https:\/\/web\.push\.apple\.com\/[A-Za-z0-9_=-]{10,2048}$/.test(sub?.endpoint) &&
+  // Accept only known HTTPS push services and their Web Push resource paths.
+  const endpoint = sub?.endpoint;
+  return typeof endpoint === 'string' && (
+    /^https:\/\/web\.push\.apple\.com\/[A-Za-z0-9_=-]{10,2048}$/.test(endpoint) ||
+    /^https:\/\/fcm\.googleapis\.com\/(?:fcm\/send|wp)\/[A-Za-z0-9_:=-]{10,2048}$/.test(endpoint) ||
+    /^https:\/\/updates\.push\.services\.mozilla\.com\/wpush\/v[12]\/[A-Za-z0-9_=-]{10,2048}$/.test(endpoint)
+  ) &&
     /^[A-Za-z0-9_-]{87}$/.test(sub?.keys?.p256dh) && /^[A-Za-z0-9_-]{22}$/.test(sub?.keys?.auth);
 }
 
@@ -168,20 +174,39 @@ export async function sync(request, env, send = fetch) {
   return reply(result[2].meta.changes ? 204 : 409);
 }
 
-async function deliverOne(db, env, row, now, send) {
-  const sub = JSON.parse(row.subscription);
-  if (!validSubscription(sub)) return;
-  const claim = await db.prepare('UPDATE device_alerts SET attempts=attempts+1,locked_until=? WHERE device=? AND due=? AND revision=? AND attempts=?')
-    .bind(now + 120000, row.device, row.due, row.revision, row.attempts).run();
-  if (!claim.meta.changes) return;
-  const response = await sendPush(env, sub, 'reminder', send);
-  if (response.ok) {
-    await db.batch([db.prepare('UPDATE devices SET last_sent=max(last_sent,?) WHERE id=? AND revision=?').bind(row.due, row.device, row.revision),
-      db.prepare('DELETE FROM device_alerts WHERE device=? AND due<=? AND revision=?').bind(row.device, row.due, row.revision)]);
-  } else if ([404, 410].includes(response.status)) {
-    await db.batch([db.prepare('DELETE FROM device_alerts WHERE device=? AND revision=?').bind(row.device, row.revision),
-      db.prepare('DELETE FROM devices WHERE id=? AND revision=?').bind(row.device, row.revision)]);
+// Claim the batch before starting any network requests. A concurrent cron run
+// can send only rows for which its own conditional update succeeded.
+async function sendBatch(db, env, rows, now, send) {
+  if (!rows.length) return;
+  const claims = await db.batch(rows.map(row => db.prepare(
+    'UPDATE device_alerts SET attempts=attempts+1,locked_until=? WHERE device=? AND due=? AND revision=? AND attempts=?'
+  ).bind(now + 120000, row.device, row.due, row.revision, row.attempts)));
+  const completed = [];
+  const expired = [];
+  const pending = rows.filter((_, i) => claims[i].meta.changes);
+  // Bound simultaneous connections and release each response before the next group.
+  for (let i = 0; i < pending.length; i += 5) {
+    await Promise.allSettled(pending.slice(i, i + 5).map(async row => {
+      const sub = JSON.parse(row.subscription);
+      if (!validSubscription(sub)) return;
+      const response = await sendPush(env, sub, `reminder:${row.due}`, send);
+      if (response.ok) completed.push([row.device, row.revision, row.due]);
+      else if ([404, 410].includes(response.status)) expired.push([row.device, row.revision]);
+      await response.body?.cancel();
+    }));
   }
+  // Three statements for the entire group, even when every phone is due.
+  const sent = JSON.stringify(completed);
+  const gone = JSON.stringify(expired);
+  await db.batch([
+    db.prepare(`UPDATE devices AS d SET last_sent=max(d.last_sent, json_extract(j.value,'$[2]'))
+      FROM json_each(?) AS j WHERE d.id=json_extract(j.value,'$[0]') AND d.revision=json_extract(j.value,'$[1]')`).bind(sent),
+    db.prepare(`DELETE FROM device_alerts WHERE EXISTS (
+      SELECT 1 FROM devices d WHERE d.id=device_alerts.device AND d.revision=device_alerts.revision AND d.last_sent>=device_alerts.due
+    ) OR (device,revision) IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?))`).bind(gone),
+    db.prepare(`DELETE FROM devices WHERE (id,revision) IN
+      (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?))`).bind(gone),
+  ]);
 }
 
 // Runs every five minutes: the earliest due alert of each phone goes out.
@@ -194,7 +219,7 @@ export async function deliver(env, now = Date.now(), send = fetch) {
     ORDER BY a.due`).bind(now - 3600000, now, now, now).all();
   const first = new Map();
   for (const row of results) if (!first.has(row.device)) first.set(row.device, row);
-  await Promise.allSettled([...first.values()].map(row => deliverOne(db, env, row, now, send)));
+  await sendBatch(db, env, [...first.values()], now, send);
   await db.batch([
     db.prepare('INSERT OR REPLACE INTO scheduler_status(id,completed) VALUES(1,?)').bind(now),
     db.prepare('DELETE FROM test_limits WHERE sent < ?').bind(now - 60000),
