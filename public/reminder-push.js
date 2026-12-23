@@ -19,6 +19,21 @@ async function showReminder(data) {
       if (Array.isArray(items) && items.length) payment = items.join('\n');
     } catch { /* phone time still works if storage was cleared */ }
   }
+  if (scheduled && minutes === 600 && !payment) {
+    let body;
+    try {
+      body = await Promise.race([
+        self.PocketMorning.currentSavingsAlert(now),
+        new Promise(resolve => setTimeout(resolve, 4000)),
+      ]);
+    } catch { /* Storage may be unavailable while locked. */ }
+    if (body === '') return;
+    return self.registration.showNotification('PocketLedger', {
+      body: body || 'Check today’s savings goals in PocketLedger.',
+      tag: 'pocketledger-savings-' + scheduled[1],
+      icon: new URL('pwa-192.png', self.registration.scope).href,
+    });
+  }
   const nightly = (minutes >= 19 * 60 && minutes < 20 * 60) || minutes >= 20 * 60 + 45;
   const morning = minutes >= 9 * 60 + 30 && minutes < 10 * 60;
   let summary;

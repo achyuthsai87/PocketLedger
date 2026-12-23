@@ -1,4 +1,5 @@
 import { todayIn } from './domain/dates';
+import { savingsAlerts } from './domain/savingsAlerts';
 import { morningAlert } from './domain/morningAlert';
 import { readCushions, readPaySchedule } from './domain/payday';
 import { safeToSpend } from './domain/safeToSpend';
@@ -13,10 +14,33 @@ function result<T>(request: IDBRequest<T>) {
 }
 
 // Read one consistent snapshot without creating or upgrading the app database.
-export async function currentMorningAlert() {
+async function openLedger() {
   const open = indexedDB.open('pocketledger');
   open.onupgradeneeded = () => open.transaction?.abort();
-  const db = await result(open);
+  return result(open);
+}
+
+// Recheck the ledger at delivery, including changes made offline after scheduling.
+export async function currentSavingsAlert(scheduled: Date) {
+  const db = await openLedger();
+  try {
+    const tx = db.transaction(['goals', 'goalContributions', 'settings'], 'readonly');
+    const [goals, contributions, stored] = await Promise.all([
+      result(tx.objectStore('goals').getAll()), result(tx.objectStore('goalContributions').getAll()),
+      result(tx.objectStore('settings').get('app')),
+    ]);
+    if (!stored?.onboarded) return '';
+    const { tracking, timeZone, locale } = viewSettings(stored);
+    const day = todayIn(timeZone, scheduled);
+    if (day !== todayIn(timeZone)) return '';
+    const plans = { goals, contributions, budgets: [] };
+    return savingsAlerts(tracking ? trackedPlans(plans, tracking) : plans, day, locale)
+      .map(item => item.title).join('\n');
+  } finally { db.close(); }
+}
+
+export async function currentMorningAlert() {
+  const db = await openLedger();
   try {
     const tx = db.transaction(['accounts', 'entries', 'postings', 'categories', 'statements',
       'budgets', 'goals', 'goalContributions', 'recurring', 'settings'], 'readonly');
