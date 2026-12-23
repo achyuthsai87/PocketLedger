@@ -156,7 +156,7 @@ describe('private push schedule', () => {
     }
   });
 
-  it('adds one 7 PM check each day and drops tonight’s once something is recorded today', async () => {
+  it('adds one 7 PM check each day even after logging transactions', async () => {
     const { pushPlan, pushTimes } = await import('@/domain/pushSchedule');
     const b = new Book();
     const a = b.account('Bank', 'checking');
@@ -181,10 +181,9 @@ describe('private push schedule', () => {
     expect(t[0]).toBe(seven);
     expect(t).toContain(Date.parse('2026-12-13T16:00Z')); // the bill's 9 AM warning stays
     expect(pushTimes(input, zone, now)).toHaveLength(4); // off: reminders only
-    // Something recorded this morning: tonight's check is dropped.
     const added = { ...input, state: { ...input.state, entries: [...input.state.entries, { ...input.state.entries[0]!, id: 'new', createdAt: '2026-12-12T13:00:00Z' }] } };
-    expect(pushPlan(added, zone, seven, { nightly: true }).refreshAfter).toBeUndefined();
-    expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(seven);
-    expect(pushTimes(added, zone, now, { nightly: true })[0]).toBe(Date.parse('2026-12-13T16:00Z'));
+    expect(pushTimes(added, zone, now, { nightly: true })).toEqual(t);
+    expect(pushPlan(added, zone, seven, { nightly: true }).refreshAfter).toBe(seven + 16 * 60_000);
+    expect(pushTimes(added, zone, now, { nightly: false })).not.toContain(seven);
   });
 });

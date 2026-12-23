@@ -8,7 +8,6 @@ import { useReminderAction, useReminders, whenText } from '@/app/reminderActions
 import { Card, EmptyState, IconTile, Page, SectionTitle } from '@/components/ui';
 import { needsAction, type OpeningReminder } from '@/domain/reminders';
 
-import { todayIn } from '@/domain/dates';
 import { NIGHTLY_TIMES } from '@/domain/pushSchedule';
 
 // These are due reminders, independent of whether iOS presented a banner.
@@ -33,11 +32,11 @@ function useDailyChecks() {
     const minutes = hour! * 60 + minute!;
     if (morning && minutes >= 570) checks.push({ id: 'daily-safe', title: 'Check today’s Safe to Spend amount', to: '/' });
     const slot = NIGHTLY_TIMES.filter(([h, m]) => h * 60 + m <= minutes).length;
-    if (nightly && slot && !L.fullState.entries.some(e => !e.deletedAt && todayIn(zone, new Date(e.createdAt)) === L.today)) {
-      checks.push({ id: 'daily-entry-' + slot, title: 'Have you added today’s transactions yet?', to: '/transactions' });
+    if (nightly && slot) {
+      checks.push({ id: 'daily-entry-' + slot, title: 'Review today’s transactions and add anything you missed.', to: '/transactions' });
     }
     return checks;
-  }, [morning, nightly, L.fullState.entries, L.today, L.settings.timeZone, now]);
+  }, [morning, nightly, L.settings.timeZone, now]);
 }
 
 function ReminderIcon({ r }: { r: OpeningReminder }) {

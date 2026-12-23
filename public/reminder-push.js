@@ -18,7 +18,7 @@ async function showReminder(data) {
   const nightly = (minutes >= 19 * 60 && minutes < 20 * 60) || minutes >= 20 * 60 + 45;
   const morning = minutes >= 9 * 60 + 30 && minutes < 10 * 60;
   return self.registration.showNotification('PocketLedger', {
-    body: morning ? 'Don’t forget to check your Safe to Spend amount for today.' : nightly ? 'Have you added today’s transactions yet?' : 'Open PocketLedger to check your payment reminders.',
+    body: morning ? 'Don’t forget to check your Safe to Spend amount for today.' : nightly ? 'Review today’s transactions and add anything you missed.' : 'Open PocketLedger to check your payment reminders.',
     tag: morning ? 'pocketledger-safe-to-spend' : nightly ? `pocketledger-evening-${Math.floor(now.getTime() / 60000)}` : `pocketledger-reminders-${Math.floor(now.getTime() / 3600000)}`,
     data: { nightly, morning },
     icon: new URL('pwa-192.png', self.registration.scope).href,
