@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -76,6 +76,20 @@ export default defineConfig({
   // Recharts is split into its own lazily loaded chunk; the app shell stays under this limit.
   build: { chunkSizeWarningLimit: 700 },
   plugins: [
+    {
+      name: 'morning-worker',
+      apply: 'build',
+      async buildStart() {
+        const bundle = await build({
+          configFile: false, logLevel: 'error',
+          build: { write: false, lib: { entry: 'src/morningWorker.ts', name: 'PocketMorning', formats: ['iife'] } },
+        });
+        const result = Array.isArray(bundle) ? bundle[0] : bundle;
+        if (!('output' in result)) throw new Error('Missing morning worker bundle');
+        const chunk = result.output[0];
+        this.emitFile({ type: 'asset', fileName: 'morning.js', source: chunk.code });
+      },
+    },
     contentSecurityPolicy(),
     textScale(),
     react(),
@@ -100,7 +114,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        importScripts: ['reminder-push.js'],
+        importScripts: ['morning.js', 'reminder-push.js'],
         // Only the app's own files are cached. Financial data lives in
         // IndexedDB and is never stored in, or served from, this cache.
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ttf}'],
