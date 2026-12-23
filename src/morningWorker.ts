@@ -64,3 +64,4 @@ export async function currentMorningAlert() {
     }), settings.locale);
   } finally { db.close(); }
 }
+export { alerts, parseAlert } from './domain/alertProtocol';

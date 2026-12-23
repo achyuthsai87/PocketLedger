@@ -14,6 +14,15 @@ export const MAX_BAD_INVITES_PER_DAY = 30;
 /** Codes are read ignoring case, spaces and dashes; shorter ones are ignored, so a guessable code can't be set. */
 export const MIN_INVITE_LENGTH = 12;
 const MAX_TIMES = 250;
+const delivery = {
+  ttlSeconds: 1800, urgency: 'high', maxAgeMs: 3600000, lockMs: 120000, maxAttempts: 3,
+};
+const kindsV1 = new Set(['SAFE_TO_SPEND', 'EVENING_REVIEW', 'SAVINGS_CONTRIBUTION', 'PAYMENT_UPCOMING', 'PAYMENT_DUE']);
+
+export function reminderPayload(due, types) {
+  const type = types?.[due];
+  return kindsV1.has(type) ? JSON.stringify({ version: 1, type, scheduledAt: due }) : `reminder:${due}`;
+}
 const HORIZON = 36 * day;
 const headers = {
   'Access-Control-Allow-Origin': origin,
@@ -84,7 +93,7 @@ async function deviceId(request) {
 }
 
 async function sendPush(env, sub, data, send) {
-  const payload = await buildPushPayload({ data, options: { ttl: data === 'test' ? 60 : 1800, urgency: 'high' } }, sub, {
+  const payload = await buildPushPayload({ data, options: { ttl: data === 'test' ? 60 : delivery.ttlSeconds, urgency: delivery.urgency } }, sub, {
     subject: origin + '/PocketLedger/', publicKey: env.PUBLIC_KEY, privateKey: env.PRIVATE_KEY,
   });
   // Workers rejects redirect: 'error'. Manual mode prevents forwarding the signed request.
@@ -115,7 +124,8 @@ export async function sync(request, env, send = fetch) {
     const now = Date.now();
     const row = await db.prepare('SELECT subscription FROM devices WHERE id=? AND expires>?').bind(id, now).first();
     if (!row) return reply(410);
-    const sub = JSON.parse(row.subscription);
+    const { endpoint, keys } = JSON.parse(row.subscription);
+    const sub = { endpoint, keys };
     if (!validSubscription(sub)) return reply(410);
     const claim = await db.prepare(`INSERT INTO test_limits(device,sent) VALUES(?,?)
       ON CONFLICT(device) DO UPDATE SET sent=excluded.sent WHERE test_limits.sent <= ?`)
@@ -133,14 +143,21 @@ export async function sync(request, env, send = fetch) {
   }
   if (request.method !== 'PUT') return reply(405);
   const raw = await request.text();
-  if (raw.length > 8192) return reply(413);
+  if (raw.length > 16384) return reply(413);
   let data;
   try { data = JSON.parse(raw); } catch { return reply(400); }
   const now = Date.now();
-  const { subscription, times, revision, invite } = data ?? {};
+  const { subscription, times, revision, invite, version, kinds } = data ?? {};
   if (!validSubscription(subscription) || !Number.isSafeInteger(revision) || Math.abs(revision - now) > 300000 ||
       !Array.isArray(times) || times.length > MAX_TIMES ||
       times.some(t => !Number.isSafeInteger(t) || t < now || t > now + HORIZON)) return reply(400);
+  // Bind the type map to the same revision as the subscription, including on stale writes.
+  let types;
+  if (version !== undefined || kinds !== undefined) {
+    if (version !== 1 || !Array.isArray(kinds) || kinds.length !== times.length ||
+        kinds.some(kind => !kindsV1.has(kind)) || new Set(times).size !== times.length) return reply(400);
+    types = Object.fromEntries(times.map((due, i) => [due, kinds[i]]));
+  }
   if (!await db.prepare('SELECT 1 AS x FROM devices WHERE id=? AND expires > ?').bind(id, now).first()) {
     // A new phone (or one away for more than 36 days) needs an invite code.
     const today = Math.floor(now / day);
@@ -157,7 +174,7 @@ export async function sync(request, env, send = fetch) {
     if (count.n >= MAX_DEVICES || count.recent >= MAX_NEW_PER_DAY) return reply(429);
   }
   const { endpoint, keys } = subscription;
-  const sub = JSON.stringify({ endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } });
+  const sub = JSON.stringify({ endpoint, types, keys: { p256dh: keys.p256dh, auth: keys.auth } });
   const result = await db.batch([
     // The same phone under an older token (site data cleared): keep only this one, so alerts aren't doubled.
     db.prepare('DELETE FROM device_alerts WHERE device IN (SELECT id FROM devices WHERE endpoint=? AND id<>?)').bind(endpoint, id),
@@ -180,16 +197,16 @@ async function sendBatch(db, env, rows, now, send) {
   if (!rows.length) return;
   const claims = await db.batch(rows.map(row => db.prepare(
     'UPDATE device_alerts SET attempts=attempts+1,locked_until=? WHERE device=? AND due=? AND revision=? AND attempts=?'
-  ).bind(now + 120000, row.device, row.due, row.revision, row.attempts)));
+  ).bind(now + delivery.lockMs, row.device, row.due, row.revision, row.attempts)));
   const completed = [];
   const expired = [];
   const pending = rows.filter((_, i) => claims[i].meta.changes);
   // Bound simultaneous connections and release each response before the next group.
   for (let i = 0; i < pending.length; i += 5) {
     await Promise.allSettled(pending.slice(i, i + 5).map(async row => {
-      const sub = JSON.parse(row.subscription);
+      const { types, ...sub } = JSON.parse(row.subscription);
       if (!validSubscription(sub)) return;
-      const response = await sendPush(env, sub, `reminder:${row.due}`, send);
+      const response = await sendPush(env, sub, reminderPayload(row.due, types), send);
       if (response.ok) completed.push([row.device, row.revision, row.due]);
       else if ([404, 410].includes(response.status)) expired.push([row.device, row.revision]);
       await response.body?.cancel();
@@ -215,15 +232,15 @@ export async function deliver(env, now = Date.now(), send = fetch) {
   await init(db);
   const { results } = await db.prepare(`SELECT a.device, a.due, a.revision, a.attempts, d.subscription FROM device_alerts a
     JOIN devices d ON d.id=a.device AND d.revision=a.revision
-    WHERE a.due BETWEEN ? AND ? AND d.expires > ? AND d.last_sent < a.due AND a.attempts < 3 AND a.locked_until <= ?
-    ORDER BY a.due`).bind(now - 3600000, now, now, now).all();
+    WHERE a.due BETWEEN ? AND ? AND d.expires > ? AND d.last_sent < a.due AND a.attempts < ? AND a.locked_until <= ?
+    ORDER BY a.due`).bind(now - delivery.maxAgeMs, now, now, delivery.maxAttempts, now).all();
   const first = new Map();
   for (const row of results) if (!first.has(row.device)) first.set(row.device, row);
   await sendBatch(db, env, [...first.values()], now, send);
   await db.batch([
     db.prepare('INSERT OR REPLACE INTO scheduler_status(id,completed) VALUES(1,?)').bind(now),
     db.prepare('DELETE FROM test_limits WHERE sent < ?').bind(now - 60000),
-    db.prepare('DELETE FROM device_alerts WHERE due < ? OR device IN (SELECT id FROM devices WHERE expires <= ?)').bind(now - 3600000, now),
+    db.prepare('DELETE FROM device_alerts WHERE due < ? OR device IN (SELECT id FROM devices WHERE expires <= ?)').bind(now - delivery.maxAgeMs, now),
     db.prepare('DELETE FROM devices WHERE expires <= ?').bind(now),
   ]);
 }
