@@ -85,6 +85,13 @@ test('plan a goal by duration and keep the preferred frequency after reload', as
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   const card = page.getByRole('button', { name: 'Open goal: Train trip' });
   await expect(card).toContainText('Every two weeks');
+  await expect(card).toContainText('Safe to Spend on');
+  const nav = page.getByRole('navigation', { name: 'Main' }).last();
+  await nav.getByRole('link', { name: 'Home' }).click();
+  await page.getByRole('button', { name: 'How it’s calculated' }).click();
+  await expect(page.locator('#sts-working')).toContainText('Planned for Train trip');
+  await nav.getByRole('link', { name: 'Budget' }).click();
+  await page.getByRole('radio', { name: 'Goals' }).click();
   await page.reload();
   await expect(card).toContainText('of $1,200.00');
   await expect(card).toContainText('$1,000.00 left');

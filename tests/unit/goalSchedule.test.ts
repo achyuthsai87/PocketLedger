@@ -36,13 +36,21 @@ it('rebalances missed contributions, pauses and caps the last payment', () => {
   expect(p.dueThrough('2026-04-01') - p.dueThrough('2026-03-01')).toBe(3333);
   expect(goalSchedule({ ...goal, targetDate: start }, [], start)?.nextAmount).toBe(120000);
 });
-it('reserves only outstanding installments through the spending horizon', () => {
+it('funds the current installment immediately and counts it only once through payday', () => {
   const b = new Book();
   const id = b.account('Cash', 'checking', 500000).id;
   const input = { state: b.state, contributions: [c(10000)], currency: 'USD', goals: [{ ...goal, accountId: id }],
     recurring: [], budgets: [], leadDays: 5, prefs: DEFAULT_PERIOD_PREFS, today: start };
   const reserve = (end: string) => cashReserves(input, end).lines.find(l => l.key === 'goals')?.amountMinor;
-  expect(reserve('2026-01-31')).toBe(10000);
+  expect(reserve('2026-01-31')).toBe(20000);
+  expect(reserve('2026-03-01')).toBe(40000);
+  const unlinked = { ...input, goals: [goal], contributions: [] };
+  const amount = (args: Parameters<typeof cashReserves>[0]) =>
+    cashReserves(args, start).lines.find(l => l.key === 'goals')?.amountMinor ?? 0;
+  expect(amount(unlinked)).toBe(20000);
+  expect(amount({ ...unlinked, contributions: [c(10000)] })).toBe(10000);
+  expect(amount({ ...unlinked, contributions: [c(20000)] })).toBe(0);
+  expect(amount({ ...unlinked, goals: [{ ...goal, savingsPlan: { ...goal.savingsPlan!, reserve: false } }] })).toBe(0);
   expect(reserve('2026-02-01')).toBe(20000);
 });
 it('shortens fixed plans when extra money is set aside', () => {

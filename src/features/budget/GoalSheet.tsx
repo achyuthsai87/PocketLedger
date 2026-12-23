@@ -25,7 +25,7 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
     frequency: existing?.savingsPlan?.frequency ?? 'monthly',
     fixed: existing?.savingsPlan?.fixedMinor ? toInputString(existing.savingsPlan.fixedMinor, cur0) : '',
     duration: '', unit: 'months', opening: '',
-    reserve: existing?.savingsPlan?.reserve ?? false,
+    reserve: existing?.savingsPlan?.reserve ?? true,
     priority: existing?.savingsPlan?.priority ?? 'normal',
     paused: existing?.savingsPlan?.paused ?? false,
     name: existing?.name ?? '',
@@ -207,7 +207,7 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
                 <option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option>
               </select>
             </Field>
-            <Switch label="Reserve in Safe to Spend" hint="Hold back contributions due in this spending period. Leave off if a recurring transfer already covers them." checked={f.reserve} onChange={reserve => setF(p => ({ ...p, reserve }))} />
+            <Switch label="Reserve in Safe to Spend" hint="Hold back the unpaid part of this installment now, plus any others due this period. Turn off if a recurring transfer covers them." checked={f.reserve} onChange={reserve => setF(p => ({ ...p, reserve }))} />
             {existing && <Switch label="Pause this plan" hint="Keep existing savings and stop future reserves." checked={f.paused} onChange={paused => setF(p => ({ ...p, paused }))} />}
           </>}
         </section>

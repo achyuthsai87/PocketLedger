@@ -248,7 +248,7 @@ function Goals() {
           {plan && (
             <div className="mt-3 rounded-2xl bg-chip p-3">
               <p className="text-[15px] font-semibold">{frequencies[plan.frequency]} · {fmt.money(plan.nextAmount, c)} by {fmt.date(plan.next, 'short')}</p>
-              <p className="muted mt-1 text-sm">{fmt.money(plan.remaining, c)} left · {plan.days} days to go{p.goal.savingsPlan?.reserve ? ' · Reserved through payday' : ''}</p>
+              <p className="muted mt-1 text-sm">{fmt.money(plan.remaining, c)} left · {plan.days} days to go{!p.goal.savingsPlan?.reserve ? ' · Safe to Spend off' : c !== L.base ? ' · Outside home currency' : ' · Safe to Spend on'}</p>
             </div>
           )}
           {!plan && p.perMonthMinor !== null && p.goal.targetDate && !p.reached && (
