@@ -73,7 +73,7 @@ export function priorities(i: PriorityInput): Priority[] {
   for (const g of i.goals) {
     if (g.reached || g.overdue || g.perMonthMinor === null || g.goal.isArchived || g.goal.currencyCode !== i.currency) continue;
     const done = i.contributedThisMonth.get(g.goal.id) ?? 0;
-    if (done < g.perMonthMinor) out.push({ id: `goal-${g.goal.id}`, kind: 'goal_behind', urgency: 30, amountMinor: g.perMonthMinor - done, title: `${g.goal.name} needs ${m(g.perMonthMinor - done)} more this month`, detail: `To finish by ${g.goal.targetDate} you’d set aside about ${m(g.perMonthMinor)} a month (estimate).`, href: '/budget' });
+    if (done < g.perMonthMinor) out.push({ id: `goal-${g.goal.id}`, kind: 'goal_behind', urgency: 30, amountMinor: g.perMonthMinor - done, title: `${g.goal.name} needs ${m(g.perMonthMinor - done)} more this month`, detail: `Your plan calls for ${m(g.perMonthMinor)} this month toward your ${g.goal.targetDate} goal.`, href: '/budget' });
   }
 
   for (const s of i.insights) {

@@ -46,7 +46,7 @@ export function checkPlanIntegrity(p: PlanData, ledger: { accounts: readonly Acc
 
   const goals = new Map(p.goals.map((g) => [g.id, g]));
   for (const g of p.goals) {
-    for (const m of Object.values(validateGoal({ name: g.name, targetMinor: g.targetMinor, currencyCode: g.currencyCode, targetDate: g.targetDate ?? null, description: g.description ?? null, accountId: g.accountId ?? null }, ledger.accounts))) say(`goal ${g.id}: ${m}`);
+    for (const m of Object.values(validateGoal({ savingsPlan: g.savingsPlan, name: g.name, targetMinor: g.targetMinor, currencyCode: g.currencyCode, targetDate: g.targetDate ?? null, description: g.description ?? null, accountId: g.accountId ?? null }, ledger.accounts))) say(`goal ${g.id}: ${m}`);
   }
   const entryIds = ledger.entries ? new Set(ledger.entries.map((e) => e.id)) : null;
   const saved = new Map<string, number>();

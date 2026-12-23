@@ -76,7 +76,9 @@ export async function saveGoal(db: PocketLedgerDB, input: GoalInput, id?: string
     }
     if (Object.keys(errors).length) fail(errors);
     const now = nowISO();
+    const openingId = !existing && input.opening ? newId() : undefined;
     const g: Goal = {
+      ...(input.savingsPlan ? { savingsPlan: { ...input.savingsPlan, ...(openingId ? { openingId } : {}) } } : {}),
       id: existing?.id ?? newId(),
       ...(existing?.isSample === true ? { isSample: true } : {}),
       name: input.name.trim(),
@@ -90,6 +92,9 @@ export async function saveGoal(db: PocketLedgerDB, input: GoalInput, id?: string
       updatedAt: now,
     };
     await db.goals.put(g);
+    if (openingId && input.opening) {
+      await db.goalContributions.add({ id: openingId, goalId: g.id, ...input.opening, note: 'Already saved', createdAt: now });
+    }
     return g.id;
   });
 }

@@ -1,3 +1,4 @@
+import { goalSchedule, validPlan } from './goalSchedule';
 import { diffDays, isISODate, parts, type ISODate } from './dates';
 import { isMinor, isSupportedCurrency } from './money';
 import { ACCOUNT_TYPES, type Account, type Goal, type GoalContribution } from './types';
@@ -44,10 +45,11 @@ export function goalProgress(goal: Goal, contributions: readonly GoalContributio
   const savedMinor = goalSaved(goal.id, contributions, today);
   const remainingMinor = Math.max(goal.targetMinor - savedMinor, 0);
   const reached = savedMinor >= goal.targetMinor;
-  const target = goal.targetDate ?? null;
+  const plan = goalSchedule(goal, contributions, today);
+  const target = plan?.target ?? goal.targetDate ?? null;
   const overdue = !!target && !reached && target < today;
   let perMonthMinor: number | null = null;
-  if (target && !reached && !overdue) perMonthMinor = Math.ceil(remainingMinor / monthsUntil(today, target));
+  if (target && !reached && !overdue && !goal.savingsPlan?.paused) perMonthMinor = Math.ceil(remainingMinor / monthsUntil(today, target));
   return {
     goal, savedMinor, remainingMinor, reached, overdue,
     ratio: goal.targetMinor > 0 ? Math.max(savedMinor, 0) / goal.targetMinor : 0,
@@ -72,6 +74,8 @@ export function allocatedByAccount(goals: readonly Goal[], contributions: readon
 /* ------------------------------------------------------------------ */
 
 export interface GoalInput {
+  savingsPlan?: Goal['savingsPlan'];
+  opening?: { date: ISODate; amountMinor: number };
   name: string;
   targetMinor: number;
   currencyCode: string;
@@ -87,6 +91,8 @@ export function validateGoal(g: GoalInput, accounts: readonly Account[]): Record
   else if (name.length > 60) e.name = 'Keep the name under 60 characters.';
   if (!isMinor(g.targetMinor) || g.targetMinor <= 0) e.targetMinor = 'Enter a target above zero.';
   if (!isSupportedCurrency(g.currencyCode)) e.currencyCode = 'Choose a supported currency.';
+  if (g.savingsPlan !== undefined && (!g.savingsPlan || !validPlan(g.savingsPlan))) e.targetDate = 'Check your savings plan.';
+  if (g.opening && (!isISODate(g.opening.date) || !isMinor(g.opening.amountMinor) || g.opening.amountMinor <= 0 || g.opening.amountMinor > g.targetMinor)) e.opening = 'Enter savings between zero and the target.';
   if (g.targetDate && !isISODate(g.targetDate)) e.targetDate = 'Choose a valid date.';
   if (g.description && g.description.trim().length > 300) e.description = 'Keep the description under 300 characters.';
   if (g.accountId) {

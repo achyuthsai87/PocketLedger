@@ -6,6 +6,8 @@ import { Field, ProgressBar, Sheet, Switch } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { getDb } from '@/data/db';
 import { addContribution, deleteContribution, deleteGoal, saveGoal, setGoalArchived } from '@/data/plans';
+import { addDays, addMonths, diffDays, isISODate } from '@/domain/dates';
+import { advance, frequencies, goalSchedule, projection, slots, type Frequency, type SavingsPlan } from '@/domain/goalSchedule';
 import { goalProgress } from '@/domain/goals';
 import { parseMoneyInput, parseMoneyMessage, SUPPORTED_CURRENCIES, toInputString } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
@@ -19,6 +21,13 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
   const existing = id ? L.plans.goals.find((g) => g.id === id) : undefined;
   const cur0 = existing?.currencyCode ?? L.base;
   const [f, setF] = useState({
+    mode: existing?.savingsPlan?.fixedMinor ? 'amount' : 'date',
+    frequency: existing?.savingsPlan?.frequency ?? 'monthly',
+    fixed: existing?.savingsPlan?.fixedMinor ? toInputString(existing.savingsPlan.fixedMinor, cur0) : '',
+    duration: '', unit: 'months', opening: '',
+    reserve: existing?.savingsPlan?.reserve ?? false,
+    priority: existing?.savingsPlan?.priority ?? 'normal',
+    paused: existing?.savingsPlan?.paused ?? false,
     name: existing?.name ?? '',
     target: existing ? toInputString(existing.targetMinor, cur0) : '',
     currency: cur0,
@@ -41,6 +50,40 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
   const progress = existing ? goalProgress(existing, L.plans.contributions, L.today) : null;
   const contributions = existing ? L.plans.contributions.filter((c) => c.goalId === existing.id).sort((a, b) => (a.date < b.date ? 1 : -1)) : [];
 
+  const money = (value: string) => {
+    const parsed = parseMoneyInput(value, f.currency, L.settings.locale);
+    return parsed.ok ? parsed.minor : 0;
+  };
+  const opening = existing ? progress?.savedMinor ?? 0 : money(f.opening);
+  const target = money(f.target);
+  const remaining = Math.max(0, target - opening);
+  const fixed = money(f.fixed);
+  const duration = Number(f.duration);
+  const interval = Number.isInteger(duration) && duration > 0 && duration <= 365000 ? duration : 0;
+  const until = !interval ? '' : f.unit === 'days' || f.unit === 'weeks'
+    ? addDays(L.today, interval * (f.unit === 'days' ? 1 : 7))
+    : addMonths(L.today, interval * (f.unit === 'years' ? 12 : 1));
+  const end = f.mode === 'amount' ? projection(L.today, f.frequency, remaining, fixed) ?? ''
+    : f.mode === 'duration' ? until : f.targetDate;
+  const prior = existing?.savingsPlan;
+  const keepStart = prior && prior.frequency === f.frequency && (f.mode === 'amount'
+    ? prior.fixedMinor === fixed : f.mode === 'date' && existing?.targetDate === end);
+  const plan: SavingsPlan = {
+    start: keepStart ? prior.start : L.today, frequency: f.frequency,
+    reserve: f.reserve, priority: f.priority, paused: f.paused,
+    ...(existing?.savingsPlan?.openingId ? { openingId: existing.savingsPlan.openingId } : {}),
+    ...(f.mode === 'amount' ? { fixedMinor: fixed } : {}),
+  };
+  const validEnd = isISODate(end) && end >= L.today;
+  const preview = existing && validEnd && target > 0 && (f.mode !== 'amount' || fixed > 0)
+    ? goalSchedule({ ...existing, targetMinor: target, targetDate: end, savingsPlan: { ...plan, paused: false } }, contributions, L.today) : null;
+  const finish = preview?.target ?? end;
+  const showPlan = validEnd && remaining > 0 && opening >= 0;
+  const opportunities = (frequency: Frequency) => Math.max(1, slots(L.today, finish, frequency));
+  const count = preview?.count ?? (showPlan ? opportunities(f.frequency) : 0);
+  const next = preview?.next ?? (showPlan && slots(L.today, finish, f.frequency) > 0 ? advance(L.today, f.frequency, 1) : finish);
+  const payment = preview?.nextAmount ?? (f.mode === 'amount' ? Math.min(fixed, remaining) : Math.ceil(remaining / Math.max(1, count)));
+
   async function run(fn: () => Promise<void>, setFail = true) {
     if (lock.current) return;
     lock.current = true;
@@ -54,7 +97,16 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
   const save = () => run(async () => {
     const r = parseMoneyInput(f.target, f.currency, L.settings.locale);
     if (!r.ok) throw new ValidationError({ targetMinor: parseMoneyMessage(r.error, f.currency) });
-    await saveGoal(getDb(), { name: f.name, targetMinor: r.minor, currencyCode: f.currency, targetDate: f.targetDate || null, description: f.description, accountId: f.accountId || null }, id);
+    if (f.opening && (!parseMoneyInput(f.opening, f.currency, L.settings.locale).ok || opening < 0 || opening > target)) throw new ValidationError({ opening: 'Enter an amount between zero and your target.' });
+    if (f.mode === 'amount' && fixed <= 0) throw new ValidationError({ fixed: 'Enter a contribution above zero.' });
+    if (f.mode !== 'date' && !validEnd) throw new ValidationError({ targetDate: 'Choose a plan that ends before the year 3000.' });
+    if (f.mode === 'date' && end && end < L.today && end !== existing?.targetDate) throw new ValidationError({ targetDate: 'Choose today or a future date.' });
+    await saveGoal(getDb(), {
+      name: f.name, targetMinor: r.minor, currencyCode: f.currency, targetDate: f.mode === 'amount' ? null : end || null,
+      description: f.description, accountId: f.accountId || null,
+      ...(!existing && opening > 0 ? { opening: { amountMinor: opening, date: L.today } } : {}),
+      ...(end ? { savingsPlan: plan } : {}),
+    }, id);
     toast(existing ? 'Goal updated' : 'Goal added');
     onClose();
   });
@@ -79,7 +131,7 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
           <section aria-label="Progress" className="space-y-2">
             <p className="tnum text-2xl font-bold">{fmt.money(progress.savedMinor, cur0)} <span className="muted text-base font-normal">of {fmt.money(existing.targetMinor, cur0)}</span></p>
             <ProgressBar value={progress.ratio} tone={progress.reached ? 'good' : 'neutral'} label="Goal progress" />
-            {progress.perMonthMinor !== null && <p className="muted text-[13px]">About {fmt.money(progress.perMonthMinor, cur0)} a month to finish on time (estimate)</p>}
+            {!existing.savingsPlan && progress.perMonthMinor !== null && <p className="muted text-[13px]">About {fmt.money(progress.perMonthMinor, cur0)} a month to finish on time (estimate)</p>}
           </section>
         )}
         {existing && <Contribute goalId={existing.id} {...contribution} busy={busy || contributing} />}
@@ -108,7 +160,57 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
             </select>
           </Field>
         )}
-        <Field label="Target date (optional)" htmlFor="g-date" error={errors.targetDate}><input id="g-date" type="date" className="input" value={f.targetDate} onChange={(e) => set('targetDate', e.target.value)} /></Field>
+        {!existing && <MoneyField label="Already saved (optional)" value={f.opening} onChange={v => set('opening', v)} currency={f.currency} error={errors.opening} />}
+        <section className="space-y-3 rounded-2xl bg-chip p-3" aria-label="Savings calculator">
+          <h3 className="text-[17px] font-semibold">Savings plan</h3>
+          <Field label="Plan by" htmlFor="g-mode">
+            <select className="input" id="g-mode" value={f.mode} onChange={e => set('mode', e.target.value)}>
+              <option value="date">Target date</option><option value="duration">Time to save</option><option value="amount">Amount I can save</option>
+            </select>
+          </Field>
+          {f.mode === 'date' ? (
+            <Field label="Target date (optional)" htmlFor="g-date"><input id="g-date" type="date" className="input min-w-0" value={f.targetDate} onChange={e => set('targetDate', e.target.value)} /></Field>
+          ) : f.mode === 'duration' ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Duration" htmlFor="g-length"><input className="input" id="g-length" inputMode="numeric" placeholder="12" value={f.duration} onChange={e => set('duration', e.target.value)} /></Field>
+              <Field label="Unit" htmlFor="g-unit"><select className="input" id="g-unit" value={f.unit} onChange={e => set('unit', e.target.value)}>
+                {['Days', 'Weeks', 'Months', 'Years'].map(u => <option key={u} value={u.toLowerCase()}>{u}</option>)}
+              </select></Field>
+            </div>
+          ) : <MoneyField label="Amount per contribution" value={f.fixed} onChange={v => set('fixed', v)} currency={f.currency} error={errors.fixed} />}
+          {errors.targetDate && <p role="alert" className="text-bad text-sm">{errors.targetDate}</p>}
+          <Field label="How often" htmlFor="g-frequency">
+            <select className="input" id="g-frequency" value={f.frequency} onChange={e => set('frequency', e.target.value)}>
+              {Object.entries(frequencies).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </Field>
+          {showPlan ? (
+            <div className="card space-y-2" aria-live="polite">
+              <p className="muted text-sm">{f.paused ? 'Paused · ' : ''}{frequencies[f.frequency]} · next by {fmt.date(next)}</p>
+              <p className="tnum break-words text-2xl font-bold text-accent">{fmt.money(payment, f.currency)}</p>
+              <p className="text-sm">{fmt.money(remaining, f.currency)} left · {count} {count === 1 ? 'period' : 'periods'} · {diffDays(L.today, finish)} days left</p>
+              <p className="text-sm">{f.mode === 'amount' ? 'Estimated finish' : 'Target'} · {fmt.date(finish)}</p>
+              <details>
+                <summary className="py-3 text-sm font-semibold text-accent">Compare savings schedules</summary>
+                <p className="muted text-[13px]">Starting today, with the same finish date. The final payment adjusts for rounding.</p>
+                {(Object.keys(frequencies) as Frequency[]).map(key => (
+                  <div key={key} className="flex flex-wrap justify-between gap-1 py-2 text-[15px]">
+                    <span>{frequencies[key]}</span><strong className="tnum">{fmt.money(Math.ceil(remaining / opportunities(key)), f.currency)}</strong>
+                  </div>
+                ))}
+              </details>
+            </div>
+          ) : <p className="muted text-sm">{target > 0 && remaining === 0 ? 'Target reached' : 'Add a target and a time frame or contribution to calculate your plan.'}</p>}
+          {showPlan && <>
+            <Field label="Priority" htmlFor="g-priority">
+              <select id="g-priority" className="input" value={f.priority} onChange={e => set('priority', e.target.value)}>
+                <option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option>
+              </select>
+            </Field>
+            <Switch label="Reserve in Safe to Spend" hint="Hold back contributions due in this spending period. Leave off if a recurring transfer already covers them." checked={f.reserve} onChange={reserve => setF(p => ({ ...p, reserve }))} />
+            {existing && <Switch label="Pause this plan" hint="Keep existing savings and stop future reserves." checked={f.paused} onChange={paused => setF(p => ({ ...p, paused }))} />}
+          </>}
+        </section>
         <Field label="Kept in (optional)" htmlFor="g-acc" error={errors.accountId} hint="Pick the account that holds this money. It lets you move real money when you set some aside.">
           <select id="g-acc" className="input" value={f.accountId} onChange={(e) => set('accountId', e.target.value)}>
             <option value="">No account</option>

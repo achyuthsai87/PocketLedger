@@ -1,7 +1,8 @@
 import { creditLimitOn } from './debt';
 import { throughToday } from './analytics';
 import { lastMonths, periodContaining, type ISODate, type PeriodPrefs } from './dates';
-import { goalProgress, goalSaved } from './goals';
+import { goalSchedule } from './goalSchedule';
+import { goalProgress, goalSaved, monthsUntil } from './goals';
 import { balancesByAccount } from './ledger';
 import { categoryTotals, periodSummary } from './reports';
 import { safeToSpend, type SafeToSpendInput } from './safeToSpend';
@@ -110,14 +111,19 @@ export function sinkingFunds(goals: readonly Goal[], contributions: readonly Goa
   const month = periodContaining('month', today, prefs);
   const funds: SinkingFund[] = [];
   for (const g of goals) {
-    if (g.isArchived || g.currencyCode !== currency || !g.targetDate) continue;
+    if (g.isArchived || g.currencyCode !== currency || g.savingsPlan?.paused) continue;
+    const plan = goalSchedule(g, contributions, today);
+    const targetDate = plan?.target ?? g.targetDate;
+    if (!targetDate) continue;
     const p = goalProgress(g, contributions, today);
     if (p.reached || p.overdue || p.perMonthMinor === null) continue;
     let thisMonth = 0;
-    for (const c of contributions) if (c.goalId === g.id && c.date >= month.start && c.date <= month.end) thisMonth += c.amountMinor;
+    for (const c of contributions) if (c.goalId === g.id && c.date >= month.start && c.date <= today && c.id !== g.savingsPlan?.openingId) thisMonth += c.amountMinor;
+    const share = Math.ceil((p.remainingMinor + Math.max(0, thisMonth)) / monthsUntil(today, targetDate));
+    const still = plan ? plan.dueThrough(month.end) : Math.max(0, share - Math.max(0, thisMonth));
     funds.push({
-      goal: g, savedMinor: p.savedMinor, remainingMinor: p.remainingMinor, perMonthMinor: p.perMonthMinor,
-      thisMonthMinor: thisMonth, stillThisMonthMinor: Math.max(Math.min(p.perMonthMinor - thisMonth, p.remainingMinor), 0), targetDate: g.targetDate,
+      goal: g, savedMinor: p.savedMinor, remainingMinor: p.remainingMinor, perMonthMinor: plan ? Math.max(0, thisMonth) + still : p.perMonthMinor,
+      thisMonthMinor: thisMonth, stillThisMonthMinor: still, targetDate,
     });
   }
   funds.sort((a, b) => (a.targetDate < b.targetDate ? -1 : a.targetDate > b.targetDate ? 1 : a.goal.name.localeCompare(b.goal.name)));
