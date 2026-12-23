@@ -8,8 +8,8 @@ export function savingsAlerts({ goals, contributions }: SavingsData, date: strin
   return goals.flatMap(goal => {
     const p = goal.savingsPlan;
     if (!p || p.paused || goal.isArchived || date < p.start || !validPlan(p)) return [];
-    const n = slots(p.start, date, p.frequency);
-    if (date !== goal.targetDate && (!n || advance(p.start, p.frequency, n) !== date)) return [];
+    const n = slots(p.start, date, p.frequency, p);
+    if (date !== goal.targetDate && (!n || advance(p.start, p.frequency, n, p) !== date)) return [];
     const plan = goalSchedule(goal, contributions, date);
     if (!plan || plan.next !== date || plan.nextAmount <= 0) return [];
     const money = (amount: number) => formatMoney(amount, goal.currencyCode, locale);

@@ -23,6 +23,9 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
   const [f, setF] = useState({
     mode: existing?.savingsPlan?.fixedMinor ? 'amount' : 'date',
     frequency: existing?.savingsPlan?.frequency ?? 'monthly',
+    weekday: String(existing?.savingsPlan?.weekday ?? ''),
+    monthDay: String(existing?.savingsPlan?.monthDay ?? ''),
+    firstMonth: String(existing?.savingsPlan?.firstMonth ?? ''),
     fixed: existing?.savingsPlan?.fixedMinor ? toInputString(existing.savingsPlan.fixedMinor, cur0) : '',
     duration: '', unit: 'months', opening: '',
     reserve: existing?.savingsPlan?.reserve ?? true,
@@ -63,25 +66,36 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
   const until = !interval ? '' : f.unit === 'days' || f.unit === 'weeks'
     ? addDays(L.today, interval * (f.unit === 'days' ? 1 : 7))
     : addMonths(L.today, interval * (f.unit === 'years' ? 12 : 1));
-  const end = f.mode === 'amount' ? projection(L.today, f.frequency, remaining, fixed) ?? ''
+  const weekly = f.frequency === 'weekly' || f.frequency === 'biweekly';
+  const monthly = f.frequency === 'monthly' || f.frequency === 'quarterly';
+  const calendar = {
+    ...(weekly && f.weekday ? { weekday: Number(f.weekday) } : {}),
+    ...(monthly && f.monthDay ? { monthDay: Number(f.monthDay) } : {}),
+    ...(f.frequency === 'quarterly' && f.firstMonth ? { firstMonth: Number(f.firstMonth) } : {}),
+  };
+  const end = f.mode === 'amount' ? projection(L.today, f.frequency, remaining, fixed, calendar) ?? ''
     : f.mode === 'duration' ? until : f.targetDate;
   const prior = existing?.savingsPlan;
-  const keepStart = prior && prior.frequency === f.frequency && (f.mode === 'amount'
+  const keepStart = prior && prior.frequency === f.frequency &&
+    prior.weekday === calendar.weekday && prior.monthDay === calendar.monthDay &&
+    prior.firstMonth === calendar.firstMonth && (f.mode === 'amount'
     ? prior.fixedMinor === fixed : f.mode === 'date' && existing?.targetDate === end);
   const plan: SavingsPlan = {
-    start: keepStart ? prior.start : L.today, frequency: f.frequency,
+    ...calendar, start: keepStart ? prior.start : L.today, frequency: f.frequency,
     reserve: f.reserve, priority: f.priority, paused: f.paused,
     ...(existing?.savingsPlan?.openingId ? { openingId: existing.savingsPlan.openingId } : {}),
     ...(f.mode === 'amount' ? { fixedMinor: fixed } : {}),
   };
-  const validEnd = isISODate(end) && end >= L.today;
+  const firstDue = advance(plan.start, f.frequency, 1, calendar);
+  const tooSoon = Object.keys(calendar).length > 0 && f.mode !== 'amount' && isISODate(end) && end < firstDue;
+  const validEnd = !tooSoon && isISODate(end) && end >= L.today;
   const preview = existing && validEnd && target > 0 && (f.mode !== 'amount' || fixed > 0)
     ? goalSchedule({ ...existing, targetMinor: target, targetDate: end, savingsPlan: { ...plan, paused: false } }, contributions, L.today) : null;
   const finish = preview?.target ?? end;
   const showPlan = validEnd && remaining > 0 && opening >= 0;
-  const opportunities = (frequency: Frequency) => Math.max(1, slots(L.today, finish, frequency));
+  const opportunities = (frequency: Frequency) => Math.max(1, slots(L.today, finish, frequency, frequency === f.frequency ? calendar : {}));
   const count = preview?.count ?? (showPlan ? opportunities(f.frequency) : 0);
-  const next = preview?.next ?? (showPlan && slots(L.today, finish, f.frequency) > 0 ? advance(L.today, f.frequency, 1) : finish);
+  const next = preview?.next ?? (showPlan && firstDue <= finish ? firstDue : finish);
   const payment = preview?.nextAmount ?? (f.mode === 'amount' ? Math.min(fixed, remaining) : Math.ceil(remaining / Math.max(1, count)));
 
   async function run(fn: () => Promise<void>, setFail = true) {
@@ -99,6 +113,8 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
     if (!r.ok) throw new ValidationError({ targetMinor: parseMoneyMessage(r.error, f.currency) });
     if (f.opening && (!parseMoneyInput(f.opening, f.currency, L.settings.locale).ok || opening < 0 || opening > target)) throw new ValidationError({ opening: 'Enter an amount between zero and your target.' });
     if (f.mode === 'amount' && fixed <= 0) throw new ValidationError({ fixed: 'Enter a contribution above zero.' });
+    if (!end && f.mode === 'date' && Object.keys(calendar).length) throw new ValidationError({ targetDate: 'Add a target date or choose a duration or contribution amount to schedule savings.' });
+    if (tooSoon) throw new ValidationError({ targetDate: 'Choose a deadline on or after ' + fmt.date(firstDue) + '.' });
     if (f.mode !== 'date' && !validEnd) throw new ValidationError({ targetDate: 'Choose a plan that ends before the year 3000.' });
     if (f.mode === 'date' && end && end < L.today && end !== existing?.targetDate) throw new ValidationError({ targetDate: 'Choose today or a future date.' });
     await saveGoal(getDb(), {
@@ -184,6 +200,28 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
               {Object.entries(frequencies).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </Field>
+          {weekly && <Field label="Day of the week" htmlFor="g-weekday" hint="The first contribution falls on the next occurrence of this weekday.">
+            <select className="input" id="g-weekday" value={f.weekday} onChange={e => set('weekday', e.target.value)}>
+              <option value="">Automatic</option>
+              {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, i) =>
+                <option key={day} value={i}>{day}</option>)}
+            </select>
+          </Field>}
+          {f.frequency === 'quarterly' && <Field label="First contribution month" htmlFor="g-first-month" hint="Every three months after the first contribution.">
+            <select className="input" id="g-first-month" value={f.firstMonth} onChange={e => set('firstMonth', e.target.value)}>
+              <option value="">Automatic</option>
+              {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>
+                {new Date(2024, i, 1).toLocaleString(L.settings.locale, { month: 'long' })}
+              </option>)}
+            </select>
+          </Field>}
+          {monthly && <Field label="Day of the month" htmlFor="g-month-day" hint="Shorter months use their last day.">
+            <select className="input" id="g-month-day" value={f.monthDay} onChange={e => set('monthDay', e.target.value)}>
+              <option value="">Automatic</option>
+              {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+            </select>
+          </Field>}
+          {tooSoon && <p className="text-bad text-sm">The first contribution on {fmt.date(firstDue)} falls after your target. Choose an earlier contribution or a later target.</p>}
           {showPlan ? (
             <div className="card space-y-2" aria-live="polite">
               <p className="muted text-sm">{f.paused ? 'Paused · ' : ''}{frequencies[f.frequency]} · next by {fmt.date(next)}</p>

@@ -59,3 +59,22 @@ it('shortens fixed plans when extra money is set aside', () => {
     target: '2026-06-01', next: '2026-03-01', nextAmount: 20000,
   });
 });
+
+it('anchors selected dates without drifting after February', () => {
+  const monthly = { monthDay: 31 };
+  expect(projection('2028-02-01', 'monthly', 200, 100, monthly)).toBe('2028-03-31');
+  expect(slots('2028-02-01', '2028-03-30', 'monthly', monthly)).toBe(1);
+  const quarterly = { firstMonth: 2, monthDay: 31 };
+  expect(projection('2027-10-15', 'quarterly', 200, 100, quarterly)).toBe('2028-05-31');
+  expect(slots('2027-10-15', '2028-02-29', 'quarterly', quarterly)).toBe(1);
+  expect(projection(start, 'weekly', 200, 100, { weekday: 0 })).toBe('2026-01-11');
+  expect(projection(start, 'biweekly', 200, 100, { weekday: 5 })).toBe('2026-01-16');
+});
+
+it('uses the selected weekday for both reserves and payment dates', () => {
+  const g = { ...goal, targetDate: '2026-01-30', savingsPlan: { ...goal.savingsPlan!, frequency: 'biweekly' as const, weekday: 5 } };
+  const p = goalSchedule(g, [], start)!;
+  expect(p.next).toBe('2026-01-02');
+  expect(p.nextAmount).toBe(40000);
+  expect(p.dueThrough('2026-01-16')).toBe(80000);
+});

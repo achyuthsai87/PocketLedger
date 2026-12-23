@@ -58,3 +58,12 @@ it('rechecks saved amounts and skips paused and archived goals at delivery', asy
     await db.delete();
   }
 });
+
+it('uses the selected quarterly month and date for alerts', () => {
+  const g = goal('quarterly', '2027-10-15');
+  g.savingsPlan = { ...g.savingsPlan!, firstMonth: 2, monthDay: 31 };
+  const data = { goals: [g], contributions: [] };
+  expect(savingsAlerts(data, '2028-01-15')).toHaveLength(0);
+  expect(savingsAlerts(data, '2028-02-29')).toHaveLength(1);
+  expect(savingsAlerts(data, '2028-05-31')).toHaveLength(1);
+});

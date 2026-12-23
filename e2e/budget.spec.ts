@@ -80,6 +80,7 @@ test('plan a goal by duration and keep the preferred frequency after reload', as
   await page.getByLabel('Unit', { exact: true }).selectOption('weeks');
   await page.getByLabel('How often', { exact: true }).selectOption('biweekly');
   await expect(page.getByLabel('Savings calculator')).toContainText('$200.00');
+  await page.getByLabel('Day of the week').selectOption('5');
   await page.getByText('Compare savings schedules').click();
   await expect(page.getByLabel('Savings calculator')).toContainText('$100.00');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -97,4 +98,16 @@ test('plan a goal by duration and keep the preferred frequency after reload', as
   await expect(card).toContainText('$1,000.00 left');
   await card.click();
   await expect(page.getByLabel('How often', { exact: true })).toHaveValue('biweekly');
+  await expect(page.getByLabel('Day of the week')).toHaveValue('5');
+  await page.getByLabel('Plan by').selectOption('amount');
+  await page.getByLabel('Amount per contribution').fill('100');
+  await page.getByLabel('How often', { exact: true }).selectOption('quarterly');
+  await page.getByLabel('First contribution month').selectOption('2');
+  await page.getByLabel('Day of the month').selectOption('31');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(card).toContainText('Quarterly');
+  await page.reload();
+  await card.click();
+  await expect(page.getByLabel('First contribution month')).toHaveValue('2');
+  await expect(page.getByLabel('Day of the month')).toHaveValue('31');
 });
