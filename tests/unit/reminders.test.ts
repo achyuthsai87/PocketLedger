@@ -19,8 +19,8 @@ it('protects the five-day estimated card warning during delivery and keeps later
   expect(plan(-1).nextPayment).toBe(slot);
   expect(plan(2).refreshAfter).toBe(slot + 16 * 60_000);
   expect(plan(16).refreshAfter).toBeUndefined();
-  expect(plan(16).nextPayment).toBe(slot + 60 * 60_000);
-  expect(plan(405).nextPayment).toBe(Date.parse('2026-12-13T03:00Z')); // 3:45 PM → 8 PM
+  expect(plan(16).nextPayment).toBe(Date.parse('2026-12-17T16:00Z'));
+  expect(plan(405).nextPayment).toBe(Date.parse('2026-12-17T16:00Z')); // next milestone is the due date
 });
 
 describe('opening reminders', () => {
@@ -146,17 +146,17 @@ describe('private push schedule', () => {
     const bill = rule({ accountId: a.id, startDate: '2026-12-14' });
     const input = { state: b.state, recurring: [bill, { ...bill, id: 'another' }], today: TODAY, leadDays: 1 };
     const now = Date.parse('2026-12-12T12:00Z');
-    // 9 AM, 10 AM and 8 PM local on the warning day (13th) and the due day (14th).
+    // 9 AM local on the warning day (13th) and the due day (14th).
     const local = { 'America/Denver': (d: number, h: number) => Date.parse(`2026-12-${d}T00:00Z`) + (h + 7) * 3_600_000, 'Asia/Kolkata': (d: number, h: number) => Date.parse(`2026-12-${d}T00:00Z`) + (h - 5.5) * 3_600_000 };
     for (const zone of ['America/Denver', 'Asia/Kolkata'] as const) {
-      const dec = [13, 14].flatMap(day => [9, 10, 20].map(h => local[zone](day, h)));
+      const dec = [13, 14].map(day => local[zone](day, 9));
       const jan = dec.map(t => t + 31 * 86_400_000); // next month's bill is within the five weeks too
       expect(pushTimes(input, zone, now)).toEqual([...dec, ...jan]);
       expect(pushTimes({ ...input, recurring: [{ ...bill, handled: [{ date: '2026-12-14', outcome: 'skipped' }] }] }, zone, now)).toEqual(jan);
     }
   });
 
-  it('adds 7, 9, 9:30 and 9:50 PM checks each day and drops tonight’s once something is recorded today', async () => {
+  it('adds one 7 PM check each day and drops tonight’s once something is recorded today', async () => {
     const { pushPlan, pushTimes } = await import('@/domain/pushSchedule');
     const b = new Book();
     const a = b.account('Bank', 'checking');
@@ -164,12 +164,11 @@ describe('private push schedule', () => {
     const now = Date.parse('2026-12-12T12:00Z'); // 5 AM in Denver
     const zone = 'America/Denver';
     const input = { state: { ...b.state, entries: b.state.entries.map((e) => ({ ...e, createdAt: '2026-12-01T12:00:00Z' })) }, recurring: [bill], today: TODAY, leadDays: 1 };
-    const evening = (day: number) => Date.parse(`2026-12-${day}T04:00Z`) + 86_400_000; // 9 PM Denver = 04:00 UTC next day
     const mornings = pushTimes({ ...input, recurring: [] }, zone, now, { morning: true });
     expect(mornings).toHaveLength(35);
     expect(mornings[0]).toBe(Date.parse('2026-12-12T16:30Z'));
-    expect(pushTimes(input, zone, now, { morning: true })).toHaveLength(35 + 12);
-    const seven = evening(12) - 7_200_000;
+    expect(pushTimes(input, zone, now, { morning: true })).toHaveLength(35 + 4);
+    const seven = Date.parse('2026-12-13T02:00Z');
     const atOpen = (offset: number) => pushPlan(input, zone, seven + offset, { nightly: true });
     expect(atOpen(-60_000).times).toContain(seven);
     for (const offset of [-5000, 0, 2 * 60_000, 15 * 60_000]) {
@@ -178,17 +177,14 @@ describe('private push schedule', () => {
     expect(atOpen(16 * 60_000).refreshAfter).toBeUndefined();
     expect(pushPlan(input, zone, seven, { nightly: false }).refreshAfter).toBeUndefined();
     const t = pushTimes(input, zone, now, { nightly: true });
-    expect(t).toHaveLength(12 + 140); // 3 on each of four reminder days (Dec and Jan), 4 on each of 35 evenings
-    expect(t.slice(0, 4)).toEqual([evening(12) - 7_200_000, evening(12), evening(12) + 1_800_000, evening(12) + 3_000_000]);
+    expect(t).toHaveLength(4 + 35);
+    expect(t[0]).toBe(seven);
     expect(t).toContain(Date.parse('2026-12-13T16:00Z')); // the bill's 9 AM warning stays
-    expect(pushTimes(input, zone, now)).toHaveLength(12); // off: reminders only
+    expect(pushTimes(input, zone, now)).toHaveLength(4); // off: reminders only
     // Something recorded this morning: tonight's check is dropped.
     const added = { ...input, state: { ...input.state, entries: [...input.state.entries, { ...input.state.entries[0]!, id: 'new', createdAt: '2026-12-12T13:00:00Z' }] } };
     expect(pushPlan(added, zone, seven, { nightly: true }).refreshAfter).toBeUndefined();
     expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(seven);
-    expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(evening(12));
-    expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(evening(12) + 1_800_000);
-    expect(pushTimes(added, zone, now, { nightly: true })).not.toContain(evening(12) + 3_000_000);
     expect(pushTimes(added, zone, now, { nightly: true })[0]).toBe(Date.parse('2026-12-13T16:00Z'));
   });
 });
