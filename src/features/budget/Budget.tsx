@@ -1,14 +1,15 @@
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { rememberView, useBudgetTab, useSessionState } from '@/app/sessionState';
 import { useNavigate } from 'react-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeftRight, PiggyBank, Plus, Target } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, EmptyState, IconTile, Page, ProgressBar, SectionTitle, Segmented, StatusBadge } from '@/components/ui';
 import { DailyAmount } from '@/components/DailyAmount';
 import { HeroAmount } from '@/components/HeroAmount';
 import { categoryIcon } from '@/features/transactions/EntryPickers';
-import { budgetHistory, budgetRows, budgetBillsDue, dailyBudget, budgetTotals, daysLeft, elapsedShare, projectBudget, unbudgetedSpending, type BudgetProgress, type BudgetTotals } from '@/domain/budgets';
+import { dailyBudget, daysLeft, elapsedShare, type BudgetProgress, type BudgetTotals } from '@/domain/budgets';
+import { budgetOverview } from '@/domain/budgetOverview';
 import { frequencies, goalSchedule } from '@/domain/goalSchedule';
 import { sinkingFunds } from '@/domain/planning';
 import { goalProgress, goalTotals } from '@/domain/goals';
@@ -70,18 +71,11 @@ function Budgets() {
   const navigate = useNavigate();
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const budgets = L.plans.budgets;
-  const { rows, monthlySpending } = budgetRows(budgets, L.state, L.today, L.prefs);
-  const context = { state: L.state, recurring: L.recurring };
-  const due = new Map(rows.map(p => [p.budget.id, budgetBillsDue(p, context)]));
+  const { rows, active, warning, due, projections, needs, fine, monthRows, totals, unbudgeted, history } = useMemo(
+    () => budgetOverview(budgets, { state: L.state, recurring: L.recurring }, L.today, L.prefs, L.base),
+    [budgets, L.state, L.recurring, L.today, L.prefs, L.base],
+  );
   const name = (p: BudgetProgress) => (p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.name ?? 'Category' : 'All spending');
-  const projections = new Map(rows.map((p) => [p.budget.id, projectBudget(p, L.today, context, due.get(p.budget.id))]));
-  const active = (p: BudgetProgress) => p.period.start <= L.today && L.today <= p.period.end;
-  const warning = (p: BudgetProgress) => projections.get(p.budget.id)?.willExceed || (due.get(p.budget.id) ?? 0) > p.remainingMinor;
-  const needs = rows.filter((p) => active(p) && (p.status !== 'ok' || warning(p)));
-  const fine = rows.filter((p) => active(p) && !needs.includes(p));
-  const totals = budgetTotals(rows, L.base, L.today, due);
-  const monthRows = rows.filter((p) => p.budget.period === 'monthly' && p.budget.currencyCode === L.base);
-  const unbudgeted = monthRows[0] ? unbudgetedSpending(monthlySpending.get(L.base) ?? new Map(), budgets, L.base) : null;
   const seePurchases = ({ budget, period }: BudgetProgress) => {
     const categoryId = budget.categoryId ?? '';
     for (const key of ['accountId', 'q', 'min', 'max']) rememberView('activity.' + key, '');
@@ -114,7 +108,8 @@ function Budgets() {
     const Icon = categoryIcon(p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.iconKey : 'receipt');
     const over = p.remainingMinor < 0;
     return (
-      <button type="button" className="w-full text-left" onClick={() => setEditing(p.budget.id)} aria-label={`Edit budget: ${name(p)}`}>
+      <button type="button" className="w-full text-left" onClick={() => setEditing(p.budget.id)} aria-label={`Edit budget: ${name(p)}`}
+        aria-description={`${fmt.date(p.period.start)} – ${fmt.date(p.period.end)}. ${fmt.money(p.spentMinor, c)} of ${fmt.money(p.amountMinor, c)}. ${fmt.money(Math.abs(p.remainingMinor), c)} ${over ? 'over' : 'left'}. ${label}.`}>
         <div className="flex items-center gap-3">
           <IconTile tone={tone}><Icon className="size-5" aria-hidden /></IconTile>
           <span className="min-w-0 flex-1">
@@ -180,7 +175,7 @@ function Budgets() {
             </section>
           )}
           <div className="flex justify-center">{add}</div>
-          <History />
+          <History items={history} />
         </>
       )}
       {editing && <BudgetSheet id={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
@@ -189,11 +184,9 @@ function Budgets() {
 }
 
 /** The last few months for each monthly budget, newest first. */
-function History() {
+function History({ items }: { items: ReturnType<typeof budgetOverview>['history'] }) {
   const L = useLedger();
   const fmt = useFmt();
-  const monthly = L.plans.budgets.filter((b) => b.period === 'monthly');
-  const items = monthly.map((b) => ({ b, h: budgetHistory(b, L.state, L.today, L.prefs, 6).slice(1) })).filter((x) => x.h.length);
   if (!items.length) return null;
   return (
     <Card title="Earlier months">
@@ -230,7 +223,9 @@ function Goals() {
   const monthly = sinkingFunds(L.plans.goals, L.plans.contributions, L.base, L.today, L.prefs);
   const archived = all.filter((p) => p.goal.isArchived);
   const totals = goalTotals(all, L.base);
+  const homeCount = active.filter(p => p.goal.currencyCode === L.base).length;
   const late = active.filter((p) => p.overdue);
+  const homeLate = late.filter(p => p.goal.currencyCode === L.base).length;
   const going = active.filter((p) => !p.overdue && !p.reached);
   const reached = active.filter((p) => p.reached);
   const add = (
@@ -243,7 +238,8 @@ function Goals() {
     const account = p.goal.accountId ? L.accountsById.get(p.goal.accountId)?.name : undefined;
     return (
       <li key={p.goal.id} className="card">
-        <button type="button" className="w-full text-left" onClick={() => setOpen(p.goal.id)} aria-label={`Open goal: ${p.goal.name}`}>
+        <button type="button" className="w-full text-left" onClick={() => setOpen(p.goal.id)} aria-label={`Open goal: ${p.goal.name}`}
+          aria-description={`${fmt.money(p.savedMinor, c)} of ${fmt.money(p.goal.targetMinor, c)} saved. ${deadline ? fmt.date(deadline) : 'No deadline'}.`}>
           <div className="flex items-center gap-3">
             <IconTile tone={p.reached ? 'good' : p.overdue ? 'bad' : 'accent'}><Target className="size-5" aria-hidden /></IconTile>
             <span className="min-w-0 flex-1">
@@ -293,10 +289,10 @@ function Goals() {
               <div className="relative z-[1]">
                 <div className="flex items-start justify-between gap-3">
                   <p id="goals-hero" className="text-[13px] font-semibold text-hero-muted">Saved for goals</p>
-                  {late.length > 0 && <span className="hero-chip warn">{late.length} past date</span>}
+                  {homeLate > 0 && <span className="hero-chip warn">{homeLate} past date</span>}
                 </div>
                 <HeroAmount text={fmt.money(totals.savedMinor, L.base)} currency={L.base} />
-                <p className="mt-2 text-[15px] text-hero-muted">Across {active.length} {active.length === 1 ? 'goal' : 'goals'}, {fmt.money(totals.targetMinor, L.base)} targeted in all.</p>
+                <p className="mt-2 text-[15px] text-hero-muted">Across {homeCount} {L.base} {homeCount === 1 ? 'goal' : 'goals'}, {fmt.money(totals.targetMinor, L.base)} targeted in all.</p>
                 {totals.parts.length > 0 && (
                   <>
                     <div className="mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-[var(--hero-track)]" aria-hidden>

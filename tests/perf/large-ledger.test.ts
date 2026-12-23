@@ -1,3 +1,5 @@
+import { budgetOverview } from '@/domain/budgetOverview';
+import type { Budget } from '@/domain/types';
 import { expect, it } from 'vitest';
 import { Book } from '../helpers';
 import { balancesByAccount, totalsByCurrency } from '@/domain/ledger';
@@ -104,3 +106,22 @@ it('every screen’s calculation stays under 250 ms on five years of realistic a
   limit('insights', () => spendingInsights(s, [], today, 'USD', DEFAULT_PERIOD_PREFS));
   limit('check books', () => checkBooks(s));
 }, 120_000);
+
+it('reuses six months of ledger scans across all budget cards and projections', () => {
+  const state = make(20_000);
+  const budgets: Budget[] = state.categories.filter(c => c.type === 'expense').map(c => ({
+    id: c.id, categoryId: c.id, currencyCode: 'USD', period: 'monthly',
+    amounts: [{ amountMinor: 100_000, effectiveFrom: '2024-01-01' }],
+    createdAt: TODAY, updatedAt: TODAY,
+  }));
+  expect(budgets.length).toBeGreaterThan(6);
+  let scans = 0;
+  const measured = { ...state, get postings() { scans++; return state.postings; } };
+  time('full budget overview', () => {
+    const result = budgetOverview(budgets, { state: measured, recurring: [] }, TODAY, DEFAULT_PERIOD_PREFS, 'USD');
+    expect(result.history).toHaveLength(budgets.length);
+    expect(result.history.every(item => item.h.length === 5)).toBe(true);
+    expect(result.totals?.spentMinor).toBe(periodSummary(state, periodContaining('month', TODAY), 'USD').spending);
+  });
+  expect(scans).toBeLessThanOrEqual(7); // six periods and one forecast index
+}, 60_000);

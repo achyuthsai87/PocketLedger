@@ -250,6 +250,25 @@ describe('two devices', () => {
     return { script, a, b, ...ids };
   }
 
+  it('keeps concurrent budget edits until resolution and preserves the prior monthly limit', async () => {
+    const { a, b } = await pair();
+    const original = (await a.db.budgets.toArray())[0]!;
+    const opts = { id: original.id, today: '2027-01-10', prefs: { weekStartsOn: 0, monthStartDay: 1 } };
+    await plans.saveBudget(a.db, { ...original, amountMinor: 45_000 }, opts);
+    await plans.saveBudget(b.db, { ...original, amountMinor: 50_000 }, opts);
+    await a.sync();
+    expect((await b.sync()).conflicts).toBe(1);
+    expect((await b.db.budgets.get(original.id))?.amounts.at(-1)?.amountMinor).toBe(50_000);
+    const conflict = (await b.db.syncConflicts.toArray())[0]!;
+    await keepLocalVersion(b.db, conflict.key, b.f);
+    await a.sync();
+    expect((await a.db.budgets.get(original.id))?.amounts).toEqual([
+      { effectiveFrom: '2026-12-01', amountMinor: 40_000 },
+      { effectiveFrom: '2027-01-01', amountMinor: 50_000 },
+    ]);
+    expect(await dump(a.db)).toEqual(await dump(b.db));
+  });
+
   it('changes flow both ways and the books stay identical and balanced', async () => {
     const { a, b, chk, card } = await pair();
     const x = await repo.addEntry(a.db, { type: 'expense', accountId: card, amountMinor: 2_500, date: '2026-12-14', categoryId: 'sys-dining' });

@@ -1,5 +1,5 @@
 import { addDays, customPeriod, diffDays, lastMonths, periodContaining, shiftPeriod, type ISODate, type PeriodPrefs } from './dates';
-import { budgetHistory, spendingByCategory } from './budgets';
+import { spendingLookup, budgetHistory, spendingByCategory } from './budgets';
 import { expenseCharges } from './purchases';
 import type { Budget, LedgerState } from './types';
 
@@ -114,10 +114,11 @@ export function spendingInsights(
     for (const g of groups.values()) if (g.n >= 5) insights.push({ kind: 'small_repeats', currency, merchant: g.name, count: g.n, currentMinor: g.total });
   }
 
+  const lookup = spendingLookup(state);
   // Monthly category budgets over their limit three complete months running.
   for (const b of budgets) {
     if (b.period !== 'monthly' || b.currencyCode !== currency || !b.categoryId) continue;
-    const past = budgetHistory(b, state, today, prefs, 4).slice(1);
+    const past = budgetHistory(b, state, today, prefs, 4, lookup).slice(1);
     if (past.length === 3 && past.every((p) => p.status === 'over')) insights.push({ kind: 'over_budget_streak', currency, categoryId: b.categoryId, currentMinor: past[0]!.spentMinor, previousMinor: past[0]!.amountMinor, months: 3 });
   }
 

@@ -33,10 +33,15 @@ export function checkPlanIntegrity(p: PlanData, ledger: { accounts: readonly Acc
 
   for (const b of p.budgets) {
     if (!Array.isArray(b.amounts) || !b.amounts.length) { say(`budget ${b.id}: no amount`); continue; }
+    const dates = new Set<string>();
     for (const a of b.amounts) {
+      if (!a) { say(`budget ${b.id}: missing amount record`); continue; }
+      if (dates.has(a.effectiveFrom)) say(`budget ${b.id}: duplicate effective date`);
+      dates.add(a.effectiveFrom);
       if (!isISODate(a.effectiveFrom) || !isMinor(a.amountMinor) || a.amountMinor <= 0) say(`budget ${b.id}: an amount is invalid`);
     }
-    const latest = b.amounts[b.amounts.length - 1] as { amountMinor: number };
+    const latest = b.amounts.at(-1);
+    if (!latest) continue;
     const errors = validateBudget(
       { categoryId: b.categoryId ?? null, currencyCode: b.currencyCode, period: b.period, amountMinor: latest.amountMinor, startDate: b.startDate ?? null, endDate: b.endDate ?? null, notes: b.notes ?? null },
       { categories: ledger.categories, budgets: p.budgets }, b.id,

@@ -34,6 +34,31 @@ export function occurrencesThrough(rule: Pick<RecurringRule, 'startDate' | 'freq
   return out;
 }
 
+// The cycle containing a date may be due later in the same calendar month.
+function cycleAt(rule: Pick<RecurringRule, 'startDate' | 'frequency'>, start: ISODate): number {
+  const a = parts(rule.startDate), b = parts(start);
+  const months = (b.y - a.y) * 12 + b.m - a.m;
+  const f = rule.frequency;
+  const cycles = f === 'weekly' || f === 'biweekly'
+    ? diffDays(rule.startDate, start) / (f === 'weekly' ? 7 : 14)
+    : months / (f === 'quarterly' ? 3 : f === 'yearly' ? 12 : 1);
+  return Math.max(0, Math.floor(cycles));
+}
+
+// Jump directly to the requested window, even for rules older than 600 cycles.
+export function occurrencesBetween(rule: Pick<RecurringRule, 'startDate' | 'frequency' | 'endDate'>, start: ISODate, end: ISODate): ISODate[] {
+  const stop = rule.endDate && rule.endDate < end ? rule.endDate : end;
+  if (start > stop || rule.startDate > stop) return [];
+  const last = cycleAt(rule, stop);
+  const dates: ISODate[] = [];
+  for (let n = cycleAt(rule, start); n <= last; n++) {
+    const date = occurrenceDate(rule.startDate, rule.frequency, n);
+    if (date > stop) return dates;
+    if (date >= start) dates.push(date);
+  }
+  return dates;
+}
+
 export interface Occurrence {
   rule: RecurringRule;
   date: ISODate;
@@ -47,8 +72,14 @@ export function dueOccurrences(rules: readonly RecurringRule[], today: ISODate):
   for (const rule of rules) {
     if (rule.isPaused) continue;
     const handled = new Set(rule.handled.map((h) => h.date));
-    const open = occurrencesThrough(rule, today).filter((d) => !handled.has(d));
-    for (const date of open.slice(-MAX_OVERDUE)) out.push({ rule, date, daysUntil: diffDays(today, date) });
+    const stop = rule.endDate && rule.endDate < today ? rule.endDate : today;
+    let added = 0;
+    for (let n = cycleAt(rule, stop); n >= 0 && added < MAX_OVERDUE; n--) {
+      const date = occurrenceDate(rule.startDate, rule.frequency, n);
+      if (date > stop || handled.has(date)) continue;
+      out.push({ rule, date, daysUntil: diffDays(today, date) });
+      added++;
+    }
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.rule.name.localeCompare(b.rule.name)));
 }
@@ -60,7 +91,7 @@ export function upcomingOccurrences(rules: readonly RecurringRule[], today: ISOD
   for (const rule of rules) {
     if (rule.isPaused) continue;
     const handled = new Set(rule.handled.map((h) => h.date));
-    for (const date of occurrencesThrough(rule, horizon)) {
+    for (const date of occurrencesBetween(rule, addDays(today, 1), horizon)) {
       if (date > today && !handled.has(date)) out.push({ rule, date, daysUntil: diffDays(today, date) });
     }
   }
@@ -71,7 +102,9 @@ export function upcomingOccurrences(rules: readonly RecurringRule[], today: ISOD
 export function nextOccurrence(rule: RecurringRule, today: ISODate): ISODate | null {
   if (rule.isPaused) return null;
   const handled = new Set(rule.handled.map((h) => h.date));
-  for (let n = 0; n < 600; n++) {
+  const first = cycleAt(rule, today);
+  // At most one cycle is on/before today. Each skip consumes one handled date.
+  for (let n = first; n <= first + handled.size + 1; n++) {
     const d = occurrenceDate(rule.startDate, rule.frequency, n);
     if (rule.endDate && d > rule.endDate) return null;
     if (d > today && !handled.has(d)) return d;
