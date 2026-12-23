@@ -2,7 +2,7 @@ import { customPeriod, diffDays, isISODate, periodContaining, shiftPeriod, type 
 import { entriesById, isCounted } from './journal';
 import { isMinor, isSupportedCurrency } from './money';
 import { periodSummary } from './reports';
-import { occurrencesThrough } from './recurring';
+import { occurrencesBetween } from './recurring';
 import type { Budget, BudgetPeriod, Category, LedgerState, RecurringRule } from './types';
 
 /**
@@ -30,18 +30,33 @@ export function budgetPeriod(b: Budget, date: ISODate, prefs: PeriodPrefs): Peri
   return periodContaining('month', date, prefs);
 }
 
-// Only monthly budgets share a period for a given date and preferences.
-export function budgetRows(budgets: readonly Budget[], state: ReportState, today: ISODate, prefs: PeriodPrefs) {
-  const byCurrency = new Map<string, Map<string, number>>();
-  const rows = budgets
-    .map((b) => {
-      const period = budgetPeriod(b, today, prefs);
-      if (b.period === 'monthly' && !byCurrency.has(b.currencyCode)) byCurrency.set(b.currencyCode, spendingByCategory(state, period, b.currencyCode));
-      return budgetProgress(b, state, period, b.period === 'monthly' ? byCurrency.get(b.currencyCode) : undefined);
-    })
-    .filter((p): p is BudgetProgress => !!p)
-    .sort((a, b) => b.ratio - a.ratio);
-  return { rows, monthlySpending: byCurrency };
+// A cache belongs to one ledger snapshot. Never share it across edits or restores.
+export function spendingLookup(state: ReportState) {
+  const cache = new Map<string, Map<string, number>>();
+  return (period: Period, currency: string) => {
+    const key = [currency, period.start, period.end].join(':');
+    let amounts = cache.get(key);
+    if (!amounts) {
+      amounts = spendingByCategory(state, period, currency);
+      cache.set(key, amounts);
+    }
+    return amounts;
+  };
+}
+
+export function budgetRows(budgets: readonly Budget[], state: ReportState, today: ISODate, prefs: PeriodPrefs, lookup = spendingLookup(state)) {
+  const monthlySpending = new Map<string, Map<string, number>>();
+  const rows: BudgetProgress[] = [];
+  for (const b of budgets) {
+    const period = budgetPeriod(b, today, prefs);
+    const amounts = lookup(period, b.currencyCode);
+    const p = budgetProgress(b, state, period, amounts);
+    if (!p) continue;
+    if (b.period === 'monthly') monthlySpending.set(b.currencyCode, amounts);
+    rows.push(p);
+  }
+  rows.sort((a, b) => b.ratio - a.ratio);
+  return { rows, monthlySpending };
 }
 
 /** The amount in force for a period, or null when the budget didn't exist yet. */
@@ -61,7 +76,7 @@ export function spendingByCategory(state: Pick<LedgerState, 'categories' | 'entr
   for (const l of state.postings) {
     if (l.ledgerKind !== 'category' || l.currencyCode !== currency || !expense.has(l.ledgerId)) continue;
     const e = entries.get(l.entryId);
-    if (!e || !isCounted(e) || e.date < period.start || e.date > period.end) continue;
+    if (!e || e.kind === 'opening' || !isCounted(e) || e.date < period.start || e.date > period.end) continue;
     out.set(l.ledgerId, (out.get(l.ledgerId) ?? 0) + l.amountMinor);
   }
   return out;
@@ -88,7 +103,12 @@ export function statusFor(spentMinor: number, amountMinor: number): BudgetStatus
 
 /** Spending a budget counts in a period. Pass `byCategory` to reuse one scan for many budgets. */
 function budgetSpent(b: Budget, state: ReportState, period: Period, byCategory?: Map<string, number>): number {
-  if (b.categoryId === null) return periodSummary(state, period, b.currencyCode).spending;
+  if (b.categoryId === null) {
+    if (!byCategory) return periodSummary(state, period, b.currencyCode).spending;
+    let total = 0;
+    for (const amount of byCategory.values()) total += amount;
+    return total;
+  }
   const map = byCategory ?? spendingByCategory(state, period, b.currencyCode);
   return map.get(b.categoryId) ?? 0;
 }
@@ -106,7 +126,7 @@ export function budgetProgress(b: Budget, state: ReportState, period: Period, by
 }
 
 /** Up to `count` periods ending with the one containing `date`, newest first; periods before the budget existed are skipped. */
-export function budgetHistory(b: Budget, state: ReportState, date: ISODate, prefs: PeriodPrefs, count = 6): BudgetProgress[] {
+export function budgetHistory(b: Budget, state: ReportState, date: ISODate, prefs: PeriodPrefs, count = 6, lookup = spendingLookup(state)): BudgetProgress[] {
   if (b.period === 'custom') {
     const p = budgetProgress(b, state, budgetPeriod(b, date, prefs));
     return p ? [p] : [];
@@ -114,7 +134,8 @@ export function budgetHistory(b: Budget, state: ReportState, date: ISODate, pref
   const out: BudgetProgress[] = [];
   let period = budgetPeriod(b, date, prefs);
   for (let i = 0; i < count; i++) {
-    const p = budgetProgress(b, state, period);
+    if (budgetAmountFor(b, period) === null) break;
+    const p = budgetProgress(b, state, period, lookup(period, b.currencyCode));
     if (!p) break;
     out.push(p);
     period = shiftPeriod(period, -1, prefs);
@@ -198,7 +219,20 @@ export interface BudgetProjection {
 /** A single purchase this share of the budget (or more) is treated as a one-off, not as a pace. */
 const ONE_OFF_SHARE = 0.3;
 
+// Each split goes into its own category. Overall projections still net by entry.
+export function projectionContext(state: ReportState, recurring: readonly RecurringRule[]): ProjectionContext {
+  const byCategory = new Map<string, LedgerState['postings']>();
+  for (const line of state.postings) {
+    if (line.ledgerKind !== 'category') continue;
+    const lines = byCategory.get(line.ledgerId);
+    if (lines) lines.push(line);
+    else byCategory.set(line.ledgerId, [line]);
+  }
+  return { state, recurring, byCategory };
+}
+
 export interface ProjectionContext {
+  byCategory?: ReadonlyMap<string, LedgerState['postings']>;
   state: ReportState;
   recurring: readonly RecurringRule[];
 }
@@ -214,8 +248,8 @@ export function budgetBillsDue(p: BudgetProgress, { state, recurring }: Projecti
   for (const r of recurring) {
     if (r.isPaused || r.kind !== 'expense' || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
     const handled = new Set(r.handled.map((h) => h.date));
-    for (const d of occurrencesThrough(r, p.period.end)) {
-      if (d < p.period.start || handled.has(d)) continue;
+    for (const d of occurrencesBetween(r, p.period.start, p.period.end)) {
+      if (handled.has(d)) continue;
       billsDue += r.amountMinor;
     }
   }
@@ -254,10 +288,11 @@ export function projectBudget(p: BudgetProgress, today: ISODate, ctx: Projection
 
   const entries = entriesById(state.entries);
   const net = new Map<string, number>();
-  for (const l of state.postings) {
+  const lines = b.categoryId && ctx.byCategory ? ctx.byCategory.get(b.categoryId) ?? [] : state.postings;
+  for (const l of lines) {
     if (l.ledgerKind !== 'category' || l.currencyCode !== b.currencyCode || !expense.has(l.ledgerId) || !matches(l.ledgerId)) continue;
     const e = entries.get(l.entryId);
-    if (!e || !isCounted(e) || e.date < p.period.start || e.date > p.period.end) continue;
+    if (!e || e.kind === 'opening' || !isCounted(e) || e.date < p.period.start || e.date > p.period.end) continue;
     net.set(l.entryId, (net.get(l.entryId) ?? 0) + l.amountMinor);
   }
   let billsSoFar = 0, oneOff = 0, everyday = 0;
@@ -268,6 +303,8 @@ export function projectBudget(p: BudgetProgress, today: ISODate, ctx: Projection
     else if ((net.get(source) ?? 0) >= p.amountMinor * ONE_OFF_SHARE || (e && e.date > today)) oneOff += amount;
     else everyday += amount;
   }
+  // A net credit reduces the final total once. It is not a daily source of income.
+  oneOff += Math.min(everyday, 0);
   const bills = billsSoFar + billsDue;
   const everydaySoFar = Math.max(everyday, 0);
   if (bills + oneOff + everydaySoFar <= 0) return null;

@@ -1,3 +1,5 @@
+import { budgetOverview } from '@/domain/budgetOverview';
+import { dueOccurrences, nextOccurrence, upcomingOccurrences } from '@/domain/recurring';
 import { describe, expect, it } from 'vitest';
 import { Book, NOW } from '../helpers';
 import { safeToSpend, type SafeToSpendInput } from '@/domain/safeToSpend';
@@ -784,5 +786,47 @@ describe('budget tab financial reconciliation', () => {
     expect(projectBudget(rows[0]!, today, context)).toMatchObject({ projectedMinor: 110_000, willExceed: true });
     expect(dailyBudget(100, 101, 3)).toBe(0);
     expect(dailyBudget(100, 0, 3)).toBe(33);
+  });
+});
+
+describe('budget and Home reconciliation', () => {
+  it('warns on a committed shortfall even before there is enough history to extrapolate', () => {
+    const { b, chk } = setup();
+    const today = '2026-12-01';
+    const categoryId = 'sys-dining';
+    b.entry({ type: 'expense', accountId: chk.id, categoryId, amountMinor: 500, date: today });
+    const recurring = [rule({ accountId: chk.id, categoryId, amountMinor: 9900 })];
+    const projection = { state: b.state, recurring };
+    const overview = budgetOverview([budget(categoryId, 10_000)], projection, today, PREFS, 'USD');
+    expect(overview.totals).toMatchObject({ billsDue: 9900, perDayMinor: 0 });
+    expect(overview.needs).toHaveLength(1);
+    const home = priorities({
+      today, currency: 'USD', safe: run(b, { today, recurring }), projection,
+      budgets: [{ ...overview.needs[0]!, name: 'Dining' }], goals: [], contributedThisMonth: new Map(),
+      insights: [], leadDays: 5, money: String, categoryName: String,
+    });
+    expect(home.find(p => p.kind === 'budget_projected')?.amountMinor).toBe(400);
+  });
+
+  it('keeps weekly charges beyond cycle 600 on Budget and the recurring schedule', () => {
+    const { b, chk } = setup();
+    const r = rule({ accountId: chk.id, frequency: 'weekly', startDate: '2010-01-04', categoryId: 'sys-dining', amountMinor: 1250 });
+    const o = budgetOverview([budget(null, 10_000)], { state: b.state, recurring: [r] }, TODAY, PREFS, 'USD');
+    expect(o.totals?.billsDue).toBe(5000); // December 7, 14, 21, 28
+    expect(dueOccurrences([r], TODAY).at(-1)?.date).toBe('2026-12-07');
+    expect(nextOccurrence(r, TODAY)).toBe('2026-12-14');
+    expect(upcomingOccurrences([r], TODAY, 21).map(x => x.date)).toEqual(['2026-12-14', '2026-12-21', '2026-12-28']);
+  });
+
+  it('applies a prior-period refund once when a future bill is still due', () => {
+    const { b, chk } = setup();
+    const categoryId = 'sys-dining';
+    const purchase = b.entry({ type: 'expense', accountId: chk.id, categoryId, date: '2026-11-30', amountMinor: 3000 });
+    b.entry({ type: 'refund', accountId: chk.id, categoryId, refundOfId: purchase.id, date: '2026-12-01', amountMinor: 2000 });
+    const recurring = [rule({ accountId: chk.id, categoryId, amountMinor: 11_000 })];
+    const o = budgetOverview([budget(categoryId, 10_000)], { state: b.state, recurring }, TODAY, PREFS, 'USD');
+    expect(o.totals).toMatchObject({ spentMinor: -2000, billsDue: 11_000, remainingMinor: 12_000 });
+    expect(o.projections.get(o.rows[0]!.budget.id)?.projectedMinor).toBe(9000);
+    expect(o.needs).toHaveLength(0);
   });
 });

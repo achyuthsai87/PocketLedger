@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, StatusBadge } from '@/components/ui';
-import { budgetPeriod, budgetProgress } from '@/domain/budgets';
+import { budgetRows, projectionContext } from '@/domain/budgets';
 import { sinkingFunds } from '@/domain/planning';
 import { goalProgress } from '@/domain/goals';
 import { priorities, type PriorityKind } from '@/domain/priorities';
@@ -22,14 +22,14 @@ export function PrioritiesCard() {
   const billIds = useBillLikeIds();
   const list = useMemo(() => {
     const safe = safeToSpend(input);
-    const budgets = L.plans.budgets
-      .filter((b) => b.period === 'monthly' && b.currencyCode === L.base)
-      .map((b) => { const p = budgetProgress(b, L.state, budgetPeriod(b, L.today, L.prefs)); return p ? { ...p, name: b.categoryId ? L.categoriesById.get(b.categoryId)?.name ?? 'Category' : 'All spending' } : null; })
-      .filter((x): x is NonNullable<typeof x> => !!x);
+    const limits = L.plans.budgets.filter(b => b.period === 'monthly' && b.currencyCode === L.base);
+    const budgets = budgetRows(limits, L.state, L.today, L.prefs).rows.map(p => ({
+      ...p, name: p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.name ?? 'Category' : 'All spending',
+    }));
     const funds = sinkingFunds(L.plans.goals, L.plans.contributions, L.base, L.today, L.prefs);
     const contributedThisMonth = new Map(funds.funds.map(f => [f.goal.id, Math.max(0, f.thisMonthMinor)]));
     return priorities({
-      today: L.today, currency: L.base, safe, budgets, projection: { state: L.state, recurring: L.recurring }, contributedThisMonth, leadDays: L.settings.reminderLeadDays,
+      today: L.today, currency: L.base, safe, budgets, projection: budgets.length ? projectionContext(L.state, L.recurring) : { state: L.state, recurring: L.recurring }, contributedThisMonth, leadDays: L.settings.reminderLeadDays,
       goals: funds.funds.map(f => ({
         ...goalProgress(f.goal, L.plans.contributions, L.today), goal: { ...f.goal, targetDate: f.targetDate },
         perMonthMinor: f.stillThisMonthMinor + (contributedThisMonth.get(f.goal.id) ?? 0),

@@ -2,7 +2,7 @@ import { billMatches } from './billQuestions';
 import { linesByEntry, transferParts } from './journal';
 import { addDays, diffDays, periodContaining, type ISODate, type Period, type PeriodPrefs } from './dates';
 import { paymentListed, paymentRequired, payInFullNote, statementProgress, upcomingPayments, type UpcomingPayment } from './debt';
-import { budgetPeriod, budgetProgress, daysLeft } from './budgets';
+import { budgetPeriod, spendingLookup, budgetProgress, daysLeft } from './budgets';
 import { goalSchedule } from './goalSchedule';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
@@ -366,7 +366,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const essentialShare = (room: number) => (windowDays >= monthLeftDays ? room : Math.ceil((room * windowDays) / monthLeftDays));
   const categoryOf = (id: string | null) => state.categories.find((c) => c.id === id);
   const catName = (id: string | null) => categoryOf(id)?.name ?? 'Category';
-  const progressOf = (b: Budget) => budgetProgress(b, state, budgetPeriod(b, today, input.prefs));
+  const lookup = spendingLookup(state);
   let discretionaryBudgetMinor = 0;
   const monthly = input.budgets.filter((b) => b.period === 'monthly' && b.currencyCode === currency);
   // A custom-date budget counts while it is running, and only the share of what is left that falls in this month.
@@ -375,9 +375,10 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const overall = monthly.filter((b) => !b.categoryId);
   const overallCustom = custom.filter((b) => !b.categoryId);
   const roomFor = (b: Budget): number => {
-    const p = progressOf(b);
+    const period = budgetPeriod(b, today, input.prefs);
+    const p = budgetProgress(b, state, period, lookup(period, currency));
     if (!p) return 0;
-    const { start, end } = budgetPeriod(b, today, input.prefs);
+    const { start, end } = period;
     const alreadyReserved = reservedExpenses
       .filter(x => (!b.categoryId || x.categoryId === b.categoryId) && x.date >= start && x.date <= end)
       .reduce((total, x) => total + x.amountMinor, 0);

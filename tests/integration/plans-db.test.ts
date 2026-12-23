@@ -6,7 +6,7 @@ import * as plans from '@/data/plans';
 import { canonicalJSON, createBackup, readBackup, restoreBackup, type BackupFile } from '@/data/backup';
 import { defaultCategories } from '@/domain/categories';
 import { periodContaining, type PeriodPrefs } from '@/domain/dates';
-import { budgetAmountFor } from '@/domain/budgets';
+import { budgetAmountFor, budgetHistory } from '@/domain/budgets';
 import { goalSaved } from '@/domain/goals';
 import { checkBooks, linesByEntry } from '@/domain/journal';
 import { balancesByAccount, totalsByCurrency } from '@/domain/ledger';
@@ -210,4 +210,23 @@ describe('backups carry budgets, goals and saved filters', () => {
     expect(await readBackup(JSON.stringify(file))).toMatchObject({ ok: false, errors: [expect.stringMatching(/its goal is missing/)] });
     expect(await db.goalContributions.toArray()).toEqual(before);
   });
+});
+
+it('preserves spending and historical limits on restore and rejects conflicting limits before import', async () => {
+  const { db, chk } = await seeded();
+  const input = { categoryId: 'sys-dining', currencyCode: 'USD', period: 'monthly' as const, amountMinor: 10_000 };
+  const id = await plans.saveBudget(db, input, { today: '2026-11-03', prefs: PREFS });
+  await plans.saveBudget(db, { ...input, amountMinor: 15_000 }, { id, today: '2026-12-12', prefs: PREFS });
+  await repo.addEntry(db, { type: 'expense', accountId: chk, date: '2026-12-02', categoryId: 'sys-dining', amountMinor: 3050 });
+  const file = await createBackup(db, '0.54.41');
+  const checked = await readBackup(JSON.stringify(file));
+  if (!checked.ok) throw Error(checked.errors.join(', '));
+  const target = await freshDb();
+  await restoreBackup(target, checked.backup);
+  const history = budgetHistory((await target.budgets.get(id))!, await repo.loadState(target), '2026-12-15', PREFS);
+  expect(history.map(h => [h.amountMinor, h.spentMinor, h.remainingMinor])).toEqual([[15000, 3050, 11950], [10000, 0, 10000]]);
+  file.data.budgets[0]!.amounts.push({ effectiveFrom: '2026-12-01', amountMinor: 1 });
+  file.integrity.sha256 = await sha(file.data);
+  expect(await readBackup(JSON.stringify(file))).toMatchObject({ ok: false, errors: [expect.stringMatching(/duplicate effective date/)] });
+  expect(await target.budgets.toArray()).toEqual(await db.budgets.toArray());
 });

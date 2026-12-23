@@ -51,6 +51,7 @@ describe('Budget screen', () => {
     const row = await screen.findByRole('button', { name: 'Edit budget: Groceries' });
     expect(row).toHaveTextContent('$80.00 of $100.00');
     expect(row).toHaveTextContent('$20.00 left');
+    expect(row).toHaveAccessibleDescription(/80.00 of .*100.00.*20.00 left/);
     expect(screen.getByText(/To stay within your combined category budgets/)).toHaveTextContent(/a day for the/);
     expect(row).toHaveTextContent('Near the limit');
     expect(await journalSize()).toBe(before);
