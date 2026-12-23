@@ -4,6 +4,7 @@ async function showReminder(data) {
   const scheduled = /^reminder:(\d{13})$/.exec(data);
   const now = scheduled ? new Date(Number(scheduled[1])) : new Date();
   let minutes = now.getHours() * 60 + now.getMinutes();
+  let payment;
   if (scheduled) {
     try {
       const cache = await self.caches.open('pl-alert-zone');
@@ -13,14 +14,17 @@ async function showReminder(data) {
         const [h, m] = clock.format(now).split(':').map(Number);
         minutes = h * 60 + m;
       }
+      const stored = await cache.match(new URL('payment-previews', self.registration.scope));
+      const items = (await stored?.json())?.[scheduled[1]];
+      if (Array.isArray(items) && items.length) payment = items.join('\n');
     } catch { /* phone time still works if storage was cleared */ }
   }
   const nightly = (minutes >= 19 * 60 && minutes < 20 * 60) || minutes >= 20 * 60 + 45;
   const morning = minutes >= 9 * 60 + 30 && minutes < 10 * 60;
   return self.registration.showNotification('PocketLedger', {
-    body: morning ? 'Don’t forget to check your Safe to Spend amount for today.' : nightly ? 'Review today’s transactions and add anything you missed.' : 'Open PocketLedger to check your payment reminders.',
+    body: payment || (morning ? 'Don’t forget to check your Safe to Spend amount for today.' : nightly ? 'Review today’s transactions and add anything you missed.' : 'Open PocketLedger to check your payment reminders.'),
     tag: morning ? 'pocketledger-safe-to-spend' : nightly ? `pocketledger-evening-${Math.floor(now.getTime() / 60000)}` : `pocketledger-reminders-${Math.floor(now.getTime() / 3600000)}`,
-    data: { nightly, morning },
+    data: { nightly: !payment && nightly, morning: !payment && morning },
     icon: new URL('pwa-192.png', self.registration.scope).href,
   });
 }

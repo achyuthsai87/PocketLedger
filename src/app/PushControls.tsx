@@ -78,7 +78,7 @@ async function updateLegacy(key: string, subscription?: PushSubscription, times?
  * that's gone. Best effort: offline, the service drops the phone after 36 days unused.
  */
 export async function forgetPushDevice() {
-  if (typeof caches !== 'undefined') await caches.delete('pl-alert-zone').catch(() => false);
+  if (typeof caches !== 'undefined') await writing.then(() => caches.delete('pl-alert-zone')).catch(() => false);
   if (!deviceKey()) return;
   try { await update(ensureToken()); } catch { /* offline: the worker expires it */ }
   try { await (await navigator.serviceWorker?.ready)?.pushManager.getSubscription().then((s) => s?.unsubscribe()); } catch { /* already gone */ }
@@ -97,16 +97,22 @@ function scheduleStatus(next: number | undefined, timeZone: string) {
 }
 
 // Keep the ledger zone on this device so a delayed push can be classified after travel.
-async function rememberZone(zone: string) {
-  try {
-    const cache = await caches.open('pl-alert-zone');
-    await cache.put(new URL('alert-zone', (await navigator.serviceWorker.ready).scope), new Response(zone));
-  } catch { /* the service worker falls back to phone time */ }
+let writing = Promise.resolve();
+function rememberAlerts(zone: string, previews: Record<number, string[]>) {
+  writing = writing.then(async () => {
+    try {
+      const cache = await caches.open('pl-alert-zone');
+      const scope = (await navigator.serviceWorker.ready).scope;
+      await cache.put(new URL('alert-zone', scope), new Response(zone));
+      await cache.put(new URL('payment-previews', scope), new Response(JSON.stringify(previews)));
+    } catch { /* the service worker falls back to generic reminders */ }
+  });
+  return writing;
 }
 
 function schedule(L: ReturnType<typeof useLedger>) {
   return pushPlan({ state: L.fullState, recurring: L.fullRecurring, today: L.today,
-    leadDays: L.settings.reminderLeadDays }, L.settings.timeZone, Date.now(), { morning: morningOn(), nightly: nightlyOn() });
+    leadDays: L.settings.reminderLeadDays }, L.settings.timeZone, Date.now(), { morning: morningOn(), nightly: nightlyOn(), locale: L.settings.locale });
 }
 // The 7 PM "add today's transactions" alert is on unless turned off on this phone.
 const morningKey = 'pl-push-morning';
@@ -153,7 +159,9 @@ export function usePaymentPush() {
           report('Permission or subscription lost. Turn reminders off and enable again.');
           return;
         }
-        const { times, nextPayment, refreshAfter } = schedule(L);
+        const { times, nextPayment, refreshAfter, previews } = schedule(L);
+        await rememberAlerts(L.settings.timeZone, previews);
+        if (cancelled || current !== generation || key !== read(storage)) return;
         clearTimeout(timer);
         if (refreshAfter) {
           report('Reminder delivery in progress. Keep the app open or reopen online in 16 minutes to sync changes.');
@@ -169,7 +177,6 @@ export function usePaymentPush() {
         }
         lastSent = '';
         await update(key, sub, times);
-        await rememberZone(L.settings.timeZone);
         if (cancelled || current !== generation || key !== read(storage)) return;
         attempt = 0;
         lastSent = sent;
@@ -258,7 +265,11 @@ export function PushControls() {
       }
       const registration = await navigator.serviceWorker.ready;
       if (local) {
-        await registration.showNotification('PocketLedger', { body: 'This is a local banner test on this phone.' });
+        const { nextPayment, previews } = schedule(L);
+        const preview = nextPayment && previews[nextPayment]?.join('\n');
+        await registration.showNotification('PocketLedger · Test', {
+          body: preview || 'This is a local banner test on this phone.',
+        });
         setTestResult('Local test requested. If no banner appears, check notification settings and Do Not Disturb.');
         return;
       }
@@ -286,7 +297,7 @@ export function PushControls() {
     try {
       if (active) {
         await update(ensureToken());
-        if (typeof caches !== 'undefined') await caches.delete('pl-alert-zone').catch(() => false);
+        if (typeof caches !== 'undefined') await writing.then(() => caches.delete('pl-alert-zone')).catch(() => false);
         lastSent = '';
         localStorage.removeItem(storage);
         localStorage.removeItem(legacyStorage);
@@ -304,10 +315,10 @@ export function PushControls() {
         if (!existing) created = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: config.publicKey });
         const sub = existing ?? created;
         if (!sub) throw new Error();
-        const { times, nextPayment } = schedule(L);
+        const { times, nextPayment, previews } = schedule(L);
         const token = read(storage) || newToken();
         await update(token, sub, times, invite?.trim() || undefined);
-        await rememberZone(L.settings.timeZone);
+        await rememberAlerts(L.settings.timeZone, previews);
         localStorage.setItem(storage, token);
         setInvite(null);
         lastSent = JSON.stringify([token, sub.toJSON(), times, L.settings.timeZone]);
@@ -339,7 +350,7 @@ export function PushControls() {
         <Switch label="Safe to Spend at 9:30 AM" hint="A daily reminder to check today’s amount" checked={morning} onChange={changeMorning} />
         <Switch label="Evening check at 7 PM" hint="Every day, even if you’ve already logged transactions" checked={nightly} onChange={changeNightly} />
       </div>
-      <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this phone’s push address. Each phone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
+      <p className="muted mt-2 text-[15px]">Payment alerts show names, amounts and due dates, including on your lock screen if previews are allowed. PocketLedger builds these previews on this phone. Alerts use your ledger’s time zone. Cloudflare receives only the alert times and this phone’s push address. Each phone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
       {!active && invite !== null && (
         <label className="mt-3 block">
           <span className="text-[15px] font-semibold">Invite code</span>
