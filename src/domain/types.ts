@@ -279,6 +279,7 @@ export interface Budget {
 }
 
 export interface Goal {
+  savingsPlan?: import('./goalSchedule').SavingsPlan;
   isSample?: boolean;
   id: string;
   name: string;

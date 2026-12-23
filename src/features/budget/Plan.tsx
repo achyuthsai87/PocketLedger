@@ -97,12 +97,15 @@ export function Plan() {
       <Card title="Sinking funds">
         {sinking.funds.length ? (
           <>
-            <p className="tnum text-[15px]">About {m(sinking.totalPerMonthMinor)} a month across {sinking.funds.length} {sinking.funds.length === 1 ? 'goal' : 'goals'} with a date{sinking.totalStillMinor > 0 ? `; ${m(sinking.totalStillMinor)} still to set aside this month` : '; you’re on plan this month'}.</p>
+            <p className="tnum text-[15px]">{m(sinking.totalPerMonthMinor)} planned this month across {sinking.funds.length} {sinking.funds.length === 1 ? 'goal' : 'goals'} with a date{sinking.totalStillMinor > 0 ? `; ${m(sinking.totalStillMinor)} still to set aside this month` : '; you’re on plan this month'}.</p>
+            {usual && sinking.totalStillMinor > Math.max(0, usual.netMinor + usual.goalsMinor) && (
+              <p className="mt-2 text-sm text-warn">Your remaining goal contributions exceed the usual monthly surplus before savings by {m(sinking.totalStillMinor - Math.max(0, usual.netMinor + usual.goalsMinor))}. Consider extending a deadline.</p>
+            )}
             <ul className="mt-2 divide-y divide-line">
               {sinking.funds.map((f) => (
                 <li key={f.goal.id} className="py-2.5">
-                  <div className="flex justify-between gap-2"><span className="font-semibold">{f.goal.name}</span><span className="tnum">{m(f.perMonthMinor)}/mo</span></div>
-                  <p className="muted tnum text-[13px]">{m(f.savedMinor)} of {m(f.goal.targetMinor)} · by {fmt.date(f.targetDate)} · {f.stillThisMonthMinor > 0 ? `${m(f.stillThisMonthMinor)} left this month` : 'done this month'}</p>
+                  <div className="flex justify-between gap-2"><span className="font-semibold">{f.goal.name}</span><span className="tnum">{m(f.perMonthMinor)} this month</span></div>
+                  <p className="muted tnum text-[13px]">{m(f.savedMinor)} of {m(f.goal.targetMinor)} · by {fmt.date(f.targetDate)} · {f.stillThisMonthMinor > 0 ? `${m(f.stillThisMonthMinor)} left this month` : 'nothing more due this month'}</p>
                 </li>
               ))}
             </ul>

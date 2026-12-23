@@ -9,6 +9,8 @@ import { DailyAmount } from '@/components/DailyAmount';
 import { HeroAmount } from '@/components/HeroAmount';
 import { categoryIcon } from '@/features/transactions/EntryPickers';
 import { budgetHistory, budgetPeriod, budgetProgress, budgetTotals, daysLeft, elapsedShare, projectBudget, spendingByCategory, unbudgetedSpending, type BudgetProgress, type BudgetTotals } from '@/domain/budgets';
+import { frequencies, goalSchedule } from '@/domain/goalSchedule';
+import { sinkingFunds } from '@/domain/planning';
 import { goalProgress, goalTotals } from '@/domain/goals';
 import { BudgetSheet } from './BudgetSheet';
 import { GoalSheet } from './GoalSheet';
@@ -210,7 +212,10 @@ function Goals() {
   const [open, setOpen] = useState<string | 'new' | null>(null);
   const [showArchived, setShowArchived] = useSessionState<boolean>('budget.archived', false);
   const all = L.plans.goals.map((g) => goalProgress(g, L.plans.contributions, L.today));
-  const active = all.filter((p) => !p.goal.isArchived);
+  const rank = { high: 0, normal: 1, low: 2 };
+  const active = all.filter((p) => !p.goal.isArchived).sort((a, b) =>
+    rank[a.goal.savingsPlan?.priority ?? 'normal'] - rank[b.goal.savingsPlan?.priority ?? 'normal']);
+  const monthly = sinkingFunds(L.plans.goals, L.plans.contributions, L.base, L.today, L.prefs);
   const archived = all.filter((p) => p.goal.isArchived);
   const totals = goalTotals(all, L.base);
   const late = active.filter((p) => p.overdue);
@@ -221,6 +226,8 @@ function Goals() {
   );
   const card = (p: (typeof all)[number]) => {
     const c = p.goal.currencyCode;
+    const plan = goalSchedule(p.goal, L.plans.contributions, L.today);
+    const deadline = plan?.target ?? p.goal.targetDate;
     const account = p.goal.accountId ? L.accountsById.get(p.goal.accountId)?.name : undefined;
     return (
       <li key={p.goal.id} className="card">
@@ -229,20 +236,26 @@ function Goals() {
             <IconTile tone={p.reached ? 'good' : p.overdue ? 'bad' : 'accent'}><Target className="size-5" aria-hidden /></IconTile>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[17px] font-semibold">{p.goal.name}</span>
-              <span className="muted block truncate text-[15px]">{p.goal.targetDate ? `By ${fmt.date(p.goal.targetDate)}` : 'No date'}{account ? ` · ${account}` : ''}</span>
+              <span className="muted block truncate text-[15px]">{deadline ? `By ${fmt.date(deadline)}` : 'No date'}{account ? ` · ${account}` : ''}</span>
             </span>
-            {p.reached ? <StatusBadge tone="good">Reached</StatusBadge> : p.overdue ? <StatusBadge tone="bad">Past target date</StatusBadge> : !p.goal.targetDate ? <StatusBadge tone="neutral">No date</StatusBadge> : null}
+            {p.reached ? <StatusBadge tone="good">Reached</StatusBadge> : p.overdue ? <StatusBadge tone="bad">Past target date</StatusBadge> : p.goal.savingsPlan?.paused ? <StatusBadge tone="neutral">Paused</StatusBadge> : plan ? <StatusBadge tone={plan.status === 'Behind' ? 'warn' : 'good'}>{plan.status}</StatusBadge> : !deadline ? <StatusBadge tone="neutral">No date</StatusBadge> : null}
           </div>
           <div className="tnum mt-4 flex items-baseline justify-between gap-2">
             <span className="text-[24px] font-extrabold">{fmt.money(p.savedMinor, c)}</span>
             <span className="muted text-[15px]">of {fmt.money(p.goal.targetMinor, c)}</span>
           </div>
           <div className="mt-2"><ProgressBar value={p.ratio} tone={p.reached ? 'good' : 'neutral'} label={`${p.goal.name} progress`} /></div>
-          {p.perMonthMinor !== null && !p.reached && (
+          {plan && (
+            <div className="mt-3 rounded-2xl bg-chip p-3">
+              <p className="text-[15px] font-semibold">{frequencies[plan.frequency]} · {fmt.money(plan.nextAmount, c)} by {fmt.date(plan.next, 'short')}</p>
+              <p className="muted mt-1 text-sm">{fmt.money(plan.remaining, c)} left · {plan.days} days to go{p.goal.savingsPlan?.reserve ? ' · Reserved through payday' : ''}</p>
+            </div>
+          )}
+          {!plan && p.perMonthMinor !== null && p.goal.targetDate && !p.reached && (
             <p className="mt-3 text-[15px]"><strong>{fmt.money(p.perMonthMinor, c)} a month</strong> gets you there by {fmt.date(p.goal.targetDate as string)} (estimate).</p>
           )}
           {p.overdue && <p className="mt-3 text-[15px]">{fmt.money(p.remainingMinor, c)} still to go. Open the goal to set a new date.</p>}
-          {!p.goal.targetDate && !p.reached && <p className="muted mt-3 text-[15px]">{fmt.money(p.remainingMinor, c)} to go. Add a date to see a monthly amount.</p>}
+          {!deadline && !p.goal.savingsPlan?.paused && !p.reached && <p className="muted mt-3 text-[15px]">{fmt.money(p.remainingMinor, c)} to go. Add a date to see a monthly amount.</p>}
         </button>
       </li>
     );
@@ -285,6 +298,10 @@ function Goals() {
               </div>
             </section>
           )}
+          {monthly.funds.length > 0 && <div className="card flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[15px]">Left to set aside this month</span>
+            <strong className="tnum text-lg">{fmt.money(monthly.totalStillMinor, L.base)}</strong>
+          </div>}
           {active.length === 0 && <p className="muted px-1 text-sm">All goals are archived.</p>}
           {group('Needs attention', late)}
           {group('In progress', going)}

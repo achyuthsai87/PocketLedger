@@ -3,6 +3,7 @@ import { linesByEntry, transferParts } from './journal';
 import { addDays, diffDays, periodContaining, type ISODate, type Period, type PeriodPrefs } from './dates';
 import { paymentListed, paymentRequired, payInFullNote, statementProgress, upcomingPayments, type UpcomingPayment } from './debt';
 import { budgetPeriod, budgetProgress, daysLeft } from './budgets';
+import { goalSchedule } from './goalSchedule';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
 import { dueOccurrences, upcomingOccurrences } from './recurring';
@@ -212,6 +213,12 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
   const alloc = allocatedByAccount(input.goals.filter((g) => g.currencyCode === currency), input.contributions, input.today);
   for (const [accountId, amount] of alloc) {
     if (spendableIds.has(accountId) && amount > 0) add('goals', `Goals kept in ${name.get(accountId) ?? 'an account'}`, amount);
+  }
+  for (const goal of input.goals) {
+    if (!goal.savingsPlan?.reserve || goal.currencyCode !== currency) continue;
+    const plan = goalSchedule(goal, input.contributions, today);
+    const amount = plan?.dueThrough(end) ?? 0;
+    if (plan && amount > 0) add('goals', 'Planned for ' + goal.name, amount, plan.next);
   }
   const unlinked = input.goals.filter((g) => g.currencyCode === currency && !g.isArchived && !g.accountId);
   if (unlinked.length) limitations.push(`${unlinked.length === 1 ? 'A goal isn’t' : `${unlinked.length} goals aren’t`} tied to an account, so ${unlinked.length === 1 ? 'its' : 'their'} saved money isn’t held back here. Choose where the money is kept on the goal.`);
