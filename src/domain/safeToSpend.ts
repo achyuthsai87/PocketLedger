@@ -217,7 +217,9 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
   for (const goal of input.goals) {
     if (!goal.savingsPlan?.reserve || goal.currencyCode !== currency) continue;
     const plan = goalSchedule(goal, input.contributions, today);
-    const amount = plan?.dueThrough(end) ?? 0;
+    // Fund the current installment even when its deadline falls after payday.
+    // The horizon total already includes it when due, so never add both.
+    const amount = plan ? Math.max(plan.amount, plan.dueThrough(end)) : 0;
     if (plan && amount > 0) add('goals', 'Planned for ' + goal.name, amount, plan.next);
   }
   const unlinked = input.goals.filter((g) => g.currencyCode === currency && !g.isArchived && !g.accountId);
