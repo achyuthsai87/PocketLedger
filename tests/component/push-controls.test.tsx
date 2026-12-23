@@ -5,7 +5,7 @@ import { UIProvider } from '@/app/ui';
 import { LedgerProvider } from '@/app/ledger';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { forgetPushDevice, PushControls } from '@/app/PushControls';
+import { forgetPushDevice, PushControls, usePaymentPush } from '@/app/PushControls';
 
 const subscription = { endpoint: 'https://web.push.apple.com/abc', toJSON: () => ({ endpoint: 'https://web.push.apple.com/abc', keys: {} }), unsubscribe: async () => true };
 let calls: { url: string; auth: string; method: string; body?: string }[] = [];
@@ -31,7 +31,25 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 const renderPush = () => render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><PushControls /></LedgerProvider></UIProvider></MemoryRouter>);
 
+function WithRefresh() {
+  usePaymentPush();
+  return <PushControls />;
+}
+
 describe('iPhone reminders', () => {
+  it('retries a failed upload when the app returns to the foreground', async () => {
+    await repo.updateSettings(getDb(), { onboarded: true });
+    localStorage.setItem('pl-device-push-v2', 'b'.repeat(43));
+    localStorage.setItem('pl-push-morning', 'off');
+    localStorage.setItem('pl-push-nightly', 'off');
+    fakePhone(() => calls.length === 1 ? 503 : 204);
+    render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><WithRefresh /></LedgerProvider></UIProvider></MemoryRouter>);
+    await screen.findByText(/Retrying automatically/, {}, { timeout: 3000 });
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText(/Schedule updated/);
+    expect(calls.map(c => c.method)).toEqual(['PUT', 'PUT']);
+  });
+
   it('checks banner display without contacting the push service', async () => {
     localStorage.setItem('pl-device-push-v2', 'a'.repeat(43));
     fakePhone(() => 204);
