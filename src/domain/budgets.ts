@@ -30,6 +30,20 @@ export function budgetPeriod(b: Budget, date: ISODate, prefs: PeriodPrefs): Peri
   return periodContaining('month', date, prefs);
 }
 
+// Only monthly budgets share a period for a given date and preferences.
+export function budgetRows(budgets: readonly Budget[], state: ReportState, today: ISODate, prefs: PeriodPrefs) {
+  const byCurrency = new Map<string, Map<string, number>>();
+  const rows = budgets
+    .map((b) => {
+      const period = budgetPeriod(b, today, prefs);
+      if (b.period === 'monthly' && !byCurrency.has(b.currencyCode)) byCurrency.set(b.currencyCode, spendingByCategory(state, period, b.currencyCode));
+      return budgetProgress(b, state, period, b.period === 'monthly' ? byCurrency.get(b.currencyCode) : undefined);
+    })
+    .filter((p): p is BudgetProgress => !!p)
+    .sort((a, b) => b.ratio - a.ratio);
+  return { rows, monthlySpending: byCurrency };
+}
+
 /** The amount in force for a period, or null when the budget didn't exist yet. */
 export function budgetAmountFor(b: Budget, period: Period): number | null {
   let best: { effectiveFrom: ISODate; amountMinor: number } | null = null;
@@ -190,8 +204,29 @@ export interface ProjectionContext {
 }
 
 
-// Only unambiguous, single-category charges can stand in for a scheduled
-// occurrence. Matching is local to the forecast and never confirms a rule.
+export function budgetBillsDue(p: BudgetProgress, { state, recurring }: ProjectionContext): number {
+  const b = p.budget;
+  const expense = new Set(state.categories.filter(c => c.type === 'expense').map(c => c.id));
+  const matches = (id?: string | null) => b.categoryId === null ? !!id && expense.has(id) : id === b.categoryId;
+  // Bills still due in the period that haven't been confirmed or skipped.
+  const accountCurrency = new Map(state.accounts.map((a) => [a.id, a.currencyCode]));
+  let billsDue = 0;
+  for (const r of recurring) {
+    if (r.isPaused || r.kind !== 'expense' || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
+    const handled = new Set(r.handled.map((h) => h.date));
+    for (const d of occurrencesThrough(r, p.period.end)) {
+      if (d < p.period.start || handled.has(d)) continue;
+      billsDue += r.amountMinor;
+    }
+  }
+
+  return billsDue;
+}
+
+export function dailyBudget(remaining: number, due: number, days: number): number {
+  return days > 0 ? Math.floor(Math.max(0, remaining - due) / days) : 0;
+}
+
 /**
  * Where a period will probably end. Spending is split first, because only
  * everyday spending repeats day after day:
@@ -206,7 +241,7 @@ export interface ProjectionContext {
  * A payment recorded by hand is never assumed to be a bill: until you link it
  * (or add it to Bills) the bill and the payment both count, the safe side.
  */
-export function projectBudget(p: BudgetProgress, today: ISODate, ctx: ProjectionContext): BudgetProjection | null {
+export function projectBudget(p: BudgetProgress, today: ISODate, ctx: ProjectionContext, billsDue = budgetBillsDue(p, ctx)): BudgetProjection | null {
   if (today < p.period.start || today > p.period.end) return null;
   const { state, recurring } = ctx;
   const b = p.budget;
@@ -225,18 +260,6 @@ export function projectBudget(p: BudgetProgress, today: ISODate, ctx: Projection
     if (!e || !isCounted(e) || e.date < p.period.start || e.date > p.period.end) continue;
     net.set(l.entryId, (net.get(l.entryId) ?? 0) + l.amountMinor);
   }
-  // Bills still due in the period that haven't been confirmed or skipped.
-  const accountCurrency = new Map(state.accounts.map((a) => [a.id, a.currencyCode]));
-  let billsDue = 0;
-  for (const r of recurring) {
-    if (r.isPaused || r.kind !== 'expense' || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
-    const handled = new Set(r.handled.map((h) => h.date));
-    for (const d of occurrencesThrough(r, p.period.end)) {
-      if (d < p.period.start || handled.has(d)) continue;
-      billsDue += r.amountMinor;
-    }
-  }
-
   let billsSoFar = 0, oneOff = 0, everyday = 0;
   for (const [id, amount] of net) {
     const e = entries.get(id);
@@ -266,6 +289,7 @@ export interface BudgetTotals {
   amountMinor: number;
   spentMinor: number;
   remainingMinor: number;
+  billsDue: number;
   /** What can be spent each remaining day to land on budget, rounded down. Null when nothing is left. */
   perDayMinor: number | null;
   daysLeft: number;
@@ -279,7 +303,7 @@ export interface BudgetTotals {
  * One figure for the month's budgets in a currency: the all-spending budget
  * when there is one, otherwise the category budgets added up. Monthly budgets only.
  */
-export function budgetTotals(rows: readonly BudgetProgress[], currency: string, today: ISODate): BudgetTotals | null {
+export function budgetTotals(rows: readonly BudgetProgress[], currency: string, today: ISODate, due: ReadonlyMap<string, number> = new Map()): BudgetTotals | null {
   const monthly = rows.filter((r) => r.budget.period === 'monthly' && r.budget.currencyCode === currency);
   const overallRow = monthly.find((r) => !r.budget.categoryId);
   const use = overallRow ? [overallRow] : monthly;
@@ -288,10 +312,11 @@ export function budgetTotals(rows: readonly BudgetProgress[], currency: string, 
   const amountMinor = use.reduce((s, r) => s + r.amountMinor, 0);
   const spentMinor = use.reduce((s, r) => s + r.spentMinor, 0);
   const remainingMinor = amountMinor - spentMinor;
+  const billsDue = use.reduce((sum, row) => sum + (due.get(row.budget.id) ?? 0), 0);
   const left = daysLeft(first.period, today);
   return {
-    currency, amountMinor, spentMinor, remainingMinor, daysLeft: left,
-    perDayMinor: remainingMinor > 0 && left > 0 ? Math.floor(remainingMinor / left) : null,
+    currency, amountMinor, spentMinor, remainingMinor, billsDue, daysLeft: left,
+    perDayMinor: remainingMinor > 0 && left > 0 ? dailyBudget(remainingMinor, billsDue, left) : null,
     elapsedShare: elapsedShare(first.period, today),
     overall: !!overallRow,
   };

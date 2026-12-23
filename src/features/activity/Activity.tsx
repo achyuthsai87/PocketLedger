@@ -60,6 +60,8 @@ export function Activity() {
   const [showFilters, setShowFilters] = useState(false);
   const [customDates, setCustomDates] = useState(false);
   const [savedAccountId, setAccountId] = useSessionState<string>('activity.accountId', '');
+  const [savedCurrency, setCurrency] = useSessionState<string>('activity.currency', '');
+  const currency = L.settings.tracking?.mode === 'separate' ? '' : savedCurrency;
   const [savedCategoryId, setCategoryId] = useSessionState<string>('activity.categoryId', '');
   const [from, setFrom] = useSessionState<string>('activity.from', '');
   const [to, setTo] = useSessionState<string>('activity.to', '');
@@ -79,6 +81,7 @@ export function Activity() {
   const items = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return all.filter((i) => {
+      if (currency && i.currency !== currency) return false;
       if (!matchesType(i, type)) return false;
       if (needle && !i.search.includes(needle)) return false;
       if (categoryId && !i.categoryIds.includes(categoryId)) return false;
@@ -91,8 +94,8 @@ export function Activity() {
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, query, type, categoryId, from, to, min, max]);
-  const activeFilters = [accountId, categoryId, from || to, min, max].filter(Boolean).length;
+  }, [all, query, type, currency, categoryId, from, to, min, max]);
+  const activeFilters = [currency, accountId, categoryId, from || to, min, max].filter(Boolean).length;
   const groups = together ? [...new Set(items.map(i => i.currency))].map(c => items.filter(i => i.currency === c)) : [items];
   const summaries = groups.map(listTotals).filter(t => t !== null);
   const month = periodContaining('month', L.today, L.prefs);
@@ -108,7 +111,7 @@ export function Activity() {
     if (w === 'any') { setFrom(''); setTo(''); }
     else if (w !== 'custom') { setFrom(presets[w][0]); setTo(presets[w][1]); }
   };
-  const clear = () => { setAccountId(''); setCategoryId(''); setFrom(''); setTo(''); setMin(''); setMax(''); setCustomDates(false); };
+  const clear = () => { setCurrency(''); setAccountId(''); setCategoryId(''); setFrom(''); setTo(''); setMin(''); setMax(''); setCustomDates(false); };
 
   return (
     <Page title="Activity" avatar action={<CurrencySwitch />}>
@@ -142,6 +145,7 @@ export function Activity() {
               </div>
             )}
           </ChipGroup>
+          {currency && <button type="button" className="btn" onClick={() => setCurrency('')}>Remove {currency} filter</button>}
           <ChipGroup title="Category" value={categoryId} onChange={setCategoryId}
             options={[{ value: '', label: 'All' }, ...L.state.categories.filter((c) => !c.isArchived || c.id === categoryId).sort((a, b) => a.type.localeCompare(b.type) || a.sortOrder - b.sortOrder).map((c) => ({ value: c.id, label: c.name + (c.type === 'income' ? ' (income)' : '') }))]} />
           <ChipGroup title="Account" value={accountId} onChange={setAccountId}
