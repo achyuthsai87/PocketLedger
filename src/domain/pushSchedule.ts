@@ -27,8 +27,7 @@ function at(date: string, zone: string, [hour, minute]: readonly [number, number
 
 /**
  * Alert times for the next five weeks: 9 AM on reminder warning and due days and, with
- * `nightly`, 7 PM each day to add that day's transactions. Tonight's are left out once
- * anything was recorded today, so the phone (which sends this list whenever it changes) cancels them.
+ * `nightly`, 7 PM every day to review transactions, even after logging entries.
  */
 export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: string, now = Date.now(), opts: { morning?: boolean; nightly?: boolean } = {}) {
   const today = todayIn(zone, new Date(now));
@@ -46,8 +45,7 @@ export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: st
     for (let i = 0; i < HORIZON_DAYS; i++) times.add(at(addDays(today, i), zone, [9, 30]));
   }
   if (opts.nightly) {
-    const addedToday = input.state.entries.some(e => !e.deletedAt && todayIn(zone, new Date(e.createdAt)) === today);
-    for (let i = addedToday ? 1 : 0; i < HORIZON_DAYS; i++) for (const t of NIGHTLY_TIMES) times.add(at(addDays(today, i), zone, t));
+    for (let i = 0; i < HORIZON_DAYS; i++) for (const t of NIGHTLY_TIMES) times.add(at(addDays(today, i), zone, t));
   }
   // Opening the app replaces the server queue. Keep any due alert in place
   // through three five-minute delivery attempts, including the cutoff before it.
