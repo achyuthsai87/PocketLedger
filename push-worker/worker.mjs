@@ -59,6 +59,7 @@ const schema = [
   `CREATE TABLE IF NOT EXISTS device_alerts (device TEXT NOT NULL, due INTEGER NOT NULL, revision INTEGER NOT NULL,
     locked_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (device, due))`,
   'CREATE TABLE IF NOT EXISTS invite_failures (day INTEGER PRIMARY KEY, n INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS scheduler_status (id INTEGER PRIMARY KEY, completed INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS test_limits (device TEXT PRIMARY KEY, sent INTEGER NOT NULL)',
   'DROP TABLE IF EXISTS alerts',
   'DROP TABLE IF EXISTS device',
@@ -85,7 +86,19 @@ async function sendPush(env, sub, data, send) {
 }
 
 export async function sync(request, env, send = fetch) {
-  if (request.headers.get('Origin') !== origin || new URL(request.url).pathname !== '/v2/schedule') return reply(403);
+  if (request.headers.get('Origin') !== origin) return reply(403);
+  const path = new URL(request.url).pathname;
+  if (request.method === 'GET' && path === '/v2/health') {
+    // Only service-wide readiness. No device, schedule or delivery data.
+    await init(env.DB);
+    const tick = await env.DB.prepare('SELECT completed FROM scheduler_status WHERE id=1').first();
+    return Response.json({
+      scheduler: !!tick && Date.now() - tick.completed < 12 * 60000,
+      configured: /^[A-Za-z0-9_-]{43}$/.test(env.PRIVATE_KEY) && /^[A-Za-z0-9_-]{87}$/.test(env.PUBLIC_KEY),
+      publicKeyHash: await sha256(env.PUBLIC_KEY || ''),
+    }, { headers });
+  }
+  if (path !== '/v2/schedule') return reply(403);
   if (request.method === 'OPTIONS') return reply(204);
   const id = await deviceId(request);
   if (!id) return reply(401);
@@ -163,10 +176,10 @@ async function deliverOne(db, env, row, now, send) {
   if (!claim.meta.changes) return;
   const response = await sendPush(env, sub, 'reminder', send);
   if (response.ok) {
-    await db.batch([db.prepare('UPDATE devices SET last_sent=max(last_sent,?) WHERE id=?').bind(row.due, row.device),
-      db.prepare('DELETE FROM device_alerts WHERE device=? AND due<=?').bind(row.device, row.due)]);
+    await db.batch([db.prepare('UPDATE devices SET last_sent=max(last_sent,?) WHERE id=? AND revision=?').bind(row.due, row.device, row.revision),
+      db.prepare('DELETE FROM device_alerts WHERE device=? AND due<=? AND revision=?').bind(row.device, row.due, row.revision)]);
   } else if ([404, 410].includes(response.status)) {
-    await db.batch([db.prepare('DELETE FROM device_alerts WHERE device=?').bind(row.device),
+    await db.batch([db.prepare('DELETE FROM device_alerts WHERE device=? AND revision=?').bind(row.device, row.revision),
       db.prepare('DELETE FROM devices WHERE id=? AND revision=?').bind(row.device, row.revision)]);
   }
 }
@@ -183,6 +196,7 @@ export async function deliver(env, now = Date.now(), send = fetch) {
   for (const row of results) if (!first.has(row.device)) first.set(row.device, row);
   await Promise.allSettled([...first.values()].map(row => deliverOne(db, env, row, now, send)));
   await db.batch([
+    db.prepare('INSERT OR REPLACE INTO scheduler_status(id,completed) VALUES(1,?)').bind(now),
     db.prepare('DELETE FROM test_limits WHERE sent < ?').bind(now - 60000),
     db.prepare('DELETE FROM device_alerts WHERE due < ? OR device IN (SELECT id FROM devices WHERE expires <= ?)').bind(now - 3600000, now),
     db.prepare('DELETE FROM devices WHERE expires <= ?').bind(now),
