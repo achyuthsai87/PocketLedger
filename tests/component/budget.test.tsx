@@ -8,7 +8,8 @@ import { LedgerProvider } from '@/app/ledger';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { Budget } from '@/features/budget/Budget';
-import { todayIn } from '@/domain/dates';
+import { saveBudget } from '@/data/plans';
+import { addDays, DEFAULT_PERIOD_PREFS, todayIn } from '@/domain/dates';
 
 let checking = '';
 let savings = '';
@@ -116,4 +117,28 @@ describe('Budget screen', () => {
     await user.click(within(aside).getByRole('button', { name: 'Remove from goal' }));
     expect(await screen.findByText(/can’t take out more/)).toBeInTheDocument();
   });
+});
+
+it('separates inactive custom periods and flags unpaid bills without counting them as spending', async () => {
+  const db = getDb();
+  const today = todayIn();
+  const options = { today, prefs: DEFAULT_PERIOD_PREFS };
+  const input = { currencyCode: 'USD', amountMinor: 10_000, categoryId: 'sys-groceries' };
+  for (const day of [addDays(today, -1), addDays(today, 1)]) {
+    await saveBudget(db, { ...input, period: 'custom', startDate: day, endDate: day }, options);
+  }
+  await saveBudget(db, { ...input, period: 'monthly' }, options);
+  await db.recurring.add({
+    id: 'bill', name: 'Groceries', accountId: checking, categoryId: input.categoryId,
+    kind: 'expense', amountMinor: 12_000, startDate: today, frequency: 'monthly',
+    handled: [], isPaused: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  });
+  const before = await journalSize();
+  renderScreen();
+  expect(await screen.findByText('Likely to exceed')).toBeInTheDocument();
+  expect(screen.getByText('Ended')).toBeInTheDocument();
+  expect(screen.getByText('Upcoming')).toBeInTheDocument();
+  expect(screen.getByText(/Unpaid bills exceed the remaining budget/)).toHaveTextContent('20.00');
+  expect(screen.queryByText('On track')).not.toBeInTheDocument();
+  expect(await journalSize()).toBe(before);
 });

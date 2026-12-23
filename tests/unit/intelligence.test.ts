@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Book, NOW } from '../helpers';
 import { safeToSpend, type SafeToSpendInput } from '@/domain/safeToSpend';
 import { financialOverview } from '@/domain/overview';
-import { budgetPeriod, budgetProgress, projectBudget } from '@/domain/budgets';
+import { budgetPeriod, budgetProgress, projectBudget, budgetRows, budgetBillsDue, budgetTotals, dailyBudget } from '@/domain/budgets';
 import { describeInsight, spendingInsights } from '@/domain/spendingInsights';
 import { priorities } from '@/domain/priorities';
 import { DEFAULT_PERIOD_PREFS } from '@/domain/dates';
@@ -750,4 +750,39 @@ it('requires the same account and posted history for a small monthly bill', () =
   b.entry({ ...detail, accountId: chk.id, date: '2026-12-05' });
   const p = budgetProgress(bud, b.state, budgetPeriod(bud, TODAY, PREFS))!;
   expect(projectBudget(p, TODAY, { state: b.state, recurring: [] })?.parts.billsMinor).toBe(0);
+});
+
+describe('budget tab financial reconciliation', () => {
+  const category = 'sys-dining';
+  it.each([true, false])('isolates custom from monthly spending (custom first: %s)', customFirst => {
+    const { b, chk } = setup();
+    for (const [date, amountMinor] of [['2026-12-02', 20_000], ['2026-12-09', 60_000]] as const) {
+      b.entry({ type: 'expense', accountId: chk.id, date, amountMinor, categoryId: category });
+    }
+    const month = budget(category, 100_000);
+    const week = budget(category, 100_000, { period: 'custom', startDate: '2026-12-01', endDate: '2026-12-07' });
+    const { rows, monthlySpending } = budgetRows(customFirst ? [week, month] : [month, week], b.state, TODAY, PREFS);
+    expect(rows.find(r => r.budget === week)?.spentMinor).toBe(20_000);
+    expect(monthlySpending.get('USD')?.get(category)).toBe(80_000);
+    expect(budgetTotals(rows, 'USD', TODAY)).toMatchObject({ spentMinor: 80_000, remainingMinor: 20_000 });
+  });
+
+  it('reserves bills once for overlapping limits and ignores paused, skipped and foreign bills', () => {
+    const { b, chk } = setup();
+    const today = '2026-06-15';
+    for (const date of ['2026-06-01', '2026-06-12']) {
+      b.entry({ type: 'expense', accountId: chk.id, date, amountMinor: 20_000, categoryId: category });
+    }
+    const bill = rule({ accountId: chk.id, categoryId: category, amountMinor: 30_000, startDate: '2026-06-23' });
+    const context = { state: b.state, recurring: [
+      bill, rule({ ...bill, isPaused: true }), rule({ ...bill, handled: [{ date: bill.startDate, outcome: 'skipped' }] }),
+    ] };
+    const { rows } = budgetRows([budget(category, 100_000), budget(null, 100_000), budget(category, 100_000, { currencyCode: 'EUR' })], b.state, today, PREFS);
+    const due = new Map(rows.map(p => [p.budget.id, budgetBillsDue(p, context)]));
+    expect(budgetTotals(rows, 'USD', today, due)).toMatchObject({ billsDue: 30_000, remainingMinor: 60_000, perDayMinor: 1875 });
+    expect(budgetTotals(rows, 'EUR', today, due)?.billsDue).toBe(0);
+    expect(projectBudget(rows[0]!, today, context)).toMatchObject({ projectedMinor: 110_000, willExceed: true });
+    expect(dailyBudget(100, 101, 3)).toBe(0);
+    expect(dailyBudget(100, 0, 3)).toBe(33);
+  });
 });

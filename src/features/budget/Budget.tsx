@@ -8,7 +8,7 @@ import { Card, EmptyState, IconTile, Page, ProgressBar, SectionTitle, Segmented,
 import { DailyAmount } from '@/components/DailyAmount';
 import { HeroAmount } from '@/components/HeroAmount';
 import { categoryIcon } from '@/features/transactions/EntryPickers';
-import { budgetHistory, budgetPeriod, budgetProgress, budgetTotals, daysLeft, elapsedShare, projectBudget, spendingByCategory, unbudgetedSpending, type BudgetProgress, type BudgetTotals } from '@/domain/budgets';
+import { budgetHistory, budgetRows, budgetBillsDue, dailyBudget, budgetTotals, daysLeft, elapsedShare, projectBudget, unbudgetedSpending, type BudgetProgress, type BudgetTotals } from '@/domain/budgets';
 import { frequencies, goalSchedule } from '@/domain/goalSchedule';
 import { sinkingFunds } from '@/domain/planning';
 import { goalProgress, goalTotals } from '@/domain/goals';
@@ -70,23 +70,25 @@ function Budgets() {
   const navigate = useNavigate();
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const budgets = L.plans.budgets;
-  const byCurrency = new Map<string, Map<string, number>>();
-  const rows = budgets
-    .map((b) => {
-      const period = budgetPeriod(b, L.today, L.prefs);
-      if (!byCurrency.has(b.currencyCode)) byCurrency.set(b.currencyCode, spendingByCategory(L.state, period, b.currencyCode));
-      return budgetProgress(b, L.state, period, b.period === 'monthly' ? byCurrency.get(b.currencyCode) : undefined);
-    })
-    .filter((p): p is BudgetProgress => !!p)
-    .sort((a, b) => b.ratio - a.ratio);
+  const { rows, monthlySpending } = budgetRows(budgets, L.state, L.today, L.prefs);
+  const context = { state: L.state, recurring: L.recurring };
+  const due = new Map(rows.map(p => [p.budget.id, budgetBillsDue(p, context)]));
   const name = (p: BudgetProgress) => (p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.name ?? 'Category' : 'All spending');
-  const projections = new Map(rows.map((p) => [p.budget.id, projectBudget(p, L.today, { state: L.state, recurring: L.recurring })]));
-  const needs = rows.filter((p) => p.status !== 'ok' || projections.get(p.budget.id)?.willExceed);
-  const fine = rows.filter((p) => !needs.includes(p));
-  const totals = budgetTotals(rows, L.base, L.today);
+  const projections = new Map(rows.map((p) => [p.budget.id, projectBudget(p, L.today, context, due.get(p.budget.id))]));
+  const active = (p: BudgetProgress) => p.period.start <= L.today && L.today <= p.period.end;
+  const warning = (p: BudgetProgress) => projections.get(p.budget.id)?.willExceed || (due.get(p.budget.id) ?? 0) > p.remainingMinor;
+  const needs = rows.filter((p) => active(p) && (p.status !== 'ok' || warning(p)));
+  const fine = rows.filter((p) => active(p) && !needs.includes(p));
+  const totals = budgetTotals(rows, L.base, L.today, due);
   const monthRows = rows.filter((p) => p.budget.period === 'monthly' && p.budget.currencyCode === L.base);
-  const unbudgeted = monthRows[0] ? unbudgetedSpending(byCurrency.get(L.base) ?? new Map(), budgets, L.base) : null;
-  const seePurchases = (categoryId: string) => {
+  const unbudgeted = monthRows[0] ? unbudgetedSpending(monthlySpending.get(L.base) ?? new Map(), budgets, L.base) : null;
+  const seePurchases = ({ budget, period }: BudgetProgress) => {
+    const categoryId = budget.categoryId ?? '';
+    for (const key of ['accountId', 'q', 'min', 'max']) rememberView('activity.' + key, '');
+    rememberView('activity.type', 'all');
+    rememberView('activity.from', period.start);
+    rememberView('activity.to', period.end);
+    rememberView('activity.currency', budget.currencyCode);
     rememberView('activity.categoryId', categoryId);
     navigate('/transactions');
   };
@@ -98,20 +100,26 @@ function Budgets() {
     const pr = projections.get(p.budget.id);
     const left = daysLeft(p.period, L.today);
     if (p.remainingMinor < 0) return <>{fmt.money(-p.remainingMinor, c)} over the limit with {left} {left === 1 ? 'day' : 'days'} to go.</>;
-    if (pr?.willExceed) return <>On pace to end about <strong className="text-warn">{fmt.money(pr.exceedByMinor, c)} over</strong> (estimate). Keep to {fmt.money(Math.floor(p.remainingMinor / Math.max(1, left)), c)} a day to land on budget.</>;
+    const bills = due.get(p.budget.id) ?? 0;
+    if (bills > p.remainingMinor) return <>Unpaid bills alone exceed the remaining budget by {fmt.money(bills - p.remainingMinor, c)}.</>;
+    if (pr?.willExceed) return <>On pace to end about <strong className="text-warn">{fmt.money(pr.exceedByMinor, c)} over</strong> (estimate). Keep to {fmt.money(dailyBudget(p.remainingMinor, bills, left), c)} a day{bills ? ' after bills' : ''} to land on budget.</>;
     if (pr) return <>Expected to end near {fmt.money(pr.projectedMinor, c)} (estimate), {left} {left === 1 ? 'day' : 'days'} left.</>;
     return <>{left} {left === 1 ? 'day' : 'days'} left.</>;
   };
   const head = (p: BudgetProgress, big: boolean) => {
     const c = p.budget.currencyCode;
+    const risk = active(p) && warning(p) && p.status !== 'over';
+    const tone = risk ? 'warn' : TONE[p.status];
+    const label = !active(p) ? (p.period.start > L.today ? 'Upcoming' : 'Ended') : risk ? 'Likely to exceed' : WORD[p.status];
     const Icon = categoryIcon(p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.iconKey : 'receipt');
     const over = p.remainingMinor < 0;
     return (
       <button type="button" className="w-full text-left" onClick={() => setEditing(p.budget.id)} aria-label={`Edit budget: ${name(p)}`}>
         <div className="flex items-center gap-3">
-          <IconTile tone={TONE[p.status]}><Icon className="size-5" aria-hidden /></IconTile>
+          <IconTile tone={tone}><Icon className="size-5" aria-hidden /></IconTile>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[17px] font-semibold">{name(p)}</span>
+            {p.budget.period === 'custom' && <span className="block text-sm">{fmt.date(p.period.start)} – {fmt.date(p.period.end)}</span>}
             <span className="tnum muted block text-[15px]">{fmt.money(p.spentMinor, c)} of {fmt.money(p.amountMinor, c)}</span>
           </span>
           <span className="text-right">
@@ -119,9 +127,9 @@ function Budgets() {
             <span className="muted block text-[12px]">{over ? 'over' : 'left'}</span>
           </span>
         </div>
-        <div className="mt-3"><ProgressBar value={p.ratio} tone={p.status === 'over' ? 'bad' : p.status === 'near' ? 'warn' : 'good'} label={`${name(p)} used`} marker={elapsedShare(p.period, L.today)} /></div>
-        {big && <div className="mt-3 flex items-start justify-between gap-3"><p className="text-[15px]">{sentence(p)}</p><StatusBadge tone={TONE[p.status]}>{WORD[p.status]}</StatusBadge></div>}
-        {!big && <span className="sr-only">{WORD[p.status]}</span>}
+        <div className="mt-3"><ProgressBar value={p.ratio} tone={p.status === 'over' ? 'bad' : risk || p.status === 'near' ? 'warn' : 'good'} label={`${name(p)} used`} marker={elapsedShare(p.period, L.today)} /></div>
+        {big && <div className="mt-3 flex items-start justify-between gap-3"><p className="text-[15px]">{sentence(p)}</p><StatusBadge tone={tone}>{label}</StatusBadge></div>}
+        {!big && active(p) && <span className="sr-only">{label}</span>}
       </button>
     );
   };
@@ -135,7 +143,7 @@ function Budgets() {
         </Card>
       ) : (
         <>
-          {totals && <BudgetHero totals={totals} month={fmt.date(monthRows[0]?.period.start ?? L.today, 'monthName')} risky={needs.filter((p) => projections.get(p.budget.id)?.willExceed && p.remainingMinor >= 0).map(name)} />}
+          {totals && <BudgetHero totals={totals} month={fmt.date(monthRows[0]?.period.start ?? L.today, 'monthName')} risky={monthRows.filter((p) => warning(p) && p.remainingMinor >= 0).map(name)} />}
           {needs.length > 0 && (
             <>
               <SectionTitle title="Needs attention" aside={<span className="muted text-[13px]">Riskiest first</span>} />
@@ -145,7 +153,7 @@ function Budgets() {
                   {p.budget.categoryId && (
                     <div className="mt-4 grid grid-cols-2 gap-2">
                       <button type="button" className="btn btn-primary" onClick={() => setEditing(p.budget.id)}>Adjust budget</button>
-                      <button type="button" className="btn" onClick={() => seePurchases(p.budget.categoryId!)}>See purchases</button>
+                      <button type="button" className="btn" onClick={() => seePurchases(p)}>See purchases</button>
                     </div>
                   )}
                 </section>
@@ -158,6 +166,10 @@ function Budgets() {
               <Card><ul className="divide-y divide-line">{fine.map((p) => <li key={p.budget.id} className="py-3 first:pt-0 last:pb-0">{head(p, false)}</li>)}</ul></Card>
             </>
           )}
+          {['Upcoming', 'Ended'].map(title => {
+            const list = rows.filter(p => title === 'Upcoming' ? p.period.start > L.today : p.period.end < L.today);
+            return list.length > 0 && <Card key={title} title={title}>{list.map(p => <div key={p.budget.id}>{head(p, false)}</div>)}</Card>;
+          })}
           {unbudgeted && (
             <section className="card flex items-center gap-3 border border-dashed border-chip-line !bg-transparent">
               <div className="min-w-0 flex-1">
