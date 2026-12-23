@@ -337,7 +337,7 @@ export function PushControls() {
       </div>
       <div className="mt-2 border-t border-line pt-1">
         <Switch label="Safe to Spend at 9:30 AM" hint="A daily reminder to check today’s amount" checked={morning} onChange={changeMorning} />
-        <Switch label="Evening check at 7 PM" hint="Only on days nothing was added yet" checked={nightly} onChange={changeNightly} />
+        <Switch label="Evening check at 7 PM" hint="Every day, even if you’ve already logged transactions" checked={nightly} onChange={changeNightly} />
       </div>
       <p className="muted mt-2 text-[15px]">Private alerts with no amounts, in your ledger’s time zone. Cloudflare receives only the alert times and this phone’s push address. Each phone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
       {!active && invite !== null && (
