@@ -8,6 +8,8 @@ import { useReminderAction, useReminders, whenText } from '@/app/reminderActions
 import { Card, EmptyState, IconTile, Page, SectionTitle } from '@/components/ui';
 import { needsAction, type OpeningReminder } from '@/domain/reminders';
 
+import { rememberView } from '@/app/sessionState';
+import { savingsAlerts } from '@/domain/savingsAlerts';
 import { morningAlert } from '@/domain/morningAlert';
 import { useSafeToSpend } from '@/features/home/SafeToSpendCard';
 import { NIGHTLY_TIMES } from '@/domain/pushSchedule';
@@ -19,27 +21,28 @@ function useDailyChecks() {
   const { morning, nightly } = useDailyPreferences();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    if (!morning && !nightly) return;
     const tick = () => setNow(new Date());
     const timer = setInterval(tick, 30000);
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
-  }, [morning, nightly]);
+  }, []);
   return useMemo(() => {
     const checks: { id: string; title: string; to: string }[] = [];
-    if (!morning && !nightly) return checks;
     const zone = L.settings.timeZone;
     const [hour, minute] = new Intl.DateTimeFormat('en-GB', {
       timeZone: zone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
     }).format(now).split(':').map(Number);
     const minutes = hour! * 60 + minute!;
     if (morning && minutes >= 570) checks.push({ id: 'daily-safe', title: morningAlert(safe, L.settings.locale), to: '/' });
+    if (minutes >= 600) {
+      for (const item of savingsAlerts(L.plans, L.today, L.settings.locale)) checks.push({ ...item, to: '/budget' });
+    }
     const slot = NIGHTLY_TIMES.filter(([h, m]) => h * 60 + m <= minutes).length;
     if (nightly && slot) {
       checks.push({ id: 'daily-entry-' + slot, title: 'Review today’s transactions and add anything you missed.', to: '/transactions' });
     }
     return checks;
-  }, [morning, nightly, safe, L.settings.locale, L.settings.timeZone, now]);
+  }, [morning, nightly, safe, L.plans, L.today, L.settings.locale, L.settings.timeZone, now]);
 }
 
 function ReminderIcon({ r }: { r: OpeningReminder }) {
@@ -90,7 +93,10 @@ export function Notifications() {
           <SectionTitle title="Today’s checks" />
           <div className="card py-1">
             {daily.map(item => (
-              <Link key={item.id} to={item.to} onClick={() => markSeen(L.today, [item.id])}
+              <Link key={item.id} to={item.to} onClick={() => {
+                if (item.to === '/budget') rememberView('budget.tab', 'goals');
+                markSeen(L.today, [item.id]);
+              }}
                 className="flex min-h-[56px] items-center gap-3 border-t border-line py-2 first:border-t-0">
                 <span className={`size-2 flex-none rounded-full ${read.has(item.id) ? '' : 'bg-accent'}`} aria-hidden />
                 <span className={read.has(item.id) ? 'text-ink2' : 'font-semibold'}>{item.title}</span>

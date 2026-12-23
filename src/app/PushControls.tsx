@@ -112,7 +112,7 @@ function rememberAlerts(zone: string, previews: Record<number, string[]>) {
 
 function schedule(L: ReturnType<typeof useLedger>) {
   return pushPlan({ state: L.fullState, recurring: L.fullRecurring, today: L.today,
-    leadDays: L.settings.reminderLeadDays }, L.settings.timeZone, Date.now(), { morning: morningOn(), nightly: nightlyOn(), locale: L.settings.locale });
+    leadDays: L.settings.reminderLeadDays }, L.settings.timeZone, Date.now(), { morning: morningOn(), nightly: nightlyOn(), locale: L.settings.locale, savings: L.plans });
 }
 // The 7 PM "add today's transactions" alert is on unless turned off on this phone.
 const morningKey = 'pl-push-morning';
@@ -343,14 +343,14 @@ export function PushControls() {
         <IconTile tone={active ? 'accent' : 'neutral'}><BellRing className="size-5" aria-hidden /></IconTile>
         <div className="min-w-0 flex-1">
           <h2 className="[font:var(--type-row)] font-semibold">Phone reminders</h2>
-          <p className="muted text-[15px]">{active ? `On · payment reminders at 9 AM on warning and due dates${nightly ? ', evening check at 7 PM' : ''}` : 'Off · reminders show only in the app'}</p>
+          <p className="muted text-[15px]">{active ? `On · payment reminders at 9 AM on warning and due dates, savings at 10 AM on contribution days${nightly ? ', evening check at 7 PM' : ''}` : 'Off · reminders show only in the app'}</p>
         </div>
       </div>
       <div className="mt-2 border-t border-line pt-1">
         <Switch label="Safe to Spend at 9:30 AM" hint="Shows your available amount and daily pace on your lock screen" checked={morning} onChange={changeMorning} />
         <Switch label="Evening check at 7 PM" hint="Every day, even if you’ve already logged transactions" checked={nightly} onChange={changeNightly} />
       </div>
-      <p className="muted mt-2 text-[15px]">Payment alerts show names, amounts and due dates, including on your lock screen if previews are allowed. PocketLedger builds these previews on this phone. Alerts use your ledger’s time zone. Cloudflare receives only the alert times and this phone’s push address. Each phone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
+      <p className="muted mt-2 text-[15px]">Payment and savings alerts show names, amounts and due dates, including on your lock screen if previews are allowed. PocketLedger builds these previews on this phone. Alerts use your ledger’s time zone. Cloudflare receives only the alert times and this phone’s push address. Each phone is turned on separately. Alerts are scheduled five weeks ahead, so open the app online at least once a month.</p>
       {!active && invite !== null && (
         <label className="mt-3 block">
           <span className="text-[15px] font-semibold">Invite code</span>

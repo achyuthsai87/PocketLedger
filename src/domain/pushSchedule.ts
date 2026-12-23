@@ -1,5 +1,6 @@
 import { addDays, todayIn } from './dates';
 import { formatMoney } from './money';
+import { savingsAlerts, type SavingsData } from './savingsAlerts';
 import { openingReminders } from './reminders';
 
 /** Days of alerts sent at once, so they keep coming for about five weeks without opening the app. */
@@ -30,7 +31,7 @@ function at(date: string, zone: string, [hour, minute]: readonly [number, number
  * Alert times for the next five weeks: 9 AM on reminder warning and due days and, with
  * `nightly`, 7 PM every day to review transactions, even after logging entries.
  */
-export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: string, now = Date.now(), opts: { morning?: boolean; nightly?: boolean; locale?: string } = {}) {
+export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: string, now = Date.now(), opts: { morning?: boolean; nightly?: boolean; locale?: string; savings?: SavingsData } = {}) {
   const today = todayIn(zone, new Date(now));
   const reminders = openingReminders({ ...input, today, leadDays: input.leadDays + HORIZON_DAYS });
   const inRange = (d: string) => d >= today && d < addDays(today, HORIZON_DAYS);
@@ -52,6 +53,12 @@ export function pushPlan(input: Parameters<typeof openingReminders>[0], zone: st
     }
   }
   const payments = [...times].sort((a, b) => a - b);
+  if (opts.savings?.goals.length) {
+    for (let i = 0; i < HORIZON_DAYS; i++) {
+      const day = addDays(today, i);
+      if (savingsAlerts(opts.savings, day, opts.locale).length) times.add(at(day, zone, [10, 0]));
+    }
+  }
   if (opts.morning) {
     for (let i = 0; i < HORIZON_DAYS; i++) times.add(at(addDays(today, i), zone, [9, 30]));
   }
