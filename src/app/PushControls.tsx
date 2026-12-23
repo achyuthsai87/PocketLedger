@@ -131,12 +131,15 @@ export function usePaymentPush() {
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
+    let attempt = 0;
+    let generation = 0;
     async function refresh() {
       if (!deviceKey() || !L.settings.onboarded) return;
-      const key = ensureToken();
+      const current = ++generation;
       try {
+        const key = ensureToken();
         const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-        if (cancelled || key !== read(storage)) return;
+        if (cancelled || current !== generation || key !== read(storage)) return;
         if (!sub || Notification.permission !== 'granted') {
           report('Permission or subscription lost. Turn reminders off and enable again.');
           return;
@@ -149,24 +152,48 @@ export function usePaymentPush() {
           return;
         }
         if (nextPayment) timer = setTimeout(refresh, Math.min(2_147_000_000, Math.max(1000, nextPayment - Date.now())));
-        const sent = JSON.stringify([key, sub.endpoint, times]);
+        const sent = JSON.stringify([key, sub.toJSON(), times]);
         if (sent === lastSent) {
+          attempt = 0;
           report(scheduleStatus(nextPayment, L.settings.timeZone));
           return;
         }
+        lastSent = '';
         await update(key, sub, times);
+        if (cancelled || current !== generation || key !== read(storage)) return;
+        attempt = 0;
         lastSent = sent;
         if (!cancelled) report(scheduleStatus(nextPayment, L.settings.timeZone));
       } catch (error) {
-        if (!cancelled) report(error instanceof NeedInvite
+        if (cancelled || current !== generation || !deviceKey()) return;
+        if (!(error instanceof NeedInvite || error instanceof Full) && attempt < 3) {
+          clearTimeout(timer);
+          timer = setTimeout(refresh, [5000, 30000, 120000][attempt++]!);
+          report('Couldn’t refresh reminders. Retrying automatically while PocketLedger is open.');
+          return;
+        }
+        report(error instanceof NeedInvite
           ? 'This iPhone wasn’t opened for over a month, so reminders stopped. Turn them off, then on again with an invite code.'
           : 'Couldn’t refresh. Earlier alerts may still arrive. Reopen online.');
       }
     }
+    function resume() {
+      if (document.visibilityState === 'visible') {
+        attempt = 0;
+        void refresh();
+      }
+    }
+    document.addEventListener('visibilitychange', resume);
     timer = setTimeout(refresh, 500);
     window.addEventListener('online', refresh);
     scheduleListeners.add(refresh);
-    return () => { cancelled = true; clearTimeout(timer); window.removeEventListener('online', refresh); scheduleListeners.delete(refresh); };
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', refresh);
+      scheduleListeners.delete(refresh);
+    };
   }, [L]);
 }
 
@@ -270,7 +297,7 @@ export function PushControls() {
         await update(token, sub, times, invite?.trim() || undefined);
         localStorage.setItem(storage, token);
         setInvite(null);
-        lastSent = JSON.stringify([token, sub.endpoint, times]);
+        lastSent = JSON.stringify([token, sub.toJSON(), times]);
         setActive(true);
         scheduleListeners.forEach(fn => void fn());
         report(scheduleStatus(nextPayment, L.settings.timeZone));
