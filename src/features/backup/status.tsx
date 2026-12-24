@@ -38,8 +38,8 @@ export function useLastCopy(): { at: string; what: string } | null {
   const cloud = useSync();
   const last = useLiveQuery(async () => {
     const db = getDb();
-    const [a, b] = await Promise.all([getMeta<string>(db, 'lastBackup:json'), getMeta<string>(db, 'lastBackup:json-encrypted')]);
-    return [a, b].filter(Boolean).sort().pop() ?? null;
+    const [a, b, c] = await Promise.all([getMeta<string>(db, 'lastBackup:json'), getMeta<string>(db, 'lastBackup:json-encrypted'), getMeta<string>(db, 'lastBackup:google-drive')]);
+    return [a, b, c].filter(Boolean).sort().pop() ?? null;
   }, []);
   return [
     last ? { at: last, what: 'Backup' } : null,
@@ -88,7 +88,7 @@ export function SyncStatusPanel({ showLink = false }: { showLink?: boolean }) {
       <div className="flex gap-3">
         <CloudOff className="mt-0.5 size-5 flex-none text-ink2" aria-hidden />
         <div className="flex-1">
-          <p className="text-sm">Google Sheets sync and Drive backups are off. Your data is only on this device.</p>
+          <p className="text-sm">Automatic Google Sheets sync and Drive backups are off.</p>
           {showLink && <Link to="/backup" className="btn mt-3">Set up Backup & sync</Link>}
         </div>
       </div>

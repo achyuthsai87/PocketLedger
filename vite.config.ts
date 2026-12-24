@@ -8,17 +8,20 @@ import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 import pkg from './package.json' with { type: 'json' };
 import { scaleFontSizes } from './src/app/textScaleCss';
+import driveConfig from './src/app/drive-config.json' with { type: 'json' };
 import pushConfig from './src/app/push-config.json' with { type: 'json' };
 
 /**
  * A Content-Security-Policy for the built app: its own files, the inline startup scripts in
  * index.html by their exact hash, and the user's own Apps Script (which redirects to
- * script.googleusercontent.com). Nothing else can run or be contacted. Built only, because the
+ * script.googleusercontent.com). The optional Google Identity client and Drive API are allowed only on configured builds. Built only, because the
  * dev server injects scripts of its own.
  */
 function contentSecurityPolicy(): Plugin {
+  let google = false;
   return {
     name: 'pocketledger-csp',
+    configResolved(config) { google = !!(config.env.VITE_GOOGLE_CLIENT_ID || driveConfig.clientId); },
     apply: 'build',
     transformIndexHtml: {
       order: 'post',
@@ -27,12 +30,13 @@ function contentSecurityPolicy(): Plugin {
           .map((m) => `'sha256-${createHash('sha256').update(m[1] ?? '').digest('base64')}'`);
         const policy = [
           "default-src 'self'",
-          `script-src 'self' ${hashes.join(' ')}`,
+          `script-src 'self' ${google ? 'https://accounts.google.com/gsi/client ' : ''}${hashes.join(' ')}`,
+          ...(google ? ['frame-src https://accounts.google.com/gsi/'] : []),
           // Animations and layout set style attributes at runtime.
-          "style-src 'self' 'unsafe-inline'",
+          `style-src 'self' 'unsafe-inline'${google ? ' https://accounts.google.com/gsi/style' : ''}`,
           "img-src 'self' data: blob:",
           "font-src 'self' data:",
-          `connect-src 'self' https://script.google.com https://script.googleusercontent.com ${pushConfig.origin}`.trim(),
+          `connect-src 'self' https://script.google.com https://script.googleusercontent.com ${google ? 'https://accounts.google.com/gsi/ https://www.googleapis.com ' : ''}${pushConfig.origin}`.trim(),
           "worker-src 'self'",
           "manifest-src 'self'",
           "object-src 'none'",

@@ -1,3 +1,5 @@
+import driveConfig from '@/app/drive-config.json';
+import { DirectDriveCard } from './DirectDriveCard';
 import { SetupGuideCard } from './SetupGuide';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
@@ -18,6 +20,7 @@ import { RecoveryCard, ShowMore, SyncHistoryCard } from './SyncLog';
 import { useRestore } from './restore';
 import { BACKUP_LABEL, SYNC_LABEL, SyncStatusPanel, useLastCopy } from './status';
 
+const driveClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || driveConfig.clientId;
 const DEST: Record<string, string> = { 'json-encrypted': 'Encrypted file', json: 'File', 'google-sheets': 'Google Sheets', 'google-drive': 'Google Drive' };
 
 type SectionId = 'google' | 'export' | 'restore' | 'history' | 'help';
@@ -78,7 +81,7 @@ function BackupIndex() {
           </span>
           <div className="min-w-0">
             <h2 className="text-[20px] font-semibold leading-tight">{problem ? 'Sync needs you' : newest ? 'Backed up' : 'Only on this device'}</h2>
-            <p className="muted mt-0.5 text-[15px]">{newest ? `Last copy ${fmt.time(newest.at)} · ${newest.what}` : 'Google Sheets sync and Drive backups are off. Your data is only on this device.'}</p>
+            <p className="muted mt-0.5 text-[15px]">{newest ? `Last copy ${fmt.time(newest.at)} · ${newest.what}` : 'No backup or sync recorded on this device yet.'}</p>
           </div>
         </div>
         {s.connection && <div className="mt-4 border-t border-line pt-3"><SyncStatusPanel /></div>}
@@ -87,7 +90,8 @@ function BackupIndex() {
       <HoldCard />
       <ConflictsCard />
       <SafetyCopyCard />
-      <SectionTitle title="Where it goes" />
+      {driveClientId && <DirectDriveCard clientId={driveClientId} />}
+      <SectionTitle title={driveClientId ? 'Advanced setup' : 'Where it goes'} />
       <Card>
         {row('google', <Sheet className="size-5" aria-hidden />, s.connection ? `${SYNC_LABEL[s.syncStatus].text} · Drive: ${BACKUP_LABEL[s.backupStatus].text}` : 'A sheet you can read, plus encrypted daily backups')}
       </Card>
