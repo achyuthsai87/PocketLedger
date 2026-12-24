@@ -1,3 +1,5 @@
+import { dropboxKey } from '@/app/dropboxAuth';
+import { DropboxCard } from './DropboxCard';
 import driveConfig from '@/app/drive-config.json';
 import { DirectDriveCard } from './DirectDriveCard';
 import { SetupGuideCard } from './SetupGuide';
@@ -21,7 +23,7 @@ import { useRestore } from './restore';
 import { BACKUP_LABEL, SYNC_LABEL, SyncStatusPanel, useLastCopy } from './status';
 
 const driveClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || driveConfig.clientId;
-const DEST: Record<string, string> = { 'json-encrypted': 'Encrypted file', json: 'File', 'google-sheets': 'Google Sheets', 'google-drive': 'Google Drive' };
+const DEST: Record<string, string> = { 'json-encrypted': 'Encrypted file', json: 'File', 'google-sheets': 'Google Sheets', 'google-drive': 'Google Drive', dropbox: 'Dropbox' };
 
 type SectionId = 'google' | 'export' | 'restore' | 'history' | 'help';
 const SECTION_TITLE: Record<SectionId, string> = {
@@ -91,7 +93,8 @@ function BackupIndex() {
       <ConflictsCard />
       <SafetyCopyCard />
       {driveClientId && <DirectDriveCard clientId={driveClientId} />}
-      <SectionTitle title={driveClientId ? 'Advanced setup' : 'Where it goes'} />
+      {dropboxKey && <DropboxCard />}
+      <SectionTitle title={driveClientId || dropboxKey ? 'Advanced setup' : 'Where it goes'} />
       <Card>
         {row('google', <Sheet className="size-5" aria-hidden />, s.connection ? `${SYNC_LABEL[s.syncStatus].text} · Drive: ${BACKUP_LABEL[s.backupStatus].text}` : 'A sheet you can read, plus encrypted daily backups')}
       </Card>

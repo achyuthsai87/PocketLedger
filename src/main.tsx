@@ -1,3 +1,4 @@
+import { handleDropboxReturn } from './app/dropboxAuth';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './app/App';
@@ -7,6 +8,7 @@ import { initTrace } from './app/trace';
 import { installFastTap } from './app/fastTap';
 import { installTextScale } from './app/textScale';
 
+handleDropboxReturn();
 initTrace();
 installFastTap();
 installTextScale();

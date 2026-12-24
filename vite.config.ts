@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 import pkg from './package.json' with { type: 'json' };
 import { scaleFontSizes } from './src/app/textScaleCss';
+import dropboxConfig from './src/app/dropbox-config.json' with { type: 'json' };
 import driveConfig from './src/app/drive-config.json' with { type: 'json' };
 import pushConfig from './src/app/push-config.json' with { type: 'json' };
 
@@ -18,10 +19,13 @@ import pushConfig from './src/app/push-config.json' with { type: 'json' };
  * dev server injects scripts of its own.
  */
 function contentSecurityPolicy(): Plugin {
-  let google = false;
+  let google = false, dropbox = false;
   return {
     name: 'pocketledger-csp',
-    configResolved(config) { google = !!(config.env.VITE_GOOGLE_CLIENT_ID || driveConfig.clientId); },
+    configResolved(config) {
+      google = !!(config.env.VITE_GOOGLE_CLIENT_ID || driveConfig.clientId);
+      dropbox = !!(config.env.VITE_DROPBOX_APP_KEY || dropboxConfig.appKey);
+    },
     apply: 'build',
     transformIndexHtml: {
       order: 'post',
@@ -36,7 +40,7 @@ function contentSecurityPolicy(): Plugin {
           `style-src 'self' 'unsafe-inline'${google ? ' https://accounts.google.com/gsi/style' : ''}`,
           "img-src 'self' data: blob:",
           "font-src 'self' data:",
-          `connect-src 'self' https://script.google.com https://script.googleusercontent.com ${google ? 'https://accounts.google.com/gsi/ https://www.googleapis.com ' : ''}${pushConfig.origin}`.trim(),
+          `connect-src 'self' https://script.google.com https://script.googleusercontent.com ${google ? 'https://accounts.google.com/gsi/ https://www.googleapis.com ' : ''}${dropbox ? 'https://api.dropboxapi.com https://content.dropboxapi.com ' : ''}${pushConfig.origin}`.trim(),
           "worker-src 'self'",
           "manifest-src 'self'",
           "object-src 'none'",

@@ -38,8 +38,8 @@ export function useLastCopy(): { at: string; what: string } | null {
   const cloud = useSync();
   const last = useLiveQuery(async () => {
     const db = getDb();
-    const [a, b, c] = await Promise.all([getMeta<string>(db, 'lastBackup:json'), getMeta<string>(db, 'lastBackup:json-encrypted'), getMeta<string>(db, 'lastBackup:google-drive')]);
-    return [a, b, c].filter(Boolean).sort().pop() ?? null;
+    const [a, b, c, d] = await Promise.all([getMeta<string>(db, 'lastBackup:json'), getMeta<string>(db, 'lastBackup:json-encrypted'), getMeta<string>(db, 'lastBackup:google-drive'), getMeta<string>(db, 'lastBackup:dropbox')]);
+    return [a, b, c, d].filter(Boolean).sort().pop() ?? null;
   }, []);
   return [
     last ? { at: last, what: 'Backup' } : null,
