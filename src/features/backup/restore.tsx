@@ -5,7 +5,6 @@ import { useUI } from '@/app/ui';
 import { getDb } from '@/data/db';
 import type { BackupFile } from '@/data/backup';
 import { restoreWithSafetyCopy } from '@/data/safety';
-import { holdAfterRestore } from '@/data/sync';
 
 /**
  * The one way a validated backup replaces this device's data:
@@ -36,7 +35,6 @@ export function useRestore() {
     }
     try {
       await restoreWithSafetyCopy(getDb(), backup, reason);
-      await holdAfterRestore(getDb());
       toast('Backup restored. You can undo it in Backup & sync.');
       return true;
     } catch (e) {

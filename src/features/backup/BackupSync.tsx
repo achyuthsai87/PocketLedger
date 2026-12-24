@@ -1,3 +1,4 @@
+import { ImportCard } from './ImportCard';
 import { dropboxKey } from '@/app/dropboxAuth';
 import { DropboxCard } from './DropboxCard';
 import driveConfig from '@/app/drive-config.json';
@@ -15,7 +16,6 @@ import { Card, Field, ListLink, Page, SectionTitle, StatusBadge } from '@/compon
 import { getDb, requestPersistentStorage } from '@/data/db';
 import { readBackup, type BackupFile } from '@/data/backup';
 import { getSafetySnapshot, undoFromSafetySnapshot } from '@/data/safety';
-import { holdAfterRestore } from '@/data/sync';
 import { FileBackupCard, useRun } from './FileBackupCard';
 import { ConflictsCard, ConnectionCard, DriveBackupsCard, DriveCard, HoldCard, SecretCard } from './GoogleSetup';
 import { RecoveryCard, ShowMore, SyncHistoryCard } from './SyncLog';
@@ -39,7 +39,7 @@ export default function BackupSync() {
       <Page title={SECTION_TITLE[section]} back="/backup">
         {section === 'google' && <GoogleSection />}
         {section === 'export' && <FileBackupCard />}
-        {section === 'restore' && <><FileRestoreCard /><SafetyCopyCard /><RecoveryCard /></>}
+        {section === 'restore' && <><FileRestoreCard /><ImportCard /><SafetyCopyCard /><RecoveryCard /></>}
         {section === 'history' && <><WhereCard /><SyncHistoryCard /><HistoryCard /></>}
         {section === 'help' && <SetupGuideCard />}
       </Page>
@@ -101,7 +101,7 @@ function BackupIndex() {
       <SectionTitle title="Copies you can take" />
       <Card>
         {row('export', <Download className="size-5" aria-hidden />, 'A backup file, a CSV or a PDF statement')}
-        {row('restore', <RotateCcw className="size-5" aria-hidden />, 'Replaces what is on this device')}
+        {row('restore', <RotateCcw className="size-5" aria-hidden />, 'Restore PocketLedger or import from another app')}
       </Card>
       <SectionTitle title="Checks" />
       <Card>
@@ -130,6 +130,7 @@ function FileRestoreCard() {
   };
   const onFile = (f: File | undefined) => run('read', async () => {
     if (!f) return;
+    setPending(null);
     setImportPw('');
     await check(await f.text());
     if (fileRef.current) fileRef.current.value = '';
@@ -175,7 +176,6 @@ function SafetyCopyCard() {
     const ok = await confirm({ title: 'Put the safety copy back?', message: `This replaces the data here with the copy saved ${fmt.time(snap.at)} (${snap.counts.accounts ?? 0} accounts, ${snap.counts.transactions ?? 0} transactions). The current data becomes the new safety copy.`, confirmLabel: 'Undo', danger: true, requireText: 'UNDO' });
     if (!ok) return;
     await undoFromSafetySnapshot(getDb());
-    await holdAfterRestore(getDb());
     toast('Safety copy restored');
   });
   return (

@@ -206,6 +206,36 @@ describe('backup and restore', () => {
     file.integrity.sha256 = [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
   };
 
+  it('keeps the original undo copy when a subsequent restore fails', async () => {
+    const { restoreWithSafetyCopy, getSafetySnapshot, undoFromSafetySnapshot } = await import('@/data/safety');
+    const { db } = await populated();
+    const file = await createBackup(db, 'test');
+    await restoreWithSafetyCopy(db, await createBackup(await freshDb(), 'test'), 'first');
+    const write = vi.spyOn(db.entries, 'bulkAdd').mockRejectedValueOnce(Error('write failed'));
+    await expect(restoreWithSafetyCopy(db, file, 'second')).rejects.toThrow();
+    write.mockRestore();
+    expect((await getSafetySnapshot(db))?.counts.transactions).toBe(3);
+    await undoFromSafetySnapshot(db);
+    expect(await db.entries.toArray()).toEqual(file.data.entries);
+  });
+
+  it('rolls back the replacement if pausing sync fails', async () => {
+    const { restoreWithSafetyCopy } = await import('@/data/safety');
+    const { db } = await populated();
+    const before = await db.entries.toArray();
+    const file = await createBackup(await freshDb(), 'test');
+    await db.meta.put({ key: 'google:connection', value: {} });
+    const put = db.meta.put.bind(db.meta);
+    const spy = vi.spyOn(db.meta, 'put').mockImplementation((row) => {
+      if (row.key === 'sync:state') throw Error('cannot pause');
+      return put(row);
+    });
+    await expect(restoreWithSafetyCopy(db, file, 'test')).rejects.toThrow('cannot pause');
+    spy.mockRestore();
+    expect(await db.entries.toArray()).toEqual(before);
+    expect(await db.meta.get('safety:snapshot')).toBeUndefined();
+  });
+
   it('round-trips everything into a clean installation with identical balances', async () => {
     const { db } = await populated();
     const file = await createBackup(db, '0.2.0');

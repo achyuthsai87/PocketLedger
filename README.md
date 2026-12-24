@@ -72,3 +72,15 @@ Change these choices in Settings → Money. Hiding a currency also hides its rem
 ## Activity shortcuts
 
 Tap an entry for details or hold it for options. Swipe left to reveal Edit and Delete. Swipe right or tap outside to dismiss. Deleting a transfer removes both sides together after confirmation. Use Undo or Recently deleted to restore it.
+
+### Importing transactions from another app
+
+Open **Settings → Backup & Sync → Restore from a backup → Import from another app**. Keep the original export and save a separate PocketLedger backup first. A successful import replaces the previous undo copy and pauses connected Google Sheet sync. A failed write rolls back the entire import.
+
+Use a complete, unencrypted SQLite export (including committed changes from any write-ahead log), a UTF-8 SQL dump with literal INSERT values, a CSV with headers, or a JSON array of flat records or object of named arrays. The reader runs locally and accepts up to 16 MiB and 25,000 rows across all tables. It never executes uploaded SQL. SQL scripts with functions, triggers, indexes, or dialect-specific escaping may require a simpler export.
+
+Choose one transactions table. Match date (YYYY-MM-DD), amount, and optional fields using the preview. Use a decimal point without thousands separators or select integer minor units. Use income, expense or transfer as the type. Without a type, a destination means transfer and a negative value means expense. Use one row per transfer, in a single currency. Only posted transactions are supported. Remove pending, deleted and void rows before importing.
+
+Optional accounts and categories tables support id and name. Account metadata supports currency, account_type (PocketLedger codes), opening_date, opening_balance and balance (closing balance). Balance fields use major units unless suffixed with _minor. Use account_id, to_account_id and category_id for references. Unused categories and other tables are excluded. Transaction IDs are used for duplicate checks within the file. The importer creates new accounts and reuses active categories of matching name and type. It blocks existing account names to prevent accidental repeated imports.
+
+Compare dates, counts and each balance to the original app. Check exclusions and possible duplicates before typing IMPORT. If the source has no closing balances, PocketLedger cannot independently verify that the file contains the full history. Keep a separate copy of unsupported data such as attachments and budgets.

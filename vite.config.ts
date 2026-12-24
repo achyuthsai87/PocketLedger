@@ -125,7 +125,7 @@ export default defineConfig({
         importScripts: ['morning.js', 'reminder-push.js'],
         // Only the app's own files are cached. Financial data lives in
         // IndexedDB and is never stored in, or served from, this cache.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ttf}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ttf,wasm}'],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
         runtimeCaching: [],

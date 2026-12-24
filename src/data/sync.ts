@@ -585,18 +585,20 @@ export async function previewSheet(db: PocketLedgerDB, conn: Connection, opts: {
  */
 export async function adoptSheet(db: PocketLedgerDB, conn: Connection, opts: { fetchImpl?: Fetch; preview?: SheetPreview } = {}): Promise<void> {
   const p = opts.preview ?? (await previewSheet(db, conn, opts));
-  const current = await readData(db);
-  if (hasOwnData(current)) await saveSafetySnapshot(db, 'Before using the Google Sheet’s data');
   const local = localRecords(p.backup.data);
   const records: SyncRecordRow[] = [];
   for (const r of p.remote.records) {
     const l = local.get(recordKey(r.tab, r.id));
     if (!r.del && l) records.push({ key: l.key, tab: l.tab, id: l.id, rev: r.rev, jsonHash: l.jsonHash, cellsHash: l.cellsHash });
   }
-  await restoreBackup(db, p.backup, { records });
-  if (p.remote.datasetId) await setDatasetId(db, p.remote.datasetId);
-  await patchSyncState(db, { sheetId: p.remote.sheetId, lastSeq: p.remote.seq, sheetDatasetId: p.remote.datasetId, lastSuccessAt: nowISO(), lastError: null, lastErrorCode: null, attempt: 0, hold: null });
-  await logHistory(db, { kind: 'download', result: 'ok', downloaded: { added: records.length, changed: 0, removed: 0 }, note: 'This device now matches the sheet' });
+  await db.transaction('rw', db.tables, async () => {
+    const current = await readData(db);
+    if (hasOwnData(current)) await saveSafetySnapshot(db, 'Before using the Google Sheet’s data');
+    await restoreBackup(db, p.backup, { records });
+    if (p.remote.datasetId) await setDatasetId(db, p.remote.datasetId);
+    await patchSyncState(db, { sheetId: p.remote.sheetId, lastSeq: p.remote.seq, sheetDatasetId: p.remote.datasetId, lastSuccessAt: nowISO(), lastError: null, lastErrorCode: null, attempt: 0, hold: null });
+    await logHistory(db, { kind: 'download', result: 'ok', downloaded: { added: records.length, changed: 0, removed: 0 }, note: 'This device now matches the sheet' });
+  });
 }
 
 /**
