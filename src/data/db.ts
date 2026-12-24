@@ -17,7 +17,7 @@ export interface MetaRow {
 /** Log of backup attempts. */
 export interface BackupLogRow {
   id: string;
-  destination: 'json' | 'json-encrypted' | 'google-sheets' | 'google-drive';
+  destination: 'json' | 'json-encrypted' | 'google-sheets' | 'google-drive' | 'dropbox';
   status: 'success' | 'failed';
   createdAt: string;
   recordCounts?: Record<string, number>;
