@@ -12,7 +12,7 @@ import { needsAction, type OpeningReminder } from '@/domain/reminders';
 import { rememberView } from '@/app/sessionState';
 import { savingsAlerts } from '@/domain/savingsAlerts';
 import { morningAlert } from '@/domain/morningAlert';
-import { useSafeToSpend } from '@/features/home/SafeToSpendCard';
+import { useSafeToSpend } from '@/app/useSafeToSpend';
 import { NIGHTLY_TIMES } from '@/domain/pushSchedule';
 
 // These are due reminders, independent of whether iOS presented a banner.

@@ -42,10 +42,13 @@ export interface GoalProgress {
 }
 
 export function goalProgress(goal: Goal, contributions: readonly GoalContribution[], today: ISODate): GoalProgress {
+  return progressFor(goal, contributions, today, goalSchedule(goal, contributions, today));
+}
+
+function progressFor(goal: Goal, contributions: readonly GoalContribution[], today: ISODate, plan: ReturnType<typeof goalSchedule>): GoalProgress {
   const savedMinor = goalSaved(goal.id, contributions, today);
   const remainingMinor = Math.max(goal.targetMinor - savedMinor, 0);
   const reached = savedMinor >= goal.targetMinor;
-  const plan = goalSchedule(goal, contributions, today);
   const target = plan?.target ?? goal.targetDate ?? null;
   const overdue = !!target && !reached && target < today;
   let perMonthMinor: number | null = null;
@@ -57,6 +60,23 @@ export function goalProgress(goal: Goal, contributions: readonly GoalContributio
     perMonthMinor,
   };
 }
+
+// Group contributions once and compute each schedule once for a multi-goal view.
+export function goalRows(goals: readonly Goal[], contributions: readonly GoalContribution[], today: ISODate) {
+  const byGoal = new Map<string, GoalContribution[]>();
+  for (const entry of contributions) {
+    const group = byGoal.get(entry.goalId);
+    if (group) group.push(entry);
+    else byGoal.set(entry.goalId, [entry]);
+  }
+  return goals.map(goal => {
+    const entries = byGoal.get(goal.id) ?? [];
+    const plan = goalSchedule(goal, entries, today);
+    return { ...progressFor(goal, entries, today, plan), entries, plan, deadline: plan?.target ?? goal.targetDate };
+  });
+}
+
+export type GoalRow = ReturnType<typeof goalRows>[number];
 
 /** Money set aside for goals, per account they're kept in. */
 export function allocatedByAccount(goals: readonly Goal[], contributions: readonly GoalContribution[], asOf?: ISODate): Map<string, number> {

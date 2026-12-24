@@ -826,7 +826,7 @@ describe('budget and Home reconciliation', () => {
     const recurring = [rule({ accountId: chk.id, categoryId, amountMinor: 11_000 })];
     const o = budgetOverview([budget(categoryId, 10_000)], { state: b.state, recurring }, TODAY, PREFS, 'USD');
     expect(o.totals).toMatchObject({ spentMinor: -2000, billsDue: 11_000, remainingMinor: 12_000 });
-    expect(o.projections.get(o.rows[0]!.budget.id)?.projectedMinor).toBe(9000);
+    expect(o.rows[0]!.projection?.projectedMinor).toBe(9000);
     expect(o.needs).toHaveLength(0);
   });
 });

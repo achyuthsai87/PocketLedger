@@ -1,8 +1,7 @@
 import { creditLimitOn } from './debt';
 import { throughToday } from './analytics';
 import { lastMonths, periodContaining, type ISODate, type PeriodPrefs } from './dates';
-import { goalSchedule } from './goalSchedule';
-import { goalProgress, goalSaved, monthsUntil } from './goals';
+import { goalRows, goalSaved, monthsUntil, type GoalRow } from './goals';
 import { balancesByAccount } from './ledger';
 import { categoryTotals, periodSummary } from './reports';
 import { safeToSpend, type SafeToSpendInput } from './safeToSpend';
@@ -107,18 +106,20 @@ export interface SinkingFund {
   targetDate: ISODate;
 }
 
-export function sinkingFunds(goals: readonly Goal[], contributions: readonly GoalContribution[], currency: string, today: ISODate, prefs: PeriodPrefs): { funds: SinkingFund[]; totalPerMonthMinor: number; totalStillMinor: number } {
+export function sinkingFunds(goals: readonly Goal[], contributions: readonly GoalContribution[], currency: string, today: ISODate, prefs: PeriodPrefs) {
+  const home = goals.filter(g => !g.isArchived && g.currencyCode === currency);
+  return monthlyFunds(goalRows(home, contributions, today), currency, today, prefs);
+}
+
+/** Reuse an existing set of goal rows without recalculating the schedules. */
+export function monthlyFunds(rows: readonly GoalRow[], currency: string, today: ISODate, prefs: PeriodPrefs) {
   const month = periodContaining('month', today, prefs);
   const funds: SinkingFund[] = [];
-  for (const g of goals) {
-    if (g.isArchived || g.currencyCode !== currency || g.savingsPlan?.paused) continue;
-    const plan = goalSchedule(g, contributions, today);
-    const targetDate = plan?.target ?? g.targetDate;
-    if (!targetDate) continue;
-    const p = goalProgress(g, contributions, today);
-    if (p.reached || p.overdue || p.perMonthMinor === null) continue;
+  for (const p of rows) {
+    const { goal: g, plan, deadline: targetDate } = p;
+    if (g.isArchived || g.currencyCode !== currency || !targetDate || g.savingsPlan?.paused || p.reached || p.overdue || p.perMonthMinor === null) continue;
     let thisMonth = 0;
-    for (const c of contributions) if (c.goalId === g.id && c.date >= month.start && c.date <= today && c.id !== g.savingsPlan?.openingId) thisMonth += c.amountMinor;
+    for (const c of p.entries) if (c.date >= month.start && c.date <= today && c.id !== g.savingsPlan?.openingId) thisMonth += c.amountMinor;
     const share = Math.ceil((p.remainingMinor + Math.max(0, thisMonth)) / monthsUntil(today, targetDate));
     const still = plan ? plan.dueThrough(month.end) : Math.max(0, share - Math.max(0, thisMonth));
     funds.push({
