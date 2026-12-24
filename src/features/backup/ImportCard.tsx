@@ -4,14 +4,17 @@ import { useUI } from '@/app/ui';
 import { Card } from '@/components/ui';
 import { getDb } from '@/data/db';
 import { commitImport } from '@/data/import/commit';
-import { fields, suggest, type Mapping, type Options, type Plan } from '@/data/import/plan';
+import { fields, suggest, type Mapping } from '@/data/import/fields';
+import type { Options, Plan } from '@/data/import/plan';
+import { knownType, type DateOrder, type DecimalMark } from '@/data/import/values';
 import { formatMoney, SUPPORTED_CURRENCIES } from '@/domain/money';
 
-interface Source { name: string; count: number; cols: string[]; sample: Record<string,string> }
+interface Source { name: string; count: number; cols: string[]; sample: Record<string,string>; choices: Record<string,string[]> }
 const labels: Record<keyof Mapping,string> = {
-  date: 'Date', amount: 'Amount', type: 'Type', account: 'Account', to: 'Transfer destination',
-  category: 'Category', currency: 'Currency', notes: 'Notes', description: 'Description', id: 'ID for duplicate checks',
+  date: 'Date', amount: 'Amount', debit: 'Money out', credit: 'Money in', type: 'Type', account: 'Account', to: 'Transfer destination', toAmount: 'Amount received',
+  category: 'Category', currency: 'Currency', merchant: 'Payee', notes: 'Notes', description: 'Description', id: 'ID for duplicate checks',
 };
+const typeLabels = { income: 'Income', expense: 'Expense', refund: 'Refund', transfer: 'Transfer', transferout: 'Transfer out', transferin: 'Transfer in', adjustment: 'Balance adjustment', skip: 'Leave out' };
 
 function Review({ plan }: { plan: Plan }) {
   const [page, setPage] = useState(0);
@@ -54,6 +57,7 @@ export function ImportCard() {
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const source = sources.find(s => s.name === options?.table);
+  const unknownTypes = options?.mapping.type ? (source?.choices[options.mapping.type] ?? []).filter(v => !knownType(v)) : [];
 
   function stop() {
     window.clearTimeout(timer.current);
@@ -106,7 +110,7 @@ export function ImportCard() {
   async function save(p: Plan) {
     setBusy(true);
     try {
-      if (!await confirm({ title: 'Add imported transactions?', message: `Add ${p.count} transactions in ${p.state.accounts.length} new accounts. This replaces your previous undo copy and pauses connected sheet sync. Only the mapped data shown will be added. ${p.duplicates} possible duplicates will be kept.`, confirmLabel: 'Import', requireText: 'IMPORT' })) return;
+      if (!await confirm({ title: 'Add imported transactions?', message: `Add ${p.count} transactions in ${p.state.accounts.length} new accounts.${p.leftOut ? ` ${p.leftOut} records are left out.` : ''} This replaces your previous undo copy and pauses connected sheet sync. Only the mapped data shown will be added. ${p.duplicates} possible duplicates will be kept.`, confirmLabel: 'Import', requireText: 'IMPORT' })) return;
       await commitImport(getDb(),p);
       clear();
       toast('Transactions imported. You can undo this in Backup & sync.');
@@ -114,9 +118,9 @@ export function ImportCard() {
     finally { setBusy(false); }
   }
   return <Card title="Import from another app">
-    <p className="muted mb-3 text-sm">Add transactions in new accounts from SQLite, SQL inserts, CSV or JSON. Files stay on this device during review. Up to 16 MiB and 25,000 rows.</p>
+    <p className="muted mb-3 text-sm">Add transactions in new accounts from a CSV, JSON, SQLite or SQL export. The file is read on this device and never uploaded. Up to 16 MiB and 25,000 rows.</p>
     <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
-      <input type="file" aria-label="Choose another app’s export" className="input" accept=".sql,.sqlite,.sqlite3,.db,.csv,.json" onChange={e => {
+      <input type="file" aria-label="Choose another app’s export" className="input" onChange={e => {
         const file = e.target.files?.[0];
         e.target.value = '';
         if (file) read(file);
@@ -125,26 +129,48 @@ export function ImportCard() {
         <label>Transactions table<select className="input" value={source.name} onChange={e => select(sources.find(s => s.name === e.target.value)!)}>
           {sources.map(s => <option value={s.name} key={s.name}>{s.name} ({s.count})</option>)}
         </select></label>
-        <p className="text-sm">Match columns using the first record. Use YYYY-MM-DD and income, expense or transfer. Without a type, negative amounts are expenses and positive amounts are income. A destination marks a transfer.</p>
+        <p className="text-sm">Match columns using the first record. Choose one amount column, or money out and money in. Without a type, negative amounts are expenses and positive amounts are income. A destination marks a transfer.</p>
         <div className="grid grid-cols-2 gap-2">
           {(Object.keys(fields) as (keyof Mapping)[]).map(k => <label key={k} className="min-w-0 text-sm">{labels[k]}
             <select className="input" value={options.mapping[k]} onChange={e => change({ ...options, mapping: { ...options.mapping, [k]: e.target.value } })}>
-              <option value="">{k === 'date' || k === 'amount' ? 'Choose column' : 'None'}</option>
+              <option value="">{k === 'date' ? 'Choose column' : 'None'}</option>
               {source.cols.map(c => <option key={c} value={c}>{c} · {source.sample[c]?.slice(0,40)}</option>)}
             </select>
           </label>)}
+        </div>
+        {unknownTypes.map(v => <label key={v}>What does type “{v.slice(0,40)}” mean?<select className="input" value={options.types?.[v] ?? ''} onChange={e => {
+          const types = { ...options.types };
+          if (e.target.value) types[v] = e.target.value as keyof typeof typeLabels;
+          else delete types[v];
+          change({ ...options, types });
+        }}>
+          <option value="">Choose</option>
+          {Object.entries(typeLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>)}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="min-w-0 text-sm">Date order<select className="input" value={options.dateOrder ?? 'auto'} onChange={e => change({ ...options, dateOrder: e.target.value as DateOrder })}>
+            <option value="auto">Detect</option><option value="dmy">Day first (24/12/2026)</option><option value="mdy">Month first (12/24/2026)</option>
+          </select></label>
+          <label className="min-w-0 text-sm">Decimal mark<select className="input" value={options.decimal ?? 'auto'} onChange={e => change({ ...options, decimal: e.target.value as DecimalMark })}>
+            <option value="auto">Detect</option><option value=".">Point (1,250.00)</option><option value=",">Comma (1.250,00)</option>
+          </select></label>
         </div>
         {!options.mapping.account && <label>New account name<input className="input" value={options.fallback} onChange={e => change({ ...options, fallback: e.target.value })} /></label>}
         <label>Default currency<select className="input" value={options.currency} onChange={e => change({ ...options, currency: e.target.value })}>
           {SUPPORTED_CURRENCIES.map(c => <option key={c}>{c}</option>)}
         </select></label>
         <label><input type="checkbox" checked={options.minor} onChange={e => change({ ...options, minor: e.target.checked })} /> Transaction amounts are in minor units (like cents)</label>
+        <label>Add to account names (optional)<input className="input" maxLength={20} placeholder="For example: (old app)" value={options.suffix ?? ''} onChange={e => change({ ...options, suffix: e.target.value })} /></label>
+        <label><input type="checkbox" checked={!!options.keepExtra} onChange={e => change({ ...options, keepExtra: e.target.checked })} /> Keep unused columns in each transaction’s notes</label>
+        {(options.ignoreBalances || error.includes('Balance mismatch')) && <label><input type="checkbox" checked={!!options.ignoreBalances} onChange={e => change({ ...options, ignoreBalances: e.target.checked })} /> Import even though the file’s own balances don’t match</label>}
         <button className="btn" type="button" onClick={() => { setPlan(undefined); send({ options }); }}>Preview import</button>
         {plan && <>
           <strong>{plan.count} transactions · {plan.state.accounts.length} new accounts · {plan.duplicates} possible duplicates</strong>
-          <p className="text-sm">All entries will be posted. Accounts default to checking with a zero opening balance. Categories come from transactions. Matched {plan.reconciled} supplied closing balances. Verify all other balances manually.</p>
+          <p className="text-sm">{plan.read} records read: {plan.count} transactions{plan.merged > 0 && `, ${plan.merged} joined to the other side of a transfer`}{plan.leftOut > 0 && `, ${plan.leftOut} left out`}. Dates run from {plan.first} to {plan.last}; check that these match the other app.</p>
+          <p className="text-sm">All entries will be posted. Accounts default to checking with a zero opening balance. Matched {plan.reconciled} supplied closing balances. Verify all other balances manually.</p>
           <ul className="max-h-48 overflow-auto">{plan.state.accounts.map(a => <li key={a.id}>{a.name} · {a.accountType} · {a.currencyCode} {formatMoney(plan.balances.get(a.id)!,a.currencyCode)}</li>)}</ul>
           {plan.excluded.length > 0 && <p role="alert" className="break-words text-sm">Excluded from import — {plan.excluded.join(' · ')}</p>}
+          {plan.notices.length > 0 && <p role="alert" className="break-words text-sm">Please check — {plan.notices.join(' · ')}</p>}
           <Review plan={plan} />
           <button type="button" className="btn btn-primary" onClick={() => void save(plan)}>Import transactions</button>
         </>}

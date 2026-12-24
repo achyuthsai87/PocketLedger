@@ -4,7 +4,8 @@ import { PocketLedgerDB } from '@/data/db';
 import { readData } from '@/data/backup';
 import { undoFromSafetySnapshot } from '@/data/safety';
 import { parseText, readSQLite, type Tables } from '@/data/import/files';
-import { columns, planImport, suggest } from '@/data/import/plan';
+import { suggest } from '@/data/import/fields';
+import { columns, planImport } from '@/data/import/plan';
 import { commitImport } from '@/data/import/commit';
 
 const dump = `PRAGMA foreign_keys=OFF;

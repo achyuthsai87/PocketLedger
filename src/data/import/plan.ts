@@ -1,42 +1,37 @@
-import { isISODate, nowISO } from '@/domain/dates';
+import { nowISO, type ISODate } from '@/domain/dates';
 import { balancesByAccount } from '@/domain/ledger';
-import { currencyExponent, isSupportedCurrency, sumMinor } from '@/domain/money';
+import { isSupportedCurrency, sumMinor, toDecimalString } from '@/domain/money';
 import { ACCOUNT_TYPES, type Account, type AccountType, type Category, type LedgerState } from '@/domain/types';
-import { buildEntry, buildOpeningEntry, buildTransfer, checkLedgerIntegrity, makeCtx, validateEntry, validateTransfer } from '@/domain/validation';
+import { buildEntry, buildOpeningEntry, buildTransfer, checkLedgerIntegrity, makeCtx, validateEntry, validateTransfer, type EntryDraft } from '@/domain/validation';
+import { norm, type Field, type Mapping } from './fields';
 import type { Row, Tables } from './files';
+import { amountReader, dateReader, knownType, type DateOrder, type DecimalMark, type RowType } from './values';
 
-export const fields = {
-  date: ['date','transactiondate','posteddate'],
-  amount: ['amount','value','amountminor'],
-  type: ['type','kind','transactiontype','direction'],
-  account: ['account','accountname','fromaccount','accountid','fromaccountid','wallet'],
-  to: ['toaccount','toaccountid','destination'],
-  category: ['category','categoryname','categoryid'],
-  currency: ['currency','currencycode'],
-  notes: ['notes','note','memo'],
-  description: ['description','details'],
-  id: ['id','transactionid'],
-};
-type Field = keyof typeof fields;
-export type Mapping = Record<Field,string>;
-const norm = (s: string) => s.toLowerCase().replace(/[ _-]/g,'');
 export function columns(rows: Row[]) {
-  return [...new Set(rows.flatMap(r => Object.keys(r)))];
+  const all = new Set<string>();
+  for (const r of rows) for (const k of Object.keys(r)) all.add(k);
+  return [...all];
 }
-export function suggest(cols: string[]) {
-  return Object.fromEntries(Object.entries(fields).map(([key, names]) =>
-    [key, cols.find(c => names.includes(norm(c))) ?? ''])) as Mapping;
+/** The distinct values of columns that hold only a few, so an unknown type can be explained. */
+export function choices(rows: Row[]) {
+  return Object.fromEntries(columns(rows).flatMap(c => {
+    const values = new Set<string>();
+    for (const r of rows) {
+      const v = r[c]?.trim();
+      if (v) values.add(v);
+      if (values.size > 12) return [];
+    }
+    return [[c, [...values]]];
+  })) as Record<string,string[]>;
 }
 
-function money(s: string, currency: string, minor: boolean) {
-  if (!/^[+-]?\d+(\.\d+)?$/.test(s)) throw Error('Use decimal amounts without grouping separators.');
-  const [whole, fraction = ''] = s.replace(/^[+-]/,'').split('.');
-  const places = minor ? 0 : currencyExponent(currency);
-  if (fraction.length > places) throw Error('Too many decimal places for the selected units.');
-  const n = Number(whole + fraction.padEnd(places,'0'));
-  if (!Number.isSafeInteger(n)) throw Error('Amount is too large.');
-  return s.startsWith('-') ? -n : n;
-}
+const ACCOUNT_KINDS: Record<string,AccountType> = {
+  bank: 'checking', bankaccount: 'checking', current: 'checking', currentaccount: 'checking', checkingaccount: 'checking', debitcard: 'checking', general: 'checking',
+  savingsaccount: 'savings', saving: 'savings', wallet: 'cash', card: 'credit_card', credit: 'credit_card', cc: 'credit_card', creditcardaccount: 'credit_card',
+  investments: 'investment', brokerage: 'investment', loan: 'other_debt', debt: 'other_debt', liability: 'other_debt', mortgage: 'other_debt', asset: 'other_asset',
+};
+const ACCOUNT_COLUMNS = ['id','uuid','name','currency','currencycode','type','accounttype','openingdate','openingbalance','openingbalanceminor','initialbalance','startingbalance','balance','balanceminor'];
+const FLAGS = ['deleted','isdeleted','deletedat','void','isvoid','pending','ispending'];
 
 export interface Options {
   table: string;
@@ -44,165 +39,398 @@ export interface Options {
   currency: string;
   minor: boolean;
   fallback: string;
+  dateOrder?: DateOrder;
+  decimal?: DecimalMark;
+  /** What this app's own type words or codes mean. */
+  types?: Record<string, RowType | 'skip'>;
+  /** Added to every account name, to keep them apart from accounts already here. */
+  suffix?: string;
+  keepExtra?: boolean;
+  ignoreBalances?: boolean;
 }
-export function planImport(tables: Tables, opts: Options) {
+
+interface Line {
+  record: number; row: Row; type: RowType; account: Account; date: ISODate; signed: number;
+  other?: Account; toAmount?: number; category: string; id: string; common: { description: string; notes: string }; merchant: string;
+}
+
+export function planImport(tables: Tables, opts: Options, fileNotes: string[] = []) {
   const { table, mapping } = opts;
   const rows = tables.get(table);
-  if (!rows?.length || !mapping.amount || !mapping.date) throw Error('Choose a transaction table, date and amount.');
+  if (!rows?.length || !mapping.date || !(mapping.amount || mapping.debit || mapping.credit)) throw Error('Choose a transaction table, date and amount.');
+  if (mapping.amount && (mapping.debit || mapping.credit)) throw Error('Choose either one amount column, or money out and money in.');
   const used = Object.values(mapping).filter(Boolean);
   if (new Set(used).size !== used.length) throw Error('Use a different column for each field.');
-  const excluded: string[] = [];
-  const extra = columns(rows).filter(c => !used.includes(c));
-  if (extra.length) excluded.push('Unused transaction columns: ' + extra.join(', '));
+  const suffix = opts.suffix?.trim() ? ' ' + opts.suffix.trim() : '';
+  const cell = (row: Row, column: string) => column && Object.hasOwn(row, column) ? row[column]!.trim() : '';
+
+  /** Left out of the import. */
+  const excluded = [...fileNotes];
+  /** Imported, but not exactly as written. */
+  const changed = new Map<string, number[]>();
+  const file = <T>(map: Map<string,T[]>, k: string, v: T) => { const list = map.get(k); if (list) list.push(v); else map.set(k,[v]); };
+  const note = (text: string, record: number) => file(changed,text,record);
+  const left = new Map<string, number[]>();
+  const errors: string[] = [];
+  const attempt = (record: number, run: () => void) => {
+    try { run(); } catch (e) { errors.push(`Record ${record}: ${e instanceof Error ? e.message : 'Invalid data'}`); }
+  };
+  const stopOnErrors = () => {
+    if (!errors.length) return;
+    const more = errors.length - 20;
+    throw Error(errors.slice(0, 20).join('\n') + (more > 0 ? `\n…and ${more} more.` : ''));
+  };
+
   const now = nowISO();
   const meta = { now, newId: () => crypto.randomUUID() };
   const state: LedgerState = { accounts: [], categories: [], entries: [], postings: [], statements: [] };
   const ctx = makeCtx(state);
   const accounts = new Map<string,Account>();
   const categories = new Map<string,Category>();
-  const accountIds = new Map<string,string>();
-  let hasAccounts = false;
-  const referenceCategories = new Set<string>();
+  const accountIds = new Map<string,Account>();
   const categoryIds = new Map<string,string>();
+  const referenceCategories = new Set<string>();
   const expected = new Map<string,number>();
   const closing = new Map<string,number>();
   const openings = new Map<Account,number>();
   const fixedDates = new Set<string>();
-  const names = new Set<string>();
-  const ids = new Set<string>();
-  const seen = new Set<string>();
-  let duplicates = 0;
+  let hasAccounts = false;
   function push(result: ReturnType<typeof buildEntry>) {
     state.entries.push(result.entry);
     state.postings.push(...result.postings);
   }
-  function addAccount(name: string, currencyCode: string, date: string, kind = 'checking', opening = 0) {
-    if (!name || names.has(name.toLowerCase())) throw Error('Missing or duplicate account name: ' + name);
-    if (!Object.hasOwn(ACCOUNT_TYPES,kind) || !isSupportedCurrency(currencyCode)) throw Error('Check account type and currency for ' + name);
-    names.add(name.toLowerCase());
+  const key = (name: string) => name.trim().toLowerCase();
+  function addAccount(name: string, currencyCode: string, date: string, kind: AccountType = 'checking', opening = 0) {
+    if (!name || accounts.has(key(name))) throw Error('Missing or duplicate account name: ' + name);
+    if (!isSupportedCurrency(currencyCode)) throw Error(`Unknown currency “${currencyCode}” for ${name}.`);
     const account: Account = {
-      name, currencyCode, id: meta.newId(), accountType: kind as AccountType, openingDate: date, isArchived: false,
+      name: name + suffix, currencyCode, id: meta.newId(), accountType: kind, openingDate: date, isArchived: false,
       institutionLabel: null, sortOrder: accounts.size, debt: null, createdAt: now, updatedAt: now,
     };
-    accounts.set(name,account);
+    if (account.name.length > 60) throw Error(`The account name “${account.name}” is longer than 60 characters.`);
+    accounts.set(key(name),account);
     ctx.accounts.set(account.id,account);
     state.accounts.push(account);
     expected.set(account.id,opening);
     if (opening) openings.set(account, opening);
     return account;
   }
-  function link(map: Map<string,string>, id: string | undefined, name: string) {
+  function link<T>(map: Map<string,T>, id: string | undefined, value: T) {
     if (!id) return;
     if (map.has(id)) throw Error('Duplicate reference ID ' + id);
-    map.set(id,name);
+    map.set(id,value);
   }
-  for (const [key,list] of tables) {
-    if (key === table) continue;
-    const isAccount = /^accounts?$/i.test(key);
-    if (!isAccount && !/^categor(y|ies)$/i.test(key)) {
-      excluded.push(`${key} (${list.length} rows)`);
+
+  for (const [name,list] of tables) {
+    if (name === table) continue;
+    const accountTable = /^(accounts?|wallets?)$/i.test(name);
+    if (accountTable && !mapping.account && list.length > 1) throw Error('This file has several accounts. Match the account column so they stay separate.');
+    const isAccount = accountTable && !!mapping.account;
+    if (!isAccount && !/^categor(y|ies)$/i.test(name)) {
+      excluded.push(`${name} (${list.length} rows)`);
       continue;
     }
     if (isAccount) hasAccounts = true;
-    if (isAccount && !mapping.account) throw Error('Map the account column to link the account table.');
-    const known = isAccount ? ['id','name','currency','currencycode','type','accounttype','openingdate','openingbalance','openingbalanceminor','balance','balanceminor'] : ['id','name'];
-    const unused = columns(list).filter(c => !known.includes(norm(c)));
-    if (unused.length) excluded.push(key + ' unused columns: ' + unused.join(', '));
-    for (const record of list) {
-      const r = Object.fromEntries(Object.entries(record).map(([k,v]) => [norm(k),v.trim()]));
-      if (!r.name) throw Error('Missing name in ' + key);
-      if (!isAccount) { referenceCategories.add(r.name); link(categoryIds,r.id,r.name); continue; }
-      const currency = r.currency || r.currencycode || opts.currency;
-      if (!isSupportedCurrency(currency)) throw Error('Unknown currency ' + currency);
-      const opening = money(r.openingbalanceminor || r.openingbalance || '0',currency,!!r.openingbalanceminor);
-      const a = addAccount(r.name,currency,r.openingdate || '',r.accounttype || r.type || 'checking',opening);
+    const known = isAccount ? ACCOUNT_COLUMNS : ['id','uuid','name'];
+    const unused = columns(list).filter(c => !known.includes(norm(c)) && list.some(r => r[c]?.trim()));
+    if (unused.length) excluded.push(name + ' unused columns: ' + unused.join(', '));
+    const records = list.map(record => Object.fromEntries(Object.entries(record).map(([k,v]) => [norm(k),v.trim()])) as Partial<Record<string,string>>);
+    const openingOf = (r: Partial<Record<string,string>>) => r.openingbalance || r.initialbalance || r.startingbalance || '';
+    const amounts = amountReader(records.flatMap(r => [openingOf(r), r.balance ?? '']), opts.decimal ?? 'auto');
+    const dates = dateReader(records.map(r => r.openingdate ?? ''), opts.dateOrder ?? 'auto');
+    for (const r of records) {
+      const id = r.id || r.uuid;
+      if (!r.name) throw Error('Missing name in ' + name);
+      if (!isAccount) { referenceCategories.add(r.name); link(categoryIds,id,r.name); continue; }
+      const currency = (r.currency || r.currencycode || opts.currency).toUpperCase();
+      if (!isSupportedCurrency(currency)) throw Error(`Unknown currency “${currency}” for ${r.name}.`);
+      const major = openingOf(r);
+      const opening = r.openingbalanceminor ? amounts.read(r.openingbalanceminor,currency,true).minor : major ? amounts.read(major,currency,false).minor : 0;
+      const rawKind = r.accounttype || r.type || '';
+      const code = rawKind.toLowerCase().replace(/[\s-]+/g,'_');
+      const kind = Object.hasOwn(ACCOUNT_TYPES,code) ? code as AccountType : ACCOUNT_KINDS[code.replaceAll('_','')];
+      let label = r.name;
+      if (accounts.has(key(label))) {
+        // Two accounts with one name can only be told apart when transactions use their IDs.
+        if (!id || !norm(mapping.account).endsWith('id')) throw Error('Missing or duplicate account name: ' + label);
+        label = `${r.name} (${currency})`;
+        for (let n = 2; accounts.has(key(label)); n++) label = `${r.name} (${n})`;
+        excluded.push(`Second account called ${r.name}: renamed ${label}`);
+      }
+      const a = addAccount(label,currency,r.openingdate ? dates.read(r.openingdate) : '',kind ?? 'checking',opening);
+      if (rawKind && !kind) excluded.push(`Account type “${rawKind}” of ${label}: imported as Checking`);
       if (r.openingdate) fixedDates.add(a.id);
-      if (r.balance || r.balanceminor) closing.set(a.id,money(r.balanceminor || r.balance!,currency,!!r.balanceminor));
-      link(accountIds,r.id,r.name);
+      if (r.balanceminor) closing.set(a.id,amounts.read(r.balanceminor,currency,true).minor);
+      else if (r.balance) closing.set(a.id,amounts.read(r.balance,currency,false).minor);
+      link(accountIds,id,a);
     }
   }
-  function accountFor(raw: string, field: string, date: string, currency: string) {
-    const name = norm(field).endsWith('id') ? accountIds.get(raw) : raw;
-    if (!name) throw Error('Missing or unknown account ' + raw);
-    if (hasAccounts && !accounts.has(name)) throw Error('Unknown account ' + name);
-    const a = accounts.get(name) ?? addAccount(name,currency || opts.currency,date);
-    if (currency && currency !== a.currencyCode) throw Error('Currency mismatch for ' + name);
-    if (!a.openingDate || date < a.openingDate) {
-      if (fixedDates.has(a.id)) throw Error('Transaction before opening date.');
-      a.openingDate = date;
+
+  // Rows the other app itself doesn't count, and exact repeats of one record.
+  const skip = (reason: string, record: number) => file(left,reason,record);
+  const byId = new Map<string,string>();
+  const statusColumns = columns(rows).filter(c => norm(c) === 'status' || FLAGS.includes(norm(c)));
+  const kept: { record: number; row: Row }[] = [];
+  rows.forEach((row, index) => {
+    const record = index + 1;
+    if (Object.values(row).every(v => !v.trim())) { skip('empty', record); return; }
+    for (const c of statusColumns) {
+      if (used.includes(c)) continue;
+      const value = cell(row, c).toLowerCase();
+      if (!value) continue;
+      if (norm(c) !== 'status') {
+        if (!/^(0|false|no|n)$/.test(value)) { skip('deleted, void or pending, not posted', record); return; }
+      } else if (/^(pending|uncleared|scheduled|planned|draft|future|void|voided|cancell?ed|deleted|failed|declined|reversed|rejected|reverted)$/.test(value)) {
+        skip('deleted, void or pending, not posted', record);
+        return;
+      } else if (!/^(posted|cleared|completed?|reconciled|confirmed|done|settled|paid|booked|success|successful|active|normal)$/.test(value))
+        note(`Status “${value.slice(0,30)}” isn’t known here; imported as posted`, record);
     }
-    return a;
+    const id = cell(row, mapping.id);
+    if (id) {
+      const text = JSON.stringify(row);
+      if (byId.get(id) === text) { skip('exact repeats of a record with the same ID', record); return; }
+      byId.set(id, text);
+    }
+    kept.push({ record, row });
+  });
+  if (!kept.length) throw Error('This file has no posted transactions.');
+
+  const amountColumns = [mapping.amount, mapping.debit, mapping.credit, mapping.toAmount].filter(Boolean);
+  const blank = (s: string) => /^[-–—]?$/.test(s);
+  const amounts = amountReader(kept.flatMap(({ row }) => amountColumns.map(c => cell(row, c)).filter(s => !blank(s))), opts.decimal ?? 'auto');
+  const dates = dateReader(kept.map(({ row }) => cell(row, mapping.date)), opts.dateOrder ?? 'auto');
+  const settledColumns = new Set([...used, ...statusColumns]);
+  const extra = columns(rows).filter(c => !settledColumns.has(c) && rows.some(r => r[c]?.trim()));
+
+  function accountFor(raw: string, field: string, currency: string) {
+    const byRef = field && norm(field).endsWith('id');
+    if (!raw) throw Error('Missing account.');
+    if (byRef && hasAccounts) {
+      const a = accountIds.get(raw);
+      if (!a) throw Error('Unknown account ' + raw);
+      if (currency && currency !== a.currencyCode) throw Error('Currency mismatch for ' + a.name);
+      return a;
+    }
+    const name = byRef && /^\d+$/.test(raw) ? 'Account ' + raw : raw;
+    const a = accounts.get(key(name));
+    if (hasAccounts && !a) throw Error('Unknown account ' + name);
+    if (!a) return addAccount(name,currency || opts.currency,'');
+    if (!currency || currency === a.currencyCode) return a;
+    if (hasAccounts) throw Error('Currency mismatch for ' + name);
+    // An account here holds one currency, so a wallet with several becomes one account for each.
+    const own = `${name} (${currency})`;
+    return accounts.get(key(own)) ?? addAccount(own,currency,'');
   }
-  const errors: string[] = [];
-  for (const [index,row] of rows.entries()) {
-    try {
-      const get = (key: Field) => mapping[key] && Object.hasOwn(row,mapping[key]) ? row[mapping[key]]!.trim() : '';
-      for (const [column, value] of Object.entries(row)) {
-        const key = norm(column);
-        if (key === 'status' && value && !/^(posted|cleared|completed)$/i.test(value.trim()))
-          throw Error('Only posted transactions are supported. Check status.');
-        if (['deleted','isdeleted','deletedat','void','isvoid','pending','ispending'].includes(key) && value && !/^(0|false)$/i.test(value.trim()))
-          throw Error('Remove deleted, void or pending records from the export.');
+
+  const lines: Line[] = [];
+  let debitSigns = 0;
+  for (const { record, row } of kept) attempt(record, () => {
+    const get = (field: Field) => cell(row, mapping[field]);
+    const date = dates.read(get('date'));
+    const rawType = get('type');
+    if (mapping.type && !rawType) throw Error('Missing transaction type.');
+    const chosen: RowType | 'skip' | undefined = opts.types?.[rawType] ?? knownType(rawType);
+    if (rawType && !chosen) throw Error(`Unknown transaction type “${rawType.slice(0,40)}”. Choose what it means.`);
+    if (chosen === 'skip') { skip(`type “${rawType.slice(0,40)}”, which you left out`, record); return; }
+
+    let raw = get('amount');
+    let side = 0;
+    if (!mapping.amount) {
+      const out = blank(get('debit')) ? '' : get('debit');
+      const inn = blank(get('credit')) ? '' : get('credit');
+      const zero = (s: string) => !/[1-9]/.test(s);
+      if (!out && !inn) throw Error('No amount.');
+      if (out && inn && !zero(out) && !zero(inn)) throw Error('Money out and money in are both filled in.');
+      side = out && !zero(out) ? -1 : 1;
+      raw = side < 0 ? out : inn || out;
+    }
+    if (!raw) throw Error('No amount.');
+    const currency = get('currency').toUpperCase() || amounts.currency(raw);
+    if (currency && !isSupportedCurrency(currency)) throw Error(`Unknown currency “${get('currency').slice(0,20)}”.`);
+    const account = accountFor(mapping.account ? get('account') : opts.fallback.trim(),mapping.account,currency);
+    let signed = amounts.read(raw,account.currencyCode,opts.minor).minor;
+    if (side) {
+      if (signed < 0) debitSigns |= side < 0 ? 1 : 4;
+      else if (signed > 0 && side < 0) debitSigns |= 2;
+      if (debitSigns === 3 || debitSigns >= 4) throw Error('A negative amount in the money out or money in column could mean either direction.');
+      signed = side * Math.abs(signed);
+    }
+    if (!signed) { skip('zero amount', record); return; }
+
+    const to = get('to');
+    const rawTo = get('toAmount');
+    const other = to ? accountFor(to,mapping.to,rawTo ? amounts.currency(rawTo) : account.currencyCode) : undefined;
+    const toAmount = other && rawTo && !blank(rawTo) ? Math.abs(amounts.read(rawTo,other.currencyCode,opts.minor).minor) : undefined;
+    const type: RowType = chosen ?? (other ? 'transfer' : signed < 0 ? 'expense' : 'income');
+    if (other && !type.startsWith('transfer')) throw Error('Conflicting transaction type and transfer destination.');
+
+    const label = get('category');
+    let category = label;
+    if (label && norm(mapping.category).endsWith('id')) category = categoryIds.get(label) ?? (/^\d+$/.test(label) ? 'Category ' + label : label);
+    referenceCategories.delete(category);
+
+    // Text that doesn't fit its own field moves to the notes, so nothing is cut quietly.
+    const notes = [get('notes')];
+    let description = get('description');
+    let merchant = get('merchant');
+    if (merchant && (merchant.length > 80 || type.startsWith('transfer') || type === 'adjustment')) { notes.push('Payee: ' + merchant); merchant = merchant.length > 80 ? merchant.slice(0,80).trim() : ''; }
+    if (description.length > 120) { notes.push(description); description = description.slice(0,120).trim(); }
+    if (category && type.startsWith('transfer') && !/^(account )?transfers?$/i.test(category)) notes.push('Category: ' + category);
+    if (category && type === 'adjustment') notes.push('Category: ' + category);
+    if (opts.keepExtra) for (const c of extra) if (cell(row, c)) notes.push(`${c}: ${cell(row, c)}`);
+    let text = notes.filter(Boolean).join('\n');
+    if (text.length > 500) { note('Notes longer than 500 characters were shortened', record); text = text.slice(0,500).trim(); }
+    lines.push({ record, row, type, account, date, signed, other, toAmount, category, id: get('id'), common: { description, notes: text }, merchant });
+  });
+  stopOnErrors();
+  if (!lines.length) throw Error('This file has no transactions to import.');
+
+  /* Which way "expense" amounts are written: all one sign means spending; in a mix, the rarer sign is money coming back. */
+  const spending = lines.filter(l => l.type === 'expense');
+  const minus = spending.filter(l => l.signed < 0).length;
+  const plus = spending.length - minus;
+  if (minus && plus && minus === plus && mapping.amount && mapping.type) throw Error('Half the expenses are negative and half are positive, so spending and refunds can’t be told apart.');
+  const spendSign = !mapping.amount || minus > plus ? -1 : 1;
+  for (const l of spending) if (minus && plus && Math.sign(l.signed) !== spendSign) {
+    l.type = 'refund';
+    note('Expenses with the opposite sign were imported as refunds', l.record);
+  }
+
+  /* Many apps write a transfer as two rows, one for each account. Join them, or the money would count twice. */
+  const transfers = lines.filter(l => l.type === 'transfer');
+  const bothSigns = transfers.some(l => l.signed < 0) && transfers.some(l => l.signed > 0);
+  const oneSided = transfers.some(l => !l.other);
+  for (const l of transfers) if (bothSigns || (oneSided && l.signed < 0)) l.type = l.signed < 0 ? 'transferout' : 'transferin';
+  const outs = new Map<string,Line[]>();
+  const pairKey = (l: Line) => [l.date, Math.abs(l.signed), l.account.currencyCode].join('|');
+  for (const l of lines) if (l.type === 'transferout') file(outs,pairKey(l),l);
+  const joined = new Set<Line>();
+  let merged = 0;
+  for (const l of lines) {
+    if (l.type !== 'transferin') continue;
+    const options = (outs.get(pairKey(l)) ?? []).filter(o => !joined.has(o) && o.account !== l.account
+      && (!l.other || l.other === o.account) && (!o.other || o.other === l.account));
+    const best = options.sort((a,b) => Number(!!b.id && b.id === l.id) - Number(!!a.id && a.id === l.id) || Math.abs(a.record - l.record) - Math.abs(b.record - l.record))[0];
+    if (!best) continue;
+    best.other = l.account;
+    if (l.common.notes && !best.common.notes.includes(l.common.notes)) best.common.notes = [best.common.notes, l.common.notes].filter(Boolean).join('\n');
+    if (l.common.description && l.common.description !== best.common.description) {
+      if (best.common.description) best.common.notes = [best.common.notes, l.common.description].filter(Boolean).join('\n');
+      else best.common.description = l.common.description;
+    }
+    if (best.common.notes.length > 500) { note('Notes longer than 500 characters were shortened', best.record); best.common.notes = best.common.notes.slice(0,500).trim(); }
+    joined.add(best);
+    joined.add(l);
+    l.type = 'transfer';
+    l.signed = 0;
+    merged++;
+  }
+
+  const shortNames = new Map<string,string>();
+  function categoryFor(type: 'income' | 'expense', label: string) {
+    let name = label || 'Uncategorized';
+    if (name.length > 40) {
+      let short = shortNames.get(name);
+      if (!short) {
+        const taken = new Set(shortNames.values());
+        short = name.slice(0,39).trim() + '…';
+        for (let n = 2; taken.has(short); n++) short = name.slice(0,36).trim() + '… ' + n;
+        shortNames.set(name,short);
+        excluded.push(`Category name shortened to ${short}, from ${name}`);
       }
-      const date = get('date');
-      if (!isISODate(date)) throw Error('Expected YYYY-MM-DD.');
-      const id = get('id');
-      if (id && ids.has(id)) throw Error('Repeated transaction ID ' + id);
-      if (id) ids.add(id);
-      if (mapping.type && !get('type')) throw Error('Missing transaction type.');
-      const a = accountFor(mapping.account ? get('account') : opts.fallback.trim(),mapping.account,date,get('currency'));
-      const signed = money(get('amount'),a.currencyCode,opts.minor);
-      const amountMinor = Math.abs(signed);
-      const raw = get('type').toLowerCase();
-      const type = raw || (get('to') ? 'transfer' : signed < 0 ? 'expense' : 'income');
-      const common = { amountMinor, date, notes: get('notes'), description: get('description') };
-      const signature = JSON.stringify([a.id,type,get('to'),get('category'),common]);
-      if (seen.has(signature)) duplicates++;
-      seen.add(signature);
-      if (type === 'transfer') {
-        if (get('category')) throw Error('Transfer has a category that cannot be preserved.');
-        const dest = accountFor(get('to'),mapping.to,date,a.currencyCode);
-        const draft = { ...common, fromAccountId: a.id, toAccountId: dest.id };
-        const issue = Object.values(validateTransfer(draft,ctx))[0];
-        if (issue) throw Error(issue);
-        push(buildTransfer(draft,ctx,meta));
-        expected.set(dest.id,sumMinor([expected.get(dest.id)!,amountMinor]));
-      } else {
-        if (type !== 'income' && type !== 'expense') throw Error('Unknown transaction type ' + type);
-        if (get('to') || (type === 'income' && signed < 0)) throw Error('Conflicting amount or destination.');
-        const label = get('category');
-        const name = label && norm(mapping.category).endsWith('id') ? categoryIds.get(label) : label || 'Uncategorized';
-        if (!name || name.length > 40) throw Error('Unknown or invalid category ' + label);
-        referenceCategories.delete(name);
-        const key = type + ':' + name;
-        let category = categories.get(key);
-        if (!category) {
-          category = { id: meta.newId(), name, type, iconKey: 'tag', colorToken: 'c1', parentCategoryId: null, isSystem: false, systemKey: null, isArchived: false, sortOrder: categories.size, createdAt: now, updatedAt: now };
-          categories.set(key,category);
-          ctx.categories.set(category.id,category);
-          state.categories.push(category);
-        }
-        const draft = { ...common, type, accountId: a.id, categoryId: category.id } as const;
-        const issue = Object.values(validateEntry(draft,ctx))[0];
-        if (issue) throw Error(issue);
-        push(buildEntry(draft,ctx,meta));
-      }
-      expected.set(a.id,sumMinor([expected.get(a.id)!,type === 'income' ? amountMinor : -amountMinor]));
-    } catch (error) {
-      errors.push(`Record ${index+1}: ${error instanceof Error ? error.message : 'Invalid data'}`);
+      name = short;
     }
+    const k = type + ':' + name.toLowerCase();
+    let category = categories.get(k);
+    if (!category) {
+      category = { id: meta.newId(), name, type, iconKey: 'tag', colorToken: 'c1', parentCategoryId: null, isSystem: false, systemKey: null, isArchived: false, sortOrder: categories.size, createdAt: now, updatedAt: now };
+      categories.set(k,category);
+      ctx.categories.set(category.id,category);
+      state.categories.push(category);
+    }
+    return category.id;
   }
-  if (errors.length) throw Error(errors.join('\n'));
-  for (const [account, opening] of openings) push(buildOpeningEntry(account, opening, meta));
+
+  const first = lines.reduce((min,l) => l.date < min ? l.date : min, lines[0]!.date);
+  const last = lines.reduce((max,l) => l.date > max ? l.date : max, lines[0]!.date);
+  const early = (a: Account, date: ISODate) => {
+    if (a.openingDate && date >= a.openingDate) return;
+    if (fixedDates.has(a.id)) { excluded.push(`Opening date of ${a.name}: moved earlier to fit its first transaction`); fixedDates.delete(a.id); }
+    a.openingDate = date;
+  };
+  for (const l of lines) { early(l.account,l.date); if (l.other) early(l.other,l.date); }
+  for (const a of state.accounts) a.openingDate ||= first;
+
+  const move = (a: Account, by: number) => expected.set(a.id,sumMinor([expected.get(a.id)!,by]));
+  const seen = new Set<string>();
+  let duplicates = 0;
+  for (const l of lines) attempt(l.record, () => {
+    if (!l.signed) return;
+    const amountMinor = Math.abs(l.signed);
+    const common = { ...l.common, amountMinor, date: l.date };
+    const signature = JSON.stringify([l.account.id,l.type,l.signed,l.other?.id,l.category,l.merchant,common]);
+    if (seen.has(signature)) duplicates++;
+    seen.add(signature);
+    if (l.type.startsWith('transfer') && l.other) {
+      const [from,to] = l.type === 'transferin' ? [l.other,l.account] : [l.account,l.other];
+      // The row's own amount belongs to its own account; the second amount to the other one.
+      const [sent,arrived] = l.type === 'transferin' ? [l.toAmount ?? amountMinor,amountMinor] : [amountMinor,l.toAmount ?? amountMinor];
+      const foreign = from.currencyCode !== to.currencyCode;
+      if (foreign && l.toAmount == null) throw Error(`A transfer from ${from.currencyCode} to ${to.currencyCode} needs the amount that arrived. Match “Amount received”.`);
+      const draft = { ...common, amountMinor: sent, toAmountMinor: foreign ? arrived : null, fromAccountId: from.id, toAccountId: to.id };
+      const issue = Object.values(validateTransfer(draft,ctx))[0] ?? (!foreign && sent !== arrived ? 'The amounts sent and received differ in the same currency.' : '');
+      if (issue) throw Error(issue);
+      push(buildTransfer(draft,ctx,meta));
+      move(from,-sent);
+      move(to,arrived);
+      return;
+    }
+    if (l.type === 'transfer') throw Error('This transfer has no destination account.');
+    let draft: EntryDraft;
+    if (l.type === 'adjustment' || l.type === 'transferout' || l.type === 'transferin') {
+      const up = l.type === 'adjustment' ? l.signed > 0 : l.type === 'transferin';
+      if (l.type !== 'adjustment') note('Transfers whose other side isn’t in the file were imported as balance adjustments', l.record);
+      draft = { ...common, type: 'adjustment', accountId: l.account.id, direction: up ? 'in' : 'out' };
+    } else {
+      if (l.type === 'income' && l.signed < 0) throw Error('Income with a negative amount.');
+      draft = { ...common, type: l.type, accountId: l.account.id, categoryId: categoryFor(l.type === 'income' ? 'income' : 'expense',l.category), [l.type === 'income' ? 'payer' : 'merchant']: l.merchant };
+    }
+    const issue = Object.values(validateEntry(draft,ctx))[0];
+    if (issue) throw Error(issue);
+    push(buildEntry(draft,ctx,meta));
+    const up = draft.type === 'income' || draft.type === 'refund' || draft.direction === 'in';
+    move(l.account,up ? amountMinor : -amountMinor);
+  });
+  stopOnErrors();
+
+  const records = (list: number[]) => `record${list.length > 1 ? 's' : ''} ${list.slice(0,10).join(', ')}${list.length > 10 ? ` and ${list.length - 10} more` : ''}`;
+  let leftOut = 0;
+  for (const [reason,list] of left) { leftOut += list.length; excluded.push(`${list.length} left out (${reason}): ${records(list)}`); }
+  if (extra.length && !opts.keepExtra) excluded.push('Unused transaction columns: ' + extra.join(', '));
   if (referenceCategories.size) excluded.push('Unused categories: ' + [...referenceCategories].join(', '));
+  const notices = [...changed].map(([text,list]) => `${text}: ${records(list)}`);
+  if (dates.localTime) notices.push('Dates were stored as moments in time, so each uses the day it was in this device’s time zone');
+
+  for (const [account, opening] of openings) push(buildOpeningEntry(account, opening, meta));
   const balances = balancesByAccount(state);
+  let reconciled = 0;
   for (const a of state.accounts) {
-    if (!a.openingDate) throw Error('Supply an opening date for unused account ' + a.name);
-    if (balances.get(a.id) !== expected.get(a.id) || (closing.has(a.id) && closing.get(a.id) !== expected.get(a.id)))
-      throw Error('Balance mismatch for ' + a.name + '. Check opening balance, units and transaction types.');
+    const balance = balances.get(a.id) ?? 0;
+    if (balance !== expected.get(a.id)) throw Error('Balance mismatch for ' + a.name + '. Check opening balance, units and transaction types.');
+    if (!closing.has(a.id)) continue;
+    if (closing.get(a.id) === balance) { reconciled++; continue; }
+    const text = `Balance mismatch for ${a.name}: the file says ${toDecimalString(closing.get(a.id)!,a.currencyCode)} ${a.currencyCode}, its transactions add up to ${toDecimalString(balance,a.currencyCode)}`;
+    if (opts.ignoreBalances) notices.push(text);
+    else errors.push(text);
   }
+  if (errors.length) throw Error(errors.join('\n') + '\nCheck opening balances, units and transaction types.');
+  // Every record read must be imported, joined to its other side, or listed as left out.
+  const count = lines.length - merged;
+  const entries = state.entries.length - openings.size;
+  if (rows.length !== count + merged + leftOut || entries !== count) throw Error('Some records were not accounted for, so the import was stopped.');
   const problems = checkLedgerIntegrity(state);
   if (problems.length) throw Error(problems.join('\n'));
-  return { state, balances, excluded, duplicates, count: rows.length, reconciled: closing.size };
+  return { state, balances, excluded, notices, duplicates, count, read: rows.length, merged, leftOut, first, last, reconciled };
 }
 export type Plan = ReturnType<typeof planImport>;

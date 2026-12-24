@@ -1,4 +1,7 @@
+import Dexie from 'dexie';
+import { balancesByAccount } from '@/domain/ledger';
 import { checkLedgerIntegrity } from '@/domain/validation';
+import { readBackup } from '../backup';
 import type { PocketLedgerDB } from '../db';
 import { saveSafetySnapshot } from '../safety';
 import { getSettings, loadState } from '../repo';
@@ -13,7 +16,7 @@ export function commitImport(db: PocketLedgerDB, plan: Plan) {
     const names = new Set(existing.accounts.map(a => a.name.toLowerCase()));
     for (const a of accounts) {
       if (tracking && !tracking.currencies.includes(a.currencyCode)) throw Error('Enable ' + a.currencyCode + ' in currency settings first so the imported accounts are visible.');
-      if (names.has(a.name.toLowerCase())) throw Error(`An account named “${a.name}” already exists. Check for a repeated import or use a different name.`);
+      if (names.has(a.name.toLowerCase())) throw Error(`An account named “${a.name}” already exists. If this isn’t a repeated import, fill in “Add to account names” and preview again.`);
     }
     const available = new Map(existing.categories.filter(c => !c.isArchived).map(c => [c.type + ':' + c.name.toLowerCase(), c.id]));
     const remap = new Map<string,string>();
@@ -30,11 +33,23 @@ export function commitImport(db: PocketLedgerDB, plan: Plan) {
       entries: existing.entries.concat(entries), postings: existing.postings.concat(lines),
     });
     if (problems.length) throw Error(problems.join('\n'));
-    await saveSafetySnapshot(db, 'Before importing transactions');
+    // An undo copy that can't be put back is no protection, so check it before relying on it.
+    const copy = await saveSafetySnapshot(db, 'Before importing transactions');
+    const undo = await Dexie.waitFor(readBackup(copy.text));
+    if (!undo.ok) throw Error('Your current data has a problem that would stop this import from being undone: ' + undo.errors.join(' '));
     await db.accounts.bulkAdd(accounts.map(a => ({ ...a, sortOrder: existing.accounts.length + a.sortOrder })));
     await db.categories.bulkAdd(added.map(c => ({ ...c, sortOrder: existing.categories.length + c.sortOrder })));
     await db.entries.bulkAdd(entries);
     await db.postings.bulkAdd(lines);
+    // Read everything back; a difference throws, which rolls the whole import back.
+    const saved = await loadState(db);
+    const balances = balancesByAccount(saved);
+    const ids = new Set(entries.map(e => e.id));
+    if (saved.entries.length !== existing.entries.length + entries.length
+      || saved.entries.filter(e => ids.has(e.id)).length !== entries.length
+      || saved.postings.length !== existing.postings.length + lines.length
+      || accounts.some(a => (balances.get(a.id) ?? 0) !== (plan.balances.get(a.id) ?? 0)))
+      throw Error('The saved records don’t match the preview.');
     await holdAfterRestore(db);
   });
 }

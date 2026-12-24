@@ -25,3 +25,32 @@ test('preview and append an SQLite export in the production worker', async ({ pa
   await expect(page.getByText('Wallet',{exact:true}).first()).toBeVisible();
   await expect(page.getByText('Checking',{exact:true}).first()).toBeVisible();
 });
+
+test('a messy CSV asks about unclear dates, lists what it leaves out and sends nothing anywhere', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: /One currency/ }).check();
+  await page.getByLabel('Currency', { exact: true }).selectOption('USD');
+  await page.getByRole('button', { name: 'Add my first account' }).click();
+  await addAccount(page, { type: 'checking', name: 'Checking', amount: '1000' });
+  await page.goto('/#/backup?section=restore');
+  const outside: string[] = [];
+  page.context().on('request', r => { if (new URL(r.url()).hostname !== 'localhost' && /^(https?|wss?):/.test(r.url())) outside.push(r.url()); });
+  const csv = 'Date,Account,Kind,Money out,Money in,Status\n03/04/2026,Old bank,1,"$1,250.50",,Cleared\n05/04/2026,Old bank,2,,"$2,000.00",Cleared\n06/04/2026,Old bank,1,5.00,,Pending\n';
+  await page.getByLabel('Choose another app’s export').setInputFiles({ name: 'export.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.getByLabel(/What does type “1” mean/).selectOption('expense');
+  await page.getByLabel(/What does type “2” mean/).selectOption('income');
+  await page.getByRole('button', { name: 'Preview import' }).click();
+  await expect(page.getByText(/could be day first or month first/).first()).toBeVisible();
+  await page.getByLabel('Date order').selectOption('dmy');
+  await page.getByRole('button', { name: 'Preview import' }).click();
+  await expect(page.getByText(/3 records read: 2 transactions, 1 left out/)).toBeVisible();
+  await expect(page.getByText(/Old bank · checking · USD/)).toContainText('749.50');
+  await expect(page.getByText(/not posted\): record 3/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Import transactions' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('textbox').fill('IMPORT');
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByText(/Transactions imported/)).toBeVisible();
+  expect(outside).toEqual([]);
+});

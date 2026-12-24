@@ -13,6 +13,7 @@ React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md
 - IndexedDB is master. Optional signed Apps Script sync to user's Google Sheet; optional encrypted daily Drive backup; JSON export/restore and CSV. Preserve encryption, validation, replay protection, migration and atomic restore. No secrets, exports, personal data or private sync URLs in repository. No paid external service without approval.
 
 ## Current baseline (verify on every new session)
+- v0.54.43 makes Import from another app accept real exports. src/data/import/values.ts reads dates and amounts by looking at the whole column first; when a column can be read two ways it asks and never guesses. plan.ts must account for every row (read = imported + joined transfers + left out) and lists everything left out or changed. commit.ts checks the undo copy can be restored before writing, then reads the saved records back; a difference rolls back.
 - v0.54.39 simplifies the Monthly report while preserving other periods. Bills alone suggests new monthly bills. Home matches payments to existing bills. Suggestions stay out of the Insights feed and badge.
 - v0.54.38 excludes Groceries and Dining out from new monthly bill suggestions and allows a maximum 10% increase from the lowest to the highest charge. Matching existing bills keeps its wider tolerance.
 - v0.54.37 pairs daily amounts with their source and time window. Home shows available cash after reserves, Budget shows the remaining monthly target, and Plan uses the completed months from the forecast itself.
