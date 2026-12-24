@@ -50,6 +50,16 @@ PocketLedger keeps true double-entry books for one person's money, and hides the
 - Transfers, debt payments' principal and adjustments are never income or spending. *Moved to savings* (net transfers into savings accounts) and *Debt repaid* (principal paid from asset accounts into cards/loans) are shown as separate, labelled metrics.
 - Amounts in different currencies are never added together. FX conversion with dated rate snapshots is Release 1.2.
 
+## Budget calculations
+
+`features/budget/Budget.tsx` selects Budgets, Goals or Plan. The views handle labels, formatting, navigation and editor state. Read-only calculations live in the domain layer.
+
+- `budgetOverview.ts` groups limits and computes history for one ledger snapshot. Home and Budget both call `assessBudget`. Outside the date range a limit is upcoming or ended. Within the range, actual overspending takes precedence over a shortfall from unpaid bills, then a projected overrun, then the utilization threshold. Only monthly limits in the selected currency contribute to the headline.
+- `goals.ts` groups contributions by goal and calculates each schedule once per set of rows. `goalOverview.ts` sorts active goals by priority and keeps archived goals separate. Goals and Plan use `planning.monthlyFunds` for the selected currency. The list may include other currencies.
+- `app/useSafeToSpend.ts` supplies shared ledger, payday and cushion inputs to Home, Plan and Notifications. Budget room and available cash are different measures.
+
+For changes to these rules, run `npm test -- tests/unit/overview-groups.test.ts tests/reference/budget-overview.test.ts tests/unit/intelligence.test.ts tests/component/budget.test.tsx`.
+
 ## Debt rules
 
 - **Credit utilization** = owed ÷ credit limit, per card. *Unavailable* (not 0%, not a crash) when the limit is missing or zero. **Overall utilization** = total owed on cards with a limit ÷ total of those limits; cards without a limit are excluded and counted. Credit-limit changes are kept as dated history.

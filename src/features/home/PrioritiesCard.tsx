@@ -8,7 +8,7 @@ import { goalProgress } from '@/domain/goals';
 import { priorities, type PriorityKind } from '@/domain/priorities';
 import { safeToSpend } from '@/domain/safeToSpend';
 import { spendingInsights } from '@/domain/spendingInsights';
-import { useSafeToSpendInput } from './SafeToSpendCard';
+import { useSafeToSpendInput } from '@/app/useSafeToSpend';
 import { useBillLikeIds } from '@/features/recurring/BillSuggestions';
 
 const TONE: Record<PriorityKind, 'bad' | 'warn' | 'neutral'> = { overdue: 'bad', short: 'bad', due_soon: 'warn', budget_over: 'bad', budget_projected: 'warn', budget_near: 'warn', goal_behind: 'neutral', spending_up: 'neutral' };

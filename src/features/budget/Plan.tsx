@@ -6,7 +6,7 @@ import { MoneyField } from '@/components/MoneyField';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { parseMoneyInput } from '@/domain/money';
 import { beforeYouBuy, emergencyFund, savingsBuckets, sinkingFunds, TIGHT_SHARE, purchaseSources } from '@/domain/planning';
-import { useSafeToSpendInput } from '@/features/home/SafeToSpendCard';
+import { useSafeToSpendInput } from '@/app/useSafeToSpend';
 import { SipCalculator } from './SipCalculator';
 import { cashForecast } from '@/domain/cashForecast';
 import { ComingUp, ForecastNotes, LowestPointHero, StayAboveCard, UsualMonthCard } from './PaydayPlan';

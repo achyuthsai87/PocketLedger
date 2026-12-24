@@ -1,6 +1,7 @@
 import type { ISODate } from './dates';
 import { diffDays } from './dates';
-import { budgetBillsDue, projectBudget, type BudgetProgress, type ProjectionContext } from './budgets';
+import { assessBudget } from './budgetOverview';
+import type { BudgetProgress, ProjectionContext } from './budgets';
 import type { GoalProgress } from './goals';
 import type { SafeToSpend } from './safeToSpend';
 import type { Insight } from './spendingInsights';
@@ -61,19 +62,17 @@ export function priorities(i: PriorityInput): Priority[] {
   }
 
   for (const b of i.budgets) {
-    if (b.status === 'over') {
+    const { reason, shortfall: gap, projection: proj } = assessBudget(b, i.today, i.projection);
+    if (reason === 'over') {
       out.push({ id: `over-${b.budget.id}`, kind: 'budget_over', urgency: 60, amountMinor: -b.remainingMinor, title: `${b.name} is over budget`, detail: `${m(-b.remainingMinor)} over its ${m(b.amountMinor)} limit.`, href: '/budget' });
       continue;
     }
-    const due = budgetBillsDue(b, i.projection);
-    if (due > b.remainingMinor) {
-      const gap = due - b.remainingMinor;
+    if (reason === 'bills') {
       out.push({ id: `proj-${b.budget.id}`, kind: 'budget_projected', urgency: 50, amountMinor: gap, title: `${b.name} has too little left for bills`, detail: `Unpaid bills exceed the remaining budget by ${m(gap)}.`, href: '/budget' });
       continue;
     }
-    const proj = projectBudget(b, i.today, i.projection, due);
-    if (proj?.willExceed) out.push({ id: `proj-${b.budget.id}`, kind: 'budget_projected', urgency: 50, amountMinor: proj.exceedByMinor, title: `${b.name} is on pace to go over`, detail: `Counting bills still due and your everyday pace, it ends near ${m(proj.projectedMinor)} against a ${m(b.amountMinor)} budget (an estimate).`, href: '/budget' });
-    else if (b.status === 'near') out.push({ id: `near-${b.budget.id}`, kind: 'budget_near', urgency: 40, amountMinor: Math.max(b.remainingMinor, 0), title: `${b.name} is close to its limit`, detail: `${m(Math.max(b.remainingMinor, 0))} left of ${m(b.amountMinor)}.`, href: '/budget' });
+    if (reason === 'pace' && proj) out.push({ id: `proj-${b.budget.id}`, kind: 'budget_projected', urgency: 50, amountMinor: proj.exceedByMinor, title: `${b.name} is on pace to go over`, detail: `Counting bills still due and your everyday pace, it ends near ${m(proj.projectedMinor)} against a ${m(b.amountMinor)} budget (an estimate).`, href: '/budget' });
+    else if (reason === 'near') out.push({ id: `near-${b.budget.id}`, kind: 'budget_near', urgency: 40, amountMinor: Math.max(b.remainingMinor, 0), title: `${b.name} is close to its limit`, detail: `${m(Math.max(b.remainingMinor, 0))} left of ${m(b.amountMinor)}.`, href: '/budget' });
   }
 
   for (const g of i.goals) {

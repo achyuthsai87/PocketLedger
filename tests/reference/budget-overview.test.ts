@@ -39,7 +39,7 @@ it('reconciles all 720 orderings with reports across a leap day, currencies and 
     expect(result.rows.find(p => p.budget.id === currency + '-day')?.spentMinor).toBe(600 * factor);
     expect(month.spentMinor).toBe(periodSummary(book.state, month.period, currency).spending);
     expect(monthlyBudgetSummary(book.state, list, month.period, currency).urgent?.remainingMinor).toBe(1200 - 1350 * factor);
-    expect(result.projections.get(currency)).toEqual(projectBudget(month, today, context));
+    expect(month.projection).toEqual(projectBudget(month, today, context));
     expect(result.history.find(x => x.b.id === currency)?.h).toEqual(budgetHistory(month.budget, book.state, today, prefs).slice(1));
   }
   visit([], limits);

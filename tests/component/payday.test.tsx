@@ -10,7 +10,8 @@ import * as repo from '@/data/repo';
 import { todayIn } from '@/domain/dates';
 import { nextPayday } from '@/domain/payday';
 import { CushionCard, PaydayCard } from '@/features/settings/PaydayCard';
-import { SafeToSpendCard, useSafeToSpend } from '@/features/home/SafeToSpendCard';
+import { useSafeToSpend } from '@/app/useSafeToSpend';
+import { SafeToSpendCard } from '@/features/home/SafeToSpendCard';
 
 beforeEach(async () => {
   const db = getDb();
