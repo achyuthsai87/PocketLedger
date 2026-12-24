@@ -1,0 +1,33 @@
+name: Diagnose push delivery
+# Read-only: prints counts and times from the reminder worker's database, never push addresses or tokens.
+on:
+  push:
+    branches: [diag/push-delivery]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    defaults:
+      run:
+        working-directory: push-worker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Query
+        run: |
+          q() { echo "### $1"; npx --yes wrangler@4 d1 execute pocketledger-reminders --remote --json --command "$2" | jq -c '.[0].results[]' || true; }
+          NOW=$(($(date +%s)*1000))
+          echo "now (UTC): $(date -u)"
+          q "devices" "SELECT count(*) n, datetime(min(created)/1000,'unixepoch') first_created, datetime(max(expires)/1000,'unixepoch') expires, datetime(max(last_sent)/1000,'unixepoch') last_sent, datetime(max(revision)/1000,'unixepoch') last_sync, sum(endpoint LIKE 'https://web.push.apple.com/%') apple FROM devices"
+          q "alerts" "SELECT count(*) n, datetime(min(due)/1000,'unixepoch') next_due, datetime(max(due)/1000,'unixepoch') last_due, sum(attempts>0) tried, max(attempts) max_attempts, sum(due < $NOW) overdue FROM device_alerts"
+          q "tried or overdue" "SELECT datetime(due/1000,'unixepoch') due, attempts, datetime(locked_until/1000,'unixepoch') locked FROM device_alerts WHERE attempts>0 OR due < $NOW ORDER BY due LIMIT 20"
+          q "next 8" "SELECT datetime(due/1000,'unixepoch') due FROM device_alerts WHERE due >= $NOW ORDER BY due LIMIT 8"
+          q "invite failures" "SELECT * FROM invite_failures"
+          npx --yes wrangler@4 secret list --format json | jq -c '[.[].name]' || true
+          npx --yes wrangler@4 deployments list 2>&1 | tail -12 || true
