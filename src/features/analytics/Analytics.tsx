@@ -1,6 +1,6 @@
 import { CurrencySwitch } from '@/components/CurrencyTracking';
-import { useAnalyticsView, useSessionState } from '@/app/sessionState';
-import { Link } from 'react-router';
+import { rememberView, useAnalyticsView, useSessionState } from '@/app/sessionState';
+import { Link, useNavigate } from 'react-router';
 import { periodInsights } from '@/domain/analytics';
 import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { possibleDuplicates } from '@/domain/leaks';
@@ -21,6 +21,7 @@ import { diffDays } from '@/domain/dates';
 export function Analytics() {
   const L = useLedger();
   const fmt = useFmt();
+  const navigate = useNavigate();
   const { period, setPeriod } = usePeriod('analytics');
   const [picked, setPicked] = useSessionState<string>('analytics.currency', '');
   const currencies = useMemo(() => reportCurrencies(L.state.accounts, L.base), [L.state.accounts, L.base]);
@@ -51,6 +52,15 @@ export function Analytics() {
   }, [L.today, L.state, L.plans.budgets, base, period, windowPeriod]);
   const budget = period.end >= L.today ? budgets?.urgent : null;
   const m = (value: number) => fmt.money(value, base);
+  const seePurchases = (categoryId: string) => {
+    for (const key of ['accountId', 'q', 'min', 'max']) rememberView('activity.' + key, '');
+    rememberView('activity.type', 'all');
+    rememberView('activity.from', report.current.start);
+    rememberView('activity.to', report.current.end);
+    rememberView('activity.currency', base);
+    rememberView('activity.categoryId', categoryId);
+    navigate('/transactions');
+  };
   return (
     <Page title="Analytics" avatar action={<CurrencySwitch />}>
       {!L.settings.tracking && currencies.length > 1 && (
@@ -85,7 +95,7 @@ export function Analytics() {
           )}
           {duplicate && <button className="card text-left text-sm" onClick={() => setView('insights')}><strong>Possible double charge</strong> · {duplicate.merchant} · {m(duplicate.amountMinor)} twice {duplicate.firstDate === duplicate.secondDate ? `on ${fmt.date(duplicate.firstDate, 'short')}` : `on ${fmt.date(duplicate.firstDate, 'short')} and ${fmt.date(duplicate.secondDate, 'short')}`}. <span className="font-semibold text-accent">Check both</span></button>}
           <ChangesCard key={'c' + base + period.start + period.end} report={report} budgets={budgets} />
-          {spend.length > 0 && <Story eyebrow="Spending by category" title={share(spend, 'your spending')}><div className="mt-3"><CategoryDonut key={base + period.start + period.end} rows={donut} currency={base} /></div></Story>}
+          {spend.length > 0 && <Story eyebrow="Spending by category" title={share(spend, 'your spending')}><div className="mt-3"><CategoryDonut key={base + period.start + period.end} rows={donut} currency={base} onOpen={seePurchases} /></div></Story>}
           {period.kind === 'month' && period.start <= L.today && L.today <= period.end && <WeekCard currency={base} />}
           {period.kind !== 'day' && <RegularsCard report={report} />}
           {period.kind !== 'day' && <RecordsSection report={report} title={period.kind === 'month' ? `${fmt.date(period.start, 'monthName')}’s records` : 'Records this period'} />}

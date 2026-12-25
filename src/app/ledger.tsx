@@ -1,3 +1,4 @@
+import { categoryIconKey } from '@/components/categoryIcons';
 import { categoryTones, type Tone } from '@/components/categoryTone';
 import { trackedPlans, trackedState, viewSettings } from '@/domain/tracking';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -105,7 +106,9 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
   const value = useMemo<Ledger | null>(() => {
     if (!data || !settings || !today) return null;
     const tracking = settings.tracking;
-    const state = tracking ? trackedState(data.state, tracking) : data.state;
+    const tracked = tracking ? trackedState(data.state, tracking) : data.state;
+    // Every screen shows the same icon; what is saved doesn't change.
+    const state = { ...tracked, categories: tracked.categories.map((c) => ({ ...c, iconKey: categoryIconKey(c) })) };
     const plans = tracking ? trackedPlans(data.plans, tracking) : data.plans;
     const ids = new Set(state.accounts.map(a => a.id));
     const recurring = !tracking ? data.recurring : data.recurring.filter(r => ids.has(r.accountId) && (!r.toAccountId || ids.has(r.toAccountId)));

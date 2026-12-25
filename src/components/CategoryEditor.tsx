@@ -6,7 +6,7 @@ import { getDb } from '@/data/db';
 import { addCategory, editCategory } from '@/data/repo';
 import { isEssentialCategory } from '@/domain/planning';
 import type { Category, CategoryType } from '@/domain/types';
-import { CategoryGlyph, icons } from './categoryIcons';
+import { CategoryGlyph, categoryIconKey, icons } from './categoryIcons';
 import { useLedger } from '@/app/ledger';
 import { CATEGORY_TONES, TONE_NAMES, tonesInUse, type Tone } from './categoryTone';
 import { Segmented, Sheet, Switch } from './ui';
@@ -31,7 +31,9 @@ export function CategoryEditor({ category, type, initialName = '', onClose, onSa
   const free = CATEGORY_TONES.filter((t) => !taken.has(t));
   const open = (t: Tone) => !taken.has(t) || !free.length;
   const [name, setName] = useState(category?.name ?? initialName.slice(0, 40));
-  const [iconKey, setIcon] = useState(category?.iconKey ?? 'tag');
+  const [pickedIcon, setIcon] = useState(category?.iconKey ?? 'tag');
+  // Until an icon is picked, it follows the name being typed.
+  const iconKey = categoryIconKey({ name, type: kind, iconKey: pickedIcon });
   const [picked, setTone] = useState<Tone | null>(category ? L.toneOf(category.id) : null);
   // A new category starts on the first free colour, and moves off a colour that switching type made taken.
   const tone: Tone = picked && (open(picked) || picked === (category && L.toneOf(category.id))) ? picked : free[0] ?? CATEGORY_TONES[0]!;
@@ -40,7 +42,7 @@ export function CategoryEditor({ category, type, initialName = '', onClose, onSa
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const dirty = useDirty({ name, kind, iconKey, tone, essential });
-  const matches = Object.entries(icons).filter(([key]) =>
+  const matches = Object.entries(icons).filter(([key]) => key !== 'tag' &&
     (key.replaceAll('-', ' ') + ' ' + (aliases[key] ?? '')).includes(search.trim().toLowerCase()));
   async function save() {
     if (busy) return;
