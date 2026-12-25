@@ -433,7 +433,8 @@ describe('pause, history, recovery copies and checking the sheet', () => {
     expect(h.find((r) => r.kind === 'sync' && r.result === 'ok' && r.uploaded?.added === 1)).toBeDefined();
     expect(h.filter((r) => r.result === 'failed')).toHaveLength(1); // the same failure is logged once an hour
     expect(h.some((r) => r.kind === 'connect')).toBe(true);
-    const text = JSON.stringify(h);
+    // Without the random id and the clock time, whose digits can happen to spell the amount (12:34:43.217).
+    const text = JSON.stringify(h.map((r) => ({ ...r, id: '', at: '' })));
     expect(text).not.toMatch(/Secret Bakery|Trader Joes|Everyday Checking|4321|43\.21/);
   });
 
