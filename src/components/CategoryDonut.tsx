@@ -10,7 +10,7 @@ export interface DonutRow { id: string; iconKey?: string; name: string; amountMi
 /** Slices drawn in their own colour; any more share one grey "Everything else" slice. */
 const SLICES = 12;
 /** The least room, in percent of the ring, between two icon badges so they never overlap. */
-const BADGE_ROOM = 7;
+const BADGE_ROOM = 6.5;
 // Only needed when there are more categories than colours: every category normally has its own (categoryTones).
 const ORDER = CATEGORY_TONES;
 
@@ -86,48 +86,48 @@ export function CategoryDonut({ rows, currency, onOpen }: { rows: DonutRow[]; cu
   const amount = fmt.money(middle, currency, { whole: middle >= 10_000 * 10 ** currencyExponent(currency) });
   return (
     <div className={`donut-${play}`}>
-      {total > 0 && <div className="flex justify-center py-5">
-        <div ref={box} className="relative size-[232px]">
-          <svg viewBox="0 0 232 232" className="size-full -rotate-90 overflow-visible" role="img" aria-label={label}>
-            <mask id={mask} maskUnits="userSpaceOnUse" x="-10" y="-10" width="252" height="252">
-              <circle className="donut-reveal" cx="116" cy="116" r="72" fill="none" stroke="#fff" strokeWidth="64" pathLength={100} strokeDasharray="100 100" />
+      {total > 0 && <div className="flex justify-center py-6">
+        <div ref={box} className="relative aspect-square w-full max-w-[290px]">
+          <svg viewBox="0 0 280 280" className="size-full -rotate-90 overflow-visible" role="img" aria-label={label}>
+            <mask id={mask} maskUnits="userSpaceOnUse" x="-10" y="-10" width="300" height="300">
+              <circle className="donut-reveal" cx="140" cy="140" r="96" fill="none" stroke="#fff" strokeWidth="76" pathLength={100} strokeDasharray="100 100" />
             </mask>
             <g mask={`url(#${mask})`}>
               {arcs.map((a) => (
-                <circle key={a.key} className={`donut-slice tone-${a.tone} ${picked === a.key ? 'donut-picked' : ''}`} cx="116" cy="116" r="72" fill="none" stroke="var(--tone-dot)" strokeWidth="40"
+                <circle key={a.key} className={`donut-slice tone-${a.tone} ${picked === a.key ? 'donut-picked' : ''}`} cx="140" cy="140" r="96" fill="none" stroke="var(--tone-dot)" strokeWidth="48"
                   pathLength={100} strokeDasharray={`${a.len} ${100 - a.len}`} strokeDashoffset={-a.start} onClick={() => pick(a.key)} />
               ))}
             </g>
           </svg>
           {arcs.map((a, i) => (badged.has(a.key) || picked === a.key) && (
-            <span key={a.key} aria-hidden onClick={() => pick(a.key)} className={`donut-badge tone-${a.tone} absolute -ml-[19px] -mt-[19px] size-[38px] ${picked === a.key ? 'z-[1]' : ''}`}
-              style={{ left: 116 + a.x * 91, top: 116 + a.y * 91, animationDelay: badged.has(a.key) ? `${450 + i * 70}ms` : '0ms' }}>
-              <span className={`donut-icon grid size-full place-items-center rounded-full border-[2.5px] border-[var(--tone-dot)] bg-[var(--tone-bg)] text-[var(--tone-ink)] ${picked === a.key ? 'donut-picked' : ''}`}><CategoryGlyph iconKey={a.iconKey} className="size-[18px]" /></span>
-              {picked === a.key && <span className={`tnum absolute left-1/2 -translate-x-1/2 rounded-md border border-[var(--tone-dot)] bg-card px-1.5 text-[11px] font-bold leading-4 ${a.y < 0 ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}>{share(a.amountMinor)}</span>}
+            <span key={a.key} aria-hidden onClick={() => pick(a.key)} className={`donut-badge tone-${a.tone} absolute -ml-[22px] -mt-[22px] size-[44px] ${picked === a.key ? 'z-[1]' : ''}`}
+              style={{ left: `${50 + a.x * 42}%`, top: `${50 + a.y * 42}%`, animationDelay: badged.has(a.key) ? `${450 + i * 70}ms` : '0ms' }}>
+              <span className={`donut-icon grid size-full place-items-center rounded-full border-[2.5px] border-[var(--tone-dot)] bg-[var(--tone-bg)] text-[var(--tone-ink)] ${picked === a.key ? 'donut-picked' : ''}`}><CategoryGlyph iconKey={a.iconKey} className="size-[22px]" /></span>
+              {picked === a.key && <span className={`tnum absolute left-1/2 -translate-x-1/2 rounded-md border border-[var(--tone-dot)] bg-card px-2 text-[14px] font-bold leading-5 ${a.y < 0 ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}>{share(a.amountMinor)}</span>}
             </span>
           ))}
-          <div className="pointer-events-none absolute inset-0 m-auto grid h-[88px] w-[84px] place-content-center text-center" aria-hidden>
-            <span className="muted line-clamp-2 text-[12px] leading-tight [overflow-wrap:anywhere]">{chosen?.name ?? 'Spent'}</span>
-            <span className="fit-box tnum block w-[84px] whitespace-nowrap font-bold leading-tight"><span style={{ fontSize: fitSize(amount, '20px') }}>{amount}</span></span>
+          <div className="pointer-events-none absolute inset-0 m-auto grid h-[110px] w-[118px] place-content-center text-center" aria-hidden>
+            <span className="muted line-clamp-2 text-[15px] leading-tight [overflow-wrap:anywhere]">{chosen?.name ?? 'Spent'}</span>
+            <span className="fit-box tnum block w-[118px] whitespace-nowrap font-bold leading-tight"><span style={{ fontSize: fitSize(amount, '26px') }}>{amount}</span></span>
           </div>
         </div>
       </div>}
       <ul>
         {slices.map((s, i) => (
           <li key={s.key} className="donut-row border-t border-line first:border-t-0" style={{ animationDelay: `${180 + i * 50}ms` }}>
-            <button type="button" aria-pressed={picked === s.key} onClick={() => pick(s.key)} className={`flex min-h-[52px] w-full items-center gap-3 text-left ${picked === s.key ? '-mx-2 !w-[calc(100%+16px)] rounded-[14px] bg-chip px-2' : ''}`}>
-              <span className={`tone-${s.tone} grid size-9 flex-none place-items-center rounded-full border-2 border-[var(--tone-dot)] bg-[var(--tone-bg)] text-[var(--tone-ink)]`}><CategoryGlyph iconKey={s.iconKey} className="size-[18px]" /></span>
-              <span className="min-w-0 flex-1 text-[15px] leading-tight [overflow-wrap:break-word]">{s.name}<span className="muted tnum block text-[13px]">{share(s.amountMinor)}{s.key === 'rest' && ` · ${rest.length} more categories`}</span></span>
-              <span className="tnum whitespace-nowrap text-[15px] font-semibold">{fmt.money(s.amountMinor, currency)}</span>
+            <button type="button" aria-pressed={picked === s.key} onClick={() => pick(s.key)} className={`flex min-h-[60px] w-full items-center gap-3 text-left ${picked === s.key ? '-mx-2 !w-[calc(100%+16px)] rounded-[14px] bg-chip px-2' : ''}`}>
+              <span className={`tone-${s.tone} grid size-10 flex-none place-items-center rounded-full border-2 border-[var(--tone-dot)] bg-[var(--tone-bg)] text-[var(--tone-ink)]`}><CategoryGlyph iconKey={s.iconKey} className="size-5" /></span>
+              <span className="min-w-0 flex-1 text-[17px] leading-tight max-[359px]:text-[15px] [overflow-wrap:break-word]">{s.name}<span className="muted tnum block text-[15px]">{share(s.amountMinor)}{s.key === 'rest' && ` · ${rest.length} more categories`}</span></span>
+              <span className="tnum whitespace-nowrap text-[17px] font-semibold max-[359px]:text-[15px]">{fmt.money(s.amountMinor, currency)}</span>
             </button>
-            {picked === s.key && s.key !== 'rest' && onOpen && <button type="button" className="min-h-11 pl-12 text-[15px] font-semibold text-accent" onClick={() => onOpen(s.key)}>See purchases</button>}
+            {picked === s.key && s.key !== 'rest' && onOpen && <button type="button" className="min-h-11 pl-[52px] text-[17px] font-semibold text-accent" onClick={() => onOpen(s.key)}>See purchases</button>}
           </li>
         ))}
         {refunds.map((r) => (
-          <li key={r.id} className="flex min-h-[52px] items-center gap-3 border-t border-line">
-            <span className="grid size-9 flex-none place-items-center rounded-full border border-line text-ink2"><CategoryGlyph iconKey={r.iconKey ?? 'tag'} className="size-[18px]" /></span>
-            <span className="min-w-0 flex-1 text-[15px] leading-tight">{r.name}<span className="block text-xs text-transfer">Net refund</span></span>
-            <span className="tnum whitespace-nowrap text-[15px] font-semibold">{fmt.money(r.amountMinor, currency)}</span>
+          <li key={r.id} className="flex min-h-[60px] items-center gap-3 border-t border-line">
+            <span className="grid size-10 flex-none place-items-center rounded-full border border-line text-ink2"><CategoryGlyph iconKey={r.iconKey ?? 'tag'} className="size-5" /></span>
+            <span className="min-w-0 flex-1 text-[17px] leading-tight max-[359px]:text-[15px]">{r.name}<span className="block text-xs text-transfer">Net refund</span></span>
+            <span className="tnum whitespace-nowrap text-[17px] font-semibold max-[359px]:text-[15px]">{fmt.money(r.amountMinor, currency)}</span>
           </li>
         ))}
       </ul>
