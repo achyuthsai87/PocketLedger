@@ -172,13 +172,13 @@ describe('before you buy', () => {
     expect(beforeYouBuy(input(b), 900_001, 'savings', fund).verdict).toBe('over');
   });
 
-  it('on a card, leaves checking alone today and warns that it is paid later', () => {
+  it('on a card, comes off safe to spend right away though checking is untouched', () => {
     const b = new Book();
     b.account('Checking', 'checking', 100_000);
     const r = beforeYouBuy(input(b), 30_000, 'card', null);
-    expect(r.afterMinor).toBe(r.beforeMinor);
+    expect(r.afterMinor).toBe(70_000);
     expect(r.verdict).toBe('comfortable');
-    expect(r.notes.join(' ')).toMatch(/when you pay the card/);
+    expect(r.notes.join(' ')).toMatch(/comes off safe to spend right away/);
     expect(beforeYouBuy(input(b), 130_000, 'card', null).verdict).toBe('over');
   });
 });

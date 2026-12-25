@@ -9,7 +9,7 @@ import { diffDays } from '@/domain/dates';
 
 type Marker = { at: number; kind: 'coming' | 'today' | 'overdue'; labels: string[] };
 
-/** Commitments drawn as ticks between today and the end of the month. Same-day items share one marker. */
+/** Commitments drawn as ticks between today and the last day covered. Same-day items share one marker. */
 function markers(r: SafeToSpend): Marker[] {
   const span = Math.max(1, diffDays(r.asOf, r.period.end));
   const byDay = new Map<string, Marker>();
@@ -105,7 +105,7 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
               ? <>Payments before {until} need {m(r.shortfallMinor)} of your {m(r.cushionMinor)} cushion.</>
               : <DailyAmount kind="cash" result={r} until={until} />}
         </p>
-        <Runway r={r} end={r.payday ? `Payday ${endShort}` : `Month end ${endShort}`} payday={!!r.payday} />
+        <Runway r={r} end={r.payday ? `Payday ${endShort}` : r.pastMonthEnd ? endShort : `Month end ${endShort}`} payday={!!r.payday} />
         {line && (
           <p className="mt-3 flex items-start gap-2 text-[15px] text-ink">
             <span className={`mt-1 size-3 flex-none rounded-full border-2 ${line.tone === 'bad' ? 'border-[#ff453a] bg-[#ff453a]' : 'border-[#ff9f0a]'}`} aria-hidden />
@@ -151,8 +151,8 @@ function Working({ r, m, short }: { r: SafeToSpend; m: (n: number) => string; sh
         <p className="mt-3 text-[13px]">After payday, not held back now: {later.slice(0, 4).map((c) => `${c.label} ${c.amountMinor === null ? '' : m(c.amountMinor) + ' '}on ${fmt.date(c.date, 'short')}`).join(', ')}{later.length > 4 ? ` and ${later.length - 4} more` : ''}.</p>
       )}
       <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-ink2">
-        {r.payday ? <li>Runs to your next payday. Payments due on payday itself are held back, because the pay may come later that day. Your pay is never counted before you record it.</li> : <li>Runs to the end of the month. Set your payday in Settings to run it to payday instead.</li>}
-        <li>Each obligation is subtracted once. Transfers between your own accounts are not spending, and a card is only counted when it is paid.</li>
+        {r.payday ? <li>Runs to your next payday. Payments due on payday itself are held back, because the pay may come later that day. Your pay is never counted before you record it.</li> : <li>Runs to the end of the month, and always at least two weeks ahead. Set your payday in Settings to run it to payday instead.</li>}
+        <li>Each obligation is subtracted once. Transfers between your own accounts are not spending, and paying a card isn’t either: its recent purchases are held back when you make them.</li>
         {r.limitations.map((t) => <li key={t}>{fmt.text(t)}</li>)}
       </ul>
       <p className="mt-2 text-[13px] text-ink2">This is an estimate from what you’ve recorded. <Link to="/budget" className="text-ink underline">Budgets</Link> and <Link to="/recurring" className="text-ink underline">recurring bills</Link> make it more accurate.</p>

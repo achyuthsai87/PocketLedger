@@ -97,6 +97,9 @@ function validateDebt(e: FieldErrors, d: DebtProfile | null | undefined) {
   }
   if (d.aprBp != null && (!Number.isInteger(d.aprBp) || d.aprBp < 0 || d.aprBp > 99999)) e.apr = 'Enter an APR between 0% and 999.99%.';
   if (d.minimumPaymentMinor != null && (!isMinor(d.minimumPaymentMinor) || d.minimumPaymentMinor < 0)) e.minimumPayment = 'Enter a minimum payment of zero or more.';
+  for (const p of d.paymentAmounts ?? []) {
+    if (!isMinor(p.amountMinor) || p.amountMinor <= 0 || !isISODate(p.effectiveDate)) e.minimumPayment = 'Each past payment needs a date and an amount above zero.';
+  }
   if (d.minimumRateBp != null && (!Number.isInteger(d.minimumRateBp) || d.minimumRateBp <= 0 || d.minimumRateBp > 10_000)) e.minimumRate = 'Enter a percentage above 0 and up to 100.';
   for (const [k, v] of [['paymentDueDay', d.paymentDueDay], ['statementCloseDay', d.statementCloseDay]] as const) {
     if (v != null && (!Number.isInteger(v) || v < 1 || v > 31)) e[k] = 'Choose a day from 1 to 31.';
@@ -387,6 +390,8 @@ export interface TransferDraft {
   /** Optional fee or interest paid from the source in the same operation. */
   feeMinor?: number | null;
   interestMinor?: number | null;
+  /** The part of amountMinor paid to a loan on top of its regular payment. */
+  extraPrincipalMinor?: number | null;
   date: ISODate;
   status?: 'posted' | 'pending';
   description?: string | null;
@@ -415,6 +420,12 @@ export function validateTransfer(d: TransferDraft, ctx: Ctx, opts: { editingId?:
     if (v != null && (!isMinor(v) || v < 0)) e[k] = 'Enter zero or more.';
   }
   if ((d.interestMinor ?? 0) > 0 && to && !ACCOUNT_TYPES[to.accountType].liability) e.interestMinor = 'Interest can only be part of a card or loan payment.';
+  if (d.extraPrincipalMinor != null && d.extraPrincipalMinor !== 0) {
+    if (!isMinor(d.extraPrincipalMinor) || d.extraPrincipalMinor < 0) e.extraPrincipalMinor = 'Enter zero or more.';
+    else if (to && (!ACCOUNT_TYPES[to.accountType].liability || to.accountType === 'credit_card')) e.extraPrincipalMinor = 'Only a loan payment can include extra principal.';
+    else if (from && to && from.currencyCode !== to.currencyCode) e.extraPrincipalMinor = 'Extra principal needs both accounts in the same currency.';
+    else if (isMinor(d.amountMinor) && d.extraPrincipalMinor > d.amountMinor) e.extraPrincipalMinor = 'The extra part can’t be more than the amount.';
+  }
   if ((d.feeMinor ?? 0) > 0 && !systemCategory(ctx, 'fees')) e.feeMinor = 'The Fees category is missing.';
   if ((d.interestMinor ?? 0) > 0 && !systemCategory(ctx, 'interest')) e.interestMinor = 'The Interest category is missing.';
   if (!isISODate(d.date)) e.date = 'Choose a valid date.';
@@ -486,6 +497,7 @@ export function buildTransfer(d: TransferDraft, ctx: Ctx, meta: BuildMeta & { ex
     notes: clean(d.notes, 500),
     refundOfId: null,
     statementId: d.statementId ?? null,
+    ...(d.extraPrincipalMinor ? { extraPrincipalMinor: d.extraPrincipalMinor } : {}),
     recurringOccurrenceId: meta.existing?.recurringOccurrenceId ?? null,
     createdAt: meta.existing?.createdAt ?? meta.now,
     updatedAt: meta.now,
@@ -508,6 +520,7 @@ export function transferDraftFromEntry(entry: JournalEntry, lines: readonly Post
     toAmountMinor: same ? null : t.toAmountMinor,
     feeMinor: t.feeMinor || null,
     interestMinor: t.interestMinor || null,
+    extraPrincipalMinor: entry.extraPrincipalMinor || null,
     date: entry.date,
     status: entry.status === 'pending' ? 'pending' : 'posted',
     description: entry.description ?? null,
@@ -638,6 +651,7 @@ export function checkLedgerIntegrity(state: LedgerState): string[] {
     if (!KINDS.includes(e.kind)) { say(`entry ${e.id}: unknown kind`); continue; }
     if (!STATUSES.includes(e.status)) say(`entry ${e.id}: unknown status`);
     if (!isISODate(e.date)) say(`entry ${e.id}: invalid date`);
+    if (e.extraPrincipalMinor != null && (!isMinor(e.extraPrincipalMinor) || e.extraPrincipalMinor < 0)) say(`entry ${e.id}: invalid extra principal`);
     const lines = ctx.lines.get(e.id) ?? [];
     const unbalanced = balanceProblem(lines);
     if (unbalanced) { say(`entry ${e.id}: ${unbalanced}`); continue; }

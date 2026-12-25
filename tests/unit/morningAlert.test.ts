@@ -16,9 +16,9 @@ it('reads fresh balances, reserves and ledger dates without an open app', async 
     await db.accounts.bulkPut(b.state.accounts);
     await db.entries.bulkPut(b.state.entries);
     await db.postings.bulkPut(b.state.postings);
-    expect(await currentMorningAlert()).toBe('Safe to Spend · $120.00 through Dec 31 · About $120.00 a day');
+    expect(await currentMorningAlert()).toBe('Safe to Spend · $120.00 through Jan 14 · About $8.00 a day');
     await db.settings.update('app', { timeZone: 'UTC', cushions: { USD: 2000 } });
-    expect(await currentMorningAlert()).toBe('Safe to Spend · $100.00 through Dec 31 · About $50.00 a day');
+    expect(await currentMorningAlert()).toBe('Safe to Spend · $100.00 through Jan 13 · About $6.66 a day');
     await db.settings.update('app', { cushions: { USD: 13000 } });
     expect(await currentMorningAlert()).toContain('Using $10.00 of your cushion');
   } finally {

@@ -7,7 +7,7 @@ import { financialOverview } from '@/domain/overview';
 import { budgetPeriod, budgetProgress, projectBudget, budgetRows, budgetBillsDue, budgetTotals, dailyBudget } from '@/domain/budgets';
 import { describeInsight, spendingInsights } from '@/domain/spendingInsights';
 import { priorities } from '@/domain/priorities';
-import { DEFAULT_PERIOD_PREFS } from '@/domain/dates';
+import { addDays, DEFAULT_PERIOD_PREFS } from '@/domain/dates';
 import type { Budget, Goal, GoalContribution, RecurringRule } from '@/domain/types';
 
 const PREFS = DEFAULT_PERIOD_PREFS;
@@ -588,9 +588,13 @@ describe('Safe to Spend cash and deadlines', () => {
     for (const date of ['2026-12-14', '2026-12-15']) {
       b.entry({ type: 'expense', accountId: chk.id, amountMinor: 5_000, date, categoryId: 'sys-dining' });
     }
+    // The month ends Dec 14, but the cutoff is always at least two weeks ahead.
+    const cutoff = addDays(TODAY, 14);
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 7_000, date: addDays(cutoff, 1), categoryId: 'sys-dining' });
     const r = run(b, { prefs: { ...PREFS, monthStartDay: 15 } });
+    expect(r.period.end).toBe(cutoff);
     expect(r.spendableMinor).toBe(300_000);
-    expect(r.restOfMonthMinor).toBe(295_000);
+    expect(r.restOfMonthMinor).toBe(290_000);
   });
 
   it('reserves each weekly installment, credits partial payments and stops at payoff', () => {

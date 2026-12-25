@@ -2,7 +2,7 @@ import { addDays, addMonths, daysInMonth, diffDays, inPeriod, makeDate, parts, t
 import { accountBalance, balancesByAccount } from './ledger';
 import { accountLine, isCounted, isLive, linesByEntry, transferParts, type Books } from './journal';
 import { projectedMinimum, type DebtTerms } from './payoff';
-import { ACCOUNT_TYPES, type Account, type CardStatement, type JournalEntry, type LedgerState, type PaymentFrequency, type Posting } from './types';
+import { ACCOUNT_TYPES, type Account, type CardStatement, type DebtProfile, type JournalEntry, type LedgerState, type PaymentFrequency, type Posting } from './types';
 
 /** Credit limit in force on a date, from the limit history. Null when never set. */
 export function creditLimitOn(account: Account, date: ISODate): number | null {
@@ -340,6 +340,26 @@ export function recentEstimateReview(card: Account, state: Books & Pick<LedgerSt
   return amountMinor !== null && amountMinor <= 0 ? null : { dueDate, amountMinor };
 }
 
+/**
+ * A loan's payment amounts by start date, oldest first. The history is used only while it ends at the
+ * current amount: an older version of the app can change the amount without knowing about the history.
+ */
+function loanPayments(d: DebtProfile): { effectiveDate: ISODate; amountMinor: number }[] {
+  const now = d.minimumPaymentMinor;
+  if (!now || now <= 0) return [];
+  const history = (d.paymentAmounts ?? []).filter((p) => p.amountMinor > 0).sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate));
+  return history.at(-1)?.amountMinor === now ? history : [{ effectiveDate: d.nextPaymentDate ?? '', amountMinor: now }];
+}
+
+/** The history to store when a loan's payment becomes `amountMinor` from `from` on. Null when one amount has always applied. */
+export function withLoanPayment(before: DebtProfile | null | undefined, amountMinor: number | null, from: ISODate): DebtProfile['paymentAmounts'] {
+  if (!before || !amountMinor) return null;
+  if (amountMinor === before.minimumPaymentMinor) return before.paymentAmounts ?? null;
+  const earlier = loanPayments(before).filter((p, i) => (i === 0 && !p.effectiveDate) || p.effectiveDate < from);
+  if (!earlier.length || !before.nextPaymentDate) return null; // from the start of the schedule: a correction, not a change
+  return [...earlier, { effectiveDate: from, amountMinor }];
+}
+
 const PERIODS_PER_YEAR: Record<PaymentFrequency, number> = { weekly: 52, biweekly: 26, monthly: 12, quarterly: 4, yearly: 1 };
 
 /**
@@ -352,7 +372,9 @@ const PERIODS_PER_YEAR: Record<PaymentFrequency, number> = { weekly: 52, biweekl
  *   payment recorded on or after one period before that date covers one
  *   installment, so late payments still count. A payment only counts as an
  *   installment when it covers the loan's minimum payment: smaller payments
- *   add up, and the reminder shows what is still left of the installment.
+ *   add up, and the reminder shows what is still left of the installment. Each
+ *   installment keeps the amount in force on its due date, and the part of a
+ *   payment marked as extra principal covers no installment.
  */
 export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'statements'>, today: ISODate, leadDays: number, horizonDays = 45): UpcomingPayment[] {
   const out: UpcomingPayment[] = [];
@@ -395,18 +417,26 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
       const freq = d.paymentFrequency ?? 'monthly';
       const anchorDay = parts(d.nextPaymentDate).d;
       const windowStart = stepFrequency(d.nextPaymentDate, freq, -1, anchorDay);
-      const installment = d.minimumPaymentMinor && d.minimumPaymentMinor > 0 ? d.minimumPaymentMinor : null;
+      const amounts = loanPayments(d);
+      const dueOn = (n: number) => stepFrequency(d.nextPaymentDate!, freq, n, anchorDay);
+      const installmentOn = (due: ISODate): number | null => (amounts.findLast((p) => p.effectiveDate <= due) ?? amounts[0])?.amountMinor ?? null;
       let count = 0;
       let totalMinor = 0;
       for (const pay of payments) {
         const e = pay.entry;
         if (!isCounted(e) || e.date > today || e.date <= windowStart) continue;
+        const towardSchedule = pay.amountMinor + pay.interestMinor + pay.feeMinor - Math.max(e.extraPrincipalMinor ?? 0, 0);
+        if (towardSchedule <= 0) continue;
         count += 1;
-        totalMinor += pay.amountMinor + pay.interestMinor + pay.feeMinor;
+        totalMinor += towardSchedule;
       }
       // With a known installment, only whole installments' worth of money moves the schedule on.
-      const paid = installment ? Math.floor(totalMinor / installment) : count;
-      const partial = installment ? totalMinor - paid * installment : 0;
+      let paid = amounts.length ? 0 : count;
+      let partial = amounts.length ? totalMinor : 0;
+      for (let next = installmentOn(dueOn(paid)); next !== null && partial >= next; next = installmentOn(dueOn(paid))) {
+        partial -= next;
+        paid += 1;
+      }
       // Include every installment in range. Anchor each date to the original
       // schedule so a short month never moves the following month's due day.
       let outstanding = -(balances.get(a.id) ?? 0);
@@ -414,8 +444,9 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
       // than the installment and the last payment comes later (an estimate: fees are unknown).
       const periodRate = d.aprBp ? d.aprBp / 10_000 / (PERIODS_PER_YEAR[freq] ?? 12) : 0;
       for (let n = paid; outstanding > 0; n++) {
-        const due = stepFrequency(d.nextPaymentDate, freq, n, anchorDay);
+        const due = dueOn(n);
         if (due > horizon) break;
+        const installment = installmentOn(due);
         const interest = Math.round(outstanding * periodRate);
         const amountMinor = installment === null ? null : Math.min(outstanding + interest, installment - (n === paid ? partial : 0));
         out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor, source: 'loan', label: 'installment', status: reminderStatus(today, due, leadDays) });

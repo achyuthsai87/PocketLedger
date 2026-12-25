@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Kept up to date as work continues. Last updated for v0.54.21.
+Kept up to date as work continues. Last updated for v0.54.53.
 
 - Opt-in iPhone reminders need an installed app, notification permission and an online refresh at least monthly (alerts are scheduled five weeks ahead). Changes made offline can leave old alerts scheduled. Delivery is best effort.
 ## Open

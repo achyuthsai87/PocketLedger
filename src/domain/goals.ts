@@ -78,11 +78,11 @@ export function goalRows(goals: readonly Goal[], contributions: readonly GoalCon
 
 export type GoalRow = ReturnType<typeof goalRows>[number];
 
-/** Money set aside for goals, per account they're kept in. */
+/** Money set aside for active goals, per account they're kept in. Archiving a goal frees its money. */
 export function allocatedByAccount(goals: readonly Goal[], contributions: readonly GoalContribution[], asOf?: ISODate): Map<string, number> {
   const out = new Map<string, number>();
   for (const g of goals) {
-    if (!g.accountId) continue;
+    if (!g.accountId || g.isArchived) continue;
     const saved = goalSaved(g.id, contributions, asOf);
     if (saved) out.set(g.accountId, (out.get(g.accountId) ?? 0) + saved);
   }

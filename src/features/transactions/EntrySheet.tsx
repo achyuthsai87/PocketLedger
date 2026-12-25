@@ -9,7 +9,7 @@ import { Field, Segmented, Sheet, Switch } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { cardSnapshot, statementProgress, statementsFor } from '@/domain/debt';
+import { cardSnapshot, statementProgress, statementsFor, upcomingPayments } from '@/domain/debt';
 import { toInputString } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { accountLine } from '@/domain/journal';
@@ -124,6 +124,13 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   // A card payment pays the latest bill closed on or before its date, as the issuer applies it.
   const payingBill = cardHelp?.progress.find((p) => !!displayDate && p.statement.statementDate <= displayDate);
 
+  // What the loan's next payment still needs, to ask what anything above it is for.
+  const loanDue = useMemo(() => {
+    if (editId || f.mode !== 'transfer' || !toAcc || !ACCOUNT_TYPES[toAcc.accountType].liability || toAcc.accountType === 'credit_card' || !toAcc.debt?.nextPaymentDate) return null;
+    const next = upcomingPayments({ ...state, accounts: [toAcc] }, today, settings.reminderLeadDays, 366)[0];
+    return next?.amountMinor ? { amountMinor: next.amountMinor, dueDate: next.dueDate } : null;
+  }, [editId, f.mode, toAcc, today, state, settings.reminderLeadDays]);
+
   const splitTotal = (() => {
     let s = 0;
     for (const r of f.splits) {
@@ -133,6 +140,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     return s;
   })();
   const amountMinor = amountOf(f.amount, cur, settings.locale, { optional: true }).minor ?? 0;
+  const paidMinor = amountMinor + (amountOf(f.interest, cur, settings.locale, { optional: true }).minor ?? 0);
 
   async function submit() {
     if (submitting.current) return; // no double submission from repeated taps
@@ -160,10 +168,13 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         if ('error' in ta && ta.error) errs.toAmount = ta.error;
         if (fee.error) errs.fee = fee.error;
         if (interest.error) errs.interest = interest.error;
+        const loan = !!to && !!from && ACCOUNT_TYPES[to.accountType].liability && to.accountType !== 'credit_card' && to.currencyCode === from.currencyCode;
+        const extraPrincipal = loan ? amountOf(f.extraPrincipal ?? '', fc, settings.locale, { optional: true }) : { minor: null };
+        if ('error' in extraPrincipal && extraPrincipal.error) errs.extraPrincipal = extraPrincipal.error;
         if (Object.keys(errs).length) throw new ValidationError({});
         const draft: TransferDraft = {
           fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
-          feeMinor: fee.minor, interestMinor: interest.minor, date, status: f.pending ? 'pending' : 'posted',
+          feeMinor: fee.minor, interestMinor: interest.minor, extraPrincipalMinor: extraPrincipal.minor, date, status: f.pending ? 'pending' : 'posted',
           description: edited?.description, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
         };
         if (editId) {
@@ -252,10 +263,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const dateLabel = displayDate === today ? 'Today' : displayDate === yesterday ? 'Yesterday' : displayDate ? fmt.date(displayDate) : 'Choose date';
   const pick = (id: string) => {
     if (picker === 'toAccountId' && id !== f.toAccountId) {
-      setF(p => ({ ...p, toAccountId: id, statementId: '', toAmount: '', interest: '' }));
+      setF(p => ({ ...p, toAccountId: id, statementId: '', toAmount: '', interest: '', extraPrincipal: '' }));
     } else if (picker === 'accountId' && id !== f.accountId && f.mode === 'transfer' && acc && accountsById.get(id)?.currencyCode !== cur) {
       // Never reinterpret a payment shortcut as an amount in another currency.
-      setF(p => ({ ...p, accountId: id, amount: '', toAmount: '', fee: '', interest: '' }));
+      setF(p => ({ ...p, accountId: id, amount: '', toAmount: '', fee: '', interest: '', extraPrincipal: '' }));
     } else if (picker) set(picker, id);
     back();
   };
@@ -303,7 +314,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             const accountId = active.find(a => a.id === last?.accountId)?.id ?? (active.length === 1 ? active[0]?.id : '') ?? '';
             const categoryId = state.categories.find(c => !c.isArchived && c.id === last?.categoryId && c.type === m)?.id ?? '';
             setErrors({});
-            setF(p => ({ ...p, mode: m, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', fee: '', merchant: '', payer: '', splitOn: false, splits: [] }));
+            setF(p => ({ ...p, mode: m, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', splitOn: false, splits: [] }));
           }} />
         )}
         {f.mode === 'refund' && <p className="muted text-sm">Money back for a purchase. It reduces spending in its category and is never counted as income.</p>}
@@ -337,6 +348,12 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             {cardHelp && <p className="muted text-center text-xs">Records a transfer. No money is sent.</p>}
             {isLiabilityDest && toAcc?.accountType !== 'credit_card' && (
               <MoneyField label="Interest included (optional)" value={f.interest} onChange={v => set('interest', v)} currency={cur} error={errors.interest} hint="Only the rest reduces what you owe." />
+            )}
+            {isLiabilityDest && toAcc?.accountType !== 'credit_card' && !!toAcc?.debt?.nextPaymentDate && acc?.currencyCode === toAcc.currencyCode && (
+              <MoneyField label="Extra principal included (optional)" value={f.extraPrincipal ?? ''} onChange={v => set('extraPrincipal', v)} currency={cur} error={errors.extraPrincipal}
+                hint={loanDue && paidMinor > loanDue.amountMinor
+                  ? `This is ${fmt.money(paidMinor - loanDue.amountMinor, cur)} more than the ${fmt.money(loanDue.amountMinor, cur)} due ${fmt.date(loanDue.dueDate, 'short')}. Enter the part that is extra principal. Left empty, it pays later payments ahead.`
+                  : 'Lowers the loan, but your next payment stays due.'} />
             )}
           </>
         ) : (

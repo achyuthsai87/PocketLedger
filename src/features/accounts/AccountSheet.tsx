@@ -7,7 +7,7 @@ import { Field, Sheet } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { cardMinimum, creditLimitOn } from '@/domain/debt';
+import { cardMinimum, creditLimitOn, upcomingPayments, withLoanPayment } from '@/domain/debt';
 import { isISODate } from '@/domain/dates';
 import { accountHasEntries, openingBalanceOf } from '@/domain/journal';
 import { formatBasisPoints, parseMoneyInput, parseMoneyMessage, parsePercentToBasisPoints, SUPPORTED_CURRENCIES, toInputString } from '@/domain/money';
@@ -46,6 +46,8 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
     limitDate: L.today,
     apr: d0.aprBp != null ? String(d0.aprBp / 100) : '',
     minPay: money0(d0.minimumPaymentMinor),
+    // The next payment not covered yet: one already paid early keeps the amount it was paid at.
+    payFrom: (existing?.debt?.nextPaymentDate && upcomingPayments({ ...L.state, accounts: [existing] }, L.today, 0, 366).find((p) => p.dueDate >= L.today)?.dueDate) || L.today,
     minRate: d0.minimumRateBp != null ? String(d0.minimumRateBp / 100) : '',
     dueDay: d0.paymentDueDay ? String(d0.paymentDueDay) : '',
     closeDay: d0.statementCloseDay ? String(d0.statementCloseDay) : '',
@@ -66,6 +68,9 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
   const meta = ACCOUNT_TYPES[f.accountType];
   const isCard = f.accountType === 'credit_card';
   const isLoan = meta.liability && !isCard;
+
+  const typedPay = parseMoneyInput(f.minPay, f.currencyCode, L.settings.locale);
+  const payChanged = isLoan && !!d0.minimumPaymentMinor && !!d0.nextPaymentDate && typedPay.ok && typedPay.minor > 0 && typedPay.minor !== d0.minimumPaymentMinor;
 
   async function save() {
     if (lock.current) return;
@@ -105,11 +110,13 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
         creditLimits = [...creditLimits.filter((l) => l.effectiveDate !== f.limitDate), { effectiveDate: existing ? f.limitDate : f.openingDate, limitMinor: limit }].sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate));
       }
     }
+    if (payChanged && !isISODate(f.payFrom)) e.payFrom = 'Choose when this payment started.';
     const debt: DebtProfile | null = meta.liability ? {
       last4: isCard ? f.last4.trim() || null : null,
       creditLimits: isCard ? creditLimits : [],
       aprBp,
       minimumPaymentMinor: money('minPay', f.minPay),
+      ...(isLoan && existing ? { paymentAmounts: withLoanPayment(d0, money('minPay', f.minPay), f.payFrom) } : {}),
       minimumRateBp,
       paymentDueDay: isCard ? day('dueDay', f.dueDay) : null,
       statementCloseDay: isCard ? day('closeDay', f.closeDay) : null,
@@ -247,6 +254,7 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
               <MoneyField label="Original loan amount (optional)" value={f.original} onChange={(v) => set('original', v)} currency={f.currencyCode} error={errors.original} />
               {txt('apr', 'APR % (optional)', { inputMode: 'decimal' })}
               <MoneyField label="Minimum payment" value={f.minPay} onChange={(v) => set('minPay', v)} currency={f.currencyCode} error={errors.minPay} />
+              {payChanged && txt('payFrom', 'New payment starts', { type: 'date', hint: 'Payments due before this keep the old amount. If the old amount was a mistake, choose the date the schedule starts.' })}
               <Field label="Payment frequency" htmlFor="acc-freq">
                 <select id="acc-freq" className="input" value={f.frequency} onChange={(ev) => set('frequency', ev.target.value)}>
                   {(['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'] as PaymentFrequency[]).map((x) => <option key={x} value={x}>{x[0]?.toUpperCase() + x.slice(1)}</option>)}

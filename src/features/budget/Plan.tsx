@@ -84,8 +84,7 @@ export function Plan() {
           <div className="mt-3 border-t border-line pt-3" aria-live="polite">
             <div className="flex items-center justify-between gap-2"><span className="font-semibold">{m(buy.priceMinor)}</span><StatusBadge tone={VERDICT[buy.verdict].tone}>{VERDICT[buy.verdict].text}</StatusBadge></div>
             {source.available !== null && buy.priceMinor > source.available && <p className="text-bad text-sm">{source.account.name} is {m(buy.priceMinor - source.available)} short.</p>}
-            {buy.payFrom === 'spendable' && <p className="tnum mt-1 text-[15px]">Safe to spend goes from {m(buy.beforeMinor)} to {buy.afterMinor < 0 ? `−${m(-buy.afterMinor)}` : m(buy.afterMinor)}.</p>}
-            {buy.payFrom === 'card' && <p className="tnum mt-1 text-[15px]">Safe to spend today is {m(buy.beforeMinor)} before repayment.</p>}
+            {buy.payFrom !== 'savings' && <p className="tnum mt-1 text-[15px]">Safe to spend goes from {m(buy.beforeMinor)} to {buy.afterMinor < 0 ? `−${m(-buy.afterMinor)}` : m(buy.afterMinor)}.</p>}
             {buy.payFrom === 'savings' && buy.monthsBefore !== null && buy.monthsAfter !== null && <p className="tnum mt-1 text-[15px]">Your cushion goes from {buy.monthsBefore.toFixed(1)} to {buy.monthsAfter.toFixed(1)} months.</p>}
             {buy.daysOfPace !== null && buy.payFrom !== 'savings' && <p className="muted text-[15px]">That’s about {buy.daysOfPace} days of Home’s safe-to-spend amount.</p>}
             {buy.notes.map((n) => <p key={n} className="muted text-[13px]">{n}</p>)}

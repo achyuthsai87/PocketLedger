@@ -40,6 +40,8 @@ test('Copy starts a new entry from an old one, and the new insight cards fit on 
 });
 
 test('a month that starts on the 15th ends on the 14th: the safe-to-spend card follows the setting', async ({ page }) => {
+  // Both month ends are more than two weeks away on the 16th, so the card runs to them.
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00'));
   await setUpLedger(page);
   await page.goto('/#/settings?section=region');
   await page.getByLabel('Months start on day').selectOption('15');

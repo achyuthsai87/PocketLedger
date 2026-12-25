@@ -236,7 +236,7 @@ export interface BeforeYouBuy {
   priceMinor: number;
   payFrom: PayFrom;
   verdict: BuyVerdict;
-  /** Safe to spend before and after (only changes when paid from checking or cash). */
+  /** Safe to spend before and after (unchanged when paid from savings). */
   beforeMinor: number;
   afterMinor: number;
   /** The price as a share of the days left at the current pace; null when the pace is 0. */
@@ -263,9 +263,10 @@ export function beforeYouBuy(input: SafeToSpendInput, priceMinor: number, payFro
     verdict = after < 0 ? 'over' : after < Math.max(before, 0) * TIGHT_SHARE ? 'tight' : 'comfortable';
     if (s.status === 'none') notes.push('There is no checking or cash account in this currency, so the result is only an estimate.');
   } else if (payFrom === 'card') {
-    // The cash leaves later, when the card is paid. Judge it against today's safe amount, since it will have to come out of it.
+    // The cash leaves later, but a card purchase is held back from safe to spend as soon as it is recorded.
+    after = before - priceMinor;
     verdict = priceMinor > Math.max(before, 0) ? 'over' : before - priceMinor < Math.max(before, 0) * TIGHT_SHARE ? 'tight' : 'comfortable';
-    notes.push('Nothing leaves checking today. The amount is added to the card and counts against safe to spend when you pay the card.');
+    notes.push('Nothing leaves checking today. The amount is added to the card and comes off safe to spend right away, because you’ll need it to pay the card.');
     notes.push('If it isn’t paid in full by the due date, interest may apply.');
   } else {
     monthsBefore = fund?.monthsCovered ?? null;

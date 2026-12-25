@@ -31,6 +31,8 @@ export interface EntryForm {
   toAmount: string;
   fee: string;
   interest: string;
+  /** Part of a loan payment on top of the regular one. Absent in drafts saved before it existed. */
+  extraPrincipal?: string;
   accountId: string;
   toAccountId: string;
   categoryId: string;
@@ -70,7 +72,7 @@ export function rememberLastUsed(mode: EntryMode, v: { accountId?: string; toAcc
 
 export function emptyForm(today: string): EntryForm {
   return {
-    mode: 'expense', amount: '', toAmount: '', fee: '', interest: '', accountId: '', toAccountId: '', categoryId: '',
+    mode: 'expense', amount: '', toAmount: '', fee: '', interest: '', extraPrincipal: '', accountId: '', toAccountId: '', categoryId: '',
     splitOn: false, splits: [], date: today, merchant: '', payer: '', notes: '', pending: false, refundOfId: '', direction: 'out', statementId: '',
   };
 }
@@ -90,6 +92,7 @@ export function formFromRecords(state: LedgerState, today: string, editId?: stri
       ...f, mode: 'transfer', accountId: d.fromAccountId, toAccountId: d.toAccountId,
       amount: toInputString(d.amountMinor, src), toAmount: d.toAmountMinor ? toInputString(d.toAmountMinor, t.destination.currencyCode) : '',
       fee: d.feeMinor ? toInputString(d.feeMinor, src) : '', interest: d.interestMinor ? toInputString(d.interestMinor, src) : '',
+      extraPrincipal: d.extraPrincipalMinor ? toInputString(d.extraPrincipalMinor, src) : '',
       date: d.date, notes: d.notes ?? '', pending: d.status === 'pending', statementId: d.statementId ?? '',
     };
   }
@@ -125,6 +128,6 @@ export function amountOf(text: string, currency: string, locale: string, opts: {
 /** Map domain field names to the form fields that show their errors. */
 export const FIELD_MAP: Record<string, keyof EntryForm | 'form'> = {
   amountMinor: 'amount', accountId: 'accountId', fromAccountId: 'accountId', toAccountId: 'toAccountId', toAmountMinor: 'toAmount',
-  feeMinor: 'fee', interestMinor: 'interest', categoryId: 'categoryId', splits: 'splits', date: 'date', merchant: 'merchant',
+  feeMinor: 'fee', interestMinor: 'interest', extraPrincipalMinor: 'extraPrincipal', categoryId: 'categoryId', splits: 'splits', date: 'date', merchant: 'merchant',
   payer: 'payer', notes: 'notes', refundOfId: 'refundOfId', direction: 'direction', statementId: 'statementId', id: 'form', type: 'form', status: 'form', description: 'form',
 };

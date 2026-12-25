@@ -60,7 +60,7 @@ describe('Plan tab', () => {
     expect(screen.getByText('Wallet is $940.00 short.')).toBeInTheDocument();
     expect(screen.getByText('More than you can spare')).toBeInTheDocument();
     await user.selectOptions(picker, card);
-    expect(await screen.findByText(/counts against safe to spend when you pay the card/)).toBeInTheDocument();
+    expect(await screen.findByText(/comes off safe to spend right away/)).toBeInTheDocument();
     expect(await journalSize()).toBe(before);
   }, 20_000);
 

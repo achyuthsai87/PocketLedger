@@ -64,7 +64,7 @@ e2e/           Playwright end-to-end tests
 
 ## Currency views
 
-Choose **One currency** for a single ledger, **Separate** to switch spending and plans between currencies, or **Together** for one Activity list with totals in each currency. Safe to spend always uses the selected currency. PocketLedger never converts or adds balances across currencies.
+Choose **One currency** for a single ledger, **Separate** to switch spending and plans between currencies, or **Together** for one Activity list with totals in each currency. Safe to spend always uses the selected currency. It holds back recent card purchases as soon as you record them and, with no payday set, looks at least two weeks ahead. PocketLedger never converts or adds balances across currencies.
 
 Change these choices in Settings → Money. Hiding a currency also hides its reminders. Its history stays in the database and full backups. The active view and additional payday schedules are local preferences included in file backups. Google Sheet sync continues to share the original main currency and its payday.
 

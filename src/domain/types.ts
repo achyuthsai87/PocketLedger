@@ -65,6 +65,11 @@ export interface DebtProfile {
   /** APR in basis points (24.99% = 2499); null when unknown. */
   aprBp?: number | null;
   minimumPaymentMinor?: number | null;
+  /**
+   * Loans: every payment amount and the date it started, once the amount has changed, so earlier
+   * installments keep the amount they had. Absent: `minimumPaymentMinor` has always applied.
+   */
+  paymentAmounts?: { effectiveDate: ISODate; amountMinor: number }[] | null;
   /** Cards: the minimum is this share of the balance (basis points) when larger than minimumPaymentMinor. */
   minimumRateBp?: number | null;
   /** Cards: day of month the payment is due and the billing cycle closes. */
@@ -138,6 +143,8 @@ export interface JournalEntry {
   refundOfId?: string | null;
   /** A card payment or charge can belong to a billing statement. */
   statementId?: string | null;
+  /** The part of a loan payment that was extra: it lowers the balance but covers no installment. */
+  extraPrincipalMinor?: number | null;
   recurringOccurrenceId?: string | null;
   isSample?: boolean;
   createdAt: string;

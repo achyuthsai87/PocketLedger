@@ -1,7 +1,7 @@
 import { billMatches } from './billQuestions';
 import { linesByEntry, transferParts } from './journal';
 import { addDays, diffDays, periodContaining, type ISODate, type Period, type PeriodPrefs } from './dates';
-import { paymentListed, paymentRequired, payInFullNote, statementProgress, upcomingPayments, type UpcomingPayment } from './debt';
+import { paymentListed, paymentRequired, payInFullNote, statementProgress, statementsFor, upcomingPayments, type UpcomingPayment } from './debt';
 import { budgetPeriod, spendingLookup, budgetProgress, daysLeft } from './budgets';
 import { goalSchedule } from './goalSchedule';
 import { allocatedByAccount } from './goals';
@@ -22,6 +22,7 @@ import { ACCOUNT_TYPES, isSpendable, type Account, type Budget, type Goal, type 
  *     pending money going out       (pending entries are not cleared)
  *     money set aside for goals     (kept in a spendable account)
  *     card and loan payments due    (through the end of this month)
+ *     recent card purchases         (not on a statement yet; the money is already spent)
  *     recurring bills               (expenses paid from a spendable account)
  *     planned savings               (recurring transfers out to a non-spendable account)
  *     essentials still to buy       (room left in essential-category budgets, net of bills above;
@@ -30,24 +31,25 @@ import { ACCOUNT_TYPES, isSpendable, type Account, type Budget, type Goal, type 
  *     your cushion                  (money you always keep; held back last)
  *
  * The window runs from today to your next payday when one is set, otherwise
- * to the end of the month. Payments due on payday itself are held back,
+ * to the end of the month, and always at least two weeks ahead, so rent due on
+ * the 1st is held back before the month turns. Payments due on payday itself are held back,
  * because the pay may arrive later that day. Payments after payday are listed
  * but not held back: the next pay covers them.
  *
  * Never counted: expected income (not guaranteed, including a paycheck that is late), pending money coming in,
- * transfers between spendable accounts, expenses charged to a card (the
- * cash leaves when the card is paid). Planned transfers offset matching debt
+ * transfers between spendable accounts. A bill due on a card counts once it is charged. Planned transfers offset matching debt
  * requirements only up to the amount due by each deadline.
  * Each currency is its own calculation.
  */
 
-type ReserveKey = 'future' | 'pending' | 'goals' | 'payments' | 'bills' | 'savings' | 'budgets' | 'cushion';
+type ReserveKey = 'future' | 'pending' | 'goals' | 'payments' | 'cards' | 'bills' | 'savings' | 'budgets' | 'cushion';
 
 const RESERVE_LABEL: Record<ReserveKey, string> = {
   future: 'Upcoming recorded outflows',
   pending: 'Pending, not yet cleared',
   goals: 'Set aside for goals',
   payments: 'Card and loan payments',
+  cards: 'Recent card purchases',
   bills: 'Recurring bills',
   savings: 'Planned savings',
   budgets: 'Essentials still to be bought (budgets)',
@@ -84,8 +86,10 @@ export interface Commitment {
 export interface SafeToSpend {
   currency: string;
   asOf: ISODate;
-  /** From the start of this month to the last day the money has to cover: the next payday, or the end of the month. */
+  /** From the start of this month to the last day the money has to cover: the next payday, or the end of the month (at least two weeks ahead). */
   period: Period;
+  /** With no payday near the end of a month: the period runs past it, to two weeks from today. */
+  pastMonthEnd: boolean;
   /** The next payday, when a payday is set and isn't "it varies". */
   payday: ISODate | null;
   /** A scheduled payday that has passed with no pay recorded since, if any. Nothing is assumed about it. */
@@ -168,6 +172,9 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
   const pendingByAccount = new Map<string, number>();
   const postings = linesByEntry(state.postings);
   // These amounts already reserve cash but are absent from posted budget progress.
+  // Cash held back that goes to each card, so its purchases aren't held back a second time.
+  const heldForCard = new Map<string, number>();
+  const holdForCard = (id: string, amountMinor: number) => heldForCard.set(id, (heldForCard.get(id) ?? 0) + amountMinor);
   const reservedExpenses: { categoryId?: string | null; date: ISODate; amountMinor: number }[] = [];
   const expenseIds = new Set(state.categories.filter(c => c.type === 'expense').map(c => c.id));
   let pendingInMinor = 0;
@@ -188,6 +195,7 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     if (transfer && out && incoming) out = Math.max(0, out - incoming);
     else if (!future) pendingInMinor += incoming;
     if (!out) continue;
+    if (transfer && transfer.destination.currencyCode === currency) holdForCard(transfer.destination.ledgerId, transfer.toAmountMinor);
     if (future) {
       add('future', e.description || e.merchant || 'Recorded outflow', out, e.date);
       if (transfer && transfer.destination.currencyCode === currency) {
@@ -259,6 +267,7 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
       }
       if (ACCOUNT_TYPES[to.accountType].liability) {
         scheduled.push({ accountId: to.id, date, left: rule.amountMinor });
+        holdForCard(to.id, rule.amountMinor);
         add('payments', `${rule.name} (to ${to.name})`, rule.amountMinor, date);
         commitments.push({ kind: ACCOUNT_TYPES[to.accountType].cls === 'credit_card' ? 'card' : 'loan', label: rule.name, date, amountMinor: rule.amountMinor, overdue, estimated: false, accountId: to.id, recurringRuleId: rule.id });
       } else {
@@ -310,6 +319,7 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
       if (reserve) commitments.push({ kind: 'card', label: remainingLabel, date: p.dueDate, amountMinor: reserve, overdue: false, estimated: false, accountId: p.accountId, ...optionalOf(p, a) });
       continue;
     }
+    if (reserve) holdForCard(p.accountId, reserve);
     if (reserve !== 0) add('payments', pending ? remainingLabel + ' after reserved payment' : remainingLabel, reserve, p.dueDate);
     const amountMinor = p.amountMinor === null ? null : p.amountMinor - covered;
     // Pending cash has already left the forecast pool, but the reminder
@@ -325,18 +335,44 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
       limitations.push(`Only ${a?.name ?? 'the card'}’s minimum is held back. Paying the full statement balance by ${p.dueDate} usually avoids interest, so set the rest aside too if you can.`);
     }
   }
-  const balanceOf = (id: string) => balances.get(id) ?? 0;
-  for (const a of state.accounts) {
-    if (a.isArchived || a.currencyCode !== currency || a.accountType !== 'credit_card' || reminders.some((p) => p.accountId === a.id)) continue;
-    if (balanceOf(a.id) < 0) limitations.push(`${a.name} has a balance owed, but no payment due before ${end} is recorded, so none is held back.`);
-  }
 
   const asking = billMatches(state, input.recurring, today).filter((m) => m.rule.kind === 'expense' && m.date <= listUntil && spendableIds.has(m.rule.accountId));
   if (asking.length) limitations.push(asking.length === 1
     ? `${asking[0]!.rule.name} may already be recorded as a payment you added. Both are held back until you answer on Home.`
     : `${asking.length} bills may already be recorded as payments you added. Both of each are held back until you answer on Home.`);
 
-  return { spendableIds, spendableMinor, lines, add, commitments, limitations, postings, reservedExpenses, expectedIncomeMinor, pendingInMinor, debtOutflows };
+  return { spendableIds, spendableMinor, lines, add, commitments, limitations, postings, reservedExpenses, expectedIncomeMinor, pendingInMinor, debtOutflows, heldForCard, balances, reminded: new Set(reminders.map((p) => p.accountId)) };
+}
+
+/** With no payday set, Safe to spend always looks at least this far ahead. */
+const MIN_DAYS_AHEAD = 14;
+
+/** One billing cycle plus the days to pay it. A card purchase still unpaid after this is carried debt, held back by its minimum. */
+const CARD_PURCHASE_DAYS = 55;
+
+/**
+ * Purchases on a card that no statement has billed yet: the money is spent, though it is still in checking.
+ * Never more than the card owes beyond its last statement and what is already held back for it. Payments pay
+ * the oldest debt first, so an old carried balance is not mistaken for new purchases.
+ */
+function recentCardPurchases(state: SafeToSpendInput['state'], card: Account, r: ReturnType<typeof cashReserves>, today: ISODate, end: ISODate, leadDays: number): number {
+  const since = addDays(today, -CARD_PURCHASE_DAYS);
+  let recent = 0;
+  let notInBalance = 0;
+  for (const e of state.entries) {
+    if (e.deletedAt || e.status === 'void' || e.kind === 'opening' || e.kind === 'adjustment' || e.date < since || e.date > end) continue;
+    const change = (r.postings.get(e.id) ?? []).reduce((n, p) => (p.ledgerKind === 'account' && p.ledgerId === card.id ? n + p.amountMinor : n), 0);
+    const later = e.status === 'pending' || e.date > today;
+    // Purchases (and cash taken out) raise what is owed. A refund counts once it is posted; payments are in the balance.
+    if (!change || (change > 0 && (e.kind === 'transfer' || later))) continue;
+    recent -= change;
+    if (later) notInBalance -= change;
+  }
+  if (recent <= 0) return 0;
+  const owed = notInBalance - (r.balances.get(card.id) ?? 0);
+  const billed = statementsFor(card.id, state.statements).find((s) => s.statementDate <= today);
+  const onStatement = billed ? statementProgress(billed, state, today, leadDays).remainingMinor : 0;
+  return Math.max(0, Math.min(recent, owed - Math.max(onStatement, r.heldForCard.get(card.id) ?? 0)));
 }
 
 export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
@@ -344,16 +380,31 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const month = periodContaining('month', today, input.prefs);
   const schedule = input.payday && input.payday.frequency !== 'varies' ? input.payday : null;
   const payday = schedule ? nextPayday(schedule, today) : null;
-  const period: Period = payday ? { ...month, end: payday } : month;
+  const ahead = addDays(today, MIN_DAYS_AHEAD);
+  const pastMonthEnd = !payday && ahead > month.end;
+  const period: Period = payday ? { ...month, end: payday } : pastMonthEnd ? { ...month, end: ahead } : month;
   // What is due after payday, up to the payday after it, is listed but not held back.
   const listUntil = schedule && payday ? nextPayday(schedule, payday) ?? payday : period.end;
-  const { spendableIds, spendableMinor, lines, add, commitments, limitations, postings, reservedExpenses, expectedIncomeMinor, pendingInMinor } = cashReserves(input, period.end, listUntil);
+  const reserves = cashReserves(input, period.end, listUntil);
+  const { spendableIds, spendableMinor, lines, add, commitments, limitations, postings, reservedExpenses, expectedIncomeMinor, pendingInMinor } = reserves;
   const empty = (): SafeToSpend => ({
-    currency, asOf: today, period, payday, latePayday: null, cushionMinor: 0, daysLeft: daysLeft(period, today), status: 'none', spendableMinor: 0, lines: [], reservedMinor: 0,
+    currency, asOf: today, period, pastMonthEnd, payday, latePayday: null, cushionMinor: 0, daysLeft: daysLeft(period, today), status: 'none', spendableMinor: 0, lines: [], reservedMinor: 0,
     restOfMonthMinor: 0, perDayMinor: 0, shortfallMinor: 0, commitments: [], expectedIncomeMinor: 0, pendingInMinor: 0, discretionaryBudgetMinor: 0, cautiousRestMinor: 0,
     limitations: [`You have no checking or cash account in ${currency}, so there is no spendable money to measure.`],
   });
   if (!spendableIds.size) return empty();
+
+  for (const a of state.accounts) {
+    if (a.isArchived || a.currencyCode !== currency || a.accountType !== 'credit_card') continue;
+    const recent = recentCardPurchases(state, a, reserves, today, period.end, input.leadDays);
+    if (recent) add('cards', a.name, recent);
+    const owed = -(reserves.balances.get(a.id) ?? 0);
+    if (owed > recent && !reserves.reminded.has(a.id)) {
+      limitations.push(recent
+        ? `Only ${a.name}’s recent purchases are held back. No payment for the rest of its balance is recorded before ${period.end}.`
+        : `${a.name} has a balance owed, but no payment due before ${period.end} is recorded, so none is held back.`);
+    }
+  }
 
   // Budgets. Room left in a budget is not money you owe, so only the part that
   // will almost certainly be spent (essential categories) is held back. Room in
@@ -416,6 +467,8 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   if (payday && windowDays < monthLeftDays && lines.some((l) => l.key === 'budgets')) limitations.push(`Essentials are held back only for the days before payday (${windowDays} of the ${monthLeftDays} left this month).`);
   if (payday && payday > month.end) limitations.push(`Payday is after this month ends, so next month’s bills before payday are held back, but next month’s budgets aren’t.`);
 
+  if (pastMonthEnd) limitations.push(`This always looks at least two weeks ahead. Next month’s bills through ${period.end} are held back, but next month’s budgets aren’t.`);
+
   // A payday that has passed with nothing paid in since: say so, and keep not counting it.
   let latePayday: ISODate | null = null;
   const last = schedule ? lastPayday(schedule, today) : null;
@@ -434,7 +487,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const otherCurrencies = new Set(state.accounts.filter((a) => !a.isArchived && a.currencyCode !== currency).map((a) => a.currencyCode));
   if (otherCurrencies.size) limitations.push(`${[...otherCurrencies].sort().join(', ')} ${otherCurrencies.size === 1 ? 'is' : 'are'} calculated separately and never converted.`);
 
-  const order: ReserveKey[] = ['future', 'pending', 'goals', 'payments', 'bills', 'savings', 'budgets'];
+  const order: ReserveKey[] = ['future', 'pending', 'goals', 'payments', 'cards', 'bills', 'savings', 'budgets'];
   const ordered = order.map((k) => lines.find((l) => l.key === k)).filter((l): l is ReserveLine => !!l && (l.amountMinor > 0 || l.items.length > 0));
   const beforeCushion = spendableMinor - ordered.reduce((s, l) => s + l.amountMinor, 0);
   // The cushion is held back last, so a shortfall is always reported before a cushion being used.
@@ -445,7 +498,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const left = payday ? Math.max(diffDays(today, payday), 1) : daysLeft(period, today);
   commitments.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.label.localeCompare(b.label)));
   return {
-    currency, asOf: today, period, payday, latePayday, cushionMinor, daysLeft: left,
+    currency, asOf: today, period, pastMonthEnd, payday, latePayday, cushionMinor, daysLeft: left,
     status: beforeCushion < 0 ? 'short' : restOfMonthMinor < 0 ? 'cushion' : 'ok',
     spendableMinor, lines: ordered, reservedMinor, restOfMonthMinor,
     perDayMinor: restOfMonthMinor > 0 && left > 0 ? Math.floor(restOfMonthMinor / left) : 0,

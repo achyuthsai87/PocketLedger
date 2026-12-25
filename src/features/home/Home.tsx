@@ -148,7 +148,7 @@ export function Home() {
         {L.settings.payday === undefined && r.status !== 'none' && (
           <Link to="/settings?section=payday" className="-mt-2 flex min-h-11 items-center gap-3 px-1 text-sm active:opacity-70">
             <CalendarHeart className="size-5 text-accent" aria-hidden />
-            <span className="min-w-0 flex-1"><span className="block font-semibold">Set your payday</span><span className="muted block text-[15px]">Currently planning through month end.</span></span>
+            <span className="min-w-0 flex-1"><span className="block font-semibold">Set your payday</span><span className="muted block text-[15px]">Currently planning through {r.pastMonthEnd ? fmt.date(r.period.end, 'short') : 'month end'}.</span></span>
             <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
           </Link>
         )}
@@ -157,7 +157,7 @@ export function Home() {
 
         {coming.length > 0 && (
           <>
-            <SectionTitle title={r.payday ? 'Before payday' : 'Before month end'} aside={`${fmt.money(r.reservedMinor - r.cushionMinor, r.currency)} reserved`} />
+            <SectionTitle title={r.payday ? 'Before payday' : r.pastMonthEnd ? `Through ${fmt.date(r.period.end, 'short')}` : 'Before month end'} aside={`${fmt.money(r.reservedMinor - r.cushionMinor, r.currency)} reserved`} />
             <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">
               {coming.slice(0, 6).map((c, i) => <CommitmentRow key={`${c.label}-${c.date}-${i}`} c={c} asOf={r.asOf} currency={r.currency} />)}
             </div>
