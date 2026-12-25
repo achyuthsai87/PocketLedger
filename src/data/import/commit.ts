@@ -1,5 +1,6 @@
 import Dexie from 'dexie';
 import { balancesByAccount } from '@/domain/ledger';
+import { checkRecurringIntegrity } from '@/domain/recurring';
 import { checkLedgerIntegrity } from '@/domain/validation';
 import { readBackup } from '../backup';
 import type { PocketLedgerDB } from '../db';
@@ -31,6 +32,8 @@ export function commitImport(db: PocketLedgerDB, plan: Plan) {
       ...existing, accounts: existing.accounts.concat(accounts), categories: existing.categories.concat(added),
       entries: existing.entries.concat(entries), postings: existing.postings.concat(lines),
     });
+    const rules = plan.rules.map(r => ({ ...r, categoryId: r.categoryId ? remap.get(r.categoryId) ?? r.categoryId : null }));
+    problems.push(...checkRecurringIntegrity(rules,{ accounts, categories: existing.categories.concat(added) }));
     if (problems.length) throw Error(problems.join('\n'));
     // An undo copy that can't be put back is no protection, so check it before relying on it.
     const copy = await saveSafetySnapshot(db, 'Before importing transactions');
@@ -40,6 +43,7 @@ export function commitImport(db: PocketLedgerDB, plan: Plan) {
     await db.categories.bulkAdd(added.map(c => ({ ...c, sortOrder: existing.categories.length + c.sortOrder })));
     await db.entries.bulkAdd(entries);
     await db.postings.bulkAdd(lines);
+    await db.recurring.bulkAdd(rules);
     // Accounts in a currency that isn't followed would be imported but never shown.
     const missing = tracking ? [...new Set(accounts.map(a => a.currencyCode))].filter(c => !tracking.currencies.includes(c)) : [];
     if (tracking && missing.length) await updateSettings(db, { tracking: { ...tracking, mode: tracking.mode === 'single' ? 'together' : tracking.mode, currencies: [...tracking.currencies, ...missing] } });
@@ -50,6 +54,7 @@ export function commitImport(db: PocketLedgerDB, plan: Plan) {
     if (saved.entries.length !== existing.entries.length + entries.length
       || saved.entries.filter(e => ids.has(e.id)).length !== entries.length
       || saved.postings.length !== existing.postings.length + lines.length
+      || (await db.recurring.bulkGet(rules.map(r => r.id))).some(r => !r)
       || accounts.some(a => (balances.get(a.id) ?? 0) !== (plan.balances.get(a.id) ?? 0)))
       throw Error('The saved records don’t match the preview.');
     await holdAfterRestore(db);

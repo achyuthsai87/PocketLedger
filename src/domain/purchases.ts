@@ -1,5 +1,6 @@
 import type { ISODate } from './dates';
 import { isCounted, linesByEntry } from './journal';
+import { shownName } from './merchants';
 import type { LedgerState } from './types';
 
 // Charge matching needs the original amount. Rolling spending uses the net
@@ -23,7 +24,7 @@ export function expenseCharges(state: Pick<LedgerState, 'categories' | 'entries'
     if (e.kind !== 'expense' || !isCounted(e) || e.date > asOf) continue;
     let amount = 0;
     for (const l of lines.get(e.id) ?? []) if (l.ledgerKind === 'category' && l.currencyCode === currency && cats.has(l.ledgerId) && l.amountMinor > 0) amount += l.amountMinor;
-    if (amount > 0) out.push({ entryId: e.id, date: e.date, amountMinor: amount, netMinor: Math.max(0, amount - (refunds.get(e.id) ?? 0)), merchant: (e.merchant ?? '').trim() });
+    if (amount > 0) out.push({ entryId: e.id, date: e.date, amountMinor: amount, netMinor: Math.max(0, amount - (refunds.get(e.id) ?? 0)), merchant: shownName(e) });
   }
   return out;
 }

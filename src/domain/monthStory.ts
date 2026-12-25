@@ -11,23 +11,24 @@ type Books = Pick<LedgerState, 'categories' | 'entries' | 'postings'>;
 const round = (n: number) => Math.round(n);
 
 /** Where income went: what was kept, the largest categories, and the rest. */
-export interface MoneyFlow { incomeMinor: number; keptMinor: number; /** Kept out of every 100 that came in, rounded to a whole number. */ keptPerHundred: number; parts: { categoryId: string | null; amountMinor: number }[] }
+export interface MoneyFlow { incomeMinor: number; /** The whole chart: income, or spending when that was more. */ totalMinor: number; /** Spent beyond the income. */ overMinor: number; keptMinor: number; /** Kept out of every 100 that came in, rounded to a whole number. */ keptPerHundred: number; parts: { categoryId: string | null; amountMinor: number }[] }
 
 /**
- * Splits a period's income into money kept and spending by category. Only for
- * periods where income covered net spending and no category shows a net refund;
- * otherwise the shares wouldn't add up to the income.
+ * Splits a period's income into money kept and spending by category, or its
+ * spending by category when that was more than the income. Not for periods where
+ * a category shows a net refund: the shares wouldn't add up.
  */
 export function moneyFlow(summary: PeriodSummary, spending: readonly CategoryAmount[], top = 4): MoneyFlow | null {
-  if (summary.income <= 0 || summary.spending < 0 || summary.spending > summary.income) return null;
+  if (summary.income < 0 || summary.spending < 0 || !(summary.income || summary.spending)) return null;
   if (spending.some((c) => c.amountMinor < 0)) return null;
   const rows = spending.filter((c) => c.amountMinor > 0);
   const shown = rows.slice(0, rows.length > top + 1 ? top : top + 1);
   const rest = rows.slice(shown.length).reduce((s, c) => s + c.amountMinor, 0);
   const parts: MoneyFlow['parts'] = shown.map((c) => ({ categoryId: c.categoryId, amountMinor: c.amountMinor }));
   if (rest > 0) parts.push({ categoryId: null, amountMinor: rest });
-  const keptMinor = summary.income - summary.spending;
-  return { incomeMinor: summary.income, keptMinor, keptPerHundred: Math.round((keptMinor * 100) / summary.income), parts };
+  const keptMinor = Math.max(0, summary.income - summary.spending);
+  const overMinor = Math.max(0, summary.spending - summary.income);
+  return { incomeMinor: summary.income, totalMinor: summary.income + overMinor, overMinor, keptMinor, keptPerHundred: summary.income ? Math.round((keptMinor * 100) / summary.income) : 0, parts };
 }
 
 export interface WeekdayPattern {

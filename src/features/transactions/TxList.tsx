@@ -64,7 +64,7 @@ function TxRow({ item }: { item: ActivityItem }) {
           {item.subtitle || kindLabel(item.kind)}
         </span>
       </span>
-      <span className={`tx-value tnum max-w-[48%] text-right [overflow-wrap:anywhere] [font:var(--type-row)] ${amountClass(item)}`}>
+      <span className={`tx-value tnum max-w-[62%] text-right [overflow-wrap:anywhere] [font:var(--type-row)] ${amountClass(item)}`}>
         <span className="sr-only">{kindLabel(item.kind)}: </span>{together && <span className="muted block text-right text-xs">{item.currency}</span>}{item.sign}{fmt.money(item.amountMinor, item.currency)}
       </span>
     </button>
@@ -116,7 +116,7 @@ export function TxList({ items, limit, dated = true, swipe = false, pageKey }: {
           <section key={date}>
             <h3 className="flex items-baseline justify-between gap-3 px-1 pb-2 pt-4 text-[15px]">
               <span>{relative ? <><strong className="font-semibold">{relative}</strong><span className="muted"> · {fmt.date(date, 'weekday')}</span></> : <strong className="font-semibold">{fmt.date(date, 'weekday')}</strong>}</span>
-              {net && <span className={`tnum ${net.amountMinor > 0 ? 'font-semibold text-good' : 'muted'}`}>{fmt.money(net.amountMinor, net.currency, { signDisplay: 'exceptZero' })}</span>}
+              {net && <span className={`tnum whitespace-nowrap ${net.amountMinor > 0 ? 'font-semibold text-good' : 'muted'}`}>{fmt.money(net.amountMinor, net.currency, { signDisplay: 'exceptZero' })}</span>}
             </h3>
             <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{list.map(it => swipe ? <SwipeRow key={it.key} item={it} /> : <TxRow key={it.key} item={it} />)}</div>
           </section>

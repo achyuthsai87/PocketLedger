@@ -13,7 +13,7 @@ import { cardSnapshot, statementProgress, statementsFor } from '@/domain/debt';
 import { toInputString } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { accountLine } from '@/domain/journal';
-import { matchName, nameSuggestions } from '@/domain/merchants';
+import { matchName, nameSuggestions, shownName } from '@/domain/merchants';
 import { refundableRemaining, ValidationError, type EntryDraft, type TransferDraft } from '@/domain/validation';
 import { amountOf, emptyForm, FIELD_MAP, formFromRecords, readLastUsed, rememberLastUsed, type EntryForm, type EntryFormInit, type EntryMode } from './entryForm';
 
@@ -35,7 +35,9 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const targetId = init?.toAccountId ?? init?.accountId;
   const scope = !editing && !restored && settings.tracking?.mode === 'separate'
     ? (targetId && accountsById.get(targetId)?.currencyCode) || L.base : null;
-  const description = editId ? state.entries.find(e => e.id === editId)?.description : undefined;
+  const edited = editId ? state.entries.find(e => e.id === editId) : undefined;
+  // An imported title is shown as the merchant or payer. Changing it there replaces the title too.
+  const titleOf = edited && !edited.merchant && !edited.payer ? shownName(edited).slice(0, 80) : '';
 
   const [baseUpdatedAt] = useState(() => restored?.baseUpdatedAt ?? (editId ? state.entries.find(e => e.id === editId)?.updatedAt : undefined));
   const [dateTouched, setDateTouched] = useState(restored?.dateTouched ?? false);
@@ -162,7 +164,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         const draft: TransferDraft = {
           fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
           feeMinor: fee.minor, interestMinor: interest.minor, date, status: f.pending ? 'pending' : 'posted',
-          description, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
+          description: edited?.description, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
         };
         if (editId) {
           await repo.updateTransfer(db, editId, draft, baseUpdatedAt);
@@ -186,7 +188,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         const draft: EntryDraft = {
           type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date,
           status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
-          description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
+          description: titleOf && ![f.merchant.trim(), f.payer.trim()].includes(titleOf) ? null : edited?.description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
           merchant: f.merchant, payer: f.payer, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
           direction: f.mode === 'adjustment' ? f.direction : null,
         };

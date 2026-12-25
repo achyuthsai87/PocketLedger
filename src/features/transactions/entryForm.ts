@@ -1,4 +1,5 @@
 import { accountLine, transferParts } from '@/domain/journal';
+import { shownName } from '@/domain/merchants';
 import { parseMoneyInput, parseMoneyMessage, toInputString } from '@/domain/money';
 import type { LedgerState } from '@/domain/types';
 import { entryDraftFromEntry, transferDraftFromEntry } from '@/domain/validation';
@@ -104,8 +105,8 @@ export function formFromRecords(state: LedgerState, today: string, editId?: stri
     splitOn: !!d.splits?.length,
     splits: (d.splits ?? []).map((p, i) => ({ key: i + 1, categoryId: p.categoryId, amount: toInputString(p.amountMinor, cur) })),
     date: d.date,
-    merchant: d.merchant ?? '',
-    payer: d.payer ?? '',
+    merchant: d.type === 'income' ? '' : shownName(entry).slice(0, 80),
+    payer: d.type === 'income' ? shownName(entry).slice(0, 80) : '',
     notes: d.notes ?? '',
     pending: d.status === 'pending',
     refundOfId: d.refundOfId ?? '',

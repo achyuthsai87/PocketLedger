@@ -37,9 +37,13 @@ describe('moneyFlow', () => {
     expect(moneyFlow(summary(100_000, 15_000), rows)!.parts).toHaveLength(5);
   });
 
-  it('declines when spending is over income, income is missing, or a category is a net refund', () => {
-    expect(moneyFlow(summary(10_000, 12_000), [{ categoryId: 'a', amountMinor: 12_000 }])).toBeNull();
-    expect(moneyFlow(summary(0, 1_000), [{ categoryId: 'a', amountMinor: 1_000 }])).toBeNull();
+  it('still shows where money went when spending was over income, or nothing came in', () => {
+    expect(moneyFlow(summary(10_000, 12_000), [{ categoryId: 'a', amountMinor: 12_000 }])).toMatchObject({ totalMinor: 12_000, overMinor: 2_000, keptMinor: 0 });
+    expect(moneyFlow(summary(0, 1_000), [{ categoryId: 'a', amountMinor: 1_000 }])).toMatchObject({ totalMinor: 1_000, overMinor: 1_000, keptPerHundred: 0 });
+  });
+
+  it('declines when nothing happened or a category is a net refund', () => {
+    expect(moneyFlow(summary(0, 0), [])).toBeNull();
     expect(moneyFlow(summary(10_000, 1_000), [{ categoryId: 'a', amountMinor: 2_000 }, { categoryId: 'b', amountMinor: -1_000 }])).toBeNull();
   });
 });

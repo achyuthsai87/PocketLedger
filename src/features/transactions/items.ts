@@ -1,3 +1,4 @@
+import { shownName } from '@/domain/merchants';
 import type { Ledger } from '@/app/ledger';
 import type { TxKind } from '@/components/ui';
 import { accountLine, categoryLines, linesByEntry, transferParts } from '@/domain/journal';
@@ -77,10 +78,10 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
     let title: string;
     let kind: TxKind;
     switch (e.kind) {
-      case 'income': kind = 'income'; title = e.payer || category || 'Income'; break;
-      case 'refund': kind = 'refund'; title = `Refund${e.merchant ? ` · ${e.merchant}` : ''}`; break;
+      case 'income': kind = 'income'; title = shownName(e) || category || 'Income'; break;
+      case 'refund': kind = 'refund'; title = `Refund${shownName(e) ? ` · ${shownName(e)}` : ''}`; break;
       case 'adjustment': kind = 'adjustment'; title = 'Balance adjustment'; break;
-      default: kind = 'expense'; title = e.merchant || category || 'Expense';
+      default: kind = 'expense'; title = shownName(e) || category || 'Expense';
     }
     const subtitle = [title === category ? '' : category, accName(acct.ledgerId), e.notes ?? ''].filter(Boolean).join(' · ');
     const amountMinor = Math.abs(acct.amountMinor);

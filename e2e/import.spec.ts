@@ -64,8 +64,9 @@ test('a Cashew data file is recognized and needs no column matching', async ({ p
   await page.getByLabel('Choose another app’s export').setInputFiles({ name: 'cashew-2026-12-24.sql', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
   await expect(page.getByText(/From Cashew\./)).toBeVisible();
   // Nothing to fill in: no table to pick, no columns to match.
-  await expect(page.locator('[data-import-step=result]').getByRole('combobox')).toHaveCount(0);
-  await expect(page.getByText('Check these balances against your old app before importing.')).toBeVisible();
+  // The only choices offered are what kind of account each one is, already filled in.
+  for (const box of await page.locator('[data-import-step=result]').getByRole('combobox').all()) await expect(box).toHaveAccessibleName(/What kind of account is/);
+  await expect(page.getByText(/Check the balances against your old app/)).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: /^Bank/ }).first()).toContainText('795.25');
   await expect(page.getByRole('listitem').filter({ hasText: /^Cash/ }).first()).toContainText('200.00');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -107,6 +108,7 @@ test('importing twice warns, and money in a new currency is shown', async ({ pag
   await expect(page.getByText('You already have HDFC.')).toBeVisible();
   await page.getByRole('button', { name: 'Add as separate accounts' }).click();
   await expect(page.getByText('2 transactions ready to import')).toBeVisible();
+  for (const name of ['HDFC (imported)', 'Euros (imported)']) await page.getByLabel(`What kind of account is ${name}?`).selectOption({ label: 'Bank account' });
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByText(/Transactions imported/)).toBeVisible();
@@ -119,4 +121,34 @@ test('importing twice warns, and money in a new currency is shown', async ({ pag
   await expect(page.getByText(/You already have HDFC \(imported\)/)).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Choose file' })).toBeVisible();
+});
+
+test('account kinds are asked, titles show, and repeating payments reach Plan', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/');
+  await page.getByRole('radio', { name: /One currency/ }).check();
+  await page.getByLabel('Currency', { exact: true }).selectOption('USD');
+  await page.getByRole('button', { name: 'Add my first account' }).click();
+  await addAccount(page, { type: 'checking', name: 'Mine', amount: '10' });
+  await page.goto('/#/backup?section=restore');
+  const SQL = await initSqlJs();
+  const soon = Math.floor(Date.now() / 1000) + 3 * 86400;
+  const { bytes } = cashewFile(SQL, [
+    tx(1000, { name: 'December pay', category_fk: '2' }),
+    tx(-40, { name: 'Chai', wallet_fk: 'w-eur', date_created: soon - 4 * 86400 }),
+    tx(-900, { name: 'House Rent', type: 2, paid: 0, reoccurrence: 3, period_length: 1, date_created: soon }),
+  ]);
+  await page.getByLabel('Choose another app’s export').setInputFiles({ name: 'cashew.sql', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+  await expect(page.getByLabel('What kind of account is Cash?')).toHaveValue('cash');
+  await expect(page.getByText(/House Rent · .*900\.00 · every month/)).toBeVisible();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByRole('alert').getByText(/below zero/)).toBeVisible();
+  await page.getByLabel('What kind of account is Euro?').selectOption({ label: 'Credit card' });
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByText(/Transactions imported/)).toBeVisible();
+  await page.goto('/#/transactions');
+  await expect(page.getByText('Chai', { exact: true })).toBeVisible();
+  await page.goto('/#/recurring');
+  await expect(page.getByText('House Rent').first()).toBeVisible();
 });

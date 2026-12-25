@@ -206,7 +206,7 @@ export function prepare(opened: Opened, a: Answers): Prepared {
     }
     const plan = planImport(tables,{
       table: 'transactions', mapping: suggest(columns(tables.get('transactions')!)), currency: a.currency, minor, fallback: accountName,
-      dateOrder: a.dateOrder, decimal: a.decimal, types: a.types, suffix: a.suffix, keepExtra: a.keepExtra, ignoreBalances: a.ignoreBalances,
+      dateOrder: a.dateOrder, decimal: a.decimal, types: a.types, suffix: a.suffix, keepExtra: a.keepExtra, ignoreBalances: a.ignoreBalances, repeats: opened.repeats,
     },opened.notes,opened.notices);
     return { plan, accountName: mapping.account ? '' : accountName, table, mapping, minor };
   } catch (e) {

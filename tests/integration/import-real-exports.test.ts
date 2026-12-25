@@ -80,7 +80,7 @@ describe('amounts', () => {
     const p = csv('Date,Narration,Withdrawal Amt.,Deposit Amt.\n24/12/2026,Shop,"1,250.00",\n25/12/2026,Pay,0.00,"2,000.00"',{ currency: 'INR' });
     expect(kinds(p)).toEqual(['expense','income']);
     expect(balances(p)).toEqual({ Imported: 75000 });
-    expect(p.state.entries[0]!.description).toBe('Shop');
+    expect(p.state.entries[0]!.merchant).toBe('Shop');
     expect(() => csv('date,debit,credit\n2026-01-01,1.00,2.00')).toThrow(/both filled/);
     expect(() => csv('date,debit,credit\n2026-01-01,1.00,\n2026-01-01,-2.00,')).toThrow(/either direction/);
   });

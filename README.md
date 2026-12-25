@@ -81,6 +81,9 @@ Use a complete, unencrypted SQLite export (including committed changes from any 
 
 Choose the file, check the accounts and balances shown, and tap Import. Which table holds the transactions, which column is which, and which accounts and categories they belong to are worked out from the file. Common date styles, timestamps, currency symbols, thousands separators and decimal commas are read. You are asked one plain question at a time, and only when the file can be read two ways: whether 03/04/2026 is in March or April, how much 1,250 is, what an unfamiliar type means, which currency $ is, or whether amounts without a sign were spent or received. If something was still read wrongly, **Something looks wrong?** lets you correct it, including the columns of an unrecognized file.
 
+- Each account shows what kind it is: bank, savings, cash, credit card, loan or investment. This comes from the file or the account's name, and you can change it before importing. An account below zero that nothing identifies has to be answered, because a card's debt must not count as cash.
+- Short titles, such as “Chai”, become the merchant or payer.
+- Payments a Cashew data file repeats weekly, every two weeks, monthly, every three months or yearly go into Plan. Any other interval is listed as left out. Cashew's CSV doesn't say how often a payment repeats.
 - Transfers written as two rows are joined. If the other side isn't in the file, the row becomes a balance adjustment, so the balance stays right.
 - Expenses with the opposite sign from the rest become refunds.
 - Pending, deleted, void and zero rows, and exact repeats of one record, are left out.

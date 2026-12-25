@@ -11,7 +11,6 @@ export function SavingsRateCard({ currency }: { currency: string }) {
   if (!pts.some((p) => p.incomeMinor > 0 || p.spendingMinor > 0)) return null;
   const sum = savingsRateSummary(pts);
   if (!sum.months) return null;
-  const max = Math.max(...pts.map((p) => Math.abs(p.rate ?? 0)), 0.01);
   return (
     <Card title="Savings rate">
       {sum.weightedRate === null ? (
@@ -27,10 +26,11 @@ export function SavingsRateCard({ currency }: { currency: string }) {
         {[...pts].reverse().map((p) => (
           <li key={p.period.start} className="tnum text-[15px]">
             <div className="flex justify-between gap-2"><span className="muted">{fmt.date(p.period.start, 'month')}{p.partial ? ' (so far)' : ''}</span><span className={p.keptMinor < 0 ? 'text-bad' : ''}>{p.rate === null ? 'N/A' : fmt.pct(p.rate)} · {p.keptMinor < 0 ? '−' : ''}{fmt.money(Math.abs(p.keptMinor), currency)}</span></div>
-            {p.rate !== null && <div className="mt-0.5 h-1.5 rounded-full bg-chip" aria-hidden><div className={`h-full rounded-full ${p.rate < 0 ? 'bg-bad' : 'bg-good'}`} style={{ width: `${Math.min(Math.abs(p.rate) / max, 1) * 100}%` }} /></div>}
+            {p.rate !== null && <div className="mt-1 h-2 overflow-hidden rounded-full bg-chip" aria-hidden><div className={`h-full rounded-full ${p.rate < 0 ? 'bg-bad' : 'bg-good'}`} style={{ width: `${Math.min(Math.abs(p.rate), 1) * 100}%`, minWidth: p.rate ? 8 : 0 }} /></div>}
           </li>
         ))}
-      </ul></details>
+      </ul>
+      <p className="muted mt-2 text-[12px]">A full bar is all of that month’s income: kept if green, overspent by that much or more if red.</p></details>
       <p className="muted mt-3 text-[12px]">Income minus spending, from recorded entries. Moving money to savings or paying a card isn’t counted as spending.</p>
     </Card>
   );

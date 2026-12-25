@@ -1,5 +1,5 @@
 import { categoryLines } from './journal';
-import type { LedgerState } from './types';
+import type { JournalEntry, LedgerState } from './types';
 
 export interface NameSuggestion {
   name: string;
@@ -7,6 +7,14 @@ export interface NameSuggestion {
   lastDate: string;
   /** The category this name is most often recorded in (single-category entries only). */
   categoryId: string | null;
+}
+
+/**
+ * Who an expense, refund or income was with. Entries from another app may hold it only as a
+ * description (“Chai”, “House Rent”).
+ */
+export function shownName(e: Pick<JournalEntry, 'merchant' | 'payer' | 'description'>): string {
+  return (e.merchant || e.payer || e.description || '').trim();
 }
 
 type Books = Pick<LedgerState, 'entries' | 'postings'>;
@@ -28,7 +36,7 @@ export function nameSuggestions(state: Books, field: 'merchant' | 'payer'): Name
   for (const e of state.entries) {
     if (e.deletedAt || e.status === 'void') continue;
     if (field === 'merchant' ? e.kind !== 'expense' && e.kind !== 'refund' : e.kind !== 'income') continue;
-    const name = (e[field] ?? '').trim().replace(/\s+/g, ' ');
+    const name = shownName(e).replace(/\s+/g, ' ');
     if (!name) continue;
     const key = name.toLowerCase();
     const g = groups.get(key) ?? { name, count: 0, lastDate: '', cats: new Map<string, number>() };

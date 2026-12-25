@@ -123,8 +123,8 @@ export function Home() {
             <span className="truncate text-[15px] font-semibold">Available cash</span>
             <HeroAmount text={fmt.money(cashMinor, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
             <dl className="tnum mt-2 space-y-0.5 text-[15px]">
-              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Checking</dt><dd className="ml-auto max-w-full text-right break-words">{fmt.money(o.checkingMinor, base)}</dd></div>
-              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Cash</dt><dd className="ml-auto max-w-full text-right break-words">{fmt.money(o.cashOnHandMinor, base)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Checking</dt><dd className="ml-auto whitespace-nowrap text-right">{fmt.money(o.checkingMinor, base)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Cash</dt><dd className="ml-auto whitespace-nowrap text-right">{fmt.money(o.cashOnHandMinor, base)}</dd></div>
             </dl>
             <span className="muted mt-auto border-t border-line pt-2 text-[13px]">Excludes savings</span>
           </Link>

@@ -149,7 +149,7 @@ describe('Excel', () => {
     expect(r.app).toBe('Money Manager');
     expect(r.balances).toEqual({ Giro: -102320, Cash: 100000 });
     expect(r.p.state.entries.map(e => e.date)).toEqual(['2026-02-28','2026-02-27','2026-02-26']);
-    expect(r.p.state.entries[0]!.description).toBe('Pizza <big>');
+    expect(r.p.state.entries[0]!.merchant).toBe('Pizza <big>');
     expect(r.p.excluded.join()).toContain('Sheet “Notes” (1 rows)');
   });
   it('refuses damaged, password-protected and unrelated files', async () => {

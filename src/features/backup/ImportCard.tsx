@@ -8,9 +8,11 @@ import type { Answers } from '@/data/import/auto';
 import { commitImport } from '@/data/import/commit';
 import type { Mapping } from '@/data/import/fields';
 import type { Reply, Source } from '@/data/import/import.worker';
-import type { Plan } from '@/data/import/plan';
+import { withTypes, type Plan } from '@/data/import/plan';
 import type { DateOrder, DecimalMark } from '@/data/import/values';
 import { loadState } from '@/data/repo';
+import { FREQUENCY_LABEL } from '@/domain/recurring';
+import { ACCOUNT_TYPES, type AccountType } from '@/domain/types';
 import { formatMoney, SUPPORTED_CURRENCIES } from '@/domain/money';
 import { ImportQuestion } from './ImportQuestion';
 
@@ -18,6 +20,8 @@ const labels: Record<keyof Mapping,string> = {
   date: 'Date', amount: 'Amount', debit: 'Money out', credit: 'Money in', type: 'Income or expense', account: 'Account', to: 'Moved to account', toAmount: 'Amount that arrived',
   category: 'Category', currency: 'Currency', merchant: 'Shop or person', notes: 'Notes', description: 'Description', id: 'Record number',
 };
+/** The kinds people know, in the words they use. A finer type the file gives is kept and offered too. */
+const KINDS: [AccountType,string][] = [['checking','Bank account'],['savings','Savings'],['cash','Cash'],['credit_card','Credit card'],['other_debt','Loan or debt'],['investment','Investment'],['other_asset','Something else you own']];
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
 const day = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -94,7 +98,9 @@ export function ImportCard() {
   const [taken,setTaken] = useState<string[]>([]);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
-  const plan = reply?.plan;
+  const [types,setTypes] = useState<Record<string,AccountType>>({});
+  const plan = useMemo(() => reply?.plan && withTypes(reply.plan,types), [reply,types]);
+  const [asked,setAsked] = useState(false);
 
   function stop() {
     window.clearTimeout(timer.current);
@@ -108,6 +114,8 @@ export function ImportCard() {
     setAnswers(undefined);
     setReply(undefined);
     setTaken([]);
+    setTypes({});
+    setAsked(false);
     setError('');
   }
   function send(next: Answers, file?: File) {
@@ -143,6 +151,11 @@ export function ImportCard() {
     } catch { clear(); setError('The file couldn’t be opened. Reload and try again.'); }
   }
   async function save(p: Plan) {
+    if (p.askType.length) {
+      setAsked(true);
+      document.getElementById('kind-' + p.askType[0])?.focus();
+      return;
+    }
     setBusy(true);
     try {
       if (!await confirm({ title: `Import ${count(p.count,'transaction')}?`, message: `They go into ${count(p.state.accounts.length,'new account')}. What you already have stays as it is, and you can undo this from Backup & sync. If you sync with a Google Sheet, syncing pauses until you review it.`, confirmLabel: 'Import' })) return;
@@ -182,15 +195,28 @@ export function ImportCard() {
           <p className="text-[17px] font-semibold">{count(plan.count,'transaction')} ready to import</p>
           <p className="muted text-sm">{reply.app && `From ${reply.app}. `}{day(plan.first)} to {day(plan.last)}</p>
         </div>
-        <ul className="divide-y divide-line">{plan.state.accounts.map(a => <li key={a.id} className="row min-h-11 py-2">
-          <span className="min-w-0 break-words">{a.name}</span><span className="tnum shrink-0 font-semibold">{formatMoney(plan.balances.get(a.id)!,a.currencyCode)}</span>
-        </li>)}</ul>
-        <p className="muted text-sm">Check these balances against your old app before importing.</p>
+        <p className="text-sm">Check the balances against your old app, and that each account is the right kind. Cards and loans count as money you owe.</p>
+        <ul className="divide-y divide-line">{plan.state.accounts.map(a => {
+          const ask = plan.askType.includes(a.id);
+          return <li key={a.id} className="py-3">
+            <div className="row"><span className="min-w-0 break-words font-semibold">{a.name}</span><span className="tnum shrink-0 whitespace-nowrap font-semibold">{formatMoney(plan.balances.get(a.id)!,a.currencyCode)}</span></div>
+            <select id={'kind-' + a.id} aria-label={`What kind of account is ${a.name}?`} aria-invalid={ask && asked} className="input mt-2" value={ask ? '' : a.accountType} onChange={e => setTypes({ ...types, [a.name]: e.target.value as AccountType })}>
+              {ask && <option value="" disabled>Choose what this is</option>}
+              {KINDS.map(([k,label]) => <option key={k} value={k}>{label}</option>)}
+              {!KINDS.some(([k]) => k === a.accountType) && <option value={a.accountType}>{ACCOUNT_TYPES[a.accountType].label}</option>}
+            </select>
+            {ask && <p className={`mt-1 text-sm ${asked ? 'text-bad' : 'muted'}`} role={asked ? 'alert' : undefined}>This balance is below zero. Is it a credit card, a loan, or an overdrawn bank account?</p>}
+          </li>;
+        })}</ul>
+        {plan.rules.length > 0 && <div className="text-sm">
+          <p className="font-semibold">{count(plan.rules.length,'repeating payment')} will go into Plan</p>
+          <ul className="muted mt-1 max-h-40 overflow-auto">{plan.rules.map(r => <li key={r.id} className="break-words">{r.name} · {formatMoney(r.amountMinor,plan.state.accounts.find(a => a.id === r.accountId)!.currencyCode)} · {FREQUENCY_LABEL[r.frequency].toLowerCase()}</li>)}</ul>
+        </div>}
         {reply.accountName && <label className="text-sm">Account name<input className="input mt-1" maxLength={40} defaultValue={reply.accountName} key={reply.accountName} onBlur={e => { const v = e.target.value.trim(); if (v && v !== reply.accountName) answer({ accountName: v }); }} /></label>}
         {plan.assumedCurrency && <label className="text-sm">Your file doesn’t name its currency<select className="input mt-1" value={answers.currency} onChange={e => answer({ currency: e.target.value })}>
           {SUPPORTED_CURRENCIES.map(c => <option key={c}>{c}</option>)}
         </select></label>}
-        {plan.leftOut > 0 && <p className="text-sm">{count(plan.leftOut,'record')} left out, such as pending or empty ones.</p>}
+        {plan.leftOut > 0 && <p className="text-sm">{count(plan.leftOut,'record')} left out, such as pending or empty ones{plan.rules.length > 0 && ', and the next date of each repeating payment'}.</p>}
         {plan.duplicates > 0 && <p className="text-sm">{count(plan.duplicates,'transaction')} look like repeats. They’re kept, because the file lists them separately.</p>}
         <button type="button" className="btn btn-primary" onClick={() => void save(plan)}>Import</button>
         {details.length > 0 && <details className="text-sm"><summary className="min-h-11 content-center">What was changed or left out</summary>

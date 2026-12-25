@@ -1,11 +1,12 @@
 import { Ask } from './ask';
-import { nowISO, type ISODate } from '@/domain/dates';
+import { nowISO, todayIn, type ISODate } from '@/domain/dates';
 import { balancesByAccount } from '@/domain/ledger';
 import { isSupportedCurrency, sumMinor, toDecimalString } from '@/domain/money';
-import { ACCOUNT_TYPES, type Account, type AccountType, type Category, type LedgerState } from '@/domain/types';
+import { ACCOUNT_TYPES, type Account, type AccountType, type Category, type LedgerState, type RecurringRule } from '@/domain/types';
 import { buildEntry, buildOpeningEntry, buildTransfer, checkLedgerIntegrity, makeCtx, validateEntry, validateTransfer, type EntryDraft } from '@/domain/validation';
 import { norm, type Field, type Mapping } from './fields';
 import type { Row, Tables } from './files';
+import { planRepeats, type Repeat } from './repeats';
 import { amountReader, dateReader, knownType, type DateOrder, type DecimalMark, type RowType } from './values';
 
 export function columns(rows: Row[]) {
@@ -31,6 +32,18 @@ const ACCOUNT_KINDS: Record<string,AccountType> = {
   savingsaccount: 'savings', saving: 'savings', wallet: 'cash', card: 'credit_card', credit: 'credit_card', cc: 'credit_card', creditcardaccount: 'credit_card',
   investments: 'investment', brokerage: 'investment', loan: 'other_debt', debt: 'other_debt', liability: 'other_debt', mortgage: 'other_debt', asset: 'other_asset',
 };
+/** What an account's own name says it is, for the many files that don't store a type. */
+export function kindFromName(name: string): AccountType | null {
+  const has = (r: RegExp) => r.test(name);
+  if (has(/\bdebit\b|\bcredit union\b/i)) return 'checking';
+  if (has(/\bloans?\b|\bmortgage\b|\bemi\b/i)) return 'other_debt';
+  if (has(/\bcredit\b|\bcc\b|\bamex\b|\bcards?\b/i) && !has(/\b(gift|prepaid|travel|forex|metro) cards?\b/i)) return 'credit_card';
+  if (has(/\binvest|\bstocks?\b|\bshares\b|\bmutual funds?\b|\bdemat\b|\bbroker|\bcrypto\b|\bppf\b|\bepf\b|\bnps\b|\b401\(?k\b/i)) return 'investment';
+  if (has(/\bsavings?\b|\bfixed deposit\b|\bemergency fund\b/i)) return 'savings';
+  if (has(/\bcash\b|\bwallet\b/i)) return 'cash';
+  if (has(/\bbank\b|\bchecking\b|\bcurrent\b|\bsalary\b/i)) return 'checking';
+  return null;
+}
 const ACCOUNT_COLUMNS = ['id','uuid','name','currency','currencycode','type','accounttype','openingdate','openingbalance','openingbalanceminor','initialbalance','startingbalance','balance','balanceminor'];
 const FLAGS = ['deleted','isdeleted','deletedat','void','isvoid','pending','ispending'];
 
@@ -48,6 +61,9 @@ export interface Options {
   suffix?: string;
   keepExtra?: boolean;
   ignoreBalances?: boolean;
+  /** Payments the other app was set to repeat. */
+  repeats?: Repeat[];
+  today?: ISODate;
 }
 
 interface Line {
@@ -95,6 +111,8 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
   const closing = new Map<string,number>();
   const openings = new Map<Account,number>();
   const fixedDates = new Set<string>();
+  /** Accounts whose type neither the file nor their name tells. */
+  const untyped = new Set<string>();
   let hasAccounts = false;
   let assumedCurrency = false;
   const assumed = new Set<string>();
@@ -103,14 +121,16 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
     state.postings.push(...result.postings);
   }
   const key = (name: string) => name.trim().toLowerCase();
-  function addAccount(name: string, currencyCode: string, date: string, kind: AccountType = 'checking', opening = 0) {
+  function addAccount(name: string, currencyCode: string, date: string, given?: AccountType, opening = 0) {
     if (!name || accounts.has(key(name))) throw Error('Missing or duplicate account name: ' + name);
     if (!isSupportedCurrency(currencyCode)) throw Error(`Unknown currency “${currencyCode}” for ${name}.`);
+    const kind = given ?? kindFromName(name);
     const account: Account = {
-      name: name + suffix, currencyCode, id: meta.newId(), accountType: kind, openingDate: date, isArchived: false,
+      name: name + suffix, currencyCode, id: meta.newId(), accountType: kind ?? 'checking', openingDate: date, isArchived: false,
       institutionLabel: null, sortOrder: accounts.size, debt: null, createdAt: now, updatedAt: now,
     };
     if (account.name.length > 60) throw Error(`The account name “${account.name}” is longer than 60 characters.`);
+    if (!kind) untyped.add(account.id);
     accounts.set(key(name),account);
     ctx.accounts.set(account.id,account);
     state.accounts.push(account);
@@ -161,8 +181,8 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
         for (let n = 2; accounts.has(key(label)); n++) label = `${r.name} (${n})`;
         excluded.push(`Second account called ${r.name}: renamed ${label}`);
       }
-      const a = addAccount(label,currency,r.openingdate ? dates.read(r.openingdate) : '',kind ?? 'checking',opening);
-      if (rawKind && !kind) excluded.push(`Account type “${rawKind}” of ${label}: imported as Checking`);
+      const a = addAccount(label,currency,r.openingdate ? dates.read(r.openingdate) : '',kind,opening);
+      if (rawKind && !kind) excluded.push(`Account type “${rawKind}” of ${label}: imported as ${ACCOUNT_TYPES[a.accountType].label}`);
       if (r.openingdate) fixedDates.add(a.id);
       if (r.balanceminor) closing.set(a.id,amounts.read(r.balanceminor,currency,true).minor);
       else if (r.balance) closing.set(a.id,amounts.read(r.balance,currency,false).minor);
@@ -304,6 +324,8 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
     if (category && type.startsWith('transfer') && !/^(account )?transfers?$/i.test(category)) notes.push('Category: ' + category);
     if (category && type === 'adjustment') notes.push('Category: ' + category);
     if (opts.keepExtra) for (const c of extra) if (cell(row, c)) notes.push(`${c}: ${cell(row, c)}`);
+    // A short title (“Chai”, “House Rent”) is what PocketLedger calls the merchant, so it is shown, searched and grouped as one.
+    if (!merchant && description && description.length <= 80 && !type.startsWith('transfer') && type !== 'adjustment') { merchant = description; description = ''; }
     let text = notes.filter(Boolean).join('\n');
     if (text.length > 500) { note('Notes longer than 500 characters were shortened', record); text = text.slice(0,500).trim(); }
     lines.push({ record, row, type, account, date, signed, other, toAmount, category, id: get('id'), common: { description, notes: text }, merchant });
@@ -429,6 +451,11 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
   });
   stopOnErrors();
 
+  const planned = planRepeats(opts.repeats ?? [],{
+    account: id => accountIds.get(id), category: categoryFor, accounts: state.accounts, categories: state.categories, today: opts.today ?? todayIn(), meta,
+  });
+  excluded.push(...planned.excluded);
+
   const records = (list: number[]) => `record${list.length > 1 ? 's' : ''} ${list.slice(0,10).join(', ')}${list.length > 10 ? ` and ${list.length - 10} more` : ''}`;
   let leftOut = 0;
   for (const [reason,list] of left) { leftOut += list.length; excluded.push(`${list.length} left out (${reason}): ${records(list)}`); }
@@ -456,6 +483,19 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
   if (rows.length !== count + merged + leftOut || entries !== count) throw Error('Some records were not accounted for, so the import was stopped.');
   const problems = checkLedgerIntegrity(state);
   if (problems.length) throw Error(problems.join('\n'));
-  return { state, balances, excluded, notices, duplicates, count, read: rows.length, merged, leftOut, first, last, reconciled, assumedCurrency };
+  // Money owed on an account nobody named as a card or loan: only the person knows what it is.
+  const askType = state.accounts.filter(a => untyped.has(a.id) && (balances.get(a.id) ?? 0) < 0).map(a => a.id);
+  return { state, rules: planned.rules, askType, balances, excluded, notices, duplicates, count, read: rows.length, merged, leftOut, first, last, reconciled, assumedCurrency };
 }
 export type Plan = ReturnType<typeof planImport>;
+
+/** The plan with the account types the person chose, by account name. */
+export function withTypes(plan: Plan, types: Record<string,AccountType>): Plan {
+  const accounts = plan.state.accounts.map(a => ({ ...a, accountType: types[a.name] ?? a.accountType }));
+  const debts = new Map(accounts.filter(a => ACCOUNT_TYPES[a.accountType].liability).map(a => [a.id,a.name]));
+  const refused = (r: RecurringRule) => r.kind === 'income' && debts.has(r.accountId);
+  return {
+    ...plan, state: { ...plan.state, accounts }, rules: plan.rules.filter(r => !refused(r)), askType: plan.askType.filter(id => !types[accounts.find(a => a.id === id)!.name]),
+    excluded: [...plan.excluded, ...plan.rules.filter(refused).map(r => `Repeating “${r.name}”: income can’t repeat into ${debts.get(r.accountId)}, which is a card or loan`)],
+  };
+}

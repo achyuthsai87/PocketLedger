@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { categoryEvidence, type periodInsights } from '@/domain/analytics';
+import { shownName } from '@/domain/merchants';
 import type { Period } from '@/domain/dates';
 
 type Report = ReturnType<typeof periodInsights>;
@@ -17,7 +18,7 @@ function Evidence({ id, period, currency }: { id: string; period: Period; curren
       <p className="muted text-xs">{fmt.date(period.start)} – {fmt.date(period.end)} · category amounts</p>
       {rows.map(({ entry, amount }) => (
         <button key={entry.id} type="button" className="row min-h-11 w-full gap-2 text-left text-sm" onClick={() => openSheet({ kind: 'tx', id: entry.id })}>
-          <span className="min-w-0 truncate">{fmt.date(entry.date, 'short')} · {entry.merchant || entry.payer || entry.description || (entry.kind === 'refund' ? 'Refund' : 'View entry')}</span>
+          <span className="min-w-0 truncate">{fmt.date(entry.date, 'short')} · {shownName(entry) || (entry.kind === 'refund' ? 'Refund' : 'View entry')}</span>
           <span className="tnum shrink-0 underline">{fmt.money(amount, currency)}</span>
         </button>
       ))}

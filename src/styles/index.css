@@ -144,8 +144,9 @@
   /* The answer card (one per screen at most): the same plain card, larger. Colour is kept for values that mean something. */
   .hero { position: relative; overflow: hidden; background: var(--card); color: var(--ink); border-radius: var(--radius-hero); padding: 22px 20px 20px; box-shadow: 0 0 0 .5px var(--card-rim); }
   .hero.short { background: var(--bad-t); outline: 1.5px solid var(--bad); outline-offset: -1.5px; }
-  .hero-amount { font: var(--type-hero); font-size: calc(var(--hero-size, 52px) * var(--fit, 1)); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .hero-amount .cents { font: var(--type-cents); font-size: calc(var(--cents-size, 28px) * var(--fit, 1)); color: var(--ink2); letter-spacing: -.02em; }
+  .fit-box { container-type: inline-size; width: 100%; }
+  .hero-amount { font: var(--type-hero); font-size: min(var(--hero-size, 52px), calc(100cqi / var(--ems, 1))); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hero-amount .cents { font: var(--type-cents); font-size: min(var(--cents-size, 28px), calc(64cqi / var(--ems, 1))); color: var(--ink2); letter-spacing: -.02em; }
   .hero-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; background: var(--chip); color: var(--ink); white-space: nowrap; }
   .hero-chip::before { content: ''; width: 8px; height: 8px; border-radius: 99px; background: currentColor; }
   .hero-chip.good::before { background: #30d158; } .hero-chip.warn::before { background: #ff9f0a; }

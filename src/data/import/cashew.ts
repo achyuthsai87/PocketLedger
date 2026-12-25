@@ -1,5 +1,6 @@
 import { currencyExponent, isSupportedCurrency } from '@/domain/money';
 import type { Row, Tables } from './files';
+import type { Repeat } from './repeats';
 
 /*
  * Cashew writes two exports: a data file named ".sql" that is really its SQLite
@@ -26,7 +27,7 @@ interface Item {
   correction: 'yes' | 'maybe' | 'no';
   category: string; title: string; note: string; goal: string; budget: string;
 }
-export interface Converted { tables: Tables; notes: string[]; notices: string[] }
+export interface Converted { tables: Tables; notes: string[]; notices: string[]; repeats?: Repeat[] }
 
 /** The amount as Cashew shows it. It stores fractions of a cent, for example after converting a transfer. */
 function round(raw: string, places: number): { text: string; exact: boolean } {
@@ -118,6 +119,29 @@ function convert(wallets: Wallet[], items: Item[], notes: string[], notices: str
   return { tables: new Map([['transactions',rows],['accounts',accounts]]), notes, notices };
 }
 
+const yes = (s?: string) => /^(1|true)$/.test(s ?? '');
+/** Cashew's intervals, in the order its database numbers them. */
+const UNITS: Repeat['unit'][] = ['','day','week','month','year'];
+/** Read after `convert`, which rounds the amounts. */
+function repeatsOf(series: Map<Item,Row>): Repeat[] {
+  const byId = new Map([...series.keys()].map(it => [it.id,it]));
+  const partner = new Map<Item,Item>();
+  for (const it of series.keys()) {
+    const other = byId.get(it.pair);
+    if (other && other !== it && it.correction === 'yes' && other.correction === 'yes' && it.wallet !== other.wallet && it.amount.startsWith('-') !== other.amount.startsWith('-')) { partner.set(it,other); partner.set(other,it); }
+  }
+  const out: Repeat[] = [];
+  for (const [it,t] of series) {
+    const other = partner.get(it);
+    if (other && !it.amount.startsWith('-')) continue;
+    out.push({
+      title: it.title.trim(), category: it.category, correction: it.correction === 'yes', note: it.note, amount: it.amount, accountId: it.wallet.id, toAccountId: other?.wallet.id,
+      date: it.date, endDate: t.end || undefined, unit: UNITS[Number(t.reoccurrence)] ?? '', every: Number(t.period_length) || 0, subscription: t.type === '1',
+    });
+  }
+  return out;
+}
+
 function fromDatabase(tables: Tables): Converted {
   const notes: string[] = [];
   const names = new Map((tables.get('categories') ?? []).map(c => [c.category_pk ?? '',c.name ?? '']));
@@ -126,6 +150,7 @@ function fromDatabase(tables: Tables): Converted {
   const wallets = tables.get('wallets')!.map(w => ({ id: w.wallet_pk!, name: w.name?.trim() || 'Cashew account', currency: (w.currency ?? '').toUpperCase() }));
   const byId = new Map(wallets.map(w => [w.id,w]));
   const items: Item[] = [];
+  const series = new Map<Item,Row>();
   let orphans = 0;
   const usedCategories = new Set<string>();
   for (const t of tables.get('transactions') ?? []) {
@@ -134,28 +159,32 @@ function fromDatabase(tables: Tables): Converted {
     // Stored in whole seconds; the day is the one it was on this device.
     const at = new Date(Number(t.date_created) * 1000);
     if (!t.date_created || Number.isNaN(at.getTime())) throw Error(`A Cashew transaction “${(t.name ?? '').slice(0,40)}” has no readable date.`);
-    const two = (n: number) => String(n).padStart(2,'0');
+    const day = (at: Date) => [String(at.getFullYear()).padStart(4,'0'),...[at.getMonth() + 1,at.getDate()].map(n => String(n).padStart(2,'0'))].join('-');
     const sub = names.get(t.sub_category_fk ?? '');
     const loan = objectives.get(t.objective_loan_fk ?? '');
     const correction = t.category_fk === '0';
     usedCategories.add(t.category_fk ?? '').add(t.sub_category_fk ?? '');
-    items.push({
+    const item: Item = {
       id: t.transaction_pk ?? '', pair: t.paired_transaction_fk ?? '', wallet, minute: String(Math.floor(Number(t.date_created) / 60)),
-      date: `${String(at.getFullYear()).padStart(4,'0')}-${two(at.getMonth() + 1)}-${two(at.getDate())}`,
-      amount: t.amount ?? '', paid: /^(1|true)$/.test(t.paid ?? ''),
+      date: day(at),
+      amount: t.amount ?? '', paid: yes(t.paid),
       // A transfer into a long-term loan is still a transfer between two accounts.
       loan: ['3','4'].includes(t.type ?? '') || (!correction && !!t.objective_loan_fk),
       settled: ['3','4'].includes(t.type ?? '') && !/^(1|true)$/.test(t.paid ?? ''),
       correction: correction ? 'yes' : 'no', category: names.get(t.category_fk ?? '') ?? '', title: t.name ?? '',
       note: [t.note, sub && 'Subcategory: ' + sub, loan && 'Loan: ' + loan].filter(Boolean).join('\n'),
       goal: objectives.get(t.objective_fk ?? '') ?? '', budget: budgets.get(t.shared_reference_budget_pk ?? '') ?? '',
-    });
+    };
+    items.push(item);
+    // Each series has one unpaid record, its next date. Paying or skipping it makes the one after.
+    if (['1','2'].includes(t.type ?? '') && !item.paid && !yes(t.skip_paid)) series.set(item,{ ...t, end: Number(t.end_date) > 0 ? day(new Date(Number(t.end_date) * 1000)) : '' });
   }
   if (orphans) notes.push(`${plural(orphans,'transaction')} of deleted accounts, which Cashew doesn’t show either`);
   const unused = [...names.keys()].filter(id => id !== '0' && !usedCategories.has(id)).length;
   if (unused) notes.push(plural(unused,'category','categories') + ' without transactions');
   for (const [name,list] of tables) if (!['transactions','wallets','categories'].includes(name)) notes.push(`${OTHER_TABLES[name] ?? name} (${list.length})`);
-  return convert(wallets,items,notes,['Each transaction uses the day it was in this device’s time zone']);
+  const converted = convert(wallets,items,notes,['Each transaction uses the day it was in this device’s time zone']);
+  return { ...converted, repeats: repeatsOf(series) };
 }
 
 function fromCSV(rows: Row[]): Converted {
@@ -174,7 +203,8 @@ function fromCSV(rows: Row[]): Converted {
       note: [cell('note'), cell('subcategory name') && 'Subcategory: ' + cell('subcategory name')].filter(Boolean).join('\n'), goal: cell('objective'), budget: cell('budget'),
     };
   });
-  return convert([...wallets.values()],items,['unpaid and upcoming transactions, and long-term loan details, which Cashew leaves out of its CSV. Its data file (Export Cashew Data File) has more'],[]);
+  const repeating = rows.filter(r => /\.(subscription|repetitive)$/.test(r.type?.trim() ?? '')).length;
+  return convert([...wallets.values()],items,[...(repeating ? [`${plural(repeating,'transaction')} that repeat: this CSV doesn’t say how often, so they aren’t in Plan. Cashew’s data file does`] : []),'unpaid and upcoming transactions, and long-term loan details, which Cashew leaves out of its CSV. Its data file (Export Cashew Data File) has more'],[]);
 }
 
 /** Plain tables when this is a Cashew export, else null. */

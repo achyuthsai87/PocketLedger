@@ -16,7 +16,7 @@ function plan(tables: Tables, currency = 'USD') {
 }
 const file = (rows: CashewRow[]) => { const f = cashewFile(SQL,rows); return { p: plan(readSQLite(SQL,f.bytes)), shown: f.shown }; };
 const balances = (p: ReturnType<typeof plan>) => Object.fromEntries(p.state.accounts.map(a => [a.name,p.balances.get(a.id)]));
-const find = (p: ReturnType<typeof plan>, text: string) => p.state.entries.find(e => e.description === text);
+const find = (p: ReturnType<typeof plan>, text: string) => p.state.entries.find(e => (e.merchant || e.payer || e.description) === text);
 
 describe('Cashew data file', () => {
   it('keeps every balance, date, transfer and note, and says what it leaves out', () => {

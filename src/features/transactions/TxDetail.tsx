@@ -8,6 +8,7 @@ import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { accountLine, categoryLines, LINE_CLASS_LABEL, ledgerName, lineClass, sumsByCurrency, transferParts } from '@/domain/journal';
 import { periodContaining } from '@/domain/dates';
+import { shownName } from '@/domain/merchants';
 import { merchantSummary } from '@/domain/purchases';
 import { impliedRate } from '@/domain/validation';
 import type { Posting } from '@/domain/types';
@@ -89,9 +90,8 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
     rows.push(['Account', acc(acct.ledgerId)]);
     if (cats.length === 1) rows.push(['Category', cat(cats[0]?.ledgerId)]);
     if (cats.length > 1) for (const c of cats) rows.push([`Part · ${cat(c.ledgerId)}`, fmt.money(c.amountMinor, c.currencyCode)]);
-    if (entry.merchant) rows.push(['Merchant', entry.merchant]);
-    if (entry.payer) rows.push(['Payer', entry.payer]);
-    if (original) rows.push(['Refund of', `${original.merchant || cat(categoryLines(L.state.postings.filter((p) => p.entryId === original.id))[0]?.ledgerId)} · ${fmt.date(original.date)}`]);
+    if (shownName(entry)) rows.push([entry.kind === 'income' ? 'Payer' : 'Merchant', shownName(entry)]);
+    if (original) rows.push(['Refund of', `${shownName(original) || cat(categoryLines(L.state.postings.filter((p) => p.entryId === original.id))[0]?.ledgerId)} · ${fmt.date(original.date)}`]);
     if (refunds.length) {
       const refunded = refunds.reduce((a, r) => a + Math.abs(accountLine(L.state.postings.filter((p) => p.entryId === r.id))?.amountMinor ?? 0), 0);
       rows.push(['Refunded so far', fmt.money(refunded, acct.currencyCode)]);
@@ -114,8 +114,8 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
 
   const quick = entryActions(entry, L.state);
   const month = periodContaining('month', entry.date, L.prefs);
-  const atMerchant = entry.kind === 'expense' && entry.merchant && acct
-    ? merchantSummary(L.state, entry.merchant, acct.currencyCode, month.start, month.end)
+  const atMerchant = entry.kind === 'expense' && shownName(entry) && acct
+    ? merchantSummary(L.state, shownName(entry), acct.currencyCode, month.start, month.end)
     : null;
   const where = acct ? acc(acct.ledgerId) : entry.kind === 'transfer' ? 'Transfer' : '';
   return (
@@ -152,7 +152,7 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
       {atMerchant && acct && (
         <section className="mt-5" aria-labelledby="at-merchant">
           <div className="row mb-2 px-1">
-            <h3 id="at-merchant" className="text-[17px] font-bold">At {entry.merchant}</h3>
+            <h3 id="at-merchant" className="text-[17px] font-bold">At {shownName(entry)}</h3>
             <span className="muted text-[13px]">{fmt.date(month.start, 'short')} – {fmt.date(month.end, 'short')}</span>
           </div>
           <dl className="tnum grid grid-cols-3 rounded-[20px] bg-card px-2 py-3 text-center">

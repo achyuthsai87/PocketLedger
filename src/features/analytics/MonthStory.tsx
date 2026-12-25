@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useSessionState } from '@/app/sessionState';
 import { useFmt, useLedger } from '@/app/ledger';
+import { fitSize } from '@/components/HeroAmount';
 import { Segmented } from '@/components/ui';
 import { sliceTones } from '@/components/CategoryDonut';
 import type { Tone } from '@/components/categoryTone';
@@ -55,17 +56,19 @@ function FlowChart({ flow, label, tone, currency: cur }: { currency: string; flo
   const usable = H - GAP * (items.length - 1);
   let left = 0, right = 0;
   const bands = items.map((it) => {
-    const h = Math.max(2, (it.amount / flow.incomeMinor) * usable);
-    const lh = (it.amount / flow.incomeMinor) * H;
+    const h = Math.max(2, (it.amount / flow.totalMinor) * usable);
+    const lh = (it.amount / flow.totalMinor) * H;
     const b = { ...it, l0: left, l1: left + lh, r0: right, r1: right + h };
     left += lh; right += h + GAP;
     return b;
   });
+  const over = (flow.overMinor / flow.totalMinor) * H;
   const describe = bands.map((b) => `${b.name} ${fmt.money(b.amount, cur)}`).join(', ');
   return (
     <div className="mt-3 grid grid-cols-[42%_minmax(0,1fr)] items-center gap-2">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full" style={{ height: H }} role="img" aria-label={`Income of ${fmt.money(flow.incomeMinor, cur)} went to: ${describe}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full" style={{ height: H }} role="img" aria-label={`${flow.overMinor ? 'Spending' : 'Income'} of ${fmt.money(flow.totalMinor, cur)} went to: ${describe}`}>
         <rect x="0" y="0" width="3" height={H} rx="1.5" fill="currentColor" opacity={0.85} />
+        {flow.overMinor > 0 && <rect x="0" y={H - over} width="3" height={over} rx="1.5" fill="var(--bad)" />}
         {bands.map((b) => (
           <g key={b.key} className={b.tone ? `tone-${b.tone}` : undefined}>
             <path d={`M3 ${b.l0} C50 ${b.l0} 50 ${b.r0} 96 ${b.r0} L96 ${b.r1} C50 ${b.r1} 50 ${b.l1} 3 ${b.l1} Z`} fill={b.tone ? 'var(--tone-dot)' : 'var(--good)'} opacity={b.tone ? 0.8 : 0.35} />
@@ -105,12 +108,13 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
       <div className="relative z-[1]">
         <p className="text-[13px] font-semibold text-hero-muted">{title}</p>
         <h2 id="flow-title" className="mt-1 text-[20px] font-semibold leading-snug">
-          {flow
+          {flow && !flow.overMinor
             ? <>Of every {fmt.money(hundred, cur, { whole: true })} that came in, you kept <span className="text-good">{fmt.money(flow.keptPerHundred * 10 ** currencyExponent(cur), cur, { whole: true })}</span>.</>
             : periodHeadline(report, L.today, m)}
         </h2>
-        {!monthly && flow && <p className="mt-1 text-[15px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
+        {!monthly && flow && !flow.overMinor && <p className="mt-1 text-[15px] text-hero-muted">{periodHeadline(report, L.today, m)}</p>}
         {flow && <FlowChart currency={cur} flow={flow} label={name} tone={L.toneOf} />}
+        {!!flow?.overMinor && flow.incomeMinor > 0 && <p className="mt-2 text-[12px] text-hero-muted">The red part of the bar is spending beyond what came in.</p>}
         {!!s.entryCount && (
           <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line pt-3">
             <HeroStat label="Income" value={m(s.income)} />
@@ -121,7 +125,7 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
             {!!s.movedToSavings && <HeroStat label={s.movedToSavings > 0 ? 'Moved to savings' : 'Moved from savings'} value={m(Math.abs(s.movedToSavings))} />}
           </div>
         )}
-        {before && <p className="mt-3 text-[12px] text-hero-muted">{fmt.date(report.previous.start, 'short')} – {fmt.date(report.previous.end, 'short')}: {m(before.income)} in, {m(before.spending)} out, {fmt.money(before.netCashFlow, cur, { signDisplay: 'exceptZero' })} net.</p>}
+        {before && <p className="mt-3 text-[12px] text-hero-muted">{fmt.date(report.previous.start, 'short')} – {fmt.date(report.previous.end, 'short')}: <span className="whitespace-nowrap">{m(before.income)} in</span>, <span className="whitespace-nowrap">{m(before.spending)} out</span>, <span className="whitespace-nowrap">{fmt.money(before.netCashFlow, cur, { signDisplay: 'exceptZero' })} net</span>.</p>}
       </div>
     </section>
   );
@@ -140,6 +144,9 @@ export function ChangesCard({ report, budgets }: { report: Report; budgets: Budg
   const delta = before ? s.spending - before.spending : 0;
   const since = report.current.start.slice(8) === '01' || L.prefs.monthStartDay !== 1 ? fmt.date(previous.start, 'monthName') : 'the previous period';
   const max = Math.max(1, ...spendMoves.map((r) => Math.abs(r.delta)));
+  // Every row's amount column is as wide as the longest one, so the bars line up.
+  const longest = Math.max(7, ...spendMoves.map((r) => fmt.money(r.delta, cur, { signDisplay: 'exceptZero', whole: true }).length));
+  const cols = `minmax(0,1fr) minmax(0,1fr) ${longest * 9}px`;
   const title = !before ? 'Behind the totals'
     : delta === 0 ? `Spending matched ${since}.`
     : `${fmt.money(Math.abs(delta), cur)} ${delta > 0 ? 'more' : 'less'} spent than ${since}.`;
@@ -147,18 +154,18 @@ export function ChangesCard({ report, budgets }: { report: Report; budgets: Budg
     <Story eyebrow={before ? `What changed since ${since}` : 'By category'} title={title}>
       {before && spendMoves.length > 0 && (
         <div className="mt-4">
-          <div className="muted mb-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_64px] text-[11px]"><span /><span className="flex justify-between px-1"><span>Less</span><span>More</span></span><span /></div>
+          <div className="muted mb-1 grid gap-2 text-[11px]" style={{ gridTemplateColumns: cols }}><span /><span className="flex justify-between px-1"><span>Less</span><span>More</span></span><span /></div>
           <ul>
             {spendMoves.map((r) => {
               const w = (Math.abs(r.delta) / max) * 50;
               return (
-                <li key={r.id} className="grid min-h-8 grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_64px] items-center gap-2 text-[15px]">
+                <li key={r.id} className="grid min-h-8 items-center gap-2 text-[15px]" style={{ gridTemplateColumns: cols }}>
                   <span className="truncate font-medium">{L.categoriesById.get(r.id)?.name ?? 'Uncategorized'}</span>
                   <span className="relative h-2.5" aria-hidden>
                     <span className="absolute inset-y-[-6px] left-1/2 w-px bg-line" />
                     <span className={`absolute inset-y-0 rounded-full ${r.delta > 0 ? 'left-1/2 bg-[var(--warn)]' : 'right-1/2 bg-[var(--good)]'}`} style={{ width: `${w}%`, opacity: 0.4 + 0.6 * (Math.abs(r.delta) / max) }} />
                   </span>
-                  <span className={`tnum text-right font-semibold ${r.delta > 0 ? 'text-warn' : 'text-good'}`}>{fmt.money(r.delta, cur, { signDisplay: 'exceptZero', whole: true })}</span>
+                  <span className={`tnum whitespace-nowrap text-right font-semibold ${r.delta > 0 ? 'text-warn' : 'text-good'}`}>{fmt.money(r.delta, cur, { signDisplay: 'exceptZero', whole: true })}</span>
                 </li>
               );
             })}
@@ -233,8 +240,8 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub?:
   return (
     <div className="card min-w-0 !p-4">
       <p className="muted text-[12px]">{label}</p>
-      <p className={`tnum text-[24px] leading-tight [overflow-wrap:anywhere] font-extrabold ${tone === 'good' ? 'text-good' : ''}`}>{value}</p>
-      {sub && <p className="muted truncate text-[12px]">{sub}</p>}
+      <p className={`tnum fit-box whitespace-nowrap font-extrabold leading-tight ${tone === 'good' ? 'text-good' : ''}`}><span style={{ fontSize: fitSize(value, '24px') }}>{value}</span></p>
+      {sub && <p className="muted line-clamp-2 [overflow-wrap:anywhere] text-[12px]">{sub}</p>}
     </div>
   );
 }
@@ -247,6 +254,7 @@ export function RecordsSection({ report, title }: { report: Report; title: strin
   const { current, previous, before } = report;
   const now = useMemo(() => periodRecords(L.state, cur, current, L.today), [L.state, cur, current, L.today]);
   const then = useMemo(() => (before ? periodRecords(L.state, cur, previous, L.today) : null), [L.state, cur, before, previous, L.today]);
+  const largestCategory = now.largest && L.categoriesById.get(L.state.postings.find((p) => p.entryId === now.largest!.entryId && p.ledgerKind === 'category')?.ledgerId ?? '')?.name;
   if (!now.biggestDay && report.summary.grossSpending === 0) return null;
   const m = (n: number) => fmt.money(n, cur);
   const nos = now.noSpendDays;
@@ -259,7 +267,7 @@ export function RecordsSection({ report, title }: { report: Report; title: strin
           sub={now.averageDayMinor === null ? 'After today ends' : then?.averageDayMinor != null ? `Last period ${m(then.averageDayMinor)}` : `Over ${now.days} ${now.days === 1 ? 'day' : 'days'}`} />
         {now.biggestDay && <Tile label="No-spend days" value={String(nos.length)} tone={nos.length ? 'good' : undefined}
           sub={nos.length === 0 ? 'Every day had spending' : nos.length <= 2 ? nos.map((d) => fmt.date(d, 'short')).join(' and ') : `Latest ${fmt.date(nos[nos.length - 1]!, 'short')}`} />}
-        {now.largest && <Tile label="Largest purchase" value={m(now.largest.netMinor)} sub={`${now.largest.merchant || 'No merchant'}, ${fmt.date(now.largest.date, 'short')}`} />}
+        {now.largest && <Tile label="Largest purchase" value={m(now.largest.netMinor)} sub={`${now.largest.merchant || largestCategory || 'No merchant'}, ${fmt.date(now.largest.date, 'short')}`} />}
       </div>
     </section>
   );
