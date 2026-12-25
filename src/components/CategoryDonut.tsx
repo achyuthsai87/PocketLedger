@@ -61,13 +61,14 @@ export function CategoryDonut({ rows, currency, onOpen }: { rows: DonutRow[]; cu
     ...top.map((r, i) => ({ key: r.id, iconKey: r.iconKey ?? 'tag', name: r.name, amountMinor: r.amountMinor, tone: tones[i]! })),
     ...(restMinor ? [{ key: 'rest', iconKey: 'circle-dot', name: 'Everything else', amountMinor: restMinor, tone: 'grey' as Tone }] : []),
   ];
-  // Both circles have a circumference of 100, so a share is its own dash length. A small gap separates slices.
-  const GAP = slices.length > 1 ? 0.6 : 0;
+  // Both circles have a circumference of 100, so a share is its own dash length. The colours
+  // run into each other: each slice reaches a hair under the next, so no line of background shows between them.
+  const UNDER = 0.25;
   let at = 0;
   const arcs = slices.map((s) => {
     const len = (s.amountMinor / total) * 100;
     const angle = ((at + len / 2) / 100) * 2 * Math.PI;
-    const arc = { ...s, start: at, len: Math.max(len - GAP, 0.3), mid: at + len / 2, x: Math.sin(angle), y: -Math.cos(angle) };
+    const arc = { ...s, start: at, len: Math.min(len + UNDER, 100 - at), mid: at + len / 2, x: Math.sin(angle), y: -Math.cos(angle) };
     at += len;
     return arc;
   });
