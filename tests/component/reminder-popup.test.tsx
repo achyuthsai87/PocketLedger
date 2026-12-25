@@ -81,6 +81,23 @@ it('shows a newly overdue bill on foreground and respects acknowledgement for th
   } finally { vi.useRealTimers(); }
 });
 
+it('notices the app coming back the instant it is on screen', async () => {
+  await seed(10);
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+  // Runs right after the first draw, before React starts work it put off until later.
+  const drawn = new MutationObserver(() => {
+    if (!screen.queryByText('app')) return;
+    drawn.disconnect();
+    vi.setSystemTime(new Date(Date.now() + 11 * 86_400_000));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  try {
+    drawn.observe(document.body, { childList: true, subtree: true });
+    shell();
+    expect(await screen.findByRole('dialog', {}, { timeout: 3000 })).toHaveTextContent('Overdue');
+  } finally { drawn.disconnect(); vi.useRealTimers(); }
+}, 20_000);
+
 it('defers the opening reminder until a restored draft closes', async () => {
   await seed(0);
   const screenWith = (blocked: boolean) => <MemoryRouter><UIProvider><LedgerProvider fallback={null}>

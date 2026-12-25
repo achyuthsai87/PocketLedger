@@ -1,6 +1,6 @@
 import { useBackDismiss } from './backDismiss';
 import { useLayerCount, useModalLayer } from './modalLayer';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, CreditCard, Landmark, ReceiptText, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useFmt, useLedger } from './ledger';
@@ -33,7 +33,8 @@ export function ReminderPopup({ blocked = false }: { blocked?: boolean }) {
   const layers = useLayerCount();
   const decidedDay = useRef<string | null>(null);
   const act = useReminderAction();
-  useEffect(() => {
+  // Listen from the first draw: an event missed between the draw and a later effect would lose the reminder.
+  useLayoutEffect(() => {
     const update = () => setForegroundDay(document.hidden ? null : todayIn(L.settings.timeZone));
     document.addEventListener('visibilitychange', update);
     window.addEventListener('pageshow', update);
