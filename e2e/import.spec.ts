@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import initSqlJs from 'sql.js';
 import { addAccount } from './helpers';
 import { cashewFile, transfer, tx } from '../tests/fixtures/cashew';
+import { workbook } from '../tests/fixtures/excel';
 
 test('preview and append an SQLite export in the production worker', async ({ page }) => {
   await page.goto('/');
@@ -69,5 +70,30 @@ test('a Cashew data file is recognized and needs no column matching', async ({ p
   await page.getByRole('button', { name: 'Preview import' }).click();
   await expect(page.getByText(/^Bank · checking · USD/)).toContainText('795.25');
   await expect(page.getByText(/^Cash · checking · USD/)).toContainText('200.00');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('an Excel export from Money Manager is opened and recognized', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: /One currency/ }).check();
+  await page.getByLabel('Currency', { exact: true }).selectOption('USD');
+  await page.getByRole('button', { name: 'Add my first account' }).click();
+  await addAccount(page, { type: 'checking', name: 'Checking', amount: '1000' });
+  await page.goto('/#/backup?section=restore');
+  await page.getByText('Which apps work?').click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const at = { date: Date.UTC(2026, 1, 26, 9) };
+  const bytes = await workbook([['Money Manager', [
+    ['Date', 'Account', 'Category', 'Subcategory', 'Note', 'USD', 'Income/Expense', 'Description', 'Amount', 'Currency', 'Account'],
+    [at, 'Bank', 'Pay', '', '', 1000, 'Income', '', 1000, 'USD', 1000],
+    [at, 'Bank', 'Cash', '', '', 250, 'Transfer-Out', '', 250, 'USD', 250],
+    [at, 'Cash', 'Bank', '', '', 250, 'Transfer-In', '', 250, 'USD', 250],
+    [at, 'Cash', 'Food', '', 'Lunch', 12.5, 'Exp.', '', 12.5, 'USD', 12.5],
+  ]]], true);
+  await page.getByLabel('Choose another app’s export').setInputFiles({ name: '2026-02.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(bytes) });
+  await expect(page.getByText('Money Manager export recognized.')).toBeVisible();
+  await page.getByRole('button', { name: 'Preview import' }).click();
+  await expect(page.getByText(/^Bank · checking · USD/)).toContainText('750.00');
+  await expect(page.getByText(/^Cash · checking · USD/)).toContainText('237.50');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

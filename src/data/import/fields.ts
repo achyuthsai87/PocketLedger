@@ -1,11 +1,11 @@
 /** Column headings other apps use, compared after `norm`. */
 export const fields = {
-  date: ['date','transactiondate','posteddate','postingdate','bookingdate','valuedate','datetime','timestamp','time','completeddate','transactiondatetime'],
+  date: ['date','transactiondate','posteddate','postingdate','bookingdate','valuedate','datetime','timestamp','time','completeddate','period','transactiondatetime'],
   amount: ['amount','value','amountminor','transactionamount','sum','total'],
   debit: ['debit','debitamount','withdrawal','withdrawals','withdrawalamt','withdrawalamount','moneyout','paidout','outflow','expenseamount'],
   credit: ['credit','creditamount','deposit','deposits','depositamt','depositamount','moneyin','paidin','inflow','incomeamount'],
   type: ['type','kind','transactiontype','direction','incomeexpense','income/expense','expenseincome'],
-  account: ['account','accountname','fromaccount','accountid','fromaccountid','wallet','walletname','walletid','sourceaccount'],
+  account: ['account','accounts','accountname','fromaccount','accountid','fromaccountid','wallet','walletname','walletid','sourceaccount'],
   to: ['toaccount','toaccountid','destination','destinationaccount','destinationaccountid','transferaccount','transferaccountid','towallet','towalletid'],
   toAmount: ['toamount','destinationamount','receivedamount','amountreceived','targetamount'],
   category: ['category','categoryname','categoryid'],

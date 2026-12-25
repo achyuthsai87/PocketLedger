@@ -172,7 +172,7 @@ describe('files', () => {
     expect(balances(plan(parseText(decodeText(utf16),'x.tsv')))).toEqual({ Imported: 500 });
   });
   it('explains files it cannot read', () => {
-    expect(() => decodeText(new Uint8Array([0x50,0x4b,3,4]))).toThrow(/Excel or zip/);
+    expect(() => decodeText(new Uint8Array([0xd0,0xcf,0x11,0xe0]))).toThrow(/old Excel/);
     expect(() => decodeText(new Uint8Array([0x41,0,1,2]))).toThrow(/encrypted/);
     expect(() => parseText('{"format":"pocketledger-backup","data":{}}','x.json')).toThrow(/PocketLedger backup/);
     expect(() => parseText('date,amount,note\n2026-01-01,5,ok\n2026-01-02,1','x.csv')).toThrow(/Record 2 has 2 columns/);

@@ -121,7 +121,10 @@ export function ImportCard() {
     finally { setBusy(false); }
   }
   return <Card title="Import from another app">
-    <p className="muted mb-3 text-sm">Add transactions in new accounts from a CSV, JSON, SQLite or SQL export. The file is read on this device and never uploaded. Up to 16 MiB and 25,000 rows.</p>
+    <p className="muted mb-3 text-sm">Add transactions in new accounts from a CSV, Excel, JSON, SQLite, QIF or OFX export. The file is read on this device and never uploaded. Up to 16 MiB and 25,000 rows.</p>
+    <details className="mb-3 text-sm"><summary>Which apps work?</summary>
+      <p className="muted mt-1">Recognized without matching columns: Cashew, Money Manager, Wallet by BudgetBakers, Spendee, Monefy, 1Money, Bluecoins, Ivy Wallet, Money Lover, AndroMoney, YNAB, Actual, Mint, Monarch and Firefly III, plus QIF and OFX or QFX bank files. For any other app, choose which column is which. In your old app, look for Export, not Backup: many backups can only be opened by the app that made them.</p>
+    </details>
     <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
       <input type="file" aria-label="Choose another app’s export" className="input" onChange={e => {
         const file = e.target.files?.[0];
