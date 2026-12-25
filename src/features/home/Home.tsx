@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Avatar, Card, EmptyState, SectionTitle } from '@/components/ui';
-import { HeroAmount } from '@/components/HeroAmount';
+import { fitSize, HeroAmount } from '@/components/HeroAmount';
 import { getDb } from '@/data/db';
 import { removeSampleData, SAMPLE_NOTE } from '@/data/repo';
 import { type ReminderStatus } from '@/domain/debt';
@@ -122,9 +122,9 @@ export function Home() {
           <Link to="/accounts" className="card flex flex-col p-[18px] active:opacity-80" aria-label={`Available cash ${fmt.money(cashMinor, base)}. Open accounts.`}>
             <span className="truncate text-[15px] font-semibold">Available cash</span>
             <HeroAmount text={fmt.money(cashMinor, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
-            <dl className="tnum mt-2 space-y-0.5 text-[15px]">
-              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Checking</dt><dd className="ml-auto whitespace-nowrap text-right">{fmt.money(o.checkingMinor, base)}</dd></div>
-              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Cash</dt><dd className="ml-auto whitespace-nowrap text-right">{fmt.money(o.cashOnHandMinor, base)}</dd></div>
+            <dl className="fit-box tnum mt-2 space-y-0.5 text-[15px]">
+              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Checking</dt><dd className="ml-auto whitespace-nowrap text-right" style={{ fontSize: fitSize(fmt.money(o.checkingMinor, base), 'calc(15px * var(--ts, 1))') }}>{fmt.money(o.checkingMinor, base)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Cash</dt><dd className="ml-auto whitespace-nowrap text-right" style={{ fontSize: fitSize(fmt.money(o.cashOnHandMinor, base), 'calc(15px * var(--ts, 1))') }}>{fmt.money(o.cashOnHandMinor, base)}</dd></div>
             </dl>
             <span className="muted mt-auto border-t border-line pt-2 text-[13px]">Excludes savings</span>
           </Link>

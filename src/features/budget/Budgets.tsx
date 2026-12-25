@@ -34,13 +34,13 @@ function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: str
           <div className="h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" aria-hidden><div className={`h-full rounded-full ${over ? 'bg-[#ff453a]' : 'bg-btn'}`} style={{ width: `${share * 100}%` }} /></div>
           <span aria-hidden className="absolute -top-1 h-[18px] w-[2px] -translate-x-1/2 rounded-full bg-ink" style={{ left: `${totals.elapsedShare * 100}%` }} />
         </div>
-        <div className="mt-2 flex justify-between text-[12px] text-hero-muted">
-          <span><strong className="tnum text-ink">{m(totals.spentMinor)}</strong> of {m(totals.amountMinor)} spent</span>
+        <div className="mt-2 flex flex-wrap justify-between gap-x-3 text-[12px] text-hero-muted">
+          <span><strong className="tnum whitespace-nowrap text-ink">{m(totals.spentMinor)}</strong> of <span className="whitespace-nowrap">{m(totals.amountMinor)}</span> spent</span>
           <span className="whitespace-nowrap">{totals.daysLeft} {totals.daysLeft === 1 ? 'day' : 'days'} left</span>
         </div>
         {risky.length > 0 && (
           <p className="mt-4 rounded-[16px] bg-warn-t px-4 py-3 text-[15px] text-warn">
-            {risky.length === 1 ? `${risky[0]} is` : `${risky.slice(0, -1).join(', ')} and ${risky[risky.length - 1]} are`} expected to end over the limit at the usual pace.
+            {risky.length === 1 ? `${risky[0]} is` : `${risky.slice(0, -1).join(', ')} and ${risky[risky.length - 1]} are`} expected to end over the limit.
           </p>
         )}
         <p className="mt-3 text-[12px] text-hero-muted">{totals.overall ? '' : 'Your category budgets added up. '}The upright mark shows how far through the month you are: a bar that stops short of it is spending slower than an even pace.</p>
@@ -183,16 +183,16 @@ function BudgetCard({ p, name, onEdit, expanded }: {
       <div className="flex items-center gap-3">
         <IconTile tone={tone}><CategoryGlyph iconKey={iconKey} /></IconTile>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[17px] font-semibold">{name}</span>
+          <span className="block text-[17px] font-semibold leading-snug [overflow-wrap:break-word]">{name}</span>
           {p.budget.period === 'custom' && <span className="block text-sm">{fmt.date(p.period.start)} – {fmt.date(p.period.end)}</span>}
-          <span className="tnum muted block text-[15px]">{fmt.money(p.spentMinor, c)} of {fmt.money(p.amountMinor, c)}</span>
         </span>
-        <span className="text-right">
+        <span className="flex-none text-right">
           <span className={`tnum block font-bold ${expanded ? 'text-[20px]' : 'text-[17px]'} ${over ? 'text-bad' : ''}`}>{fmt.money(Math.abs(p.remainingMinor), c)}</span>{' '}
           <span className="muted block text-[12px]">{over ? 'over' : 'left'}</span>
         </span>
       </div>
-      <div className="mt-3"><ProgressBar value={p.ratio} tone={tone} label={`${name} used`} marker={p.elapsed} /></div>
+      <p className="tnum muted mt-2 text-[15px]"><span className="whitespace-nowrap">{fmt.money(p.spentMinor, c)}</span> of <span className="whitespace-nowrap">{fmt.money(p.amountMinor, c)}</span></p>
+      <div className="mt-2"><ProgressBar value={p.ratio} tone={tone} label={`${name} used`} marker={p.elapsed} /></div>
       {expanded && <div className="mt-3 flex items-start justify-between gap-3"><p className="text-[15px]"><Guidance p={p} /></p><StatusBadge tone={tone}>{label}</StatusBadge></div>}
       {!expanded && p.reason === 'ok' && <span className="sr-only">{label}</span>}
     </button>

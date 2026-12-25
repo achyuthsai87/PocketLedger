@@ -36,9 +36,9 @@ export function Story({ eyebrow, title, aside, children }: { eyebrow: string; ti
 /** A labelled figure on the plum card. The label sits directly before the value. */
 function HeroStat({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
   return (
-    <div className="min-w-0">
-      <p className="text-[12px] text-hero-muted">{label}</p>
-      <p className={`tnum text-[15px] leading-tight [overflow-wrap:anywhere] font-semibold ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</p>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+      <p className="text-[15px] text-hero-muted">{label}</p>
+      <p className={`tnum ml-auto whitespace-nowrap text-[15px] font-semibold ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</p>
     </div>
   );
 }
@@ -116,7 +116,7 @@ export function FlowHero({ report, title }: { report: Report; title: ReactNode }
         {flow && <FlowChart currency={cur} flow={flow} label={name} tone={L.toneOf} />}
         {!!flow?.overMinor && flow.incomeMinor > 0 && <p className="mt-2 text-[12px] text-hero-muted">The red part of the bar is spending beyond what came in.</p>}
         {!!s.entryCount && (
-          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line pt-3">
+          <div className="mt-3 space-y-2 border-t border-line pt-3">
             <HeroStat label="Income" value={m(s.income)} />
             <HeroStat label="Net spending" value={m(s.spending)} />
             {!monthly && s.savingsRate !== null && s.spending >= 0 && <HeroStat label="Savings rate" value={fmt.pct(s.savingsRate, 1)} />}
