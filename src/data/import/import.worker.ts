@@ -1,21 +1,31 @@
 import initSqlJs from 'sql.js';
 import wasm from 'sql.js/dist/sql-wasm-browser.wasm?url';
+import type { Question } from './ask';
+import { prepare, type Answers } from './auto';
+import type { Mapping } from './fields';
 import { maxFile } from './files';
 import { openExport, type Opened } from './open';
-import { choices, columns, planImport, type Options } from './plan';
+import { columns, type Plan } from './plan';
+
+export interface Source { name: string; count: number; columns: { name: string; example: string }[] }
+export interface Reply {
+  app: string; sources: Source[]; error?: string; question?: Question;
+  plan?: Plan; accountName?: string; table?: string; mapping?: Mapping; minor?: boolean;
+}
 
 let opened: Opened | undefined;
-self.onmessage = async ({ data }: MessageEvent<{ file?: File; options?: Options }>) => {
+let sources: Source[] = [];
+self.onmessage = async ({ data }: MessageEvent<{ file?: File; answers: Answers }>) => {
+  const reply = (r: Partial<Reply>) => self.postMessage({ app: opened?.app ?? '', sources, ...r });
   try {
     if (data.file) {
-      const file = data.file;
-      if (file.size > maxFile) throw Error('Choose a file up to 16 MiB.');
-      opened = await openExport(new Uint8Array(await file.arrayBuffer()),file.name,() => initSqlJs({ locateFile: () => wasm }));
-      self.postMessage({ app: opened.app, tables: [...opened.tables].map(([name,rows]) => ({ name, count: rows.length, cols: columns(rows), sample: rows[0], choices: choices(rows) })) });
-    } else if (data.options && opened) {
-      self.postMessage({ plan: planImport(opened.tables,data.options,opened.notes,opened.notices) });
+      if (data.file.size > maxFile) throw Error('Choose a file up to 16 MiB.');
+      opened = await openExport(new Uint8Array(await data.file.arrayBuffer()),data.file.name,() => initSqlJs({ locateFile: () => wasm }));
+      // A recognized export has nothing to match, so its tables are never offered.
+      sources = opened.app ? [] : [...opened.tables].map(([name,rows]) => ({ name, count: rows.length, columns: columns(rows).map(c => ({ name: c, example: rows.find(r => r[c]?.trim())?.[c]?.slice(0,40) ?? '' })) }));
     }
+    if (opened) reply(prepare(opened,data.answers));
   } catch (e) {
-    self.postMessage({ error: e instanceof Error ? e.message : 'Cannot read this export.' });
+    reply({ error: e instanceof Error ? e.message : 'This file can’t be read.' });
   }
 };

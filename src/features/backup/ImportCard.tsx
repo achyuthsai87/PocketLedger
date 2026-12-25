@@ -1,20 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { FileUp } from 'lucide-react';
 import { useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Card } from '@/components/ui';
 import { getDb } from '@/data/db';
+import type { Answers } from '@/data/import/auto';
 import { commitImport } from '@/data/import/commit';
-import { fields, suggest, type Mapping } from '@/data/import/fields';
-import type { Options, Plan } from '@/data/import/plan';
-import { knownType, type DateOrder, type DecimalMark } from '@/data/import/values';
+import type { Mapping } from '@/data/import/fields';
+import type { Reply, Source } from '@/data/import/import.worker';
+import type { Plan } from '@/data/import/plan';
+import type { DateOrder, DecimalMark } from '@/data/import/values';
+import { loadState } from '@/data/repo';
 import { formatMoney, SUPPORTED_CURRENCIES } from '@/domain/money';
+import { ImportQuestion } from './ImportQuestion';
 
-interface Source { name: string; count: number; cols: string[]; sample: Record<string,string>; choices: Record<string,string[]> }
 const labels: Record<keyof Mapping,string> = {
-  date: 'Date', amount: 'Amount', debit: 'Money out', credit: 'Money in', type: 'Type', account: 'Account', to: 'Transfer destination', toAmount: 'Amount received',
-  category: 'Category', currency: 'Currency', merchant: 'Payee', notes: 'Notes', description: 'Description', id: 'ID for duplicate checks',
+  date: 'Date', amount: 'Amount', debit: 'Money out', credit: 'Money in', type: 'Income or expense', account: 'Account', to: 'Moved to account', toAmount: 'Amount that arrived',
+  category: 'Category', currency: 'Currency', merchant: 'Shop or person', notes: 'Notes', description: 'Description', id: 'Record number',
 };
-const typeLabels = { income: 'Income', expense: 'Expense', refund: 'Refund', transfer: 'Transfer', transferout: 'Transfer out', transferin: 'Transfer in', adjustment: 'Balance adjustment', skip: 'Leave out' };
+const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
+const day = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 function Review({ plan }: { plan: Plan }) {
   const [page, setPage] = useState(0);
@@ -32,7 +37,7 @@ function Review({ plan }: { plan: Plan }) {
     return lines;
   }, [accounts, categories, postings]);
   return <details>
-    <summary>Review transactions and opening balances</summary>
+    <summary className="min-h-11 content-center">See every transaction</summary>
     <ol className="max-h-56 overflow-auto text-sm" key={page}>
       {entries.slice(page * size, (page + 1) * size).map(e => <li className="border-b border-line py-2" key={e.id}>
         {e.date} · {e.kind} · {labels.get(e.id)?.join(' · ')} {e.description} {e.notes}
@@ -46,19 +51,50 @@ function Review({ plan }: { plan: Plan }) {
   </details>;
 }
 
+/** For the rare file that was read wrongly. Nobody needs this to import. */
+function Corrections({ reply, answers, onApply }: { reply: Reply; answers: Answers; onApply: (a: Answers) => void }) {
+  const [draft,setDraft] = useState(answers);
+  const source: Source | undefined = reply.sources.find(s => s.name === (draft.table ?? reply.table)) ?? reply.sources[0];
+  const mapping = { ...(draft.table === answers.table ? reply.mapping : undefined), ...draft.columns } as Partial<Mapping>;
+  return <details className="text-sm">
+    <summary className="min-h-11 content-center text-accent">Something looks wrong?</summary>
+    <div className="flex flex-col gap-3 pt-2">
+      <label>Dates are written<select className="input mt-1" value={draft.dateOrder ?? 'auto'} onChange={e => setDraft({ ...draft, dateOrder: e.target.value as DateOrder })}>
+        <option value="auto">Work it out</option><option value="dmy">Day first (24/12/2026)</option><option value="mdy">Month first (12/24/2026)</option>
+      </select></label>
+      <label>Amounts are written<select className="input mt-1" value={draft.decimal ?? 'auto'} onChange={e => setDraft({ ...draft, decimal: e.target.value as DecimalMark })}>
+        <option value="auto">Work it out</option><option value=".">1,250.00</option><option value=",">1.250,00</option>
+      </select></label>
+      {source && <>
+        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={draft.minor ?? reply.minor ?? false} onChange={e => setDraft({ ...draft, minor: e.target.checked })} /> Amounts are 100 times too big</label>
+        {reply.sources.length > 1 && <label>Transactions are in<select className="input mt-1" value={source.name} onChange={e => setDraft({ ...draft, table: e.target.value, columns: undefined })}>
+          {reply.sources.map(s => <option value={s.name} key={s.name}>{s.name} ({s.count})</option>)}
+        </select></label>}
+        {(Object.keys(labels) as (keyof Mapping)[]).map(k => <label key={k}>{labels[k]}
+          <select className="input mt-1" value={mapping[k] ?? ''} onChange={e => setDraft({ ...draft, columns: { ...draft.columns, [k]: e.target.value } })}>
+            <option value="">Not in the file</option>
+            {source.columns.map(c => <option key={c.name} value={c.name}>{c.name}{c.example && ` (like ${c.example})`}</option>)}
+          </select>
+        </label>)}
+      </>}
+      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={!!draft.keepExtra} onChange={e => setDraft({ ...draft, keepExtra: e.target.checked })} /> Keep everything else in each transaction’s notes</label>
+      <button type="button" className="btn" onClick={() => onApply(draft)}>Read the file again</button>
+    </div>
+  </details>;
+}
+
 export function ImportCard() {
   const { settings } = useLedger();
   const { confirm, toast } = useUI();
   const worker = useRef<Worker | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const [sources,setSources] = useState<Source[]>([]);
-  const [options,setOptions] = useState<Options>();
-  const [plan,setPlan] = useState<Plan>();
+  const picker = useRef<HTMLInputElement>(null);
+  const [answers,setAnswers] = useState<Answers>();
+  const [reply,setReply] = useState<Reply>();
+  const [taken,setTaken] = useState<string[]>([]);
   const [error,setError] = useState('');
-  const [app,setApp] = useState('');
   const [busy,setBusy] = useState(false);
-  const source = sources.find(s => s.name === options?.table);
-  const unknownTypes = options?.mapping.type ? (source?.choices[options.mapping.type] ?? []).filter(v => !knownType(v)) : [];
+  const plan = reply?.plan;
 
   function stop() {
     window.clearTimeout(timer.current);
@@ -69,122 +105,101 @@ export function ImportCard() {
   function clear() {
     stop();
     setBusy(false);
-    setOptions(undefined);
-    setSources([]);
-    setApp('');
-    setPlan(undefined);
+    setAnswers(undefined);
+    setReply(undefined);
+    setTaken([]);
     setError('');
   }
-  function change(next: Options) {
-    setPlan(undefined);
-    setError('');
-    setOptions(next);
-  }
-  function select(s: Source) {
-    const mapping = suggest(s.cols);
-    change({ table: s.name, mapping, currency: settings.baseCurrency, minor: /minor$/i.test(mapping.amount), fallback: 'Imported' });
-  }
-  function send(data: {file: File} | {options: Options}) {
+  function send(next: Answers, file?: File) {
+    setAnswers(next);
     setBusy(true);
     setError('');
-    timer.current = window.setTimeout(() => { clear(); setError('Reading timed out. Try a smaller export.'); }, 30000);
-    worker.current!.postMessage(data);
+    timer.current = window.setTimeout(() => { clear(); setError('Reading took too long. Try a smaller file.'); }, 30000);
+    worker.current!.postMessage({ file, answers: next });
+  }
+  const answer = (more: Partial<Answers>) => send({ ...answers!, ...more });
+  async function receive(data: Reply) {
+    window.clearTimeout(timer.current);
+    const mine = worker.current;
+    let same: string[] = [];
+    if (data.plan) {
+      const existing = new Set((await loadState(getDb())).accounts.map(a => a.name.toLowerCase()));
+      same = data.plan.state.accounts.map(a => a.name).filter(n => existing.has(n.toLowerCase()));
+    }
+    if (worker.current !== mine) return;
+    setTaken(same);
+    setBusy(false);
+    setReply(data);
+    setError(data.error ?? '');
   }
   function read(file: File) {
     clear();
     try {
       const w = new Worker(new URL('../../data/import/import.worker.ts', import.meta.url), { type: 'module' });
       worker.current = w;
-      w.onerror = () => { clear(); setError('Could not open the import reader. Try again with a smaller file.'); };
-      w.onmessage = ({ data }: MessageEvent<{ app?: string; tables?: Source[]; plan?: Plan; error?: string }>) => {
-        window.clearTimeout(timer.current);
-        setBusy(false);
-        if (data.error) setError(data.error);
-        if (data.tables) {
-          setSources(data.tables);
-          setApp(data.app ?? '');
-          select(data.tables.find(s => /^transactions?$/i.test(s.name)) ?? data.tables[0]!);
-        }
-        if (data.plan) setPlan(data.plan);
-      };
-      send({ file });
-    } catch { clear(); setError('Cannot start the file reader.'); }
+      w.onerror = () => { clear(); setError('The file couldn’t be opened. Try a smaller one.'); };
+      w.onmessage = ({ data }: MessageEvent<Reply>) => { receive(data).catch(() => { clear(); setError('Your accounts couldn’t be checked. Reload and try again.'); }); };
+      send({ currency: settings.baseCurrency },file);
+    } catch { clear(); setError('The file couldn’t be opened. Reload and try again.'); }
   }
   async function save(p: Plan) {
     setBusy(true);
     try {
-      if (!await confirm({ title: 'Add imported transactions?', message: `Add ${p.count} transactions in ${p.state.accounts.length} new accounts.${p.leftOut ? ` ${p.leftOut} records are left out.` : ''} This replaces your previous undo copy and pauses connected sheet sync. Only the mapped data shown will be added. ${p.duplicates} possible duplicates will be kept.`, confirmLabel: 'Import', requireText: 'IMPORT' })) return;
+      if (!await confirm({ title: `Import ${count(p.count,'transaction')}?`, message: `They go into ${count(p.state.accounts.length,'new account')}. What you already have stays as it is, and you can undo this from Backup & sync. If you sync with a Google Sheet, syncing pauses until you review it.`, confirmLabel: 'Import' })) return;
       await commitImport(getDb(),p);
       clear();
       toast('Transactions imported. You can undo this in Backup & sync.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Import failed.'); }
     finally { setBusy(false); }
   }
+  const details = plan ? [...plan.excluded,...plan.notices] : [];
+  const pick = <button type="button" className={`btn w-full ${reply || error ? '' : 'btn-primary'}`} disabled={busy} onClick={() => picker.current?.click()}><FileUp className="size-5" aria-hidden />{reply || error ? 'Choose another file' : 'Choose file'}</button>;
+
   return <Card title="Import from another app">
-    <p className="muted mb-3 text-sm">Add transactions in new accounts from a CSV, Excel, JSON, SQLite, QIF or OFX export. The file is read on this device and never uploaded. Up to 16 MiB and 25,000 rows.</p>
-    <details className="mb-3 text-sm"><summary>Which apps work?</summary>
-      <p className="muted mt-1">Recognized without matching columns: Cashew, Money Manager, Wallet by BudgetBakers, Spendee, Monefy, 1Money, Bluecoins, Ivy Wallet, Money Lover, AndroMoney, YNAB, Actual, Mint, Monarch and Firefly III, plus QIF and OFX or QFX bank files. For any other app, choose which column is which. In your old app, look for Export, not Backup: many backups can only be opened by the app that made them.</p>
-    </details>
-    <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
-      <input type="file" aria-label="Choose another app’s export" className="input" onChange={e => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (file) read(file);
-      }} />
-      {source && options && <>
-        {app && <p role="status" className="text-sm"><strong>{app} export recognized.</strong> The columns are already matched, so you can go straight to Preview import.</p>}
-        <label>Transactions table<select className="input" value={source.name} onChange={e => select(sources.find(s => s.name === e.target.value)!)}>
-          {sources.map(s => <option value={s.name} key={s.name}>{s.name} ({s.count})</option>)}
-        </select></label>
-        <p className="text-sm">Match columns using the first record. Choose one amount column, or money out and money in. Without a type, negative amounts are expenses and positive amounts are income. A destination marks a transfer.</p>
-        <div className="grid grid-cols-2 gap-2">
-          {(Object.keys(fields) as (keyof Mapping)[]).map(k => <label key={k} className="min-w-0 text-sm">{labels[k]}
-            <select className="input" value={options.mapping[k]} onChange={e => change({ ...options, mapping: { ...options.mapping, [k]: e.target.value } })}>
-              <option value="">{k === 'date' ? 'Choose column' : 'None'}</option>
-              {source.cols.map(c => <option key={c} value={c}>{c} · {source.sample[c]?.slice(0,40)}</option>)}
-            </select>
-          </label>)}
-        </div>
-        {unknownTypes.map(v => <label key={v}>What does type “{v.slice(0,40)}” mean?<select className="input" value={options.types?.[v] ?? ''} onChange={e => {
-          const types = { ...options.types };
-          if (e.target.value) types[v] = e.target.value as keyof typeof typeLabels;
-          else delete types[v];
-          change({ ...options, types });
-        }}>
-          <option value="">Choose</option>
-          {Object.entries(typeLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>)}
-        <div className="grid grid-cols-2 gap-2">
-          <label className="min-w-0 text-sm">Date order<select className="input" value={options.dateOrder ?? 'auto'} onChange={e => change({ ...options, dateOrder: e.target.value as DateOrder })}>
-            <option value="auto">Detect</option><option value="dmy">Day first (24/12/2026)</option><option value="mdy">Month first (12/24/2026)</option>
-          </select></label>
-          <label className="min-w-0 text-sm">Decimal mark<select className="input" value={options.decimal ?? 'auto'} onChange={e => change({ ...options, decimal: e.target.value as DecimalMark })}>
-            <option value="auto">Detect</option><option value=".">Point (1,250.00)</option><option value=",">Comma (1.250,00)</option>
-          </select></label>
-        </div>
-        {!options.mapping.account && <label>New account name<input className="input" value={options.fallback} onChange={e => change({ ...options, fallback: e.target.value })} /></label>}
-        <label>Default currency<select className="input" value={options.currency} onChange={e => change({ ...options, currency: e.target.value })}>
-          {SUPPORTED_CURRENCIES.map(c => <option key={c}>{c}</option>)}
-        </select></label>
-        <label><input type="checkbox" checked={options.minor} onChange={e => change({ ...options, minor: e.target.checked })} /> Transaction amounts are in minor units (like cents)</label>
-        <label>Add to account names (optional)<input className="input" maxLength={20} placeholder="For example: (old app)" value={options.suffix ?? ''} onChange={e => change({ ...options, suffix: e.target.value })} /></label>
-        <label><input type="checkbox" checked={!!options.keepExtra} onChange={e => change({ ...options, keepExtra: e.target.checked })} /> Keep unused columns in each transaction’s notes</label>
-        {(options.ignoreBalances || error.includes('Balance mismatch')) && <label><input type="checkbox" checked={!!options.ignoreBalances} onChange={e => change({ ...options, ignoreBalances: e.target.checked })} /> Import even though the file’s own balances don’t match</label>}
-        <button className="btn" type="button" onClick={() => { setPlan(undefined); send({ options }); }}>Preview import</button>
-        {plan && <>
-          <strong>{plan.count} transactions · {plan.state.accounts.length} new accounts · {plan.duplicates} possible duplicates</strong>
-          <p className="text-sm">{plan.read} records read: {plan.count} transactions{plan.merged > 0 && `, ${plan.merged} joined to the other side of a transfer`}{plan.leftOut > 0 && `, ${plan.leftOut} left out`}. Dates run from {plan.first} to {plan.last}; check that these match the other app.</p>
-          <p className="text-sm">All entries will be posted. Accounts default to checking with a zero opening balance. Matched {plan.reconciled} supplied closing balances. Verify all other balances manually.</p>
-          <ul className="max-h-48 overflow-auto">{plan.state.accounts.map(a => <li key={a.id}>{a.name} · {a.accountType} · {a.currencyCode} {formatMoney(plan.balances.get(a.id)!,a.currencyCode)}</li>)}</ul>
-          {plan.excluded.length > 0 && <p role="alert" className="break-words text-sm">Excluded from import — {plan.excluded.join(' · ')}</p>}
-          {plan.notices.length > 0 && <p role="alert" className="break-words text-sm">Please check — {plan.notices.join(' · ')}</p>}
-          <Review plan={plan} />
-          <button type="button" className="btn btn-primary" onClick={() => void save(plan)}>Import transactions</button>
-        </>}
-        <button type="button" className="btn" onClick={clear}>Cancel</button>
+    <input ref={picker} type="file" hidden aria-label="Choose another app’s export" onChange={e => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (file) read(file);
+    }} />
+    {!reply && <>
+      <p className="muted mb-3 text-sm">Export your data from your old app, then choose that file here. PocketLedger works out the rest and shows you the result before saving. The file never leaves this device.</p>
+      {pick}
+      <details className="mt-1 text-sm"><summary className="min-h-11 content-center">Which apps and files work?</summary>
+        <p className="muted">Cashew, Money Manager, Wallet by BudgetBakers, Spendee, Monefy, 1Money, Bluecoins, Ivy Wallet, Money Lover, AndroMoney, YNAB, Actual, Mint, Monarch and Firefly III. Most other apps and banks work too, with a CSV, Excel, JSON, SQLite, QIF or OFX file. In your old app, look for Export rather than Backup. Up to 16 MB and 25,000 transactions.</p>
+      </details>
+    </>}
+    {busy && <p role="status" className="py-3">Reading your file…</p>}
+    {error && <p role="alert" className="max-h-56 overflow-auto whitespace-pre-wrap break-words py-3 text-bad">{error} Nothing was imported.</p>}
+    {reply && answers && <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3" data-import-step={reply.question ? 'question' : plan ? 'result' : 'error'}>
+      {reply.question && <ImportQuestion key={JSON.stringify(reply.question)} question={reply.question} answers={answers} onAnswer={answer} />}
+      {plan && taken.length > 0 && <>
+        <p className="font-semibold">You already have {taken.slice(0,3).join(', ')}{taken.length > 3 && ` and ${taken.length - 3} more`}.</p>
+        <p className="muted text-sm">If you’ve imported this file before, cancel, or everything will be there twice. Otherwise the imported ones get their own names.</p>
+        <button type="button" className="btn btn-primary" onClick={() => answer({ suffix: answers.suffix ? `(imported ${Number(/\d+/.exec(answers.suffix)?.[0] ?? 1) + 1})` : '(imported)' })}>Add as separate accounts</button>
       </>}
-    </fieldset>
-    {busy && <p role="status">Working…</p>}
-    {error && <p role="alert" className="max-h-56 overflow-auto whitespace-pre-wrap break-words text-bad">{error} Nothing was imported.</p>}
+      {plan && !taken.length && <>
+        <div role="status">
+          <p className="text-[17px] font-semibold">{count(plan.count,'transaction')} ready to import</p>
+          <p className="muted text-sm">{reply.app && `From ${reply.app}. `}{day(plan.first)} to {day(plan.last)}</p>
+        </div>
+        <ul className="divide-y divide-line">{plan.state.accounts.map(a => <li key={a.id} className="row min-h-11 py-2">
+          <span className="min-w-0 break-words">{a.name}</span><span className="tnum shrink-0 font-semibold">{formatMoney(plan.balances.get(a.id)!,a.currencyCode)}</span>
+        </li>)}</ul>
+        <p className="muted text-sm">Check these balances against your old app before importing.</p>
+        {reply.accountName && <label className="text-sm">Account name<input className="input mt-1" maxLength={40} defaultValue={reply.accountName} key={reply.accountName} onBlur={e => { const v = e.target.value.trim(); if (v && v !== reply.accountName) answer({ accountName: v }); }} /></label>}
+        {plan.assumedCurrency && <label className="text-sm">Your file doesn’t name its currency<select className="input mt-1" value={answers.currency} onChange={e => answer({ currency: e.target.value })}>
+          {SUPPORTED_CURRENCIES.map(c => <option key={c}>{c}</option>)}
+        </select></label>}
+        {plan.leftOut > 0 && <p className="text-sm">{count(plan.leftOut,'record')} left out, such as pending or empty ones.</p>}
+        {plan.duplicates > 0 && <p className="text-sm">{count(plan.duplicates,'transaction')} look like repeats. They’re kept, because the file lists them separately.</p>}
+        <button type="button" className="btn btn-primary" onClick={() => void save(plan)}>Import</button>
+        {details.length > 0 && <details className="text-sm"><summary className="min-h-11 content-center">What was changed or left out</summary>
+          <ul className="muted max-h-56 list-disc overflow-auto break-words pl-5">{details.map(d => <li key={d}>{d}</li>)}</ul>
+        </details>}
+        <Review plan={plan} />
+      </>}
+      {(plan ? !taken.length : reply.error && reply.sources.length > 0) && <Corrections key={JSON.stringify([answers,reply.mapping])} reply={reply} answers={answers} onApply={send} />}
+      <button type="button" className="btn" onClick={clear}>Cancel</button>
+    </fieldset>}
   </Card>;
 }

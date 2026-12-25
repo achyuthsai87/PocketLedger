@@ -31,7 +31,7 @@ describe('dates', () => {
   });
   it('asks when day and month could be swapped, and obeys the answer', () => {
     const text = 'date,amount\n03/04/2026,1\n05/06/2026,1';
-    expect(() => csv(text)).toThrow(/Record 1: .*day first or month first/);
+    expect(() => csv(text)).toThrow(/day first or month first/);
     expect(dates(csv(text,{ dateOrder: 'dmy' }))).toEqual(['2026-04-03','2026-06-05']);
     expect(dates(csv(text,{ dateOrder: 'mdy' }))).toEqual(['2026-03-04','2026-05-06']);
     expect(() => csv('date,amount\n26-12-24,1')).toThrow(/Choose the date order/);

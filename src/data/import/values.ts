@@ -1,4 +1,5 @@
 import { isISODate, makeDate, type ISODate } from '@/domain/dates';
+import { Ask } from './ask';
 import { currencyExponent, isSupportedCurrency } from '@/domain/money';
 
 /*
@@ -73,6 +74,8 @@ function readOne(s: string): Found | null {
   return null;
 }
 
+export const isDateText = (s: string) => !!readOne(s);
+
 export function dateReader(values: string[], order: DateOrder) {
   const found = values.filter(Boolean).map(readOne);
   let instants = 0;
@@ -80,16 +83,21 @@ export function dateReader(values: string[], order: DateOrder) {
   let dayFirst = false;
   let monthFirst = false;
   let shortYear = false;
-  for (const f of found) {
+  let differ = false;
+  let swappable = false;
+  let sample = '';
+  const texts = values.filter(Boolean);
+  for (const [i,f] of found.entries()) {
     if (f?.kind === 'instant') { instants++; if (f.ms % 86_400_000 === 0) midnights++; }
     if (f?.kind === 'numeric') {
       if (f.year.length === 2) shortYear = true;
       if (f.a > 12) dayFirst = true;
       if (f.b > 12) monthFirst = true;
+      if (f.a !== f.b) { if (!swappable && (!differ || (f.a <= 12 && f.b <= 12))) sample = texts[i]!; swappable ||= f.a <= 12 && f.b <= 12; differ = true; }
     }
   }
   // "26-12-24" could also start with the year, so two-digit years are never settled automatically.
-  const settled = order !== 'auto' ? order : shortYear || dayFirst === monthFirst ? null : dayFirst ? 'dmy' : 'mdy';
+  const settled = order !== 'auto' ? order : !differ && !shortYear ? 'dmy' : shortYear || dayFirst === monthFirst ? null : dayFirst ? 'dmy' : 'mdy';
   // Every value exactly midnight UTC means the app stored plain dates, not moments.
   const plain = instants > 0 && instants === midnights;
   return {
@@ -106,7 +114,13 @@ export function dateReader(values: string[], order: DateOrder) {
         if (!date) throw bad();
         return date;
       }
-      if (!settled) throw Error(`“${s.slice(0, 40)}” could be day first or month first. Choose the date order.`);
+      if (!settled) {
+        const shown = readOne(sample || s) as Extract<Found, { kind: 'numeric' }>;
+        const y = fullYear(shown.year);
+        const options = [{ order: 'dmy' as const, date: real(y, shown.b, shown.a) }, { order: 'mdy' as const, date: real(y, shown.a, shown.b) }]
+          .flatMap(o => o.date ? [{ order: o.order, date: o.date }] : []);
+        throw new Ask({ kind: 'dateOrder', sample: sample || s, options }, `“${s.slice(0, 40)}” could be day first or month first. Choose the date order.`);
+      }
       const date = settled === 'dmy' ? real(fullYear(f.year), f.b, f.a) : real(fullYear(f.year), f.a, f.b);
       if (!date) throw Error(`“${s.slice(0, 40)}” isn’t a date with the ${settled === 'dmy' ? 'day' : 'month'} first.`);
       return date;
@@ -168,6 +182,10 @@ function evidence(body: string): DecimalMark | null | 'unclear' {
   return 'unclear';
 }
 
+export const isAmountText = (s: string) => { try { pieces(s); return true; } catch { return false; } };
+/** The one currency a code or symbol names, or ''. */
+export const currencyOf = (s: string) => { const u = s.toUpperCase(); return isSupportedCurrency(u) ? u : SYMBOLS[u] ?? ''; };
+
 export interface Amount { minor: number; currency: string; signed: boolean }
 export function amountReader(values: string[], choice: DecimalMark) {
   const seen = new Set<string>();
@@ -184,13 +202,13 @@ export function amountReader(values: string[], choice: DecimalMark) {
   function read(raw: string, code: string, inMinor: boolean): Amount {
     const p = pieces(raw);
     if (p.currency && p.currency !== code) throw Error(`“${raw.slice(0, 40)}” is in ${p.currency}, but the account is in ${code}.`);
-    if (p.among && !p.among.includes(code)) throw Error(`“${raw.slice(0, 40)}” isn’t in ${code}, the account’s currency.`);
+    if (p.among && !p.among.includes(code)) throw new Ask({ kind: 'currency', sample: raw.slice(0, 40), options: p.among },`“${raw.slice(0, 40)}” isn’t in ${code}, the account’s currency.`);
     const places = inMinor ? 0 : currencyExponent(code);
     let mark = settled;
     if (!mark) {
       const e = evidence(p.body);
       if (e === 'unclear' && places === 3 && p.body.includes('.')) mark = '.';
-      else if (e) throw Error(`“${raw.slice(0, 40)}” could be read two ways. Choose the decimal mark.`);
+      else if (e) throw new Ask({ kind: 'decimal', sample: p.body }, `“${raw.slice(0, 40)}” could be read two ways. Choose the decimal mark.`);
       else mark = '.';
     }
     const group = mark === '.' ? ',' : '.';

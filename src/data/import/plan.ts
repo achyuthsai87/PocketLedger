@@ -1,3 +1,4 @@
+import { Ask } from './ask';
 import { nowISO, type ISODate } from '@/domain/dates';
 import { balancesByAccount } from '@/domain/ledger';
 import { isSupportedCurrency, sumMinor, toDecimalString } from '@/domain/money';
@@ -73,7 +74,7 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
   const left = new Map<string, number[]>();
   const errors: string[] = [];
   const attempt = (record: number, run: () => void) => {
-    try { run(); } catch (e) { errors.push(`Record ${record}: ${e instanceof Error ? e.message : 'Invalid data'}`); }
+    try { run(); } catch (e) { if (e instanceof Ask) throw e; errors.push(`Record ${record}: ${e instanceof Error ? e.message : 'Invalid data'}`); }
   };
   const stopOnErrors = () => {
     if (!errors.length) return;
@@ -95,6 +96,8 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
   const openings = new Map<Account,number>();
   const fixedDates = new Set<string>();
   let hasAccounts = false;
+  let assumedCurrency = false;
+  const assumed = new Set<string>();
   function push(result: ReturnType<typeof buildEntry>) {
     state.entries.push(result.entry);
     state.postings.push(...result.postings);
@@ -142,6 +145,7 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
       const id = r.id || r.uuid;
       if (!r.name) throw Error('Missing name in ' + name);
       if (!isAccount) { referenceCategories.add(r.name); link(categoryIds,id,r.name); continue; }
+      if (!r.currency && !r.currencycode) assumedCurrency = true;
       const currency = (r.currency || r.currencycode || opts.currency).toUpperCase();
       if (!isSupportedCurrency(currency)) throw Error(`Unknown currency “${currency}” for ${r.name}.`);
       const major = openingOf(r);
@@ -215,7 +219,11 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
     const name = byRef && /^\d+$/.test(raw) ? 'Account ' + raw : raw;
     const a = accounts.get(key(name));
     if (hasAccounts && !a) throw Error('Unknown account ' + name);
-    if (!a) return addAccount(name,currency || opts.currency,'');
+    if (!a) {
+      const added = addAccount(name,currency || opts.currency,'');
+      if (!currency) { assumedCurrency = true; assumed.add(added.id); }
+      return added;
+    }
     if (!currency || currency === a.currencyCode) return a;
     if (hasAccounts) throw Error('Currency mismatch for ' + name);
     // An account here holds one currency, so a wallet with several becomes one account for each.
@@ -223,6 +231,17 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
     return accounts.get(key(own)) ?? addAccount(own,currency,'');
   }
 
+  function unknownTypes() {
+    const found = new Map<string,{ value: string; count: number; example: string }>();
+    for (const { row } of kept) {
+      const value = cell(row,mapping.type);
+      if (!value || opts.types?.[value] || knownType(value)) continue;
+      const seen = found.get(value);
+      if (seen) seen.count++;
+      else found.set(value,{ value, count: 1, example: [mapping.description,mapping.merchant,mapping.category,mapping.date].map(c => cell(row,c)).find(Boolean)!.slice(0,40) + ' · ' + (cell(row,mapping.amount) || cell(row,mapping.debit) || cell(row,mapping.credit)) });
+    }
+    return [...found.values()].slice(0,20);
+  }
   const lines: Line[] = [];
   let debitSigns = 0;
   for (const { record, row } of kept) attempt(record, () => {
@@ -231,7 +250,7 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
     const rawType = get('type');
     if (mapping.type && !rawType) throw Error('Missing transaction type.');
     const chosen: RowType | 'skip' | undefined = opts.types?.[rawType] ?? knownType(rawType);
-    if (rawType && !chosen) throw Error(`Unknown transaction type “${rawType.slice(0,40)}”. Choose what it means.`);
+    if (rawType && !chosen) throw new Ask({ kind: 'types', values: unknownTypes() },`Unknown transaction type “${rawType.slice(0,40)}”. Choose what it means.`);
     if (chosen === 'skip') { skip(`type “${rawType.slice(0,40)}”, which you left out`, record); return; }
 
     let raw = get('amount');
@@ -249,7 +268,13 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
     const currency = get('currency').toUpperCase() || amounts.currency(raw);
     if (currency && !isSupportedCurrency(currency)) throw Error(`Unknown currency “${get('currency').slice(0,20)}”.`);
     const account = accountFor(mapping.account ? get('account') : opts.fallback.trim(),mapping.account,currency);
-    let signed = amounts.read(raw,account.currencyCode,opts.minor).minor;
+    let signed: number;
+    try { signed = amounts.read(raw,account.currencyCode,opts.minor).minor; }
+    catch (e) {
+      // Asking which currency “$” is only helps where the file itself didn't already say.
+      if (e instanceof Ask && e.question.kind === 'currency' && !assumed.has(account.id)) throw Error(e.message,{ cause: e });
+      throw e;
+    }
     if (side) {
       if (signed < 0) debitSigns |= side < 0 ? 1 : 4;
       else if (signed > 0 && side < 0) debitSigns |= 2;
@@ -424,13 +449,13 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
     if (opts.ignoreBalances) notices.push(text);
     else errors.push(text);
   }
-  if (errors.length) throw Error(errors.join('\n') + '\nCheck opening balances, units and transaction types.');
+  if (errors.length) throw new Ask({ kind: 'balances', lines: errors.map(e => e.replace('Balance mismatch for ','')) },errors.join('\n') + '\nCheck opening balances, units and transaction types.');
   // Every record read must be imported, joined to its other side, or listed as left out.
   const count = lines.length - merged;
   const entries = state.entries.length - openings.size;
   if (rows.length !== count + merged + leftOut || entries !== count) throw Error('Some records were not accounted for, so the import was stopped.');
   const problems = checkLedgerIntegrity(state);
   if (problems.length) throw Error(problems.join('\n'));
-  return { state, balances, excluded, notices, duplicates, count, read: rows.length, merged, leftOut, first, last, reconciled };
+  return { state, balances, excluded, notices, duplicates, count, read: rows.length, merged, leftOut, first, last, reconciled, assumedCurrency };
 }
 export type Plan = ReturnType<typeof planImport>;

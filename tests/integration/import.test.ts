@@ -54,7 +54,7 @@ it('blocks unsupported SQL, malformed records, missing links and balance mismatc
   expect(() => parseText(dump+' DROP TABLE accounts;','x.sql')).toThrow();
   expect(() => plan(parseText(dump.replace('108.25','100'),'x.sql'))).toThrow(/mismatch/);
   expect(() => plan(parseText(dump.replace('1,1,','1,9,'),'x.sql'))).toThrow(/account/);
-  expect(() => plan(parseText('date,amount\ninvalid,1\n2025-01-01,1.123','x.csv'))).toThrow(/Record 1:.*\nRecord 2:/);
+  expect(() => plan(parseText('date,amount\ninvalid,1\n2025-01-01,1.1234','x.csv'))).toThrow(/Record 1:.*\nRecord 2:/);
 });
 
 it('preserves existing records, prevents a repeat import and supports undo after a write failure', async () => {

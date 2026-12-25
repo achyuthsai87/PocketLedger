@@ -5,12 +5,13 @@ import { readExcel } from './excel';
 import { decodeText, parseText, readSQLite, tabulate, type Tables } from './files';
 import { readOFX, readQIF } from './statements';
 
-export interface Opened { app: string; tables: Tables; notes: string[]; notices: string[] }
+export interface Opened { app: string; /** From the file name, for a file that names no account. */ name: string; tables: Tables; notes: string[]; notices: string[] }
 
 /** Read any supported export. What the file contains decides how, not its name. */
 export async function openExport(bytes: Uint8Array, filename: string, sql: () => Promise<SqlJsStatic>): Promise<Opened> {
   const notes: string[] = [];
-  const finish = (app: string, c: Converted): Opened => ({ app, tables: c.tables, notes: [...notes,...c.notes], notices: c.notices });
+  const name = filename.replace(/\.[^.]*$/,'').replace(/[_\s]+/g,' ').trim().slice(0,40);
+  const finish = (app: string, c: Converted): Opened => ({ app, name, tables: c.tables, notes: [...notes,...c.notes], notices: c.notices });
   let tables: Tables;
   if (new TextDecoder().decode(bytes.slice(0,16)) === 'SQLite format 3\0') tables = readSQLite(await sql(),bytes,notes);
   else if (bytes[0] === 0x50 && bytes[1] === 0x4b) tables = tabulate(await readExcel(bytes),notes);
@@ -24,5 +25,5 @@ export async function openExport(bytes: Uint8Array, filename: string, sql: () =>
   }
   if (!tables.size) throw Error('No records found.');
   const known = recognize(tables);
-  return known ? finish(known.app,known) : { app: '', tables, notes, notices: [] };
+  return known ? finish(known.app,known) : { app: '', name, tables, notes, notices: [] };
 }

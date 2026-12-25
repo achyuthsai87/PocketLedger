@@ -13,15 +13,12 @@ test('preview and append an SQLite export in the production worker', async ({ pa
   await page.goto('/#/backup?section=restore');
   const SQL = await initSqlJs();
   const source = new SQL.Database();
-  source.run("CREATE TABLE transactions(date TEXT,amount TEXT,account TEXT); INSERT INTO transactions VALUES('2025-02-01','20.15','Wallet')");
+  source.run("CREATE TABLE transactions(date TEXT,amount TEXT,account TEXT); INSERT INTO transactions VALUES('2025-02-01','-20.15','Wallet')");
   await page.getByLabel('Choose another app’s export').setInputFiles({ name: 'example.db', mimeType:'application/octet-stream', buffer: Buffer.from(source.export()) });
   source.close();
-  await page.getByRole('button', { name:'Preview import' }).click({ timeout: 12000 });
-  await expect(page.getByText(/Wallet · checking · USD/)).toContainText('20.15');
-  await page.getByRole('button', { name:'Import transactions' }).click();
-  const dialog = page.getByRole('alertdialog');
-  await dialog.getByRole('textbox').fill('IMPORT');
-  await dialog.getByRole('button', { name:'Import', exact:true }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Wallet' }).first()).toContainText('20.15', { timeout: 12000 });
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByText(/Transactions imported/)).toBeVisible();
   await page.goto('/#/accounts');
   await expect(page.getByText('Wallet',{exact:true}).first()).toBeVisible();
@@ -39,20 +36,19 @@ test('a messy CSV asks about unclear dates, lists what it leaves out and sends n
   page.context().on('request', r => { if (new URL(r.url()).hostname !== 'localhost' && /^(https?|wss?):/.test(r.url())) outside.push(r.url()); });
   const csv = 'Date,Account,Kind,Money out,Money in,Status\n03/04/2026,Old bank,1,"$1,250.50",,Cleared\n05/04/2026,Old bank,2,,"$2,000.00",Cleared\n06/04/2026,Old bank,1,5.00,,Pending\n';
   await page.getByLabel('Choose another app’s export').setInputFiles({ name: 'export.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-  await page.getByLabel(/What does type “1” mean/).selectOption('expense');
-  await page.getByLabel(/What does type “2” mean/).selectOption('income');
-  await page.getByRole('button', { name: 'Preview import' }).click();
-  await expect(page.getByText(/could be day first or month first/).first()).toBeVisible();
-  await page.getByLabel('Date order').selectOption('dmy');
-  await page.getByRole('button', { name: 'Preview import' }).click();
-  await expect(page.getByText(/3 records read: 2 transactions, 1 left out/)).toBeVisible();
-  await expect(page.getByText(/Old bank · checking · USD/)).toContainText('749.50');
+  await expect(page.getByText('What date is 03/04/2026?')).toBeVisible();
+  await page.getByRole('button', { name: 'April 3, 2026' }).click();
+  await page.getByLabel('Meaning of 1').selectOption('expense');
+  await page.getByLabel('Meaning of 2').selectOption('income');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('2 transactions ready to import')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Old bank' }).first()).toContainText('749.50');
+  await expect(page.getByText('1 record left out, such as pending or empty ones.')).toBeVisible();
+  await page.getByText('What was changed or left out').click();
   await expect(page.getByText(/not posted\): record 3/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Import transactions' }).click();
-  const dialog = page.getByRole('alertdialog');
-  await dialog.getByRole('textbox').fill('IMPORT');
-  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByText(/Transactions imported/)).toBeVisible();
   expect(outside).toEqual([]);
 });
@@ -66,10 +62,12 @@ test('a Cashew data file is recognized and needs no column matching', async ({ p
   await page.goto('/#/backup?section=restore');
   const { bytes } = cashewFile(await initSqlJs(), [tx(1000, { category_fk: '0' }), tx(-4.75, { name: 'Latte' }), ...transfer('0', 'w-cash', 200, 200, 4)]);
   await page.getByLabel('Choose another app’s export').setInputFiles({ name: 'cashew-2026-12-24.sql', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
-  await expect(page.getByText('Cashew export recognized.')).toBeVisible();
-  await page.getByRole('button', { name: 'Preview import' }).click();
-  await expect(page.getByText(/^Bank · checking · USD/)).toContainText('795.25');
-  await expect(page.getByText(/^Cash · checking · USD/)).toContainText('200.00');
+  await expect(page.getByText(/From Cashew\./)).toBeVisible();
+  // Nothing to fill in: no table to pick, no columns to match.
+  await expect(page.locator('[data-import-step=result]').getByRole('combobox')).toHaveCount(0);
+  await expect(page.getByText('Check these balances against your old app before importing.')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: /^Bank/ }).first()).toContainText('795.25');
+  await expect(page.getByRole('listitem').filter({ hasText: /^Cash/ }).first()).toContainText('200.00');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
@@ -80,7 +78,7 @@ test('an Excel export from Money Manager is opened and recognized', async ({ pag
   await page.getByRole('button', { name: 'Add my first account' }).click();
   await addAccount(page, { type: 'checking', name: 'Checking', amount: '1000' });
   await page.goto('/#/backup?section=restore');
-  await page.getByText('Which apps work?').click();
+  await page.getByText('Which apps and files work?').click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const at = { date: Date.UTC(2026, 1, 26, 9) };
   const bytes = await workbook([['Money Manager', [
@@ -91,9 +89,34 @@ test('an Excel export from Money Manager is opened and recognized', async ({ pag
     [at, 'Cash', 'Food', '', 'Lunch', 12.5, 'Exp.', '', 12.5, 'USD', 12.5],
   ]]], true);
   await page.getByLabel('Choose another app’s export').setInputFiles({ name: '2026-02.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(bytes) });
-  await expect(page.getByText('Money Manager export recognized.')).toBeVisible();
-  await page.getByRole('button', { name: 'Preview import' }).click();
-  await expect(page.getByText(/^Bank · checking · USD/)).toContainText('750.00');
-  await expect(page.getByText(/^Cash · checking · USD/)).toContainText('237.50');
+  await expect(page.getByText(/From Money Manager\./)).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: /^Bank/ }).first()).toContainText('750.00');
+  await expect(page.getByRole('listitem').filter({ hasText: /^Cash/ }).first()).toContainText('237.50');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('importing twice warns, and money in a new currency is shown', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: /One currency/ }).check();
+  await page.getByLabel('Currency', { exact: true }).selectOption('INR');
+  await page.getByRole('button', { name: 'Add my first account' }).click();
+  await addAccount(page, { type: 'checking', name: 'HDFC', amount: '1000' });
+  await page.goto('/#/backup?section=restore');
+  const file = { name: 'trip.csv', mimeType: 'text/csv', buffer: Buffer.from('date,amount,account,currency\n2026-01-15,-20,HDFC,INR\n2026-01-16,-7.50,Euros,EUR\n') };
+  await page.getByLabel('Choose another app’s export').setInputFiles(file);
+  await expect(page.getByText('You already have HDFC.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add as separate accounts' }).click();
+  await expect(page.getByText('2 transactions ready to import')).toBeVisible();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByText(/Transactions imported/)).toBeVisible();
+  await page.goto('/#/accounts');
+  await expect(page.getByText('HDFC (imported)', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Euros (imported)', { exact: true }).first()).toBeVisible();
+  await page.goto('/#/backup?section=restore');
+  await page.getByLabel('Choose another app’s export').setInputFiles(file);
+  await page.getByRole('button', { name: 'Add as separate accounts' }).click();
+  await expect(page.getByText(/You already have HDFC \(imported\)/)).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Choose file' })).toBeVisible();
 });

@@ -4,7 +4,7 @@ import { checkLedgerIntegrity } from '@/domain/validation';
 import { readBackup } from '../backup';
 import type { PocketLedgerDB } from '../db';
 import { saveSafetySnapshot } from '../safety';
-import { getSettings, loadState } from '../repo';
+import { getSettings, loadState, updateSettings } from '../repo';
 import { holdAfterRestore } from '../sync';
 import type { Plan } from './plan';
 
@@ -15,8 +15,7 @@ export function commitImport(db: PocketLedgerDB, plan: Plan) {
     const { tracking } = await getSettings(db);
     const names = new Set(existing.accounts.map(a => a.name.toLowerCase()));
     for (const a of accounts) {
-      if (tracking && !tracking.currencies.includes(a.currencyCode)) throw Error('Enable ' + a.currencyCode + ' in currency settings first so the imported accounts are visible.');
-      if (names.has(a.name.toLowerCase())) throw Error(`An account named “${a.name}” already exists. If this isn’t a repeated import, fill in “Add to account names” and preview again.`);
+      if (names.has(a.name.toLowerCase())) throw Error(`An account named “${a.name}” already exists. Check that you haven’t imported this file before.`);
     }
     const available = new Map(existing.categories.filter(c => !c.isArchived).map(c => [c.type + ':' + c.name.toLowerCase(), c.id]));
     const remap = new Map<string,string>();
@@ -41,6 +40,9 @@ export function commitImport(db: PocketLedgerDB, plan: Plan) {
     await db.categories.bulkAdd(added.map(c => ({ ...c, sortOrder: existing.categories.length + c.sortOrder })));
     await db.entries.bulkAdd(entries);
     await db.postings.bulkAdd(lines);
+    // Accounts in a currency that isn't followed would be imported but never shown.
+    const missing = tracking ? [...new Set(accounts.map(a => a.currencyCode))].filter(c => !tracking.currencies.includes(c)) : [];
+    if (tracking && missing.length) await updateSettings(db, { tracking: { ...tracking, mode: tracking.mode === 'single' ? 'together' : tracking.mode, currencies: [...tracking.currencies, ...missing] } });
     // Read everything back; a difference throws, which rolls the whole import back.
     const saved = await loadState(db);
     const balances = balancesByAccount(saved);
