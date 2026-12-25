@@ -54,7 +54,7 @@ interface Line {
   other?: Account; toAmount?: number; category: string; id: string; common: { description: string; notes: string }; merchant: string;
 }
 
-export function planImport(tables: Tables, opts: Options, fileNotes: string[] = []) {
+export function planImport(tables: Tables, opts: Options, fileNotes: string[] = [], fileNotices: string[] = []) {
   const { table, mapping } = opts;
   const rows = tables.get(table);
   if (!rows?.length || !mapping.date || !(mapping.amount || mapping.debit || mapping.credit)) throw Error('Choose a transaction table, date and amount.');
@@ -409,7 +409,7 @@ export function planImport(tables: Tables, opts: Options, fileNotes: string[] = 
   for (const [reason,list] of left) { leftOut += list.length; excluded.push(`${list.length} left out (${reason}): ${records(list)}`); }
   if (extra.length && !opts.keepExtra) excluded.push('Unused transaction columns: ' + extra.join(', '));
   if (referenceCategories.size) excluded.push('Unused categories: ' + [...referenceCategories].join(', '));
-  const notices = [...changed].map(([text,list]) => `${text}: ${records(list)}`);
+  const notices = [...fileNotices, ...[...changed].map(([text,list]) => `${text}: ${records(list)}`)];
   if (dates.localTime) notices.push('Dates were stored as moments in time, so each uses the day it was in this device’s time zone');
 
   for (const [account, opening] of openings) push(buildOpeningEntry(account, opening, meta));

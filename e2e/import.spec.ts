@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import initSqlJs from 'sql.js';
 import { addAccount } from './helpers';
+import { cashewFile, transfer, tx } from '../tests/fixtures/cashew';
 
 test('preview and append an SQLite export in the production worker', async ({ page }) => {
   await page.goto('/');
@@ -53,4 +54,20 @@ test('a messy CSV asks about unclear dates, lists what it leaves out and sends n
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByText(/Transactions imported/)).toBeVisible();
   expect(outside).toEqual([]);
+});
+
+test('a Cashew data file is recognized and needs no column matching', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: /One currency/ }).check();
+  await page.getByLabel('Currency', { exact: true }).selectOption('USD');
+  await page.getByRole('button', { name: 'Add my first account' }).click();
+  await addAccount(page, { type: 'checking', name: 'Checking', amount: '1000' });
+  await page.goto('/#/backup?section=restore');
+  const { bytes } = cashewFile(await initSqlJs(), [tx(1000, { category_fk: '0' }), tx(-4.75, { name: 'Latte' }), ...transfer('0', 'w-cash', 200, 200, 4)]);
+  await page.getByLabel('Choose another app’s export').setInputFiles({ name: 'cashew-2026-12-24.sql', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+  await expect(page.getByText('Cashew export recognized.')).toBeVisible();
+  await page.getByRole('button', { name: 'Preview import' }).click();
+  await expect(page.getByText(/^Bank · checking · USD/)).toContainText('795.25');
+  await expect(page.getByText(/^Cash · checking · USD/)).toContainText('200.00');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

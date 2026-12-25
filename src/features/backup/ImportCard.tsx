@@ -55,6 +55,7 @@ export function ImportCard() {
   const [options,setOptions] = useState<Options>();
   const [plan,setPlan] = useState<Plan>();
   const [error,setError] = useState('');
+  const [app,setApp] = useState('');
   const [busy,setBusy] = useState(false);
   const source = sources.find(s => s.name === options?.table);
   const unknownTypes = options?.mapping.type ? (source?.choices[options.mapping.type] ?? []).filter(v => !knownType(v)) : [];
@@ -70,6 +71,7 @@ export function ImportCard() {
     setBusy(false);
     setOptions(undefined);
     setSources([]);
+    setApp('');
     setPlan(undefined);
     setError('');
   }
@@ -94,12 +96,13 @@ export function ImportCard() {
       const w = new Worker(new URL('../../data/import/import.worker.ts', import.meta.url), { type: 'module' });
       worker.current = w;
       w.onerror = () => { clear(); setError('Could not open the import reader. Try again with a smaller file.'); };
-      w.onmessage = ({ data }: MessageEvent<{ tables?: Source[]; plan?: Plan; error?: string }>) => {
+      w.onmessage = ({ data }: MessageEvent<{ app?: string; tables?: Source[]; plan?: Plan; error?: string }>) => {
         window.clearTimeout(timer.current);
         setBusy(false);
         if (data.error) setError(data.error);
         if (data.tables) {
           setSources(data.tables);
+          setApp(data.app ?? '');
           select(data.tables.find(s => /^transactions?$/i.test(s.name)) ?? data.tables[0]!);
         }
         if (data.plan) setPlan(data.plan);
@@ -126,6 +129,7 @@ export function ImportCard() {
         if (file) read(file);
       }} />
       {source && options && <>
+        {app && <p role="status" className="text-sm"><strong>{app} export recognized.</strong> The columns are already matched, so you can go straight to Preview import.</p>}
         <label>Transactions table<select className="input" value={source.name} onChange={e => select(sources.find(s => s.name === e.target.value)!)}>
           {sources.map(s => <option value={s.name} key={s.name}>{s.name} ({s.count})</option>)}
         </select></label>
