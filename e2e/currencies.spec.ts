@@ -61,3 +61,31 @@ test('Together shows labelled totals and changing to one currency keeps the othe
   await page.goto('/#/accounts');
   await expect(page.getByRole('link', { name: /Wallet/ })).toContainText('1,700.00');
 });
+
+test('a currency without its own sign shows its code clear of the amount', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('radio', { name: /One currency/ }).check();
+  await page.getByLabel('Currency', { exact: true }).selectOption('PEN');
+  await page.getByRole('button', { name: 'Add my first account' }).click();
+  const sheet = page.getByRole('dialog');
+  const opening = sheet.getByLabel('Opening balance', { exact: true });
+  const clear = () => opening.evaluate((el: HTMLInputElement) => {
+    const sign = el.parentElement!.querySelector('[data-money-sign]')!.getBoundingClientRect();
+    return el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft) - sign.right;
+  });
+  expect(await clear()).toBeGreaterThan(2);
+  await sheet.getByLabel('Account name').fill('Lima');
+  await opening.fill('1500');
+  await sheet.getByRole('button', { name: 'Add account' }).click();
+  await expect(sheet).toBeHidden();
+  await page.locator('.dock [data-add]').click();
+  const entry = page.getByRole('dialog');
+  await entry.getByLabel('Amount', { exact: true }).fill('1234567.89');
+  const sign = (await entry.locator('[data-money-sign]').first().boundingBox())!;
+  const amount = (await entry.getByLabel('Amount', { exact: true }).boundingBox())!;
+  expect(amount.x).toBeGreaterThanOrEqual(sign.x + sign.width);
+  expect(sign.x).toBeGreaterThanOrEqual(0);
+  expect(amount.x + amount.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+});

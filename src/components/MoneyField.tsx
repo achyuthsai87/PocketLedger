@@ -28,6 +28,9 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
   const auto = useId();
   const fid = id ?? auto;
   const exp = currencyExponent(currency);
+  const symbol = symbolFor(currency);
+  // Many currencies have no sign of their own and show a code, like PEN, which needs more room.
+  const long = symbol.length > 1;
   const ph = placeholder ?? (exp ? `0.${'0'.repeat(exp)}` : '0');
   const [automatic, setAutomatic] = useState(true);
   const canChoose = autoCents && exp === 2;
@@ -80,13 +83,14 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
       className={big
         ? 'tnum absolute inset-0 w-full min-w-0 bg-transparent text-[46px] font-bold leading-none tracking-tight caret-accent outline-none placeholder:text-ink2/40'
         : 'input tnum pl-8'}
+      style={!big && long ? { paddingLeft: `calc(1.25rem + ${symbol.length * 0.75}em)` } : undefined}
     />
   );
   return (
     <div className="flex flex-col">
       <label htmlFor={fid} className={big ? 'sr-only' : 'label'}>{label}</label>
-      <div className={big ? 'flex items-baseline justify-center gap-0.5 pt-4 pb-2' : 'relative'}>
-        <span aria-hidden className={big ? 'text-[46px] font-bold leading-none tracking-tight' : 'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink2'}>{symbolFor(currency)}</span>
+      <div className={big ? 'flex items-baseline justify-center pt-4 pb-2 ' + (long ? 'gap-2' : 'gap-0.5') : 'relative'}>
+        <span aria-hidden data-money-sign className={big ? (long ? 'text-[24px]' : 'text-[46px]') + ' font-bold leading-none tracking-tight' : 'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink2'}>{symbol}</span>
         {big ? (
           <span className="relative inline-block max-w-[78%]">
             <span aria-hidden className="tnum invisible block overflow-hidden whitespace-pre text-[46px] font-bold leading-none tracking-tight">{(value || ph) + ' '}</span>
