@@ -55,6 +55,15 @@ describe('exports from other apps', () => {
     expect(r.balances).toEqual({ Card: -100000 });
     expect(r.p.notices.join()).toContain('own INR amounts were used');
   });
+  it('reads other countries’ money, by code or by symbol', async () => {
+    const r = await read('date,amount,currency,account\n2026-01-01,-10.50,PEN,Lima\n2026-01-01,1500.00,ARS,Rosario\n2026-01-01,2500,XOF,Dakar');
+    expect(r.balances).toEqual({ Lima: -1050, Rosario: 150000, Dakar: 2500 });
+    for (const [amount,currency] of [['S/ 12.50','PEN'],['12.50 ₴','UAH'],['12,50 zł','PLN'],['12,50 Lei','RON'],['$ 12.50','COP']]) {
+      const one = await read(`date;amount\n2026-01-01;${amount}`,'x.csv',{ currency });
+      expect(one.p.state.accounts[0]!.currencyCode).toBe(currency);
+      expect(one.balances).toEqual({ Imported: 1250 });
+    }
+  });
   it('leaves other files to column matching', async () => {
     const r = await read('date,amount,account\n2026-01-01,5,Bank');
     expect(r).toMatchObject({ app: '', balances: { Bank: 500 } });

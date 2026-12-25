@@ -5,15 +5,22 @@
  * maths so formatting is exact.
  */
 
-/** ISO 4217 minor-unit exponents for supported currencies. */
-const CURRENCY_EXPONENTS: Readonly<Record<string, number>> = Object.freeze({
-  USD: 2, EUR: 2, GBP: 2, INR: 2, CAD: 2, AUD: 2, NZD: 2, SGD: 2, HKD: 2, CHF: 2,
-  CNY: 2, SEK: 2, NOK: 2, DKK: 2, PLN: 2, CZK: 2, HUF: 2, MXN: 2, BRL: 2, ZAR: 2,
-  AED: 2, SAR: 2, QAR: 2, ILS: 2, TRY: 2, THB: 2, MYR: 2, PHP: 2, IDR: 2, PKR: 2,
-  BDT: 2, LKR: 2, NPR: 2, EGP: 2, NGN: 2, KES: 2, TWD: 2,
-  JPY: 0, KRW: 0, VND: 0, CLP: 0, ISK: 0, UGX: 0, PYG: 0,
-  BHD: 3, KWD: 3, OMR: 3, JOD: 3, TND: 3,
-});
+/**
+ * ISO 4217 currencies by decimal places, without funds and metals. Saved amounts depend on
+ * these: never change one, even where a country no longer uses its coins or Intl shows fewer.
+ * ANG, BGN and HRK have been replaced, but people still have records in them.
+ */
+const codes = (list: string, places: number) => list.trim().split(' ').map(c => [c, places] as const);
+const CURRENCY_EXPONENTS: Readonly<Record<string, number>> = Object.freeze(Object.fromEntries([
+  ...codes(
+    'AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CNY COP CRC CUP CVE CZK DKK DOP DZD ' +
+    'EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GTQ GYD HKD HNL HTG HUF IDR ILS INR IRR JMD KES KGS KHR KPW KYD KZT LAK LBP LKR LRD LSL ' +
+    'MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SBD SCR SDG ' +
+    'SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD UYU UZS VED VES WST XCD XCG YER ZAR ZMW ZWG ' +
+    'ANG BGN HRK ', 2),
+  ...codes('BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF', 0),
+  ...codes('BHD IQD JOD KWD LYD OMR TND', 3),
+]));
 
 export const SUPPORTED_CURRENCIES: readonly string[] = Object.freeze(Object.keys(CURRENCY_EXPONENTS).sort());
 

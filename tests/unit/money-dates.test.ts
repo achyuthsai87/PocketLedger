@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocate, formatMoney, parseMoneyInput, parsePercentToBasisPoints, sumMinor, toDecimalString } from '@/domain/money';
+import { allocate, currencyExponent, formatMoney, parseMoneyInput, parsePercentToBasisPoints, sumMinor, SUPPORTED_CURRENCIES, toDecimalString, toInputString } from '@/domain/money';
 import { addDays, addMonths, dayOfWeek, daysInMonth, fromDayNumber, isISODate, lastMonths, periodContaining, shiftPeriod, toDayNumber, todayIn } from '@/domain/dates';
 
 const ok = (s: string, cur = 'USD', loc = 'en-US') => {
@@ -118,5 +118,23 @@ describe('calendar dates', () => {
     expect(todayIn('Asia/Kolkata', instant)).toBe('2026-12-12');
     // Across a daylight-saving change the calendar date still advances by one day.
     expect(todayIn('America/Denver', new Date('2026-03-08T12:00:00Z'))).toBe('2026-03-08');
+  });
+});
+
+describe('currency list', () => {
+  it('never changes the decimal places of a currency people already have saved', () => {
+    const saved = {2: 'USD EUR GBP INR CAD AUD NZD SGD HKD CHF CNY SEK NOK DKK PLN CZK HUF MXN BRL ZAR AED SAR QAR ILS TRY THB MYR PHP IDR PKR BDT LKR NPR EGP NGN KES TWD', 0: 'JPY KRW VND CLP ISK UGX PYG', 3: 'BHD KWD OMR JOD TND'};
+    for (const [places,list] of Object.entries(saved)) for (const c of list.split(' ')) expect([c,currencyExponent(c)]).toEqual([c,Number(places)]);
+  });
+  it('covers other countries, with ISO decimal places', () => {
+    expect(['ARS','COP','PEN','UAH','RON','XOF','IQD'].map(currencyExponent)).toEqual([2,2,2,2,2,0,3]);
+  });
+  it('writes and reads back every currency exactly', () => {
+    for (const c of SUPPORTED_CURRENCIES) {
+      expect(c).toMatch(/^[A-Z]{3}$/);
+      expect(parseMoneyInput(toInputString(1234567,c),c,'en-US')).toEqual({ ok: true, minor: 1234567 });
+      const shown = formatMoney(1234567,c,'en-US').replace(/[^\d.]/g,'').replace(/^\.+/,'');
+      expect(shown).toBe(toInputString(1234567,c));
+    }
   });
 });

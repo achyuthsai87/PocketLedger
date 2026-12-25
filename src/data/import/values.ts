@@ -114,10 +114,11 @@ export function dateReader(values: string[], order: DateOrder) {
   };
 }
 
-const SYMBOLS: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP', '₩': 'KRW', '₫': 'VND', '₦': 'NGN', '₪': 'ILS', '₺': 'TRY', '฿': 'THB', '₱': 'PHP', 'US$': 'USD', 'CA$': 'CAD', 'A$': 'AUD', 'NZ$': 'NZD', 'HK$': 'HKD', 'R$': 'BRL', 'S$': 'SGD' };
+const SYMBOLS: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP', '₩': 'KRW', '₫': 'VND', '₦': 'NGN', '₪': 'ILS', '₺': 'TRY', '฿': 'THB', '₱': 'PHP', 'US$': 'USD', 'CA$': 'CAD', 'A$': 'AUD', 'NZ$': 'NZD', 'HK$': 'HKD', 'R$': 'BRL', 'S$': 'SGD',
+  '₴': 'UAH', '₽': 'RUB', '₸': 'KZT', '₾': 'GEL', '֏': 'AMD', '₼': 'AZN', '₡': 'CRC', '₲': 'PYG', '₵': 'GHS', 'GH₵': 'GHS', '₮': 'MNT', '₭': 'LAK', '៛': 'KHR', '৳': 'BDT', 'S/': 'PEN', 'ZŁ': 'PLN', 'KČ': 'CZK', FT: 'HUF', AR$: 'ARS', COP$: 'COP', RD$: 'DOP' };
 /** Shared by several currencies: they don't say which, but do rule the others out. */
 const SHARED: Record<string, string[]> = {
-  '$': ['USD','CAD','AUD','NZD','SGD','HKD','TWD','MXN','CLP'], '¥': ['JPY','CNY'], RS: ['INR','PKR','LKR','NPR'], KR: ['SEK','NOK','DKK','ISK'], R: ['ZAR'],
+  '$': ['USD','CAD','AUD','NZD','SGD','HKD','TWD','MXN','CLP','ARS','COP','UYU','DOP','CUP','BBD','BMD','BND','BSD','BZD','FJD','GYD','JMD','KYD','LRD','NAD','SBD','SRD','SVC','TTD','XCD'], '¥': ['JPY','CNY'], RS: ['INR','PKR','LKR','NPR','MUR','SCR'], '₨': ['INR','PKR','LKR','NPR','MUR','SCR'], LEI: ['RON','MDL'], KR: ['SEK','NOK','DKK','ISK'], R: ['ZAR'],
 };
 
 interface Pieces { negative: boolean; signed: boolean; body: string; currency: string; among?: string[] }
