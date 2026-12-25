@@ -9,6 +9,8 @@ export interface DonutRow { id: string; iconKey?: string; name: string; amountMi
 
 /** Slices drawn in their own colour; any more share one grey "Everything else" slice. */
 const SLICES = 12;
+/** The ring every slice is a part of. */
+const RING = { cx: 140, cy: 140, r: 96, fill: 'none', strokeWidth: 48 } as const;
 /** The least room, in percent of the ring, between two icon badges so they never overlap. */
 const BADGE_ROOM = 6.5;
 // Only needed when there are more categories than colours: every category normally has its own (categoryTones).
@@ -90,20 +92,41 @@ export function CategoryDonut({ rows, currency, onOpen }: { rows: DonutRow[]; cu
       {total > 0 && <div className="flex justify-center py-6">
         <div ref={box} className="relative aspect-square w-full max-w-[290px]">
           <svg viewBox="0 0 280 280" className="size-full -rotate-90 overflow-visible" role="img" aria-label={label}>
+            {/* Gloss: the ring is shaded like a rounded tube, with light falling from the top (the drawing is turned, so its right is up). */}
+            <radialGradient id={`${mask}-round`} gradientUnits="userSpaceOnUse" cx="140" cy="140" r="120">
+              <stop offset="0.6" stopColor="#000" stopOpacity="0.2" />
+              <stop offset="0.69" stopColor="#000" stopOpacity="0" />
+              <stop offset="0.72" stopColor="#fff" stopOpacity="0" />
+              <stop offset="0.86" stopColor="#fff" stopOpacity="0.34" />
+              <stop offset="0.93" stopColor="#fff" stopOpacity="0" />
+              <stop offset="1" stopColor="#000" stopOpacity="0.16" />
+            </radialGradient>
+            <linearGradient id={`${mask}-light`} gradientUnits="userSpaceOnUse" x1="260" y1="140" x2="20" y2="140">
+              <stop offset="0" stopColor="#fff" stopOpacity="0.24" />
+              <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+              <stop offset="1" stopColor="#000" stopOpacity="0.12" />
+            </linearGradient>
             <mask id={mask} maskUnits="userSpaceOnUse" x="-10" y="-10" width="300" height="300">
               <circle className="donut-reveal" cx="140" cy="140" r="96" fill="none" stroke="#fff" strokeWidth="76" pathLength={100} strokeDasharray="100 100" />
+              {/* Once open, this covers the line where the reveal's two ends meet. */}
+              <circle className="donut-join" cx="140" cy="140" r="96" fill="none" stroke="#fff" strokeWidth="76" pathLength={100} strokeDasharray="0.4 99.6" transform="rotate(-0.72 140 140)" />
             </mask>
             <g mask={`url(#${mask})`}>
+              {/* Under the join at the top, where the last colour meets the first. */}
+              {!picked && arcs[0] && <circle className={`tone-${arcs[0].tone}`} {...RING} stroke="var(--tone-dot)" pathLength={100} strokeDasharray="0.4 99.6" transform="rotate(-0.72 140 140)" />}
               {arcs.map((a) => (
-                <circle key={a.key} className={`donut-slice tone-${a.tone} ${picked === a.key ? 'donut-picked' : ''}`} cx="140" cy="140" r="96" fill="none" stroke="var(--tone-dot)" strokeWidth="48"
-                  pathLength={100} strokeDasharray={`${a.len} ${100 - a.len}`} strokeDashoffset={-a.start} onClick={() => pick(a.key)} />
+                <g key={a.key} className={`donut-slice tone-${a.tone} ${picked === a.key ? 'donut-picked' : ''}`} onClick={() => pick(a.key)}>
+                  {['var(--tone-dot)', `url(#${mask}-round)`, `url(#${mask}-light)`].map((stroke) => (
+                    <circle key={stroke} {...RING} stroke={stroke} pathLength={100} strokeDasharray={`${a.len} ${100 - a.len}`} strokeDashoffset={-a.start} />
+                  ))}
+                </g>
               ))}
             </g>
           </svg>
           {arcs.map((a, i) => (badged.has(a.key) || picked === a.key) && (
             <span key={a.key} aria-hidden onClick={() => pick(a.key)} className={`donut-badge tone-${a.tone} absolute -ml-[22px] -mt-[22px] size-[44px] ${picked === a.key ? 'z-[1]' : ''}`}
               style={{ left: `${50 + a.x * 42}%`, top: `${50 + a.y * 42}%`, animationDelay: badged.has(a.key) ? `${450 + i * 70}ms` : '0ms' }}>
-              <span className={`donut-icon grid size-full place-items-center rounded-full border-[2.5px] border-[var(--tone-dot)] bg-[var(--tone-bg)] text-[var(--tone-ink)] ${picked === a.key ? 'donut-picked' : ''}`}><CategoryGlyph iconKey={a.iconKey} className="size-[22px]" /></span>
+              <span className={`donut-icon shadow-[0_2px_6px_rgb(0_0_0/22%)] grid size-full place-items-center rounded-full border-[2.5px] border-[var(--tone-dot)] bg-[var(--tone-bg)] text-[var(--tone-ink)] ${picked === a.key ? 'donut-picked' : ''}`}><CategoryGlyph iconKey={a.iconKey} className="size-[22px]" /></span>
               {picked === a.key && <span className={`tnum absolute left-1/2 -translate-x-1/2 rounded-md border border-[var(--tone-dot)] bg-card px-2 text-[14px] font-bold leading-5 ${a.y < 0 ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}>{share(a.amountMinor)}</span>}
             </span>
           ))}

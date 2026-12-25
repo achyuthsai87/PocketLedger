@@ -297,11 +297,14 @@
 .donut-slice.donut-picked { transform: scale(1.06); }
 .donut-badge { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .donut-icon.donut-picked { transform: scale(1.15); }
+@keyframes donut-join { from { opacity: 0; } to { opacity: 1; } }
 @keyframes donut-badge { 0% { transform: scale(0); } 55% { transform: scale(1.18); } 78% { transform: scale(.95); } 100% { transform: scale(1); } }
 @keyframes donut-reveal { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 @keyframes donut-row { from { transform: translateY(6px); } }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduce]) .donut-wait .donut-reveal { stroke-dashoffset: 100; }
+  :root:not([data-motion=reduce]) .donut-wait .donut-join { opacity: 0; }
+  :root:not([data-motion=reduce]) .donut-play .donut-join { animation: donut-join 60ms 800ms both; }
   :root:not([data-motion=reduce]) .donut-wait .donut-badge { transform: scale(0); }
   :root:not([data-motion=reduce]) .donut-play .donut-reveal { animation: donut-reveal 850ms cubic-bezier(.3,.7,.2,1) both; }
   :root:not([data-motion=reduce]) .donut-play .donut-badge { animation: donut-badge 520ms ease-out both; }
