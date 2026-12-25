@@ -159,21 +159,17 @@ export function Activity() {
           </fieldset>
         </div>
       </Sheet>
-      {summaries.map(totals => {
-        const parts = ([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-good'], ['Moved', totals.movedMinor, '']] as const).map(([label, v, cls]) => ({ label, cls, text: fmt.money(v, totals.currency) }));
-        // Side by side while they're short; amounts in lakhs or crores get a line each.
-        const stack = parts.some(p => p.text.length > 10);
-        return (
-        <dl key={totals.currency} className={`hero tnum -mt-2 grid !rounded-[22px] !px-4 !py-3 ${stack ? 'gap-1.5' : 'grid-cols-3 gap-2 text-center'}`} aria-label={q.trim() ? `Totals for “${q.trim()}”` : 'Totals for these entries'}>
-          {parts.map(({ label, cls, text }) => (
-            <div key={label} className={`relative z-[1] flex min-w-0 ${stack ? 'items-baseline justify-between gap-3' : 'flex-col border-line [&+&]:border-l'}`}>
-              <dt className="text-[12px] text-hero-muted">{together ? totals.currency + ' · ' : ''}{label}</dt>
-              <dd className={`whitespace-nowrap leading-tight font-bold ${cls}`} style={{ fontSize: 'min(calc(17px * var(--ts, 1)), 4.4vw)' }}>{text}</dd>
+      {/* One line each at every size: side by side, amounts in lakhs or crores ran into each other. */}
+      {summaries.map(totals => (
+        <dl key={totals.currency} className="hero tnum -mt-2 !rounded-[22px] !px-5 !py-2" aria-label={q.trim() ? `Totals for “${q.trim()}”` : 'Totals for these entries'}>
+          {([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-good'], ['Moved', totals.movedMinor, '']] as const).map(([label, v, cls]) => (
+            <div key={label} className="relative z-[1] flex min-h-11 flex-wrap items-center justify-between gap-x-3 border-line [&+&]:border-t">
+              <dt className="text-[15px] text-hero-muted">{together ? totals.currency + ' · ' : ''}{label}</dt>
+              <dd className={`ml-auto whitespace-nowrap font-bold ${cls}`} style={{ fontSize: 'min(calc(20px * var(--ts, 1)), 5.6vw)' }}>{fmt.money(v, totals.currency)}</dd>
             </div>
           ))}
         </dl>
-        );
-      })}
+      ))}
       <p className="sr-only" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
       {items.length ? <TxList items={items} swipe pageKey="activity" /> : (
         <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}
