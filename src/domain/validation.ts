@@ -624,7 +624,8 @@ export function checkLedgerIntegrity(state: LedgerState): string[] {
     if (p.ledgerKind === 'account') {
       const a = ctx.accounts.get(p.ledgerId);
       if (!a) say(`line ${p.id}: account not found`);
-      else if (a.currencyCode !== p.currencyCode) say(`line ${p.id}: currency differs from its account`);
+      // An entry in the trash may predate a currency change. It counts nowhere, and validateRestore checks it before it can return.
+      else if (a.currencyCode !== p.currencyCode && !ctx.entries.get(p.entryId)?.deletedAt) say(`line ${p.id}: currency differs from its account`);
     } else if (p.ledgerKind === 'category') {
       if (!ctx.categories.has(p.ledgerId)) say(`line ${p.id}: category not found`);
     } else if (p.ledgerKind === 'equity') {
@@ -662,7 +663,8 @@ export function checkLedgerIntegrity(state: LedgerState): string[] {
   for (const [accountId, n] of openings) if (n > 1) say(`account ${accountId}: more than one opening balance`);
 
   for (const st of state.statements) {
-    for (const m of Object.values(validateStatement(st, ctx))) say(`statement ${st.id}: ${m}`);
+    // Older versions let a card with statements change type. The statement is intact, so it is no reason to refuse a backup.
+    for (const [k, m] of Object.entries(validateStatement(st, ctx))) if (k !== 'accountId' || !ctx.accounts.has(st.accountId)) say(`statement ${st.id}: ${m}`);
   }
   return problems;
 }
@@ -686,10 +688,11 @@ export function validateRestore(ids: readonly string[], state: LedgerState): str
       if (l.ledgerKind !== 'account') continue;
       const a = ctx.accounts.get(l.ledgerId);
       if (!a) return 'Its account no longer exists, so it can’t be restored.';
+      if (l.currencyCode !== a.currencyCode) return `${a.name} now uses a different currency, so it can’t be restored.`;
       if (e.date < a.openingDate) return `It is dated before ${a.name} existed, so it can’t be restored.`;
     }
-    if (e.kind === 'refund') {
-      const o = e.refundOfId ? ctx.entries.get(e.refundOfId) : undefined;
+    if (e.kind === 'refund' && e.refundOfId) {
+      const o = ctx.entries.get(e.refundOfId);
       if (!o) return 'The purchase it refunds no longer exists.';
       if (o.deletedAt && !back.has(o.id)) return 'Restore the purchase this refund belongs to first.';
     }

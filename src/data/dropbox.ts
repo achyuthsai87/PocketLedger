@@ -1,4 +1,4 @@
-import { createBackup, encryptBackup, readBackup, recordBackup } from './backup';
+import { createCheckedBackup, encryptBackup, readBackup, recordBackup } from './backup';
 import type { PocketLedgerDB } from './db';
 
 const api = 'https://api.dropboxapi.com';
@@ -94,7 +94,7 @@ export function dropboxClient(token: string, expires: number, send = fetch) {
       }
     },
     async backup(db: PocketLedgerDB, password: string) {
-      const copy = await createBackup(db, __APP_VERSION__);
+      const copy = await createCheckedBackup(db, __APP_VERSION__);
       const text = JSON.stringify(await encryptBackup(copy, password));
       const checked = await readBackup(text, password);
       if (!checked.ok || checked.backup.integrity.sha256 !== copy.integrity.sha256) throw new Error('Backup validation failed before upload.');

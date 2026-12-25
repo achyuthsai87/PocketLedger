@@ -1,6 +1,6 @@
 import { nowISO, type ISODate } from '@/domain/dates';
 import { planRetention } from '@/domain/retention';
-import { createBackup, deriveKey, encryptWithKey, PBKDF2_ITERATIONS, readBackup, recordBackup, sha256Hex, toB64, type BackupCheck } from './backup';
+import { BackupDataError, createCheckedBackup, deriveKey, encryptWithKey, PBKDF2_ITERATIONS, readBackup, recordBackup, sha256Hex, toB64, type BackupCheck } from './backup';
 import type { PocketLedgerDB } from './db';
 import { scriptCall, ScriptError, type Connection } from './google';
 import { getMeta, setMeta } from './repo';
@@ -128,9 +128,7 @@ export async function driveBackupNow(db: PocketLedgerDB, conn: Connection, opts:
   try {
     const k = await getBackupKey(db);
     if (!k) throw new Error('Set a backup password first.');
-    const backup = await createBackup(db, opts.appVersion ?? __APP_VERSION__);
-    const plain = await readBackup(JSON.stringify(backup));
-    if (!plain.ok) throw new Error(`This device’s data didn’t pass the checks, so it wasn’t uploaded: ${plain.errors.join(' ')}`);
+    const backup = await createCheckedBackup(db, opts.appVersion ?? __APP_VERSION__);
     const text = JSON.stringify(await encryptWithKey(backup, k.key, { salt: k.salt, iterations: k.iterations, keyId: k.keyId }));
     const reopened = await readBackup(text, undefined, { key: k.key, keyId: k.keyId });
     if (!reopened.ok || reopened.backup.integrity.sha256 !== backup.integrity.sha256) throw new Error('The encrypted backup couldn’t be opened again, so it wasn’t uploaded.');
@@ -163,7 +161,8 @@ export async function driveBackupNow(db: PocketLedgerDB, conn: Connection, opts:
     const offline = e instanceof ScriptError && e.code === 'offline';
     await patchDriveState(db, {
       lastErrorCode: e instanceof ScriptError ? e.code : null,
-      retryable: e instanceof ScriptError && e.transient,
+      // Once the data is fixed the daily backup must carry on by itself.
+      retryable: e instanceof BackupDataError || (e instanceof ScriptError && e.transient),
       lastError: offline ? null : msg, attempt: offline ? st.attempt : st.attempt + 1 });
     if (!offline) await recordBackup(db, { destination: 'google-drive', status: 'failed', errorMessage: msg });
     throw e;

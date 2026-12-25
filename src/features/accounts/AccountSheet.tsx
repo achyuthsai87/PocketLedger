@@ -180,7 +180,7 @@ export function AccountSheet({ setup, id, presetType, onClose, onSaved }: { setu
     <Sheet open dirty={dirty} busy={busy} onClose={onClose} title={existing ? 'Edit account' : 'New account'}
       footer={<button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : existing ? 'Save changes' : 'Add account'}</button>}>
       <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); void save(); }} noValidate>
-        <Field label="Type" htmlFor="acc-type">
+        <Field label="Type" htmlFor="acc-type" error={errors.accountType}>
           <select id="acc-type" className="input" value={f.reserve ? 'reserve_savings' : f.accountType}
             onChange={(ev) => {
               const reserve = ev.target.value === 'reserve_savings';

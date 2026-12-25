@@ -478,7 +478,7 @@ export function ConflictsCard() {
   };
   return (
     <Card title={`Choose between versions (${s.conflicts.length})`}>
-      <p className="muted mb-3 text-[13px]">These records changed both here and on another device. Neither version was overwritten. Pick the one to keep for each; the other is kept as a recovery copy in Sync history, so you can bring it back. Everything else keeps syncing.</p>
+      <p className="muted mb-3 text-[13px]">These records changed both here and on another device, or one device deleted something the other still uses. Neither version was overwritten. Pick the one to keep for each; the other is kept as a recovery copy in Sync history, so you can bring it back. Everything else keeps syncing.</p>
       <ul className="flex flex-col gap-3">
         {s.conflicts.map((c) => (
           <li key={c.key} className="rounded-2xl border border-line p-3">

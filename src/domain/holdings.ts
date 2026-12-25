@@ -126,6 +126,8 @@ export function checkHoldingsIntegrity(holdings: readonly Holding[], ledger: { a
     if (seen.has(h.id)) out.push(`holding: duplicate id ${h.id}`);
     seen.add(h.id);
     for (const [k, m] of Object.entries(validateHolding({ ...h, valueDate: isISODate(h.valueDate) ? h.valueDate : '2000-01-01' }, accounts, '9999-12-31'))) {
+      // Older versions let an account with holdings change type; only a missing account is damage.
+      if (k === 'accountId' && accounts.some((a) => a.id === h.accountId)) continue;
       if (k !== 'valueDate' || !isISODate(h.valueDate)) out.push(`holding ${h.id}: ${m}`);
     }
     if (out.length >= 50) break;

@@ -182,6 +182,7 @@ export function validateRule(r: RuleInput, ctx: { accounts: readonly Account[]; 
 export function checkRecurringIntegrity(rules: readonly RecurringRule[], ledger: { accounts: readonly Account[]; categories: readonly Category[] }): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
+  const known = new Set(ledger.accounts.map((a) => a.id));
   for (const r of rules) {
     if (typeof r.id !== 'string' || !r.id) { out.push('a recurring rule has no id'); continue; }
     if (seen.has(r.id)) out.push(`recurring rule: duplicate id ${r.id}`);
@@ -191,7 +192,11 @@ export function checkRecurringIntegrity(rules: readonly RecurringRule[], ledger:
     for (const h of r.handled) if (!isISODate(h.date) || (h.outcome !== 'posted' && h.outcome !== 'skipped')) out.push(`recurring rule ${r.id}: a past date is invalid`);
     // Existing accounts may be archived by now; only the links and shape matter here.
     for (const [k, m] of Object.entries(validateRule({ ...r, startDate: isISODate(r.startDate) ? r.startDate : '2000-01-01' }, { accounts: ledger.accounts.map((a) => ({ ...a, isArchived: false })), categories: ledger.categories }, r.startDate))) {
-      if (k !== 'startDate') out.push(`recurring rule ${r.id}: ${m}`);
+      if (k === 'startDate') continue;
+      const link = k === 'accountId' ? r.accountId : k === 'toAccountId' && r.kind === 'transfer' ? r.toAccountId : null;
+      if (link && !known.has(link)) out.push(`recurring rule ${r.id}: “${r.name}” uses an account that no longer exists. Edit or delete it under Bills & recurring.`);
+      // Older versions let an account in use change type or currency; the rule is intact and can still be edited.
+      else if (!link || link === r.accountId && k === 'toAccountId') out.push(`recurring rule ${r.id}: ${m}`);
     }
     if (!isISODate(r.startDate)) out.push(`recurring rule ${r.id}: invalid start date`);
     if (out.length >= 50) break;

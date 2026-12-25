@@ -1,10 +1,8 @@
 import { getDriveState, patchDriveState } from './driveBackup';
 import { expiredHistory, RECOVERY_DAYS } from '@/domain/historyRetention';
 import { nowISO } from '@/domain/dates';
-import { checkPlanIntegrity } from '@/domain/plans';
-import { ACCOUNT_TYPES, SCHEMA_VERSION, type LedgerState } from '@/domain/types';
-import { checkLedgerIntegrity } from '@/domain/validation';
-import { backupFileFor, readBackup, readData, restoreBackup, type BackupData, type BackupFile } from './backup';
+import { ACCOUNT_TYPES, SCHEMA_VERSION, type CardStatement, type Goal, type GoalContribution, type Holding, type RecurringRule } from '@/domain/types';
+import { backupFileFor, problemsOf, readBackup, readData, restoreBackup, type BackupFile } from './backup';
 import { getDatasetId, setDatasetId } from './dataset';
 import type { PocketLedgerDB, SyncConflictRow, SyncHistoryRow, SyncRecordRow } from './db';
 import { getConnection, keyFromSecret, pingScript, rotateSecret, scriptCall, ScriptError, setConnection, type Connection } from './google';
@@ -90,10 +88,13 @@ export async function patchSyncState(db: PocketLedgerDB, patch: Partial<SyncStat
 /** The books no longer pass the checks after applying the sheet's changes; nothing was applied. */
 export class SyncIntegrityError extends Error {
   readonly problems: string[];
-  constructor(problems: string[]) {
+  /** The changes to hold back when the only trouble is one device removing what another still uses; else null. */
+  readonly blocking: ReadonlySet<string> | null;
+  constructor(problems: string[], blocking: ReadonlySet<string> | null = null) {
     super(`The sheet’s changes don’t fit the books on this device, so none were applied: ${problems.slice(0, 3).join(' ')}`);
     this.name = 'SyncIntegrityError';
     this.problems = problems;
+    this.blocking = blocking;
   }
 }
 
@@ -111,8 +112,6 @@ type Counts = { added: number; changed: number; removed: number };
 const zero = (): Counts => ({ added: 0, changed: 0, removed: 0 });
 const total = (c: Counts) => c.added + c.changed + c.removed;
 
-const ledgerOf = (d: BackupData): LedgerState => ({ accounts: d.accounts, entries: d.entries, postings: d.postings, categories: d.categories, statements: d.statements });
-const problemsOf = (d: BackupData) => [...checkLedgerIntegrity(ledgerOf(d)), ...checkPlanIntegrity(d, ledgerOf(d))];
 
 /* ---------------- history (device-only, no transaction details) ---------------- */
 
@@ -213,6 +212,46 @@ async function writeItem(db: PocketLedgerDB, it: Omit<ApplyItem, 'rev'>): Promis
   }
 }
 
+/** Records this one can't exist without. */
+function needs(tab: string, value: unknown): string[] {
+  const link = (t: SyncTab, id: string | null | undefined) => (id ? [recordKey(t, id)] : []);
+  switch (tab) {
+    case TABS.entries: {
+      const { entry, lines } = value as EntryRecord;
+      return [
+        ...lines.flatMap((l) => (l.ledgerKind === 'account' ? link(TABS.accounts, l.ledgerId) : l.ledgerKind === 'category' ? link(TABS.categories, l.ledgerId) : [])),
+        ...link(TABS.entries, entry.refundOfId), ...link(TABS.statements, entry.statementId),
+      ];
+    }
+    case TABS.statements: return link(TABS.accounts, (value as CardStatement).accountId);
+    case TABS.holdings: return link(TABS.accounts, (value as Holding).accountId);
+    case TABS.goals: return link(TABS.accounts, (value as Goal).accountId);
+    case TABS.goalContributions: { const c = value as GoalContribution; return [...link(TABS.goals, c.goalId), ...link(TABS.entries, c.entryId)]; }
+    case TABS.recurring: { const r = value as RecurringRule; return [...link(TABS.accounts, r.accountId), ...link(TABS.accounts, r.toAccountId), ...link(TABS.categories, r.categoryId)]; }
+    case TABS.budgets: return link(TABS.categories, (value as { categoryId?: string | null }).categoryId);
+    default: return [];
+  }
+}
+
+/**
+ * When a change can't be applied because a record it needs is gone (one device deleted an account while
+ * another added an entry to it), the changes responsible: a removal of something still used here, or a
+ * record whose account, category or purchase isn't here. Null when nothing is missing, so the trouble is
+ * damage and nothing may be applied.
+ */
+function blockedBy(before: ReadonlyMap<string, LocalRecord>, after: ReadonlyMap<string, LocalRecord>, items: readonly { key: string; del: boolean }[]): Set<string> | null {
+  const incoming = new Map(items.map((it) => [it.key, it]));
+  const out = new Set<string>();
+  for (const [key, r] of after) {
+    for (const need of needs(r.tab, JSON.parse(r.json))) {
+      if (after.has(need)) continue;
+      if (incoming.has(key)) out.add(key);
+      else if (before.has(need) && incoming.get(need)?.del) out.add(need);
+    }
+  }
+  return out.size ? out : null;
+}
+
 /**
  * Write records here in one transaction, then check the whole data set;
  * any new problem (an unbalanced entry, a line pointing at a missing
@@ -234,8 +273,8 @@ async function applyItems(db: PocketLedgerDB, items: (Omit<ApplyItem, 'rev'> & {
     for (const it of items) await writeItem(db, it);
     const after = await readData(db);
     const fresh = problemsOf(after).filter((p) => !before.has(p));
-    if (fresh.length) throw new SyncIntegrityError(fresh);
     const local = localRecords(after);
+    if (fresh.length) throw new SyncIntegrityError(fresh, blockedBy(localRecords(data), local, items));
     for (const it of items) {
       if (it.rev === undefined) continue;
       const l = local.get(it.key);
@@ -436,7 +475,19 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
 
   // 3. Apply here (all or nothing), and record what is now in step.
   // A record edited here while the sheet's changes were downloading is kept, and asked about.
-  const moved = new Set(await applyItems(db, toApply));
+  // One that needs a record the other device removed (or removes one still used here) is asked about too,
+  // so it can't stop everything else from syncing.
+  const held = new Set<string>();
+  let moved: Set<string>;
+  for (;;) {
+    try {
+      moved = new Set([...await applyItems(db, toApply.filter((it) => !held.has(it.key))), ...held]);
+      break;
+    } catch (e) {
+      if (!(e instanceof SyncIntegrityError) || !e.blocking) throw e;
+      for (const key of e.blocking) held.add(key);
+    }
+  }
   if (moved.size) {
     const now = localRecords(await readData(db));
     for (const it of toApply.filter((x) => moved.has(x.key))) {
@@ -458,8 +509,12 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
   // 4. Send what changed here.
   const data1 = applied || moved.size ? await readData(db) : data0;
   const synced1 = new Map((await db.syncRecords.toArray()).map((s) => [s.key, s]));
-  const skip = new Set((await db.syncConflicts.toArray()).map((c) => c.key));
-  const items = localDiff(localRecords(data1), synced1, skip, conn.deviceId);
+  const undecided = await db.syncConflicts.toArray();
+  const skip = new Set(undecided.map((c) => c.key));
+  // A record that needs one removed in the sheet waits for that choice, or other devices couldn't use it.
+  const removed = new Set(undecided.filter((c) => c.remote.del).map((c) => c.key));
+  const items = localDiff(localRecords(data1), synced1, skip, conn.deviceId)
+    .filter((it) => !removed.size || !it.local || !needs(it.tab, JSON.parse(it.local.json)).some((k) => removed.has(k)));
   const deletes = items.filter((i) => i.del).length;
   if (deletes >= 10 && deletes >= synced1.size * 0.1 && !opts.confirmDeletes) {
     const res = await holdFor(db, { reason: 'deletes', count: deletes }, `Paused before removing ${deletes} records from the sheet`);
@@ -651,9 +706,18 @@ export async function takeRemoteVersion(db: PocketLedgerDB, key: string): Promis
   const r: RemoteRecord = { tab: c.tab, id: c.id, rev: c.remote.rev, base: null, device: c.remote.device, del: c.remote.del, updated: c.remote.updated, seq: 0, json: c.remote.json ?? '' };
   const value = parseRemote(r);
   if (!r.del && value === null) throw new ScriptError('script', 'The sheet’s version is damaged, so it can’t be used.');
-  await logHistory(db, { kind: 'resolution', result: 'ok', note: `Used the sheet’s version (${c.tab})`, recovery: { tab: c.tab, id: c.id, kept: 'sheet', discardedJson: c.localJson } });
-  await applyItems(db, [{ key, tab: c.tab, id: c.id, del: c.remote.del, value, rev: c.remote.rev }]);
-  await db.syncConflicts.delete(key);
+  await db.transaction('rw', [...DATA_TABLES(db), db.syncRecords, db.syncHistory, db.syncConflicts], async () => {
+    await logHistory(db, { kind: 'resolution', result: 'ok', note: `Used the sheet’s version (${c.tab})`, recovery: { tab: c.tab, id: c.id, kept: 'sheet', discardedJson: c.localJson } });
+    try {
+      await applyItems(db, [{ key, tab: c.tab, id: c.id, del: c.remote.del, value, rev: c.remote.rev }]);
+    } catch (e) {
+      if (!(e instanceof SyncIntegrityError) || !e.blocking) throw e;
+      throw new Error(c.remote.del
+        ? 'Other records on this device still use this one. Keep this device’s version, or delete those records first.'
+        : 'This needs an account, category or purchase that isn’t on this device. Keep this device’s version, or bring that record back first.', { cause: e });
+    }
+    await db.syncConflicts.delete(key);
+  });
 }
 
 /**

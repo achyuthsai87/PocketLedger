@@ -201,7 +201,10 @@ export async function createBackup(db: PocketLedgerDB, appVersion: string): Prom
 }
 
 /** Wrap a data set as a backup file (with its record counts and checksum). */
-export async function backupFileFor(data: BackupData, appVersion: string, schemaVersion: number = SCHEMA_VERSION): Promise<BackupFile> {
+export async function backupFileFor(source: BackupData, appVersion: string, schemaVersion: number = SCHEMA_VERSION): Promise<BackupFile> {
+  // Deleting an account deletes its holdings; older syncs could leave some behind, where no screen shows them.
+  const accounts = new Set(source.accounts.map((a) => a.id));
+  const data = source.holdings?.some((h) => !accounts.has(h.accountId)) ? { ...source, holdings: source.holdings.filter((h) => accounts.has(h.accountId)) } : source;
   return {
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION,
@@ -272,6 +275,28 @@ function isObj(v: unknown): v is Record<string, unknown> {
  * records and the double-entry books. Encrypted files need the password,
  * or the saved key that made them (`key`, matched by its keyId).
  */
+/** Everything wrong with a whole data set. Restoring and syncing use the same checks, so neither can accept what the other refuses. */
+export function problemsOf(data: BackupData): string[] {
+  const state: LedgerState = { accounts: data.accounts, entries: data.entries, postings: data.postings, categories: data.categories, statements: data.statements };
+  return [...checkLedgerIntegrity(state), ...checkPlanIntegrity(data, state), ...checkRecurringIntegrity(data.recurring, state), ...checkHoldingsIntegrity(data.holdings, state)];
+}
+
+/** A backup that has been read back the way a restore would, so a file that can't be restored is never handed over as one that can. */
+export async function createCheckedBackup(db: PocketLedgerDB, appVersion: string): Promise<BackupFile> {
+  const backup = await createBackup(db, appVersion);
+  const check = await readBackup(JSON.stringify(backup));
+  if (!check.ok) throw new BackupDataError(check.errors);
+  return backup;
+}
+
+/** This device's own data has a problem to fix before it can be backed up. */
+export class BackupDataError extends Error {
+  constructor(problems: string[]) {
+    super(`No backup was made, because it couldn’t be restored: ${problems.join(' ')}`);
+    this.name = 'BackupDataError';
+  }
+}
+
 export async function readBackup(text: string, password?: string, saved?: { key: CryptoKey; keyId: string }): Promise<BackupCheck> {
   const bad = (...errors: string[]): BackupCheck => ({ ok: false, reason: 'invalid', errors });
   if (text.length > MAX_BYTES) return bad('This file is too large to be a PocketLedger backup.');
@@ -331,8 +356,12 @@ export async function readBackup(text: string, password?: string, saved?: { key:
   const data = migrated as BackupData;
   // Older versions could leave a goal contribution pointing at a removed transfer; drop that link, keep the amount and date.
   if (Array.isArray(data.goalContributions) && Array.isArray(data.entries)) data.goalContributions = clearDanglingContributionLinks(data.goalContributions, data.entries).list;
-  const state: LedgerState = { accounts: data.accounts, entries: data.entries, postings: data.postings, categories: data.categories, statements: data.statements };
-  const problems = [...checkLedgerIntegrity(state), ...checkPlanIntegrity(data, state), ...checkRecurringIntegrity(data.recurring, state), ...checkHoldingsIntegrity(data.holdings, state)];
+  // Likewise a refund of a removed sample purchase: it keeps its amount, account and date.
+  if (Array.isArray(data.entries)) {
+    const ids = new Set(data.entries.map((e) => e.id));
+    data.entries = data.entries.map((e) => (e.kind === 'refund' && e.refundOfId && !ids.has(e.refundOfId) ? { ...e, refundOfId: null } : e));
+  }
+  const problems = problemsOf(data);
   if (problems.length) return bad(...problems.slice(0, 10));
 
   const backup: BackupFile = { ...(parsed as unknown as BackupFile), schemaVersion: SCHEMA_VERSION, data };

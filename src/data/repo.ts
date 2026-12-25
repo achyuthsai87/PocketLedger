@@ -4,7 +4,7 @@ import { nowISO, todayIn, type ISODate } from '@/domain/dates';
 import { accountBalance } from '@/domain/ledger';
 import { isSupportedCurrency } from '@/domain/money';
 import { statementCheck } from '@/domain/reconcile';
-import type { Account, CardStatement, Category, CategoryType, JournalEntry, LedgerState, Posting, Settings } from '@/domain/types';
+import { ACCOUNT_TYPES, type Account, type CardStatement, type Category, type CategoryType, type JournalEntry, type LedgerState, type Posting, type Settings } from '@/domain/types';
 import {
   buildEntry, buildOpeningEntry, buildTransfer, makeCtx, validateAccountInput, validateEntry, validateRestore, validateStatement, validateTransfer, ValidationError,
   type AccountInput, type EntryDraft, type StatementInput, type TransferDraft,
@@ -71,14 +71,39 @@ export async function createAccount(db: PocketLedgerDB, input: AccountInput, ext
   return id;
 }
 
+/** A new type or currency must still fit everything linked to the account, or those records stop making sense. */
+async function linkedRecordErrors(db: PocketLedgerDB, current: Account, input: AccountInput, entries: JournalEntry[]): Promise<Record<string, string>> {
+  const e: Record<string, string> = {};
+  const currency = input.currencyCode !== current.currencyCode;
+  if (!currency && input.accountType === current.accountType) return e;
+  const id = current.id;
+  const holdings = await db.holdings.where('accountId').equals(id).count();
+  const statements = await db.statements.where('accountId').equals(id).count();
+  const goals = await db.goals.filter((g) => g.accountId === id).toArray();
+  const rules = await db.recurring.filter((r) => r.accountId === id || r.toAccountId === id).toArray();
+  if (currency) {
+    const linked = [holdings && 'holdings', statements && 'card statements', goals.length && 'savings goals', rules.length && 'recurring rules'].filter(Boolean);
+    if (linked.length) e.currencyCode = `The currency can’t change while this account has ${linked.join(' and ')}. Remove or move them first.`;
+    else if (entries.some((x) => x.deletedAt)) e.currencyCode = 'Entries in Recently deleted use this currency. Empty Recently deleted first.';
+  }
+  const next = ACCOUNT_TYPES[input.accountType];
+  if (!next || input.accountType === current.accountType) return e;
+  if (holdings && next.cls !== 'investment') e.accountType = 'This account has holdings, so it must stay an investment account. Delete the holdings first.';
+  else if (statements && input.accountType !== 'credit_card') e.accountType = 'This card has statements, so it must stay a credit card. Delete the statements first.';
+  else if (goals.length && next.liability) e.accountType = `The goal “${goals[0]!.name}” is kept here, so this can’t become a card or loan. Move the goal first.`;
+  else if (next.liability && rules.some((r) => r.kind === 'income' && r.accountId === id)) e.accountType = 'Recurring income goes into this account, so it can’t become a card or loan. Change that rule first.';
+  return e;
+}
+
 export async function updateAccount(db: PocketLedgerDB, id: string, input: AccountInput): Promise<void> {
-  await db.transaction('rw', db.accounts, db.entries, db.postings, async () => {
+  await db.transaction('rw', [db.accounts, db.entries, db.postings, db.statements, db.goals, db.holdings, db.recurring], async () => {
     const current = await db.accounts.get(id);
     if (!current) fail({ id: 'Account not found.' });
     const all = await entriesOnAccount(db, id);
     const live = all.filter((e) => !e.deletedAt && e.kind !== 'opening');
     const errors = validateAccountInput(input, { hasEntries: live.length > 0, current });
     const earliest = live.reduce<string | null>((m, e) => (!m || e.date < m ? e.date : m), null);
+    Object.assign(errors, { ...(await linkedRecordErrors(db, current, input, all)), ...errors });
     if (earliest && input.openingDate > earliest) errors.openingDate = `There are entries from ${earliest}. Choose that date or earlier.`;
     if (Object.keys(errors).length) fail(errors);
     const now = nowISO();
@@ -242,6 +267,14 @@ export async function updateEntry(db: PocketLedgerDB, id: string, draft: EntryDr
     const errors = validateEntry(draft, ctx, { editingId: id });
     if (existing.kind === 'expense' && draft.type !== 'expense' && (await db.entries.where('refundOfId').equals(id).filter((e) => !e.deletedAt).count())) {
       errors.type = 'This purchase has refunds, so it must stay an expense.';
+    }
+    if (existing.kind === 'expense' && draft.type === 'expense') {
+      const refunds = [...ctx.entries.values()].filter((r) => r.kind === 'refund' && r.refundOfId === id && !r.deletedAt && r.status !== 'void');
+      const back = refunds.flatMap((r) => ctx.lines.get(r.id) ?? []).filter((l) => l.ledgerKind === 'account');
+      const currency = ctx.accounts.get(draft.accountId)?.currencyCode;
+      if (back.some((l) => l.currencyCode !== currency)) errors.accountId ??= 'This purchase has refunds in another currency, so it can’t move to this account.';
+      else if (draft.amountMinor < back.reduce((sum, l) => sum + l.amountMinor, 0)) errors.amountMinor ??= 'The refunds for this purchase add up to more than that. Change the refunds first.';
+      if (refunds.some((r) => r.date < draft.date)) errors.date ??= 'A refund for this purchase is dated earlier. Change the refund’s date first.';
     }
     if (Object.keys(errors).length) fail(errors);
     const { entry, postings } = buildEntry(draft, ctx, { now: nowISO(), newId, existing });
@@ -458,6 +491,8 @@ export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
     // A goal contribution keeps its amount and date; only the link to the removed transfer goes.
     const gone = new Set(entryIds);
     for (const c of await db.goalContributions.filter((x) => !!x.entryId && gone.has(x.entryId)).toArray()) await db.goalContributions.update(c.id, { entryId: null });
+    // A real refund of a sample purchase keeps its amount too.
+    for (const e of await db.entries.filter((x) => !!x.refundOfId && gone.has(x.refundOfId) && !gone.has(x.id)).toArray()) await db.entries.update(e.id, { refundOfId: null, updatedAt: now });
     await db.postings.where('entryId').anyOf(entryIds).delete();
     await db.entries.bulkDelete(entryIds);
     await db.statements.where('accountId').anyOf(ids).delete();

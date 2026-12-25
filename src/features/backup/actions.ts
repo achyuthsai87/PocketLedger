@@ -1,5 +1,5 @@
 import { getDb } from '@/data/db';
-import { createBackup, encryptBackup, recordBackup } from '@/data/backup';
+import { createCheckedBackup, encryptBackup, recordBackup } from '@/data/backup';
 import { transactionsToCsv } from '@/data/csv';
 import { saveFile, saveTextFile, type SaveResult } from '@/data/files';
 import type { Period } from '@/domain/dates';
@@ -17,7 +17,7 @@ import { readUpgradeSnapshot } from '@/data/upgradeSnapshot';
 
 export async function downloadBackup(today: string): Promise<SaveResult> {
   const db = getDb();
-  const b = await createBackup(db, __APP_VERSION__);
+  const b = await createCheckedBackup(db, __APP_VERSION__);
   const r = await saveTextFile(`pocketledger-backup-${today}.json`, JSON.stringify(b), 'application/json');
   if (r === 'saved') await recordBackup(db, { destination: 'json', status: 'success', recordCounts: b.integrity.counts });
   return r;
@@ -25,7 +25,7 @@ export async function downloadBackup(today: string): Promise<SaveResult> {
 
 export async function downloadEncryptedBackup(today: string, password: string): Promise<SaveResult> {
   const db = getDb();
-  const b = await createBackup(db, __APP_VERSION__);
+  const b = await createCheckedBackup(db, __APP_VERSION__);
   const enc = await encryptBackup(b, password);
   const r = await saveTextFile(`pocketledger-backup-${today}.encrypted.json`, JSON.stringify(enc), 'application/json');
   if (r === 'saved') await recordBackup(db, { destination: 'json-encrypted', status: 'success', recordCounts: b.integrity.counts });
