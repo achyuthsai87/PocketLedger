@@ -7,7 +7,7 @@ import { LedgerProvider } from '@/app/ledger';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { saveRule } from '@/data/recurring';
-import { addDays, todayIn } from '@/domain/dates';
+import { addDays, addMonths, todayIn } from '@/domain/dates';
 import { Recurring } from '@/features/recurring/Recurring';
 import { Analytics } from '@/features/analytics/Analytics';
 
@@ -40,7 +40,7 @@ describe('Subscriptions', () => {
 describe('Analytics insight cards', () => {
   it('shows the monthly report and what-if but omits empty alerts once there is a month of history, without writing anything', async () => {
     const db = getDb();
-    const start = addDays(today, -40);
+    const start = addMonths(today.slice(0, 7) + '-01', -2);
     await repo.addEntry(db, { type: 'income', accountId: checking, amountMinor: 300_000, date: start, categoryId: 'sys-salary' });
     await repo.addEntry(db, { type: 'expense', accountId: checking, amountMinor: 20_000, date: addDays(start, 1), categoryId: 'sys-dining', merchant: 'Cafe' });
     const before = (await db.entries.count()) + (await db.postings.count());

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FileJson, FileSpreadsheet, FileText, History, Lock } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
+import { throughToday } from '@/domain/analytics';
 import { customPeriod, isISODate, periodContaining, shiftPeriod, type Period } from '@/domain/dates';
 import { useUI } from '@/app/ui';
 import { Card, Field } from '@/components/ui';
@@ -62,7 +63,7 @@ export function FileBackupCard() {
     year: { label: `This year (${year})`, period: customPeriod(`${year}-01-01`, `${year}-12-31`) },
   };
   const customOk = isISODate(from) && isISODate(to);
-  const period = range === 'custom' ? (customOk ? customPeriod(from, to) : null) : periods[range].period;
+  const chosen = range === 'custom' ? (customOk ? customPeriod(from, to) : null) : periods[range].period;
   const spec = KINDS.find((k) => k.id === kind)!;
 
   const exportNow = () => run(kind, async () => {
@@ -76,7 +77,10 @@ export function FileBackupCard() {
     } else if (kind === 'csv') {
       await downloadCsv(L.today);
     } else {
-      if (!period) throw new Error('Choose a start and end date.');
+      if (!chosen) throw new Error('Choose a start and end date.');
+      if (chosen.start > L.today) throw new Error('Choose a start date that isn’t in the future.');
+      // Like every other screen, a statement stops at today: entries dated later haven't happened yet.
+      const period = throughToday(chosen, L.today);
       const periodLabel = `${fmt.date(period.start, 'medium')} to ${fmt.date(period.end, 'medium')}`;
       const r = await downloadStatement(L.state, period, L.base, { owner: L.settings.ownerName, locale: L.settings.locale, periodLabel, generatedOn: fmt.date(L.today, 'medium'), date: (d) => fmt.date(d, period.start.slice(0, 4) === period.end.slice(0, 4) ? 'short' : 'medium') });
       if (r === 'saved') toast('Statement saved');
@@ -113,7 +117,7 @@ export function FileBackupCard() {
             <Field label="Repeat password" htmlFor="pw2"><input id="pw2" type="password" className="input" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field>
           </>
         )}
-        <button type="button" className="btn btn-primary" disabled={!!busy || (kind === 'pdf' && !period)} onClick={() => void exportNow()}>
+        <button type="button" className="btn btn-primary" disabled={!!busy || (kind === 'pdf' && !chosen)} onClick={() => void exportNow()}>
           {kind === 'enc' ? <Lock className="size-4" aria-hidden /> : kind === 'pdf' ? <FileText className="size-4" aria-hidden /> : kind === 'csv' ? <FileSpreadsheet className="size-4" aria-hidden /> : <FileJson className="size-4" aria-hidden />}
           {busy === kind ? (kind === 'enc' ? 'Encrypting…' : 'Preparing…') : spec.button}
         </button>

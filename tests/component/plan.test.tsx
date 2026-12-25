@@ -25,7 +25,8 @@ describe('Plan tab', () => {
     const db = getDb();
     const [checking] = await db.accounts.toArray();
     const date = addDays(todayIn().slice(0, 7) + '-01', -1);
-    await repo.addEntry(db, { type: 'expense', accountId: checking!.id, categoryId: 'sys-groceries', amountMinor: Number(date.slice(-2)) * 1000, date });
+    await repo.addEntry(db, { type: 'expense', accountId: checking!.id, categoryId: 'sys-groceries', amountMinor: Number(date.slice(-2)) * 1000 - 1000, date });
+    await repo.addEntry(db, { type: 'expense', accountId: checking!.id, categoryId: 'sys-groceries', amountMinor: 1000, date: date.slice(0, 7) + '-01' });
     const user = userEvent.setup();
     render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Budget /></LedgerProvider></UIProvider></MemoryRouter>);
     await user.click(await screen.findByRole('radio', { name: 'Plan' }));

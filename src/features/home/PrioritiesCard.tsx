@@ -46,8 +46,8 @@ export function PrioritiesCard() {
           <li key={p.id}>
             <Link to={p.href} className="flex min-h-14 items-center gap-3 py-2">
               <span className="min-w-0 flex-1">
-                <span className="block font-medium">{p.title}</span>
-                <span className="muted block text-[13px]">{p.detail}</span>
+                <span className="block font-medium">{fmt.text(p.title)}</span>
+                <span className="muted block text-[13px]">{fmt.text(p.detail)}</span>
               </span>
               <StatusBadge tone={TONE[p.kind]}>{WORD[p.kind]}</StatusBadge>
             </Link>

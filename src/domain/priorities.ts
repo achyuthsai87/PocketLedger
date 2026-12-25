@@ -68,7 +68,7 @@ export function priorities(i: PriorityInput): Priority[] {
       continue;
     }
     if (reason === 'bills') {
-      out.push({ id: `proj-${b.budget.id}`, kind: 'budget_projected', urgency: 50, amountMinor: gap, title: `${b.name} has too little left for bills`, detail: `Unpaid bills exceed the remaining budget by ${m(gap)}.`, href: '/budget' });
+      out.push({ id: `proj-${b.budget.id}`, kind: 'budget_projected', urgency: 50, amountMinor: gap, title: `${b.name} has too little left for bills`, detail: `${b.laterMinor > 0 ? 'Payments still to come' : 'Unpaid bills'} exceed the remaining budget by ${m(gap)}.`, href: '/budget' });
       continue;
     }
     if (reason === 'pace' && proj) out.push({ id: `proj-${b.budget.id}`, kind: 'budget_projected', urgency: 50, amountMinor: proj.exceedByMinor, title: `${b.name} is on pace to go over`, detail: `Counting bills still due and your everyday pace, it ends near ${m(proj.projectedMinor)} against a ${m(b.amountMinor)} budget (an estimate).`, href: '/budget' });

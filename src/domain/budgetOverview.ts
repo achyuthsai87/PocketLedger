@@ -8,8 +8,10 @@ import type { Budget } from './types';
 /** Home and Budget share this precedence: actual overspend, committed bills, then estimated pace. */
 export function assessBudget(p: BudgetProgress, today: ISODate, context: ProjectionContext) {
   const phase = today < p.period.start ? 'upcoming' : today > p.period.end ? 'ended' : 'active';
-  const bills = phase === 'active' ? budgetBillsDue(p, context) : 0;
-  const projection = phase === 'active' ? projectBudget(p, today, context, bills) : null;
+  const unpaid = phase === 'active' ? budgetBillsDue(p, context) : 0;
+  // The projection already counts entries dated later, so only unconfirmed bills are passed to it.
+  const projection = phase === 'active' ? projectBudget(p, today, context, unpaid) : null;
+  const bills = unpaid + (phase === 'active' ? Math.max(p.laterMinor, 0) : 0);
   const left = daysLeft(p.period, today);
   const shortfall = Math.max(0, bills - p.remainingMinor);
   const reason = phase !== 'active' ? phase

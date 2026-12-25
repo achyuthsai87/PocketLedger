@@ -60,7 +60,7 @@ describe.each(runs)('generated ledger: %s', (_name, make) => {
       const byCategory = [...spendingByCategory(s, period, 'USD').values()].reduce((n, v) => n + v, 0);
       const overall = { id: 'all', categoryId: null, currencyCode: 'USD', period: 'monthly', amounts: [{ effectiveFrom: '2020-01-01', amountMinor: 1 }], createdAt: NOW, updatedAt: NOW } as Budget;
       const budget = budgetProgress(overall, s, period)!.spentMinor;
-      const activity = listTotals(items.filter((it) => it.currency === 'USD' && it.date >= period.start && it.date <= period.end))?.spentMinor ?? 0;
+      const activity = listTotals(items.filter((it) => it.currency === 'USD' && it.date >= period.start && it.date <= period.end), today)?.spentMinor ?? 0;
       expect({ m, byCategory, budget, activity }).toEqual({ m, byCategory: summary, budget: summary, activity: summary });
       expect(summary).toBeGreaterThan(0);
     }

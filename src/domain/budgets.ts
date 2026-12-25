@@ -1,4 +1,5 @@
 import { customPeriod, diffDays, isISODate, periodContaining, shiftPeriod, type ISODate, type Period, type PeriodPrefs } from './dates';
+import { throughToday } from './analytics';
 import { entriesById, isCounted } from './journal';
 import { isMinor, isSupportedCurrency } from './money';
 import { periodSummary } from './reports';
@@ -44,14 +45,19 @@ export function spendingLookup(state: ReportState) {
   };
 }
 
+/**
+ * Every budget's progress as of today. Spent stops at today, the same as Home and Analytics; entries dated
+ * later in the period are kept apart as `laterMinor`, so they can be held back without being called spent.
+ */
 export function budgetRows(budgets: readonly Budget[], state: ReportState, today: ISODate, prefs: PeriodPrefs, lookup = spendingLookup(state)) {
   const monthlySpending = new Map<string, Map<string, number>>();
   const rows: BudgetProgress[] = [];
   for (const b of budgets) {
     const period = budgetPeriod(b, today, prefs);
-    const amounts = lookup(period, b.currencyCode);
+    const amounts = lookup(throughToday(period, today), b.currencyCode);
     const p = budgetProgress(b, state, period, amounts);
     if (!p) continue;
+    if (period.end > today) p.laterMinor = budgetSpent(b, state, period, lookup(period, b.currencyCode)) - p.spentMinor;
     if (b.period === 'monthly') monthlySpending.set(b.currencyCode, amounts);
     rows.push(p);
   }
@@ -88,6 +94,8 @@ export interface BudgetProgress {
   amountMinor: number;
   /** Net spending in the period; can be negative when refunds exceed purchases. */
   spentMinor: number;
+  /** Net spending recorded for later in the period (dated after today): still to come, not spent. */
+  laterMinor: number;
   /** amount - spent; negative when over. */
   remainingMinor: number;
   /** Share used, 0 when nothing (net) was spent. */
@@ -118,7 +126,7 @@ export function budgetProgress(b: Budget, state: ReportState, period: Period, by
   if (amountMinor === null) return null;
   const spentMinor = budgetSpent(b, state, period, byCategory);
   return {
-    budget: b, period, amountMinor, spentMinor,
+    budget: b, period, amountMinor, spentMinor, laterMinor: 0,
     remainingMinor: amountMinor - spentMinor,
     ratio: amountMinor > 0 ? Math.max(spentMinor, 0) / amountMinor : 0,
     status: statusFor(spentMinor, amountMinor),
@@ -327,6 +335,8 @@ export interface BudgetTotals {
   spentMinor: number;
   remainingMinor: number;
   billsDue: number;
+  /** The part of billsDue that is already recorded with a later date. */
+  laterMinor: number;
   /** What can be spent each remaining day to land on budget, rounded down. Null when nothing is left. */
   perDayMinor: number | null;
   daysLeft: number;
@@ -350,9 +360,10 @@ export function budgetTotals(rows: readonly BudgetProgress[], currency: string, 
   const spentMinor = use.reduce((s, r) => s + r.spentMinor, 0);
   const remainingMinor = amountMinor - spentMinor;
   const billsDue = use.reduce((sum, row) => sum + (due.get(row.budget.id) ?? 0), 0);
+  const laterMinor = use.reduce((sum, row) => sum + Math.max(row.laterMinor, 0), 0);
   const left = daysLeft(first.period, today);
   return {
-    currency, amountMinor, spentMinor, remainingMinor, billsDue, daysLeft: left,
+    currency, amountMinor, spentMinor, remainingMinor, billsDue, laterMinor, daysLeft: left,
     perDayMinor: remainingMinor > 0 && left > 0 ? dailyBudget(remainingMinor, billsDue, left) : null,
     elapsedShare: elapsedShare(first.period, today),
     overall: !!overallRow,

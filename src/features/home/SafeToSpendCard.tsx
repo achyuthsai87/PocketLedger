@@ -153,7 +153,7 @@ function Working({ r, m, short }: { r: SafeToSpend; m: (n: number) => string; sh
       <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-ink2">
         {r.payday ? <li>Runs to your next payday. Payments due on payday itself are held back, because the pay may come later that day. Your pay is never counted before you record it.</li> : <li>Runs to the end of the month. Set your payday in Settings to run it to payday instead.</li>}
         <li>Each obligation is subtracted once. Transfers between your own accounts are not spending, and a card is only counted when it is paid.</li>
-        {r.limitations.map((t) => <li key={t}>{t}</li>)}
+        {r.limitations.map((t) => <li key={t}>{fmt.text(t)}</li>)}
       </ul>
       <p className="mt-2 text-[13px] text-ink2">This is an estimate from what you’ve recorded. <Link to="/budget" className="text-ink underline">Budgets</Link> and <Link to="/recurring" className="text-ink underline">recurring bills</Link> make it more accurate.</p>
     </div>

@@ -1,4 +1,5 @@
 import { addDays, customPeriod, diffDays, periodContaining, shiftPeriod, type ISODate, type PeriodPrefs } from './dates';
+import { throughToday } from './analytics';
 import { balancesByAccount } from './ledger';
 import { periodSummary, type PeriodSummary } from './reports';
 import type { LedgerState } from './types';
@@ -19,6 +20,7 @@ export interface FinancialOverview {
   creditCardDebtMinor: number;
   otherDebtMinor: number;
   netWorthMinor: number;
+  /** This month through today, as Analytics counts it. An entry dated later counts from its own date. */
   month: PeriodSummary;
   /** Last month's first `elapsedDays` days, so a partial month is compared fairly. */
   lastMonthSameDays: PeriodSummary;
@@ -49,7 +51,7 @@ export function financialOverview(
   const elapsedDays = diffDays(month.start, today) + 1;
   const prev = shiftPeriod(month, -1, prefs);
   const prevSame = customPeriod(prev.start, addDays(prev.start, Math.min(elapsedDays, diffDays(prev.start, prev.end) + 1) - 1));
-  const cur = periodSummary(state, customPeriod(month.start, month.end), currency);
+  const cur = periodSummary(state, throughToday(month, today), currency);
   return {
     currency, checkingMinor: checking, savingsMinor: savings, cashOnHandMinor: cash, cashTotalMinor: checking + savings + cash,
     creditCardDebtMinor: card, otherDebtMinor: other, netWorthMinor: assets - debt,

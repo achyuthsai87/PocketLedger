@@ -96,7 +96,7 @@ export function Home() {
     return (
       <div className="mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40">
         {header}
-        <Card><EmptyState icon={<Landmark className="size-6" aria-hidden />} title={L.settings.tracking ? 'Add your first ' + base + ' account' : 'Add your first account'} action={<button type="button" className="btn btn-primary" onClick={() => openSheet({ kind: 'account' })}>Add account</button>}>Start with the account you use most, like checking or cash. Balances are calculated from what you enter.</EmptyState></Card>
+        <Card><EmptyState icon={<Landmark className="size-6" aria-hidden />} title={L.settings.tracking ? 'Add your first ' + base + ' account' : 'Add your first account'} action={<button type="button" className="btn btn-primary" onClick={() => openSheet({ kind: 'account' })}>Add account</button>}>{L.fullState.accounts.length ? `Your accounts in ${[...new Set(L.fullState.accounts.map(a => a.currencyCode))].filter(c => c !== base).sort().join(', ')} are still saved, just hidden. To see them again, choose their currency in Settings, Currency. Amounts are never converted.` : 'Start with the account you use most, like checking or cash. Balances are calculated from what you enter.'}</EmptyState></Card>
       </div>
     );
   }

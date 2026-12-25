@@ -158,8 +158,8 @@ function Guidance({ p }: { p: BudgetAssessment }) {
   const c = p.budget.currencyCode;
   const { projection: pr, left, bills } = p;
   if (p.reason === 'over') return <>{fmt.money(-p.remainingMinor, c)} over the limit with {left} {left === 1 ? 'day' : 'days'} to go.</>;
-  if (p.reason === 'bills') return <>Unpaid bills alone exceed the remaining budget by {fmt.money(p.shortfall, c)}.</>;
-  if (p.reason === 'pace' && pr) return <>On pace to end about <strong className="text-warn">{fmt.money(pr.exceedByMinor, c)} over</strong> (estimate). Keep to {fmt.money(p.dailyMinor, c)} a day{bills ? ' after bills' : ''} to land on budget.</>;
+  if (p.reason === 'bills') return <>{p.laterMinor > 0 ? 'Payments still to come' : 'Unpaid bills alone'} exceed the remaining budget by {fmt.money(p.shortfall, c)}.</>;
+  if (p.reason === 'pace' && pr) return <>On pace to end about <strong className="text-warn">{fmt.money(pr.exceedByMinor, c)} over</strong> (estimate). Keep to {fmt.money(p.dailyMinor, c)} a day{bills ? (p.laterMinor > 0 ? ' after payments still to come' : ' after bills') : ''} to land on budget.</>;
   if (pr) return <>Expected to end near {fmt.money(pr.projectedMinor, c)} (estimate), {left} {left === 1 ? 'day' : 'days'} left.</>;
   return <>{left} {left === 1 ? 'day' : 'days'} left.</>;
 }

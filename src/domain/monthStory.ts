@@ -1,6 +1,6 @@
 import { addDays, dayOfWeek, diffDays, inPeriod, lastMonths, type ISODate, type Period, type PeriodPrefs } from './dates';
 import { expenseCharges, type Charge } from './purchases';
-import { cashFlowSeries, periodSummary, type CategoryAmount, type PeriodSummary, type ReportState } from './reports';
+import { cashFlowSeries, periodSummary, wholePeriods, type CategoryAmount, type PeriodSummary, type ReportState } from './reports';
 import type { LedgerState } from './types';
 
 // The daily average uses reported spending. Purchase records use the purchase
@@ -149,7 +149,8 @@ export function spendingPace(state: ReportState, currency: string, today: ISODat
   const cut = periods.map((p) => (p.end > today ? { ...p, end: today } : p));
   const series = cashFlowSeries(state, cut, currency);
   const months = series.map((s, i) => ({ period: periods[i]!, spending: s.spending }));
-  const done = months.slice(0, -1).filter((m) => m.spending > 0);
+  const whole = new Set(wholePeriods(state, periods, currency));
+  const done = months.slice(0, -1).filter((m) => m.spending > 0 && whole.has(m.period));
   const averageMinor = done.length ? round(done.reduce((s, m) => s + m.spending, 0) / done.length) : null;
   const elapsed = diffDays(current.start, today);
   const early = cashFlowSeries(state, done.map((m) => {

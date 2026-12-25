@@ -1,6 +1,7 @@
 import { shownName } from '@/domain/merchants';
 import type { Ledger } from '@/app/ledger';
 import type { TxKind } from '@/components/ui';
+import type { ISODate } from '@/domain/dates';
 import { accountLine, categoryLines, linesByEntry, transferParts } from '@/domain/journal';
 import { formatMoney, toDecimalString } from '@/domain/money';
 import { ACCOUNT_TYPES, type JournalEntry } from '@/domain/types';
@@ -128,11 +129,12 @@ export function dayNet(list: readonly ActivityItem[]): { amountMinor: number; cu
 /**
  * Totals for a list of activity rows, posted rows only (see rowFlow): spending
  * net of refunds (interest and fees paid with transfers included), money in,
- * and money moved between accounts. Null when the rows mix currencies, since
+ * and money moved between accounts. Rows dated after `today` are left out until
+ * their date, as on Home and Analytics. Null when the rows mix currencies, since
  * those can't be added together.
  */
-export function listTotals(list: readonly ActivityItem[]): { spentMinor: number; inMinor: number; movedMinor: number; currency: string } | null {
-  const posted = list.filter((it) => !it.pending && it.kind !== 'adjustment');
+export function listTotals(list: readonly ActivityItem[], today: ISODate): { spentMinor: number; inMinor: number; movedMinor: number; currency: string } | null {
+  const posted = list.filter((it) => !it.pending && it.kind !== 'adjustment' && it.date <= today);
   if (!posted.length || new Set(posted.map((it) => it.currency)).size > 1) return null;
   let spentMinor = 0, inMinor = 0, movedMinor = 0;
   for (const it of posted) {

@@ -3,7 +3,7 @@ import { throughToday } from './analytics';
 import { lastMonths, periodContaining, type ISODate, type PeriodPrefs } from './dates';
 import { goalRows, goalSaved, monthsUntil, type GoalRow } from './goals';
 import { balancesByAccount } from './ledger';
-import { categoryTotals, periodSummary } from './reports';
+import { categoryTotals, periodSummary, wholePeriods } from './reports';
 import { safeToSpend, type SafeToSpendInput } from './safeToSpend';
 import type { Account, Category, Goal, GoalContribution, LedgerState } from './types';
 
@@ -66,7 +66,7 @@ export function emergencyFund(
 
   const essential = new Set(state.categories.filter(isEssentialCategory).map((c) => c.id));
   const current = periodContaining('month', today, prefs);
-  const months = lastMonths(ESSENTIAL_LOOKBACK + 1, today, prefs).filter((p) => p.start < current.start);
+  const months = wholePeriods(state, lastMonths(ESSENTIAL_LOOKBACK + 1, today, prefs).filter((p) => p.start < current.start), currency);
   let sum = 0, used = 0;
   for (const p of months) {
     const rows = categoryTotals(state, p, currency, 'expense');

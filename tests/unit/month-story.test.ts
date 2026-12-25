@@ -166,7 +166,7 @@ describe('budget and goal totals', () => {
   const period = customPeriod('2026-12-01', '2026-12-31');
   const row = (categoryId: string | null, amountMinor: number, spentMinor: number): BudgetProgress => ({
     budget: { id: 'b' + categoryId, categoryId, period: 'monthly', currencyCode: 'USD' } as Budget,
-    period, amountMinor, spentMinor, remainingMinor: amountMinor - spentMinor, ratio: spentMinor / amountMinor, status: 'ok',
+    period, amountMinor, spentMinor, laterMinor: 0, remainingMinor: amountMinor - spentMinor, ratio: spentMinor / amountMinor, status: 'ok',
   });
 
   it('adds category budgets, or uses the all-spending one when there is one', () => {

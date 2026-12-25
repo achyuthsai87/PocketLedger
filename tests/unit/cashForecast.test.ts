@@ -18,6 +18,8 @@ function setup() {
   const b = new Book();
   const chk = b.account('Checking', 'checking');
   const sav = b.account('Ally Savings', 'savings', 500_000);
+  // Records began in August, so September is a whole month.
+  b.entry({ type: 'expense', accountId: chk.id, amountMinor: 100, date: '2026-08-20', categoryId: 'sys-dining' });
   for (const [date, amount] of [['2026-09-15', 200_000], ['2026-10-15', 210_000], ['2026-11-16', 190_000]] as const) {
     b.entry({ type: 'income', accountId: chk.id, amountMinor: amount, date, categoryId: 'sys-salary' });
   }

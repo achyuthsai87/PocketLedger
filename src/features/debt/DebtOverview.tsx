@@ -12,6 +12,7 @@ import { cardMinimum, debtAccounts, debtTerms, monthlyMinimums, paymentRequired,
 import { currentPlan } from '@/domain/payoff';
 import type { Tone } from '@/components/categoryTone';
 import { lastMonths, periodContaining } from '@/domain/dates';
+import { throughToday } from '@/domain/analytics';
 import { periodSummary } from '@/domain/reports';
 import { formatBasisPoints } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
@@ -26,8 +27,8 @@ export function DebtOverview() {
   const month = periodContaining('month', L.today, L.prefs);
   const year = periodContaining('year', L.today);
   const reminders = useMemo(() => upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 60).filter(paymentRequired), [L.state, L.today, L.settings.reminderLeadDays]);
-  const sMonth = periodSummary(L.state, month, base);
-  const sYear = periodSummary(L.state, year, base);
+  const sMonth = periodSummary(L.state, throughToday(month, L.today), base);
+  const sYear = periodSummary(L.state, throughToday(year, L.today), base);
   const owedHistory = useMemo(() => wealthHistory(L.state, lastMonths(12, L.today, L.prefs), base, L.today, { of: 'debts' }).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), value: p.liabilities,
   })), [L.state, L.today, L.prefs, base, fmt]);

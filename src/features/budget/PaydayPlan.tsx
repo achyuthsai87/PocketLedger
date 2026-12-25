@@ -259,7 +259,7 @@ export function ForecastNotes({ f }: { f: CashForecast }) {
     <ul className="muted mt-1 space-y-1 px-1 text-[13px]">
       {L.settings.payday == null && <li><Link to="/settings?section=payday" className="font-semibold text-accent">Set your payday</Link> to see your pay in this plan.</li>}
       {f.cardPaymentsUntil && <li>Card and loan payments are only worked out to {fmt.date(f.cardPaymentsUntil, 'short')}. Everyday spending on cards is counted in the daily pace instead.</li>}
-      {f.limitations.map((l) => <li key={l}>{l}</li>)}
+      {f.limitations.map((l) => <li key={l}>{fmt.text(l)}</li>)}
       <li>Plan uses your last 3 months. Pay you haven’t set up as a recurring amount shows as a range, and only the low end is counted.</li>
     </ul>
   );

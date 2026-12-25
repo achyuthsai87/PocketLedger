@@ -95,7 +95,7 @@ it('every screen’s calculation stays under 250 ms on five years of realistic a
   limit('Safe to spend', () => safeToSpend(input));
   limit('forecast', () => cashForecast(input));
   limit('usual month', () => usualMonth(s, 'USD', today, DEFAULT_PERIOD_PREFS, []));
-  limit('Activity list', () => listTotals(buildItems(L as never).filter((i) => i.currency === 'USD')));
+  limit('Activity list', () => listTotals(buildItems(L as never).filter((i) => i.currency === 'USD'), today));
   limit('Analytics month', () => periodSummary(s, month, 'USD'));
   limit('Budget by category', () => spendingByCategory(s, month, 'USD'));
   limit('upcoming payments', () => upcomingPayments(s, today, 5));
@@ -121,7 +121,7 @@ it('reuses six months of ledger scans across all budget cards and projections', 
     const result = budgetOverview(budgets, { state: measured, recurring: [] }, TODAY, DEFAULT_PERIOD_PREFS, 'USD');
     expect(result.history).toHaveLength(budgets.length);
     expect(result.history.every(item => item.h.length === 5)).toBe(true);
-    expect(result.totals?.spentMinor).toBe(periodSummary(state, periodContaining('month', TODAY), 'USD').spending);
+    expect(result.totals?.spentMinor).toBe(periodSummary(state, { ...periodContaining('month', TODAY), end: TODAY }, 'USD').spending);
   });
-  expect(scans).toBeLessThanOrEqual(7); // six periods and one forecast index
+  expect(scans).toBeLessThanOrEqual(8); // six periods, this month through today and one forecast index
 }, 60_000);

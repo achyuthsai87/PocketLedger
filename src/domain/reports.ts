@@ -1,4 +1,4 @@
-import { inPeriod, type Period } from './dates';
+import { addDays, inPeriod, type ISODate, type Period } from './dates';
 import { entriesById, isCounted, linesByEntry, transferParts } from './journal';
 import { ACCOUNT_TYPES, type Account, type Category, type LedgerState, type Posting } from './types';
 
@@ -131,6 +131,21 @@ export interface SeriesPoint {
   income: number;
   spending: number;
   netCashFlow: number;
+}
+
+/** A month still counts as whole when the first entry is this many days in: quiet first days are normal. */
+const FULL_MONTH_GRACE_DAYS = 6;
+
+/**
+ * The periods recorded from (about) their start, for averages. Someone who starts on the 25th has a week of
+ * spending in that month; averaging it as a whole month makes a usual month and a usual day look far too small.
+ */
+export function wholePeriods<T extends Pick<Period, 'start'>>(state: Pick<LedgerState, 'entries' | 'postings'>, periods: readonly T[], currency: string): T[] {
+  const inCurrency = new Set<string>();
+  for (const p of state.postings) if (p.currencyCode === currency) inCurrency.add(p.entryId);
+  let first: ISODate | null = null;
+  for (const e of state.entries) if (isCounted(e) && e.kind !== 'opening' && e.kind !== 'adjustment' && (!first || e.date < first) && inCurrency.has(e.id)) first = e.date;
+  return first ? periods.filter((p) => first <= addDays(p.start, FULL_MONTH_GRACE_DAYS)) : [];
 }
 
 export function cashFlowSeries(state: ReportState, periods: Period[], currency: string): SeriesPoint[] {

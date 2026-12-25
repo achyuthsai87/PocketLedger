@@ -1,5 +1,6 @@
 import { linesByEntry, transferParts } from './journal';
 import { addDays, addMonths, diffDays, periodContaining, shiftPeriod, type ISODate, type Period } from './dates';
+import { wholePeriods } from './reports';
 import { currencyExponent } from './money';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
@@ -106,15 +107,9 @@ type Books = Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'categories
  */
 export function usualMonth(state: Books, currency: string, today: ISODate, prefs: SafeToSpendInput['prefs'], recurring: readonly RecurringRule[] = [], count = 3): UsualMonth | null {
   const accounts = new Map(state.accounts.map((a) => [a.id, a]));
-  const first = state.entries.reduce<ISODate | null>((m, e) => (!e.deletedAt && e.kind !== 'opening' && (!m || e.date < m) ? e.date : m), null);
-  if (!first) return null;
   const current = periodContaining('month', today, prefs);
-  const months: Period[] = [];
-  for (let i = 1; i <= count; i += 1) {
-    const p = shiftPeriod(current, -i, prefs);
-    if (p.end < first) break;
-    months.unshift(p);
-  }
+  const earlier = Array.from({ length: count }, (_, i) => shiftPeriod(current, i - count, prefs));
+  const months = wholePeriods(state, earlier, currency);
   if (!months.length) return null;
   const from = months[0]!.start;
   const to = months[months.length - 1]!.end;

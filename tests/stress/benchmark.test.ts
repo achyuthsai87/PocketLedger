@@ -32,7 +32,7 @@ describe.runIf(env.STRESS)('benchmark', () => {
         time('Safe to spend', () => safeToSpend(input)),
         time('forecast', () => cashForecast(input)),
         time('usual month', () => usualMonth(s, 'USD', today, DEFAULT_PERIOD_PREFS, [])),
-        time('Activity list', () => listTotals(buildItems(maps).filter((i) => i.currency === 'USD'))),
+        time('Activity list', () => listTotals(buildItems(maps).filter((i) => i.currency === 'USD'), today)),
         time('Analytics month', () => periodSummary(s, month, 'USD')),
         time('Budget by category', () => spendingByCategory(s, month, 'USD')),
         time('upcoming payments', () => upcomingPayments(s, today, 5)),

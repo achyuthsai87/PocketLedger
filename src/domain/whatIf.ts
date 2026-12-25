@@ -1,5 +1,5 @@
 import { lastMonths, periodContaining, type ISODate, type PeriodPrefs } from './dates';
-import { categoryTotals, periodSummary } from './reports';
+import { categoryTotals, periodSummary, wholePeriods } from './reports';
 import type { LedgerState } from './types';
 
 /**
@@ -21,7 +21,7 @@ export interface Baseline {
 
 export function baseline(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'categories'>, currency: string, today: ISODate, prefs: PeriodPrefs, count = 3): Baseline {
   const current = periodContaining('month', today, prefs);
-  const periods = lastMonths(count + 1, today, prefs).filter((p) => p.start < current.start);
+  const periods = wholePeriods(state, lastMonths(count + 1, today, prefs).filter((p) => p.start < current.start), currency);
   let used = 0, income = 0, spending = 0;
   const cats = new Map<string, number>();
   for (const p of periods) {

@@ -97,7 +97,8 @@ export function Activity() {
   }, [all, query, type, currency, categoryId, from, to, min, max]);
   const activeFilters = [currency, accountId, categoryId, from || to, min, max].filter(Boolean).length;
   const groups = together ? [...new Set(items.map(i => i.currency))].map(c => items.filter(i => i.currency === c)) : [items];
-  const summaries = groups.map(listTotals).filter(t => t !== null);
+  const summaries = groups.map((g) => listTotals(g, L.today)).filter(t => t !== null);
+  const later = items.some((i) => i.date > L.today && !i.pending && i.kind !== 'adjustment');
   const month = periodContaining('month', L.today, L.prefs);
   const presets: Record<Exclude<When, 'any' | 'custom'>, [string, string]> = {
     this: [month.start, month.end],
@@ -170,6 +171,7 @@ export function Activity() {
           ))}
         </dl>
       ))}
+      {later && summaries.length > 0 && <p className="muted -mt-3 px-1 text-[13px]">Upcoming entries aren’t in these totals until their date.</p>}
       <p className="sr-only" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
       {items.length ? <TxList items={items} swipe pageKey="activity" /> : (
         <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}

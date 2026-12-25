@@ -18,9 +18,10 @@ export function DailyAmount(props: Props) {
     case 'budget': {
       const { perDayMinor, overall, daysLeft } = props.result;
       if (perDayMinor === null) return null;
-      const { billsDue, remainingMinor } = props.result;
-      if (billsDue > remainingMinor) return <>Unpaid bills exceed the remaining budget by {money(billsDue - remainingMinor)}.</>;
-      if (billsDue) return <>After reserving {money(billsDue)} for unpaid bills, allow <strong>{money(perDayMinor)} a day</strong>.</>;
+      const { billsDue, laterMinor, remainingMinor } = props.result;
+      const due = laterMinor ? 'payments still to come' : 'unpaid bills';
+      if (billsDue > remainingMinor) return <>{due[0]!.toUpperCase() + due.slice(1)} exceed the remaining budget by {money(billsDue - remainingMinor)}.</>;
+      if (billsDue) return <>After reserving {money(billsDue)} for {due}, allow <strong>{money(perDayMinor)} a day</strong>.</>;
       return <>To stay within your {overall ? 'monthly budget' : 'combined category budgets'}, aim for <strong>{money(perDayMinor)} a day</strong> for {daysLeft === 1 ? 'the final day' : `the remaining ${daysLeft} days`}.</>;
     }
     case 'forecast': {

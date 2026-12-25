@@ -147,6 +147,8 @@ export interface Fmt {
   date: (iso: ISODate, style?: 'short' | 'medium' | 'long' | 'month' | 'monthShort' | 'weekday' | 'dayLong' | 'day' | 'monthName' | 'weekdayName' | 'weekdayShort') => string;
   pct: (x: number | null, digits?: number) => string;
   time: (isoTimestamp: string) => string;
+  /** A sentence from the calculations, with its dates written the way the rest of the app writes them. */
+  text: (sentence: string) => string;
 }
 
 /** Locale-aware formatting bound to the user's settings. */
@@ -177,24 +179,24 @@ function createFormatters(settings: Settings): Fmt {
     weekdayName: { weekday: 'long' },
     weekdayShort: { weekday: 'short' },
   };
-  return {
+  const fmt: Fmt = {
     money: (minor, currency = settings.baseCurrency, opts) => formatMoney(minor, currency, loc, opts),
     date: (iso, style = 'medium') => {
-      let fmt = dates.get(style);
-      if (!fmt) {
-        fmt = new Intl.DateTimeFormat(loc, { ...styles[style], timeZone: 'UTC' });
-        dates.set(style, fmt);
+      let format = dates.get(style);
+      if (!format) {
+        format = new Intl.DateTimeFormat(loc, { ...styles[style], timeZone: 'UTC' });
+        dates.set(style, format);
       }
-      return fmt.format(dateOf(iso));
+      return format.format(dateOf(iso));
     },
     pct: (x, digits = 0) => {
       if (x === null || !Number.isFinite(x)) return 'N/A';
-      let fmt = percentages.get(digits);
-      if (!fmt) {
-        fmt = new Intl.NumberFormat(loc, { style: 'percent', maximumFractionDigits: digits });
-        percentages.set(digits, fmt);
+      let format = percentages.get(digits);
+      if (!format) {
+        format = new Intl.NumberFormat(loc, { style: 'percent', maximumFractionDigits: digits });
+        percentages.set(digits, format);
       }
-      return fmt.format(x);
+      return format.format(x);
     },
     time: (ts) => {
       const d = new Date(ts);
@@ -206,5 +208,7 @@ function createFormatters(settings: Settings): Fmt {
         return d.toLocaleString(loc);
       }
     },
+    text: (sentence) => sentence.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => fmt.date(iso)),
   };
+  return fmt;
 }

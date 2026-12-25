@@ -6,15 +6,21 @@ import { describe, expect, it } from 'vitest';
 import { Book, NOW } from '../helpers';
 import { buildItems, listTotals } from '@/features/transactions/items';
 import { budgetProgress, spendingByCategory } from '@/domain/budgets';
-import { cashForecast } from '@/domain/cashForecast';
-import { customPeriod, DEFAULT_PERIOD_PREFS } from '@/domain/dates';
+import { periodInsights, throughToday } from '@/domain/analytics';
+import { budgetOverview } from '@/domain/budgetOverview';
+import { cashForecast, usualMonth } from '@/domain/cashForecast';
+import { addDays, customPeriod, DEFAULT_PERIOD_PREFS, periodContaining } from '@/domain/dates';
 import { cardMinimum, debtAccounts, debtTerms, monthlyMinimums, upcomingPayments } from '@/domain/debt';
 import { allocatedByAccount, goalProgress } from '@/domain/goals';
+import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { balancesByAccount } from '@/domain/ledger';
+import { spendingByDay, spendingPace } from '@/domain/monthStory';
 import { financialOverview } from '@/domain/overview';
+import { emergencyFund } from '@/domain/planning';
 import { currentPlan } from '@/domain/payoff';
 import { periodSummary } from '@/domain/reports';
 import { safeToSpend } from '@/domain/safeToSpend';
+import { baseline } from '@/domain/whatIf';
 import type { Budget, Goal, GoalContribution } from '@/domain/types';
 
 const TODAY = '2026-12-20';
@@ -52,7 +58,7 @@ describe('the same ledger gives the same answer on every screen', () => {
     const budget = budgetProgress(overall, b.state, month)!.spentMinor;
     const items = buildItems({ state: b.state, accountsById: new Map(b.state.accounts.map((a) => [a.id, a])), categoriesById: new Map(b.state.categories.map((c) => [c.id, c])) })
       .filter((it) => it.currency === 'USD' && it.date >= month.start && it.date <= month.end);
-    const activity = listTotals(items)!.spentMinor;
+    const activity = listTotals(items, TODAY)!.spentMinor;
     const home = financialOverview(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS).month.spending;
     // 9,000 split − 1,000 refund + 4,500 card + 700 cash + 300 transfer fee; pending, deleted and euros left out.
     expect(summary.spending).toBe(13_500);
@@ -112,6 +118,84 @@ describe('a loan payment with interest shows what left the paying account', () =
     expect(all.amountMinor).toBe(28_500);
     expect(fromChecking.amountMinor).toBe(28_500);
     expect(fromLoan.amountMinor).toBe(23_670);
-    for (const it of [all, fromChecking, fromLoan]) expect(listTotals([it])).toMatchObject({ spentMinor: 4_830, movedMinor: 23_670 });
+    for (const it of [all, fromChecking, fromLoan]) expect(listTotals([it], TODAY)).toMatchObject({ spentMinor: 4_830, movedMinor: 23_670 });
+  });
+});
+
+describe('an entry dated later counts from its own date, on every screen', () => {
+  const maps = (b: Book) => ({ state: b.state, accountsById: new Map(b.state.accounts.map((a) => [a.id, a])), categoriesById: new Map(b.state.categories.map((c) => [c.id, c])) });
+  const overall = (currencyCode: string, amountMinor: number) => ({ id: 'all', categoryId: null, currencyCode, period: 'monthly', amounts: [{ effectiveFrom: '2026-01-01', amountMinor }], createdAt: NOW, updatedAt: NOW }) as Budget;
+
+  // Two-decimal, no-decimal and three-decimal currencies; normal and moved month starts; month, leap-day and year ends.
+  for (const currency of ['USD', 'INR', 'JPY', 'KWD']) for (const monthStartDay of [1, 25]) for (const today of ['2026-12-20', '2026-12-31', '2027-01-01', '2027-02-28', '2028-02-29']) {
+    it(`${currency}, month from day ${monthStartDay}, on ${today}`, () => {
+      const prefs = { ...DEFAULT_PERIOD_PREFS, monthStartDay };
+      const month = periodContaining('month', today, prefs);
+      const b = new Book();
+      const chk = b.account('Bank', 'checking', 500_000, { currencyCode: currency });
+      b.entry({ type: 'expense', accountId: chk.id, amountMinor: 9_000, date: month.start, categoryId: 'sys-dining' });
+      const hasLater = month.end > today;
+      if (hasLater) b.entry({ type: 'expense', accountId: chk.id, amountMinor: 50_000, date: month.end, categoryId: 'sys-dining' });
+      const at = (day: string) => {
+        const o = budgetOverview([overall(currency, 100_000)], { state: b.state, recurring: [] }, day, prefs, currency);
+        const line = spendingByDay(b.state, currency, day, prefs).current;
+        return {
+          home: financialOverview(b.state, currency, day, prefs).month.spending,
+          homeLine: line[line.length - 1],
+          analytics: periodInsights(b.state, month, day, currency, prefs).summary.spending,
+          longView: spendingPace(b.state, currency, day, prefs).soFarMinor,
+          budget: o.totals!.spentMinor,
+          analyticsBudget: monthlyBudgetSummary(b.state, [overall(currency, 9_000)], throughToday(month, day), currency).urgent!.spentMinor,
+          activity: listTotals(buildItems(maps(b)).filter((it) => it.date >= month.start && it.date <= month.end), day)!.spentMinor,
+        };
+      };
+      expect(new Set(Object.values(at(today)))).toEqual(new Set([9_000]));
+      if (hasLater) expect(new Set(Object.values(at(month.end)))).toEqual(new Set([59_000]));
+    });
+  }
+
+  it('a budget holds the later entry back without calling it spent, and says so once it no longer fits', () => {
+    const b = new Book();
+    const chk = b.account('Bank', 'checking', 500_000);
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 40_000, date: '2026-12-02', categoryId: 'sys-dining' });
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 36_000, date: '2026-12-28', categoryId: 'sys-shopping' });
+    const at = (limit: number) => budgetOverview([overall('USD', limit)], { state: b.state, recurring: [] }, TODAY, DEFAULT_PERIOD_PREFS, 'USD');
+    // 100,000 − 40,000 spent leaves 60,000; 36,000 is still to come; 24,000 over the 12 days left is 2,000 a day.
+    expect(at(100_000).totals).toMatchObject({ spentMinor: 40_000, remainingMinor: 60_000, billsDue: 36_000, laterMinor: 36_000, perDayMinor: 2_000 });
+    // 70,000 − 40,000 = 30,000 left, 6,000 less than what is still to come.
+    expect(at(70_000).rows[0]).toMatchObject({ reason: 'bills', shortfall: 6_000 });
+  });
+
+  it('safe to spend holds the later entry back once, with or without a budget over it', () => {
+    const b = new Book();
+    const chk = b.account('Bank', 'checking', 500_000);
+    b.entry({ type: 'expense', accountId: chk.id, amountMinor: 30_000, date: '2026-12-28', categoryId: 'sys-groceries' });
+    const input = { state: b.state, recurring: [], goals: [], contributions: [], today: TODAY, currency: 'USD', prefs: DEFAULT_PERIOD_PREFS, leadDays: 5 };
+    expect(safeToSpend({ ...input, budgets: [] }).restOfMonthMinor).toBe(470_000);
+    expect(safeToSpend({ ...input, budgets: [overall('USD', 30_000)] }).restOfMonthMinor).toBe(470_000);
+  });
+});
+
+describe('averages use months recorded from their start', () => {
+  it('a week of records at the end of October does not count as a whole month', () => {
+    const b = new Book();
+    const chk = b.account('Bank', 'checking', 500_000);
+    // 3,000 every day from 25 October: a usual day is 3,000 and November, the one whole month, is 90,000.
+    for (let d = '2026-10-25'; d <= '2026-11-30'; d = addDays(d, 1)) b.entry({ type: 'expense', accountId: chk.id, amountMinor: 3_000, date: d, categoryId: 'sys-groceries' });
+    const usual = usualMonth(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS)!;
+    expect([usual.months.length, usual.everydayPerDayMinor, usual.everydayMinor]).toEqual([1, 3_000, 90_000]);
+    expect(baseline(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS)).toMatchObject({ months: 1, spendingMinor: 90_000 });
+    expect(emergencyFund(b.state, [], [], 'USD', TODAY, DEFAULT_PERIOD_PREFS)).toMatchObject({ monthsOfHistory: 1, essentialMonthlyMinor: 90_000 });
+    expect(spendingPace(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS)).toMatchObject({ averageMinor: 90_000, typicalSoFarMinor: 60_000 });
+  });
+
+  it('starts from the first entry in that currency, and allows a few quiet first days', () => {
+    const b = new Book();
+    const usd = b.account('Bank', 'checking', 500_000);
+    const inr = b.account('Rupees', 'checking', 500_000, { currencyCode: 'INR' });
+    b.entry({ type: 'expense', accountId: usd.id, amountMinor: 1_000, date: '2026-09-04', categoryId: 'sys-groceries' });
+    b.entry({ type: 'expense', accountId: inr.id, amountMinor: 1_000, date: '2026-11-07', categoryId: 'sys-groceries' });
+    expect(usualMonth(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS)!.months.map((m) => m.start)).toEqual(['2026-09-01', '2026-10-01', '2026-11-01']);
+    expect(usualMonth(b.state, 'INR', TODAY, DEFAULT_PERIOD_PREFS)!.months.map((m) => m.start)).toEqual(['2026-11-01']);
   });
 });
