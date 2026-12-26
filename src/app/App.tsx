@@ -37,7 +37,7 @@ import { UpdateProvider } from './updates';
 import { SyncProvider } from './sync';
 import { geometry, trace, tracing } from './trace';
 import { hideSplash, rememberLookForLaunch, rememberPlace, scrollToRestore } from './splash';
-import { isBackState, pathOfHash, ScrollMemory, shouldRestore, TAB_PATHS } from './scrollMemory';
+import { pathOfHash, ScrollMemory, TAB_PATHS } from './scrollMemory';
 
 // Screens split into their own files (all precached, so they still open offline). Each is fetched in
 // the background soon after start, and once fetched it renders straight away: a screen that had to
@@ -211,9 +211,7 @@ function Shell() {
       openSheet({ kind: 'you', returning: true });
     }
   }, [loc, navType, youOpen, closeSheet, openSheet]);
-  // Each screen remembers how far down you were. Coming back to it (a tab, a list, or Back) puts you
-  // there; opening an account's page fresh starts at the top. After iOS reloads the app, the same
-  // screen is restored from the saved place.
+  // The route (including section or account) owns its offset, independent of how it was reached.
   const memory = useRef(new ScrollMemory());
   const [budgetTab] = useBudgetTab();
   const [analyticsView] = useAnalyticsView();
@@ -242,7 +240,7 @@ function Shell() {
   // Stop recording the moment a different screen is in the page (before the browser can deliver the
   // scroll event that follows the content swap), so that event is never mistaken for the person scrolling.
   useLayoutEffect(() => { memory.current.unsettle(); }, [scrollKey]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const main = document.getElementById('main');
     if (!main) return;
     const route = loc.pathname + loc.search;
@@ -250,8 +248,13 @@ function Shell() {
       const hash = location.hash;
       if (pathOfHash(hash) + (hash.match(/\?.*/)?.[0] ?? '') === route) memory.current.record(scrollKey, main.scrollTop);
     };
+    const capture = () => memory.current.record(scrollKey, main.scrollTop);
+    main.addEventListener('pl-before-route', capture);
     main.addEventListener('scroll', onScroll, { passive: true });
-    return () => main.removeEventListener('scroll', onScroll);
+    return () => {
+      main.removeEventListener('pl-before-route', capture);
+      main.removeEventListener('scroll', onScroll);
+    };
   }, [loc.pathname, loc.search, scrollKey]);
   // Before paint: a screen that comes back is drawn where you left it, never for a frame at the top first.
   useLayoutEffect(() => {
@@ -259,7 +262,7 @@ function Shell() {
     const path = scrollKey;
     const resumed = firstScreen.current ? scrollToRestore() : 0;
     firstScreen.current = false;
-    const target = resumed || (shouldRestore(loc.pathname, navType, isBackState(loc.state)) ? memory.current.get(path, savedOffset(path)) : 0);
+    const target = resumed || memory.current.get(path, savedOffset(path));
     let frame = 0;
     let tries = 0;
     let cancelled = false;
@@ -290,13 +293,13 @@ function Shell() {
     return () => { stopRestore.current = null; cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
     // Only a different screen re-runs this. Opening or closing a sheet adds or removes a history entry
     // for the same screen: that must leave its scroll alone (it used to move the page behind the sheet).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollKey]);
   useEffect(() => {
     const save = () => {
-      rememberPlace(document.getElementById('main')?.scrollTop ?? 0);
-      // Flush only tab positions on hide, never write storage on every scroll event.
-      rememberPositions(memory.current.tabPositions());
+      const y = document.getElementById('main')?.scrollTop ?? 0;
+      memory.current.record(scrollKey, y);
+      rememberPlace(memory.current.get(scrollKey, savedOffset(scrollKey)));
+      rememberPositions(memory.current.positions());
     };
     const onHide = () => { if (document.visibilityState === 'hidden') save(); };
     document.addEventListener('visibilitychange', onHide);
@@ -305,7 +308,7 @@ function Shell() {
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', save);
     };
-  }, []);
+  }, [scrollKey]);
   const needsOnboarding = !L.settings.onboarded && L.state.accounts.length === 0 && loc.pathname !== '/backup';
   // The welcome screen and Home share an address: when setup finishes, Home starts at the top, not
   // where the welcome screen was scrolled to.

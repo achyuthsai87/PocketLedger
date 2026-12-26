@@ -77,17 +77,24 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const [addingAccount, setAddingAccount] = useState(false);
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const back = useCallback(() => setPicker(null), []);
+  const form = useRef<HTMLFormElement>(null);
+  const offsets = useRef<Partial<Record<Picker | 'form', number>>>({});
+  const back = useCallback(() => {
+    if (picker) offsets.current[picker] = panel.current?.parentElement?.scrollTop ?? 0;
+    setPicker(null);
+  }, [picker]);
   function openPicker(which: Picker) {
+    offsets.current.form = form.current?.parentElement?.scrollTop ?? 0;
     setTrigger(document.activeElement as HTMLElement);
     setPicker(which);
   }
   useLayoutEffect(() => {
     if (picker) {
       panel.current?.focus({ preventScroll: true });
-      if (panel.current?.parentElement) panel.current.parentElement.scrollTop = 0;
-    } else if (trigger) {
-      trigger.focus({ preventScroll: true });
+      if (panel.current?.parentElement) panel.current.parentElement.scrollTop = offsets.current[picker] ?? 0;
+    } else if (form.current?.parentElement && offsets.current.form !== undefined) {
+      if (trigger && form.current.contains(trigger) && trigger.tagName === 'BUTTON') trigger.focus({ preventScroll: true });
+      form.current.parentElement.scrollTop = offsets.current.form;
     }
   }, [picker, trigger]);
   const changed = useDirty(f);
@@ -311,7 +318,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             }}
             onAddAccount={editing ? undefined : () => setAddingAccount(true)} />}
       </div>}
-      <form hidden={!!picker} className={picker ? 'hidden' : trigger ? 'entry-form sheet-pop' : 'entry-form'} onSubmit={e => { e.preventDefault(); if (!picker) void submit(); }} noValidate>
+      <form ref={form} hidden={!!picker} className={picker ? 'hidden' : trigger ? 'entry-form sheet-pop' : 'entry-form'} onSubmit={e => { e.preventDefault(); if (!picker) void submit(); }} noValidate>
         {!editing && (f.mode === 'expense' || f.mode === 'income' || f.mode === 'transfer') && (
           <Segmented label="Entry type" value={f.mode} options={modeOptions} onChange={m => {
             if (m === f.mode) return;

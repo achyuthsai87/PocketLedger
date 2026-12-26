@@ -78,7 +78,7 @@ test('opening an account page starts at the top, and Back returns to the list wh
   await expect.poll(top).toBe(before);
 });
 
-test('a screen opened by tapping into it starts at the top; the Back arrow returns to where the list was', async ({ page }) => {
+test('Back and reopening Accounts through You both restore the list', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 220 });
   await exploreSample(page);
   const top = () => page.evaluate(() => document.getElementById('main')!.scrollTop);
@@ -117,7 +117,7 @@ test('a screen opened by tapping into it starts at the top; the Back arrow retur
   await expect(page.locator('#main')).toHaveAttribute('inert', '');
   await restored.locator('a[href="#/accounts"]').click();
   await expect(page).toHaveURL(/#\/accounts$/);
-  await expect.poll(top).toBe(0);
+  await expect.poll(top).toBe(before);
 });
 
 test('primary tabs share one history entry and nested sections still go back', async ({ page }) => {
@@ -207,4 +207,53 @@ test('switching tabs mid-scroll isolates late movement and saves the last offset
   expect(await top()).toBe(0);
   await page.locator('.dock a').first().click();
   await expect.poll(async () => Math.abs(await top() - saved)).toBeLessThanOrEqual(1);
+});
+
+test('You and Settings remember independent positions through Done, reopen and reload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 480 });
+  await exploreSample(page);
+  const you = await openYou(page);
+  const body = you.locator('.overflow-y-auto').first();
+  const y = await body.evaluate(el => { el.scrollTop = 140; return el.scrollTop; });
+  expect(y).toBeGreaterThan(0);
+  await you.getByRole('button', { name: 'Done' }).click();
+  await expect(you).toBeHidden();
+  await openYou(page);
+  await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(y);
+  const settings = you.getByRole('link', { name: /^Settings/ });
+  await settings.dispatchEvent('click');
+  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
+  await slid(page);
+  const main = page.locator('#main');
+  const before = await main.evaluate(el => {
+    el.scrollTop = 210;
+    const top = el.scrollTop;
+    history.back();
+    return top;
+  });
+  expect(before).toBeGreaterThan(0);
+  await expect(you).toBeVisible();
+  await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(y);
+  await you.getByRole('button', { name: 'Done' }).click();
+  await expect(you).toBeHidden();
+  await page.reload();
+  await openYou(page);
+  await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(y);
+  await settings.dispatchEvent('click');
+  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
+  await expect.poll(() => main.evaluate(el => el.scrollTop)).toBe(before);
+});
+
+test('Back from a picker restores the scrolled transaction draft', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 440 });
+  await exploreSample(page);
+  await page.getByRole('button', { name: 'Add a transaction' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'More details' }).click();
+  const body = dialog.locator('.overflow-y-auto').first();
+  const before = await body.evaluate(el => { el.scrollTop = 115; return el.scrollTop; });
+  expect(before).toBeGreaterThan(0);
+  await dialog.getByRole('button', { name: /^Paid from/ }).dispatchEvent('click');
+  await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(before);
 });

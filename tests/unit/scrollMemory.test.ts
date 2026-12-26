@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BACK_STATE, isBackState, pathOfHash, ScrollMemory, shouldRestore } from '@/app/scrollMemory';
+import { BACK_STATE, isBackState, pathOfHash, ScrollMemory } from '@/app/scrollMemory';
 
 describe('scroll memory', () => {
   it('remembers each screen separately and starts unknown screens at the top', () => {
@@ -44,15 +44,14 @@ describe('scroll memory', () => {
     expect(m.get('/budget')).toBe(0);
   });
 
-  it('restores on the five tabs, the browser Back and the on-screen Back arrow; anything opened by tapping into it starts at the top', () => {
-    for (const tab of ['/', '/transactions', '/analytics', '/budget', '/more']) expect(shouldRestore(tab, 'PUSH')).toBe(true);
-    expect(shouldRestore('/accounts', 'PUSH')).toBe(false);       // opened from More
-    expect(shouldRestore('/recurring', 'PUSH')).toBe(false);
-    expect(shouldRestore('/accounts/abc', 'PUSH')).toBe(false);
-    expect(shouldRestore('/accounts/abc', 'REPLACE')).toBe(false);
-    expect(shouldRestore('/accounts', 'POP')).toBe(true);          // browser Back
-    expect(shouldRestore('/accounts', 'PUSH', true)).toBe(true);   // Back arrow on a screen
-    expect(shouldRestore('/accounts/abc', 'POP')).toBe(true);
+  it('saves nested pages, distinct accounts, settings sections, tabs and zero offsets', () => {
+    const memory = new ScrollMemory();
+    const pages = ['/', '/budget#plan', '/accounts', '/accounts/a', '/accounts/b', '/settings', '/settings?section=updates'];
+    pages.forEach((page, i) => {
+      memory.settle(page);
+      memory.record(page, 50 * i);
+    });
+    expect(memory.positions()).toEqual(pages.map((page, i) => [page, 50 * i]));
   });
 
   it('recognises the Back arrow’s marker and nothing else', () => {
