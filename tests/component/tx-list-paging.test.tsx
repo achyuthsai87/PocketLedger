@@ -30,6 +30,8 @@ describe('a long list of entries', () => {
         <Routes><Route path="/accounts/:id" element={<AccountDetail />} /></Routes>
       </LedgerProvider></UIProvider></MemoryRouter>,
     );
+    await user.click(await screen.findByRole('button', { name: 'Change period, All Time' }, { timeout: 5000 }));
+    await user.click(screen.getByRole('radio', { name: 'Month' }));
     const allDates = await screen.findByRole('button', { name: 'All dates' }, { timeout: 5000 });
     const activity = within(allDates.closest('section')!);
     expect(activity.queryByRole('button', { name: /Show all/ })).toBeNull();
