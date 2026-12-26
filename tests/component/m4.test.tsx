@@ -64,6 +64,7 @@ describe('Investments card and SIP calculator', () => {
     await saveHolding(db, { accountId: inv, name: 'World ETF', unitsMicro: 1_000_000, costMinor: 80_000, valueMinor: 90_000, valueDate: today, assetClass: 'etf', sip: { amountMinor: 10_000, frequency: 'monthly', startDate: addDays(today, -40) } }, { today });
     await repo.addEntry(db, { type: 'income', accountId: checking, amountMinor: 1_000, date: addDays(today, -35), categoryId: 'sys-salary' });
     shell(<Analytics />);
+    await userEvent.setup().click(await screen.findByRole('radio', { name: 'Net worth' }));
     expect(await screen.findByText('Investments')).toBeInTheDocument();
     expect(screen.getByText('ETF')).toBeInTheDocument();
     expect(screen.getByText(/a month in SIPs/)).toBeInTheDocument();
