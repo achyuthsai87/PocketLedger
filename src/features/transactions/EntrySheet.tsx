@@ -427,11 +427,13 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {errors.statementId && <p className="text-bad text-sm" role="alert">{errors.statementId}</p>}
           {dateRow}
         </div>}
-        <TagPicker selected={tags} suggestions={suggestions} error={errors.tags}
-          onChange={values => set('tags', values.join(', '))} />
-        <button type="button" aria-expanded={details} className="muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={() => setDetails(!details)}>
-          <SlidersHorizontal className="size-4" aria-hidden />{details ? 'Hide details' : 'More details'}{extra && ' · ' + extra}
-        </button>
+        <div className="entry-tag-tools">
+          <TagPicker selected={tags} suggestions={suggestions} error={errors.tags}
+            onChange={values => set('tags', values.join(', '))} />
+          <button type="button" aria-expanded={details} className="entry-details-toggle muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={() => setDetails(!details)}>
+            <SlidersHorizontal className="size-4" aria-hidden /><span>{details ? 'Hide details' : 'More details'}{extra && ' · ' + extra}</span>
+          </button>
+        </div>
         {details && <>
           {f.mode === 'transfer' && (
             <MoneyField label="Fee (optional)" value={f.fee} onChange={(v) => set('fee', v)} currency={cur} error={errors.fee} hint="Charged by your bank for this transfer; counted as spending." />

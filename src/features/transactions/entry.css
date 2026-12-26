@@ -10,7 +10,7 @@
   --selected-ink: var(--ink);
   --selected-line: var(--btn);
 }
-[data-entry] > :first-child { border: 0; height: 52px; padding-inline: 16px; }
+[data-entry] > :first-child { border: 0; height: auto; padding-inline: 16px; }
 [data-entry] > :nth-child(2) { padding-block: 6px; }
 [data-entry] > :nth-child(3) { border: 0; padding-top: 4px; }
 [data-entry] .btn-primary { min-height: 50px; border-radius: 17px; }
@@ -112,7 +112,8 @@
   :root[data-theme=dark] [role=dialog][data-entry] { --bg: #000; --card: #1c1c1e; --line: #38383a; --chip: #2c2c2e; --chip-line: #38383a; }
 }
 @container entry (max-height: 570px) {
-  [data-entry] > :first-child { height: 44px; }
+  [data-entry] > :first-child { height: auto; }
+  [data-entry] > :first-child > div { height: 44px; }
   [data-entry] > :nth-child(2) { padding-block: 3px; }
   [data-entry] > :nth-child(3) { padding-block: 3px 6px; }
   [data-entry] .btn-primary { min-height: 46px; }
@@ -153,3 +154,18 @@
   background: var(--selected); color: var(--ink); font-size: 14px; font-weight: 500;
 }
 [aria-pressed=true] > .tag-pill { background: var(--btn); color: var(--btn-ink); }
+
+/* Keep the focus ring inside the rounded group, including at keyboard height. */
+.entry-form #tags:focus { outline: none; }
+.entry-group:has(#tags:focus) { box-shadow: inset 0 0 0 2px var(--focus); }
+
+.entry-tag-tools { display: contents; }
+@container entry (max-height: 570px) {
+  /* Keep a full touch target for Details alongside tags in keyboard mode. */
+  [data-entry] > :first-child > span { display: none; }
+  .entry-tag-tools { display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: 4px; align-items: start; }
+  .entry-details-toggle { background: var(--card); border-radius: 50%; }
+  .entry-details-toggle[aria-expanded=true] { background: var(--btn); color: var(--btn-ink); }
+  .entry-details-toggle > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .entry-tag-tools #tags { min-height: 44px; }
+}

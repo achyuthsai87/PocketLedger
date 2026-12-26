@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Router, UNSAFE_createHashHistory as createHashHistory, type Location, NavigationType } from 'react-router';
 
@@ -78,6 +79,7 @@ export function PushRouter({ children }: { children: ReactNode }) {
     const unlisten = h.listen(({ action, location }) => {
       // A menu's temporary history entry represents a new screen in the route trail.
       if (action === 'REPLACE' && location.state?.replacesMenu) action = NavigationType.Push;
+      const returningToYou = action === 'POP' && current.current.state?.youParent === location.key;
       const dir = pushDirection(current.current, location, action);
       // Preserve the route's origin through nested links, replacements and
       // reloads. Only the first child uses fromYou for its Back button label.
@@ -99,7 +101,10 @@ export function PushRouter({ children }: { children: ReactNode }) {
           };
         }
       }
-      setState({ action, location });
+      // Commit the restored panel before WebKit can paint the underlying
+      // tab between the native Back snapshot and the React layout effects.
+      if (returningToYou) flushSync(() => setState({ action, location }));
+      else setState({ action, location });
     });
     return () => { unlisten(); cancel.current(); };
   }, [h]);

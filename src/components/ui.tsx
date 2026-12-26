@@ -373,15 +373,36 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
     const prevOverflow = main?.style.overflow ?? '';
     if (main) main.style.overflow = 'hidden';
     const vv = window.visualViewport;
+    // Standalone WebKit can keep the last keyboard bounds after Done, or
+    // deliver the final resize before visualViewport has its settled size.
+    const installed = document.documentElement.hasAttribute('data-ios-app');
+    let settle = 0;
+    let dismissed = false;
     const sync = () => {
       if (!vv) return;
-      setView({ top: vv.offsetTop, height: vv.height });
+      const editor = document.activeElement?.matches('input, textarea, [contenteditable=true]');
+      const reset = installed && dismissed && !editor && vv.scale === 1;
+      setView(reset ? null : { top: vv.offsetTop, height: vv.height });
       if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
     };
+    const focusChanged = () => {
+      window.clearTimeout(settle);
+      // Ignore focus transfers within the keyboard (e.g. Next).
+      if (document.activeElement?.matches('input, textarea, [contenteditable=true]')) {
+        dismissed = false;
+        sync();
+      }
+      settle = window.setTimeout(() => { dismissed = true; sync(); }, 320);
+    };
     sync();
+    document.addEventListener('focusin', focusChanged);
+    document.addEventListener('focusout', focusChanged);
     vv?.addEventListener('resize', sync);
     vv?.addEventListener('scroll', sync);
     return () => {
+      window.clearTimeout(settle);
+      document.removeEventListener('focusin', focusChanged);
+      document.removeEventListener('focusout', focusChanged);
       vv?.removeEventListener('resize', sync);
       vv?.removeEventListener('scroll', sync);
       if (main) main.style.overflow = prevOverflow;
@@ -422,7 +443,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
               className="pointer-events-auto absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-bg shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
               // Coming back to You (Back from a screen opened in it) draws it in place: the iPhone's own back
               // swipe has already shown it, and sliding it in again read as a flicker.
-              initial={{ transform: reduce || returning ? 'none' : 'translateY(100%)' }}
+              initial={returning ? false : { transform: reduce ? 'none' : 'translateY(100%)' }}
               animate={{ transform: returning ? 'none' : 'translateY(0%)', transitionEnd: { transform: 'none' }, // A measured rise without a spring overshoot at the status bar.
                 transition: reduce ? { duration: 0 } : { type: 'tween', duration: fullScreen || entry ? 0.46 : 0.38, ease: [0.3, 0.64, 0.24, 1] } }}
               exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : 'translateY(100%)',

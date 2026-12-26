@@ -136,3 +136,27 @@ test('only the You root reserves the left edge, including after Back', async ({ 
   await expect(sheet).toBeVisible();
   expect(await guarded(8)).toBe(true);
 });
+
+test('native Back restores You at full height on the first frame without replaying the rise', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+  await exploreSample(page);
+  const you = await openYou(page);
+  await you.getByRole('link', { name: /^Settings/ }).click();
+  await expect(you).toBeHidden();
+  await expect(page.locator('[data-outgoing]')).toHaveCount(0);
+  const frames = await page.evaluate(() => new Promise<boolean[]>(resolve => {
+    window.addEventListener('popstate', () => {
+      const seen: boolean[] = [];
+      const sample = () => {
+        const panel = document.querySelector('[data-full-screen]:not([data-outgoing]) > [aria-label="You"]');
+        const box = panel?.getBoundingClientRect();
+        seen.push(!!box && Math.abs(box.top) < 1 && box.bottom >= innerHeight - 1);
+        if (seen.length === 30) resolve(seen);
+        else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    }, { once: true });
+    history.back();
+  }));
+  expect(frames.every(Boolean)).toBe(true);
+});
