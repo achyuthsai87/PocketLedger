@@ -1,3 +1,4 @@
+import { AccountBalances } from './AccountBalances';
 import { Dashboard } from './Dashboard';
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { DateTile } from '@/components/DateTile';
@@ -124,6 +125,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
     <div className="page-enter mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
       {header}
       <div className="flex flex-col gap-[var(--section-gap)]">
+        <AccountBalances />
         <SyncNotice />
         <SampleBanner />
         <Dashboard items={items} days={byDay.current} cards={{

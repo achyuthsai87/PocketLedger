@@ -78,3 +78,18 @@ test('pin a flexible budget and open the new Home charts', async ({page}) => {
     return m.scrollWidth - m.clientWidth;
   })).toBeLessThanOrEqual(1);
 });
+
+test('Home shows account balances first and respects Hide', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await exploreSample(page);
+  const strip = page.getByRole('region', { name: 'Account balances' });
+  const first = strip.getByRole('link').first();
+  await expect(first).toBeInViewport();
+  await expect(first.locator('strong')).toHaveText(/\d/);
+  await page.getByRole('button', { name: 'Hide Home amounts' }).click();
+  await expect(first.locator('strong')).toHaveText('••••');
+  await page.getByRole('button', { name: 'Show Home amounts' }).click();
+  await expect(strip.getByRole('button', { name: 'Add account' })).toBeAttached();
+  await first.click();
+  await expect(page).toHaveURL(/#\/accounts\//);
+});
