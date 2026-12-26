@@ -1,5 +1,6 @@
+import { SheetOpen } from '@/app/sheetOpen';
 import { rememberPositions, savedOffset } from '@/app/sessionState';
-import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Info, Landmark, Scale, Settings as Cog, Tags, Trash2, UserRound } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -93,7 +94,7 @@ export function More() {
 /** How far down You was when a screen was opened from it, so Back returns to the same row. */
 const YOU_POSITION = 'sheet:you';
 function saveYouPosition(body?: HTMLElement | null) {
-  if (body) rememberPositions([[YOU_POSITION, Math.max(0, Math.round(body.scrollTop))]]);
+  if (body?.isConnected) rememberPositions([[YOU_POSITION, Math.max(0, Math.round(body.scrollTop))]]);
 }
 
 /** Opened from the avatar on any main tab. Release the history slot first, but keep the panel painted until the destination commits. */
@@ -102,7 +103,10 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
   const [pushing, setPushing] = useState(false);
   const navigate = useNavigate();
   const list = useRef<HTMLDivElement>(null);
+  const open = useContext(SheetOpen);
   useLayoutEffect(() => {
+    // SheetHost outlives the exiting panel. Stop pagehide from overwriting its saved position with zero.
+    if (!open) return;
     const body = list.current?.parentElement;
     if (!body) return;
     const target = savedOffset(YOU_POSITION);
@@ -130,7 +134,7 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
       body.removeEventListener('touchstart', stop);
       body.removeEventListener('wheel', stop);
     };
-  }, [returning]);
+  }, [open, returning]);
   const savePosition = () => saveYouPosition(list.current?.parentElement);
   const follow = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest('a');
