@@ -1,3 +1,4 @@
+import { parseTags, uniqueTags } from '@/domain/tags';
 import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -61,9 +62,12 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       amount: init?.amount ?? '',
       merchant: init?.merchant ?? '',
       payer: init?.payer ?? '',
+      tags: init?.tags?.join(', ') ?? '',
       notes: init?.notes ?? '',
     };
   });
+  const tags = parseTags(f.tags);
+  const suggestions = useMemo(() => uniqueTags(state.entries.flatMap(e => e.deletedAt ? [] : e.tags ?? [])), [state.entries]);
   const displayDate = entryDate(f, today, editing || dateTouched);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [details, setDetails] = useState(false);
@@ -175,7 +179,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         const draft: TransferDraft = {
           fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
           feeMinor: fee.minor, interestMinor: interest.minor, extraPrincipalMinor: extraPrincipal.minor, date, status: f.pending ? 'pending' : 'posted',
-          description: edited?.description, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
+          description: edited?.description, tags, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
         };
         if (editId) {
           await repo.updateTransfer(db, editId, draft, baseUpdatedAt);
@@ -200,7 +204,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date,
           status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
           description: titleOf && ![f.merchant.trim(), f.payer.trim()].includes(titleOf) ? null : edited?.description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
-          merchant: f.merchant, payer: f.payer, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
+          merchant: f.merchant, payer: f.payer, tags, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
           direction: f.mode === 'adjustment' ? f.direction : null,
         };
         if (editId) {
@@ -220,7 +224,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           const target = FIELD_MAP[k] ?? 'form';
           errs[target] = errs[target] ?? v;
         }
-        if (errs.fee || errs.interest || errs.notes) setDetails(true);
+        if (errs.fee || errs.interest || errs.notes || errs.tags) setDetails(true);
         setErrors(errs);
       } else {
         setErrors({ form: e instanceof Error ? e.message : 'Something went wrong. Nothing was saved.' });
@@ -284,7 +288,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           <button type="button" className="entry-row" onClick={() => openPicker('date')}><CalendarDays aria-hidden />Date <strong>{dateLabel}</strong><ChevronRight aria-hidden /></button>
           {errors.date && <p role="alert" className="text-sm text-bad">{errors.date}</p>}
   </>;
-  const extra = [f.pending && 'Pending', f.splitOn && 'Split', f.notes && 'Note', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
+  const extra = [f.pending && 'Pending', f.splitOn && 'Split', f.notes && 'Note', tags.length > 0 && 'Tags', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
   return (<>
     <Sheet open dirty={dirty} busy={busy} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
       footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
@@ -429,6 +433,21 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {f.mode === 'transfer' && (
             <MoneyField label="Fee (optional)" value={f.fee} onChange={(v) => set('fee', v)} currency={cur} error={errors.fee} hint="Charged by your bank for this transfer; counted as spending." />
           )}
+          <Field label="Tags (optional)" htmlFor="tags" error={errors.tags}>
+            <input id="tags" className="input" placeholder="Travel, Work" autoComplete="off"
+              value={f.tags ?? ''} onChange={e => set('tags', e.target.value)} aria-describedby="tags-help" />
+          </Field>
+          <p id="tags-help" className="muted text-sm">Separate tags with commas. Tap a tag to add or remove it.</p>
+          <div className="flex flex-wrap gap-2">
+            {uniqueTags([...tags, ...suggestions]).slice(0, Math.max(10, tags.length)).map(tag => {
+              const selected = tags.includes(tag);
+              return <button key={tag} type="button" aria-pressed={selected}
+                className="chip max-w-full"
+                onClick={() => set('tags', (selected ? tags.filter(t => t !== tag) : [...tags, tag]).join(', '))}>
+                <span className="truncate">{selected ? '✓' : '+'} {tag}</span>
+              </button>;
+            })}
+          </div>
           <Field label="Notes (optional)" htmlFor="notes" error={errors.notes}>
             <input id="notes" className="input" value={f.notes} onChange={(e) => set('notes', e.target.value)} maxLength={500} autoComplete="off" />
           </Field>

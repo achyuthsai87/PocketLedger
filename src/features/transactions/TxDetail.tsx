@@ -100,6 +100,7 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
   }
   rows.push(['Date', fmt.date(entry.date, 'long')]);
   rows.push(['Status', entry.status === 'pending' ? 'Pending (not in balances yet)' : 'Posted']);
+  if (entry.tags?.length) rows.push(['Tags', entry.tags.join(', ')]);
   if (entry.notes) rows.push(['Notes', entry.notes]);
   rows.push(['Added', fmt.time(entry.createdAt)]);
   if (entry.updatedAt !== entry.createdAt) rows.push(['Last changed', fmt.time(entry.updatedAt)]);

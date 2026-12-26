@@ -62,6 +62,10 @@ export function Activity() {
   const [savedAccountId, setAccountId] = useSessionState<string>('activity.accountId', '');
   const [savedCurrency, setCurrency] = useSessionState<string>('activity.currency', '');
   const currency = L.settings.tracking?.mode === 'separate' ? '' : savedCurrency;
+  const [savedTag, setTag] = useSessionState<string>('activity.tag', '');
+  const tagOptions = useMemo(() => [...new Set(L.state.entries.flatMap(e =>
+    e.deletedAt ? [] : (e.tags ?? []).map(t => t.toLowerCase())))].sort(), [L.state.entries]);
+  const tag = tagOptions.includes(savedTag) ? savedTag : '';
   const [savedCategoryId, setCategoryId] = useSessionState<string>('activity.categoryId', '');
   const [from, setFrom] = useSessionState<string>('activity.from', '');
   const [to, setTo] = useSessionState<string>('activity.to', '');
@@ -84,6 +88,7 @@ export function Activity() {
       if (currency && i.currency !== currency) return false;
       if (!matchesType(i, type)) return false;
       if (needle && !i.search.includes(needle)) return false;
+      if (tag && !i.entry.tags?.some(t => t.toLowerCase() === tag)) return false;
       if (categoryId && !i.categoryIds.includes(categoryId)) return false;
       if (from && i.date < from) return false;
       if (to && i.date > to) return false;
@@ -94,8 +99,8 @@ export function Activity() {
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, query, type, currency, categoryId, from, to, min, max]);
-  const activeFilters = [currency, accountId, categoryId, from || to, min, max].filter(Boolean).length;
+  }, [all, query, type, currency, tag, categoryId, from, to, min, max]);
+  const activeFilters = [currency, accountId, tag, categoryId, from || to, min, max].filter(Boolean).length;
   const groups = together ? [...new Set(items.map(i => i.currency))].map(c => items.filter(i => i.currency === c)) : [items];
   const summaries = groups.map((g) => listTotals(g, L.today)).filter(t => t !== null);
   const later = items.some((i) => i.date > L.today && !i.pending && i.kind !== 'adjustment');
@@ -112,14 +117,14 @@ export function Activity() {
     if (w === 'any') { setFrom(''); setTo(''); }
     else if (w !== 'custom') { setFrom(presets[w][0]); setTo(presets[w][1]); }
   };
-  const clear = () => { setCurrency(''); setAccountId(''); setCategoryId(''); setFrom(''); setTo(''); setMin(''); setMax(''); setCustomDates(false); };
+  const clear = () => { setCurrency(''); setAccountId(''); setCategoryId(''); setTag(''); setFrom(''); setTo(''); setMin(''); setMax(''); setCustomDates(false); };
 
   return (
     <Page title="Activity" avatar action={<CurrencySwitch />}>
       <label className="relative block">
         <span className="sr-only">Search transactions</span>
         <Search className="pointer-events-none absolute left-5 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
-        <input type="search" className="input min-h-12 rounded-full border-transparent pl-12 text-base" placeholder="Search merchant, amount or note" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" className="input min-h-12 rounded-full border-transparent pl-12 text-base" placeholder="Search merchant, amount, tag or note" value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
       <div className="-mt-3 flex items-center gap-2 pb-1">
         <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 [scrollbar-width:none]" role="radiogroup" aria-label="Type">
@@ -130,6 +135,7 @@ export function Activity() {
           {activeFilters > 0 && <span aria-hidden className="grid size-5 place-items-center rounded-full bg-accent text-[11px] text-ink">{activeFilters}</span>}
         </button>
       </div>
+      {tag && <button type="button" className="chip max-w-full self-start" aria-label={`Remove tag filter ${tag}`} onClick={() => setTag('')}><span className="truncate">#{tag}</span> ×</button>}
       <Sheet open={showFilters} onClose={() => setShowFilters(false)} title="Filters" done
         footer={
           <div className="flex gap-2">
@@ -147,6 +153,13 @@ export function Activity() {
             )}
           </ChipGroup>
           {currency && <button type="button" className="btn" onClick={() => setCurrency('')}>Remove {currency} filter</button>}
+          {tagOptions.length > 0 && <label className="block py-3">
+            <span className="label">Tag</span>
+            <select className="input" value={tag} onChange={e => setTag(e.target.value)}>
+              <option value="">All tags</option>
+              {tagOptions.map(t => <option key={t} value={t}>#{t}</option>)}
+            </select>
+          </label>}
           <ChipGroup title="Category" value={categoryId} onChange={setCategoryId}
             options={[{ value: '', label: 'All' }, ...L.state.categories.filter((c) => !c.isArchived || c.id === categoryId).sort((a, b) => a.type.localeCompare(b.type) || a.sortOrder - b.sortOrder).map((c) => ({ value: c.id, label: c.name + (c.type === 'income' ? ' (income)' : '') }))]} />
           <ChipGroup title="Account" value={accountId} onChange={setAccountId}

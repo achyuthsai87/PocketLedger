@@ -374,3 +374,18 @@ describe('currency tracking', () => {
     }
   });
 });
+
+it('round trips transfer tags through backup and removes them without changing balances', async () => {
+  const { db, chk, sav } = await seeded();
+  const transfer = { fromAccountId: chk, toAccountId: sav, amountMinor: 1200, date: '2026-02-01' };
+  const tags = ['Work', 'Summer trip'];
+  const id = await repo.addTransfer(db, { ...transfer, tags });
+  const copy = await freshDb();
+  await restoreBackup(copy, await createBackup(db, 'test'));
+  expect((await copy.entries.get(id))?.tags).toEqual(tags);
+  expect(transactionsToCsv(await repo.loadState(copy))).toContain('"Work, Summer trip"');
+  await repo.updateTransfer(copy, id, { ...transfer, tags: [] });
+  expect((await copy.entries.get(id))?.tags).toBeUndefined();
+  expect(await balance(copy, chk)).toBe(98800);
+  await expect(repo.updateTransfer(copy, id, { ...transfer, tags: ['x'.repeat(41)] })).rejects.toThrow(ValidationError);
+});

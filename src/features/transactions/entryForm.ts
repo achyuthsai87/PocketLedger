@@ -16,6 +16,7 @@ export interface EntryFormInit {
   amount?: string;
   merchant?: string;
   payer?: string;
+  tags?: string[];
   notes?: string;
 }
 
@@ -41,6 +42,7 @@ export interface EntryForm {
   date: string;
   merchant: string;
   payer: string;
+  tags: string;
   notes: string;
   pending: boolean;
   refundOfId: string;
@@ -73,7 +75,7 @@ export function rememberLastUsed(mode: EntryMode, v: { accountId?: string; toAcc
 export function emptyForm(today: string): EntryForm {
   return {
     mode: 'expense', amount: '', toAmount: '', fee: '', interest: '', extraPrincipal: '', accountId: '', toAccountId: '', categoryId: '',
-    splitOn: false, splits: [], date: today, merchant: '', payer: '', notes: '', pending: false, refundOfId: '', direction: 'out', statementId: '',
+    splitOn: false, splits: [], date: today, merchant: '', payer: '', tags: '', notes: '', pending: false, refundOfId: '', direction: 'out', statementId: '',
   };
 }
 
@@ -93,7 +95,7 @@ export function formFromRecords(state: LedgerState, today: string, editId?: stri
       amount: toInputString(d.amountMinor, src), toAmount: d.toAmountMinor ? toInputString(d.toAmountMinor, t.destination.currencyCode) : '',
       fee: d.feeMinor ? toInputString(d.feeMinor, src) : '', interest: d.interestMinor ? toInputString(d.interestMinor, src) : '',
       extraPrincipal: d.extraPrincipalMinor ? toInputString(d.extraPrincipalMinor, src) : '',
-      date: d.date, notes: d.notes ?? '', pending: d.status === 'pending', statementId: d.statementId ?? '',
+      date: d.date, tags: d.tags?.join(', ') ?? '', notes: d.notes ?? '', pending: d.status === 'pending', statementId: d.statementId ?? '',
     };
   }
   const d = entryDraftFromEntry(entry, lines);
@@ -110,7 +112,7 @@ export function formFromRecords(state: LedgerState, today: string, editId?: stri
     date: d.date,
     merchant: d.type === 'income' ? '' : shownName(entry).slice(0, 80),
     payer: d.type === 'income' ? shownName(entry).slice(0, 80) : '',
-    notes: d.notes ?? '',
+    tags: d.tags?.join(', ') ?? '', notes: d.notes ?? '',
     pending: d.status === 'pending',
     refundOfId: d.refundOfId ?? '',
     direction: d.direction ?? 'out',
@@ -129,5 +131,5 @@ export function amountOf(text: string, currency: string, locale: string, opts: {
 export const FIELD_MAP: Record<string, keyof EntryForm | 'form'> = {
   amountMinor: 'amount', accountId: 'accountId', fromAccountId: 'accountId', toAccountId: 'toAccountId', toAmountMinor: 'toAmount',
   feeMinor: 'fee', interestMinor: 'interest', extraPrincipalMinor: 'extraPrincipal', categoryId: 'categoryId', splits: 'splits', date: 'date', merchant: 'merchant',
-  payer: 'payer', notes: 'notes', refundOfId: 'refundOfId', direction: 'direction', statementId: 'statementId', id: 'form', type: 'form', status: 'form', description: 'form',
+  payer: 'payer', tags: 'tags', notes: 'notes', refundOfId: 'refundOfId', direction: 'direction', statementId: 'statementId', id: 'form', type: 'form', status: 'form', description: 'form',
 };
