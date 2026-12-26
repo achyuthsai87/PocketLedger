@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react';
+import { onSessionReset, rememberPositions, savedOffset } from '@/app/sessionState';
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { useLedger } from '@/app/ledger';
@@ -12,8 +14,29 @@ export function AccountBalances() {
     (settings.tracking?.mode !== 'separate' || a.currencyCode === base))
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
+  const row = useRef<HTMLElement>(null);
+  const positionKey = settings.tracking?.mode === 'separate' ? 'home.accounts.' + base : 'home.accounts';
+  useLayoutEffect(() => {
+    const el = row.current!;
+    el.scrollLeft = savedOffset(positionKey);
+    const save = () => {
+      if (!el.clientWidth) return;
+      const x = Math.round(Math.max(0, Math.min(el.scrollLeft, el.scrollWidth - el.clientWidth)));
+      if (x !== savedOffset(positionKey)) rememberPositions([[positionKey, x]]);
+    };
+    const reset = onSessionReset(() => { el.scrollLeft = 0; });
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', save);
+    return () => {
+      save();
+      reset();
+      window.removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', save);
+    };
+  }, [positionKey]);
+
   return (
-    <section aria-label="Account balances" className="flex min-w-0 snap-x gap-3 overflow-x-auto pb-1">
+    <section ref={row} aria-label="Account balances" className="flex min-w-0 snap-x gap-3 overflow-x-auto pb-1">
       {accounts.map(a => {
         const balance = balances.get(a.id);
         const debt = ACCOUNT_TYPES[a.accountType].liability;
