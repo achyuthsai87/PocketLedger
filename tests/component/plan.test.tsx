@@ -29,7 +29,7 @@ describe('Plan tab', () => {
     await repo.addEntry(db, { type: 'expense', accountId: checking!.id, categoryId: 'sys-groceries', amountMinor: 1000, date: date.slice(0, 7) + '-01' });
     const user = userEvent.setup();
     render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Budget /></LedgerProvider></UIProvider></MemoryRouter>);
-    await user.click(await screen.findByRole('radio', { name: 'Plan' }));
+    await user.click(await screen.findByRole('radio', { name: 'Cash flow' }));
     expect(await screen.findByText(/The forecast uses your average everyday spending/)).toHaveTextContent('$10.00 a day over the last completed month');
   });
 
@@ -39,7 +39,7 @@ describe('Plan tab', () => {
     const card = await repo.createAccount(getDb(), { name: 'Visa', accountType: 'credit_card', currencyCode: 'USD', openingBalanceMinor: 0, openingDate: '2026-01-01' });
     const user = userEvent.setup();
     render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Budget /></LedgerProvider></UIProvider></MemoryRouter>);
-    await user.click(await screen.findByRole('radio', { name: 'Plan' }));
+    await user.click(await screen.findByRole('radio', { name: 'Cash flow' }));
     expect(await screen.findByText('Emergency fund')).toBeInTheDocument();
     expect(screen.getByText(/no completed month of essential spending/i)).toBeInTheDocument();
     expect(screen.getByText('Sinking funds')).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe('Plan tab', () => {
     function Probe() { opened = useUI().sheet; return null; }
     const user = userEvent.setup();
     render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Budget /><Probe /></LedgerProvider></UIProvider></MemoryRouter>);
-    await user.click(await screen.findByRole('radio', { name: 'Plan' }));
+    await user.click(await screen.findByRole('radio', { name: 'Cash flow' }));
     expect(await screen.findByText(/^Tight in /)).toBeInTheDocument();
     expect(document.querySelector('.hero-amount')?.textContent).toBe('−$1,000.00');
     expect(screen.getByText(/Rent lands before then/)).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe('Plan tab', () => {
   it('the SIP calculator projects a monthly amount and a target, and records nothing', async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Budget /></LedgerProvider></UIProvider></MemoryRouter>);
-    await user.click(await screen.findByRole('radio', { name: 'Plan' }));
+    await user.click(await screen.findByRole('radio', { name: 'Cash flow' }));
     const before = await journalSize();
     expect(screen.queryByRole('combobox', { name: 'Pay with' })).toBeNull();
     await user.click(await screen.findByLabelText('Invest each month'));

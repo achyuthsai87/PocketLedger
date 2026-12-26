@@ -1,9 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { useSessionState } from '@/app/sessionState';
 import { useFmt, useLedger } from '@/app/ledger';
 import { fitSize } from '@/components/HeroAmount';
-import { Segmented } from '@/components/ui';
 import { sliceTones } from '@/components/CategoryDonut';
 import type { Tone } from '@/components/categoryTone';
 import { CashFlowChart, TrendChart } from '@/components/LazyChart';
@@ -276,10 +274,9 @@ export function RecordsSection({ report, title }: { report: Report; title: strin
 type LongMode = 'spending' | 'flow' | 'worth';
 
 /** Twelve months of spending with this month's pace, cash flow, or net worth. */
-export function LongView({ currency }: { currency: string }) {
+export function LongView({ currency, focus }: { currency: string; focus: LongMode }) {
   const L = useLedger();
   const fmt = useFmt();
-  const [mode, setMode] = useSessionState<LongMode>('analytics.long', 'spending', ['spending', 'flow', 'worth']);
   const pace = useMemo(() => spendingPace(L.state, currency, L.today, L.prefs), [L.state, currency, L.today, L.prefs]);
   const flow = useMemo(() => cashFlowSeries(L.state, lastMonths(12, L.today, L.prefs).map((p) => throughToday(p, L.today)), currency).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), income: p.income, spending: p.spending,
@@ -297,12 +294,11 @@ export function LongView({ currency }: { currency: string }) {
   const full = (n: number) => fmt.money(n, currency);
   const month = fmt.date(pace.months[pace.months.length - 1]!.period.start, 'monthName');
   const max = Math.max(1, ...pace.months.map((x) => x.spending), pace.averageMinor ?? 0);
-  const options = [{ value: 'spending' as const, label: 'Spending' }, { value: 'flow' as const, label: 'Cash flow' }, ...(hasWorth ? [{ value: 'worth' as const, label: 'Net worth' }] : [])];
-  const shown = mode === 'worth' && !hasWorth ? 'spending' : mode;
+  if (focus === 'worth' && !hasWorth) return <p>Add an account to track net worth.</p>;
+  const shown = focus;
   return (
     <section className="card" aria-label="The long view">
       <p className="muted mb-2 text-[13px] font-semibold">The long view</p>
-      <Segmented label="Long view" value={shown} onChange={setMode} options={options} />
       {shown === 'spending' && (
         <>
           <h2 className="mt-4 text-[20px] font-semibold leading-snug">

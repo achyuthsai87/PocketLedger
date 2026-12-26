@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { useFmt, useLedger } from '@/app/ledger';
-import { Card } from '@/components/ui';
+import { CurrencySwitch } from '@/components/CurrencyTracking';
+import { useUI } from '@/app/ui';
+import { Card, Page } from '@/components/ui';
 import { ASSET_CLASS_LABEL } from '@/domain/holdings';
 import { FREQUENCY_LABEL } from '@/domain/recurring';
 import { allocationByClass, sipSummary } from '@/domain/sip';
@@ -48,4 +50,18 @@ export function InvestmentsCard({ currency }: { currency: string }) {
       )}
     </Card>
   );
+}
+
+export function Investments() {
+  const L = useLedger();
+  const { openSheet } = useUI();
+  const accounts = L.state.accounts.filter(a => !a.isArchived && a.accountType === 'investment' && a.currencyCode === L.base);
+  return <Page title="Investments" back="/more" action={<CurrencySwitch />}>
+    <InvestmentsCard currency={L.base} />
+    {!accounts.length && <p className="muted">Add an investment account to track holdings in {L.base}.</p>}
+    {accounts.map(a => <Link key={a.id} className="card flex justify-between gap-3" to={'/accounts/'+a.id}>
+      <strong>{a.name}</strong>{L.fmt.money(L.balances.get(a.id) ?? 0, a.currencyCode)}
+    </Link>)}
+    <button className="btn btn-primary" onClick={() => openSheet({kind:'account',presetType:'investment'})}>Add investment account</button>
+  </Page>;
 }

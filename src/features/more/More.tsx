@@ -1,8 +1,9 @@
+import { useUI } from '@/app/ui';
 import { SheetOpen } from '@/app/sheetOpen';
 import { rememberPositions, savedOffset } from '@/app/sessionState';
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Info, Landmark, Scale, Settings as Cog, Tags, Trash2, UserRound } from 'lucide-react';
+import { Palette, TrendingUp, BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Info, Landmark, Scale, Settings as Cog, Tags, Trash2, UserRound } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useSync } from '@/app/sync';
 import { trace } from '@/app/trace';
@@ -18,6 +19,7 @@ import { upcomingOccurrences } from '@/domain/recurring';
 
 /** Everything that used to be the More tab: money screens, data and safety, preferences. */
 function YouContent() {
+  const { openSheet } = useUI();
   const L = useLedger();
   const fmt = useFmt();
   const cloud = useSync();
@@ -58,9 +60,13 @@ function YouContent() {
         <StatusBadge tone={booksOk ? 'good' : 'warn'}>{booksOk ? 'All good' : 'Check books'}</StatusBadge>
       </div>
 
+      <button type="button" className="btn w-full justify-between" onClick={() => openSheet({kind:'quick'})}>
+        Quick actions <span className="muted text-sm">Hold ＋ on any tab</span>
+      </button>
       <SectionTitle title="Money" />
       <div className="card py-1">
         <ListLink plain to="/accounts" icon={<Landmark className="size-5" aria-hidden />} label="Accounts" detail={open.length ? `${open.length} · ${fmt.money(cashMinor, L.base)}` : undefined} />
+        <ListLink plain to="/investments" icon={<TrendingUp className="size-5" aria-hidden />} label="Investments" />
         <ListLink plain to="/cards" icon={<CreditCard className="size-5" aria-hidden />} label="Credit cards"
           detail={nextCard?.amountMinor ? `${fmt.money(nextCard.amountMinor, nextCard.currency)} due ${fmt.date(nextCard.dueDate, 'short')}` : cards ? String(cards) : undefined} />
         <ListLink plain to="/recurring" icon={<CalendarSync className="size-5" aria-hidden />} label="Bills & recurring" detail={billsDetail} />
@@ -78,6 +84,7 @@ function YouContent() {
       <SectionTitle title="Preferences" />
       <div className="card py-1">
         <ListLink plain to="/categories" icon={<Tags className="size-5" aria-hidden />} label="Categories" detail={String(L.state.categories.filter((c) => !c.isArchived).length)} />
+        <ListLink plain to="/settings?section=appearance" icon={<Palette className="size-5" aria-hidden />} label="Personalization" />
         <ListLink plain to="/settings" icon={<Cog className="size-5" aria-hidden />} label="Settings" detail={settingsDetail} />
         <ListLink plain to="/about" icon={<Info className="size-5" aria-hidden />} label="Privacy & about" detail={`v${__APP_VERSION__}`} />
       </div>
@@ -88,7 +95,7 @@ function YouContent() {
 
 /** The You screen at its own address (old More links and direct visits). */
 export function More() {
-  return <Page title="You"><YouContent /></Page>;
+  return <Page title="More"><YouContent /></Page>;
 }
 
 /** How far down You was when a screen was opened from it, so Back returns to the same row. */
@@ -150,7 +157,7 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
     setPushing(true);
   };
   return (
-    <Sheet open onClose={() => { savePosition(); onClose(); }} title="You" done fullScreen returning={returning} pushing={pushing}>
+    <Sheet open onClose={() => { savePosition(); onClose(); }} title="More" done fullScreen returning={returning} pushing={pushing}>
       <div ref={list} onClickCapture={follow}><YouContent /></div>
     </Sheet>
   );

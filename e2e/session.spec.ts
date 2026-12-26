@@ -7,7 +7,7 @@ const radio = (page: Page, name: string) => page.getByRole('radio', { name, exac
 test('Goals keeps its own position and a repeat tab tap resets it without navigating', async ({ page }) => {
   await exploreSample(page);
   await page.setViewportSize({ width: 390, height: 300 });
-  await tab(page, 'Budget').click();
+  await tab(page, 'Planning').click();
   await expect(radio(page, 'Budgets')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('#main > div').first()).toHaveCSS('transform', 'none');
   await expect(page.locator('#main')).toHaveJSProperty('scrollTop', 0);
@@ -25,7 +25,7 @@ test('Goals keeps its own position and a repeat tab tap resets it without naviga
   expect(before).toBeGreaterThan(40);
   await tab(page, 'Activity').click();
   await expect(page.getByRole('searchbox')).toBeVisible();
-  await tab(page, 'Budget').click();
+  await tab(page, 'Planning').click();
   await expect(radio(page, 'Goals')).toHaveAttribute('aria-checked', 'true');
   // Wait before tapping so Playwright does not recenter the moving selector.
   await expect(main.locator(':scope > div').first()).toHaveCSS('transform', 'none');
@@ -35,11 +35,11 @@ test('Goals keeps its own position and a repeat tab tap resets it without naviga
   await radio(page, 'Goals').click();
   await expect.poll(async () => Math.abs(await top() - before)).toBeLessThanOrEqual(1);
   const key = await page.evaluate(() => history.state.key);
-  await tab(page, 'Budget').click();
+  await tab(page, 'Planning').click();
   await expect.poll(top).toBe(0);
   expect(await page.evaluate(() => history.state.key)).toBe(key);
   await tab(page, 'Home').click();
-  await tab(page, 'Budget').click();
+  await tab(page, 'Planning').click();
   await expect(radio(page, 'Goals')).toHaveAttribute('aria-checked', 'true');
   await expect.poll(top).toBe(0);
 });

@@ -114,3 +114,12 @@ Compare dates, counts and each balance to the original app. Check what was left 
 - In a transaction, open **More details** to exclude it from budget tracking or assign it to one manual budget in addition to applicable automatic budgets. Only posted spending and refunds affect actual budget spending. Reports and balances still include excluded entries.
 - **More details → Receipt** accepts one photo. Camera requests the rear camera where supported. Gallery uses the device picker. PocketLedger converts the photo locally to a JPEG of up to 24,000 bytes and keeps only that copy. Check the preview before saving, especially for long receipts. Crop the original and retry if needed. Open the saved entry to view it, or edit to remove or replace it.
 - Receipt photos are included in full backups and in the transaction data sent to Google Sheets when sync is enabled. A person with access to the sheet can recover the photos. CSV and PDF statements omit photos. Large collections of photos increase backup sizes and may reach existing cloud or backup limits. Keep originals separately for records that require full resolution.
+
+## Finding features
+
+- **Home** keeps account balances at the top. Monthly income and spending, standard monthly budget progress and a single Needs attention section follow Safe to spend. Customize Home preserves existing choices, including the previous cash and spending card and bill checks.
+- **Activity** opens on transactions. Calendar replaces active filters with one day. Scheduled opens recurring bills and income. Subscriptions shows the selected currency's recurring subscriptions, including a list for editing paused rules.
+- **Planning** contains Budgets, Goals, Cash flow and a link to the debt payoff planner. Existing links to `#/budget` still work.
+- **Analytics** offers Overview, Spending, Net worth, Trends and Insights.
+- **More** opens accounts, cards, investments, bills, debt tools, data recovery, categories and settings. Personalization lets you reorder Activity, Analytics and Planning after Home.
+- Tap **+** to record a transaction. Hold it for half a second, press Shift+Enter while it has focus, or choose **More → Quick actions** for shortcuts to receipts, transfers, recurring payments, card payments, goal contributions and templates.

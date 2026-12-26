@@ -5,7 +5,7 @@ test('create a budget and a goal; they survive a reload and nothing scrolls side
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
-  await nav.getByRole('link', { name: 'Budget' }).click();
+  await nav.getByRole('link', { name: 'Planning' }).click();
   await expect(page).toHaveURL(/#\/budget$/);
 
   await page.getByRole('button', { name: 'New budget' }).first().click();
@@ -30,7 +30,7 @@ test('create a budget and a goal; they survive a reload and nothing scrolls side
   await page.getByRole('radio', { name: 'Goals' }).click();
   await expect(page.getByRole('button', { name: 'Open goal: Holiday' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole('radio', { name: 'Plan' }).click();
+  await page.getByRole('radio', { name: 'Cash flow' }).click();
   await expect(page.getByText('Emergency fund')).toBeVisible();
   const price = page.getByLabel('Price');
   await price.pressSequentially('25');
@@ -45,7 +45,7 @@ test('create a budget and a goal; they survive a reload and nothing scrolls side
 test('New budget and New goal guard the edge only while open', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
-  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Budget' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Planning' }).click();
   for (const name of ['New budget', 'New goal']) {
     if (name === 'New goal') await page.getByRole('radio', { name: 'Goals' }).click();
     await page.getByRole('button', { name }).first().click();
@@ -69,7 +69,7 @@ test('New budget and New goal guard the edge only while open', async ({ page }) 
 test('plan a goal by duration and keep the preferred frequency after reload', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
-  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Budget' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Planning' }).click();
   await page.getByRole('radio', { name: 'Goals' }).click();
   await page.getByRole('button', { name: 'New goal' }).first().click();
   await page.getByLabel('Name', { exact: true }).fill('Train trip');
@@ -91,7 +91,7 @@ test('plan a goal by duration and keep the preferred frequency after reload', as
   await nav.getByRole('link', { name: 'Home' }).click();
   await page.getByRole('button', { name: 'How it’s calculated' }).click();
   await expect(page.locator('#sts-working')).toContainText('Planned for Train trip');
-  await nav.getByRole('link', { name: 'Budget' }).click();
+  await nav.getByRole('link', { name: 'Planning' }).click();
   await page.getByRole('radio', { name: 'Goals' }).click();
   await page.reload();
   await expect(card).toContainText('of $1,200.00');

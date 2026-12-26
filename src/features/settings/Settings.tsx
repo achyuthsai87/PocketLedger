@@ -1,4 +1,5 @@
-import { useSecondTab, chooseSecondTab } from '@/app/tabOrder';
+import { setKeypadPreference, useKeypadPreference } from '@/components/AmountInput';
+import { useTabOrder, chooseTabOrder, tabOrders } from '@/app/tabOrder';
 import { clearSessionState } from '@/app/sessionState';
 import { forgetPushDevice } from '@/app/PushControls';
 import { useAction } from '@/app/useAction';
@@ -48,11 +49,14 @@ const SECTION_TITLE: Record<SectionId, string> = {
 export function Settings() {
   const [search] = useSearchParams();
   const section = search.get('section') as SectionId | null;
+  if (search.get('section') === 'appearance') return <SettingsIndex appearance />;
   return section && section in SECTION_TITLE ? <SettingsSection id={section} /> : <SettingsIndex />;
 }
 
 function DeviceAppearance() {
-  const second = useSecondTab();
+  const order = useTabOrder();
+  const keypad = useKeypadPreference();
+  const label: Record<string,string> = { '/transactions':'Activity', '/budget':'Planning', '/analytics':'Analytics' };
   const [accent,setAccent] = useState(document.documentElement.dataset.accent || 'violet');
   const [start,setStart] = useState(() => {
     try { return localStorage.getItem('pl-start') || '/'; } catch { return '/'; }
@@ -62,6 +66,10 @@ function DeviceAppearance() {
     try { localStorage.setItem(key,value); } catch { toast('This browser could not save your preference.'); }
   }
   return <div className="mt-4 space-y-3">
+    <Switch label="Calculator keypad" hint="Tap an amount to calculate it. Turn off to use your device keyboard." checked={keypad}
+      onChange={enabled => {
+        try { setKeypadPreference(enabled); } catch { toast('Could not save your keypad preference.'); }
+      }} />
     <label className="block">Accent color
       <select className="input" value={accent} onChange={e => {
         setAccent(e.target.value);
@@ -71,11 +79,11 @@ function DeviceAppearance() {
         <option value="violet">Violet</option><option value="teal">Teal</option><option value="blue">Blue</option>
       </select>
     </label>
-    <label className="block">Tab next to Home
-      <select className="input" value={second} onChange={e => {
-        try { chooseSecondTab(e.target.value); } catch { toast('Could not save your preferred tab.'); }
+    <label className="block">Tab order after Home
+      <select className="input" value={order.join(',')} onChange={e => {
+        try { chooseTabOrder(e.target.value); } catch { toast('Could not save your preferred tab.'); }
       }}>
-        <option value="/transactions">Activity</option><option value="/budget">Budget</option><option value="/analytics">Analytics</option>
+        {tabOrders.map(paths => <option key={paths.join(',')} value={paths.join(',')}>{paths.map(path => label[path]).join(' · ')}</option>)}
       </select>
     </label>
     <label className="block">Opening screen on this device
@@ -83,13 +91,13 @@ function DeviceAppearance() {
         setStart(e.target.value);
         store('pl-start',e.target.value);
       }}>
-        <option value="/">Home</option><option value="/transactions">Activity</option><option value="/budget">Budget</option><option value="/analytics">Analytics</option>
+        <option value="/">Home</option><option value="/transactions">Activity</option><option value="/budget">Planning</option><option value="/analytics">Analytics</option>
       </select>
     </label>
   </div>;
 }
 
-function SettingsIndex() {
+function SettingsIndex({ appearance = false }: { appearance?: boolean }) {
   const L = useLedger();
   const fmt = useFmt();
   const { toast } = useUI();
@@ -112,6 +120,16 @@ function SettingsIndex() {
   const syncText = sync.connection ? SYNC_LABEL[sync.syncStatus].text : 'Off';
   const row = (id: SectionId, icon: ReactNode, sub: ReactNode, detail?: ReactNode) =>
     <ListLink to={`/settings?section=${id}`} icon={icon} label={SECTION_TITLE[id]} sub={sub} detail={detail} />;
+  const look = <>
+      <SectionTitle title="Look" />
+      <Card>
+        <p className="muted mb-2 text-[15px]">Appearance</p>
+        <Segmented label="Theme" value={s.theme} onChange={(v) => void save({ theme: v })} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+        <DeviceAppearance />
+        <div className="mt-2"><Switch label="Reduce motion" hint="Fewer animations, whatever the device says" checked={s.reducedMotion === 'reduce'} onChange={(v) => void save({ reducedMotion: v ? 'reduce' : 'system' })} /></div>
+      </Card>
+  </>;
+  if (appearance) return <Page title="Personalization" back="/more">{look}</Page>;
   return (
     <Page title="Settings" back="/more">
       <SectionTitle title="Money" />
@@ -125,13 +143,7 @@ function SettingsIndex() {
       <Card>
         {row('reminders', <Bell className="size-5" aria-hidden />, `${s.reminderLeadDays} day${s.reminderLeadDays === 1 ? '' : 's'} before · shown in the app`)}
       </Card>
-      <SectionTitle title="Look" />
-      <Card>
-        <p className="muted mb-2 text-[15px]">Appearance</p>
-        <Segmented label="Theme" value={s.theme} onChange={(v) => void save({ theme: v })} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
-        <DeviceAppearance />
-        <div className="mt-2"><Switch label="Reduce motion" hint="Fewer animations, whatever the device says" checked={s.reducedMotion === 'reduce'} onChange={(v) => void save({ reducedMotion: v ? 'reduce' : 'system' })} /></div>
-      </Card>
+      {look}
       <SectionTitle title="You and your data" />
       <Card>
         {row('name', <UserRound className="size-5" aria-hidden />, s.ownerName?.trim() || 'Used to greet you')}

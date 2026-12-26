@@ -1,4 +1,5 @@
-import { useId, useRef, useState, type ChangeEvent } from 'react';
+import { AmountInput, KeypadPreference } from './AmountInput';
+import { useContext, useId, useRef, useState, type ChangeEvent } from 'react';
 import { currencyExponent } from '@/domain/money';
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
   hint?: string;
   big?: boolean;
   autoCents?: boolean;
+  signed?: boolean;
   autoFocus?: boolean;
   id?: string;
   placeholder?: string;
@@ -24,7 +26,7 @@ function symbolFor(currency: string): string {
 }
 
 /** Decimal keypad input; the exact value is parsed into minor units by the form on save. */
-export function MoneyField({ label, value, onChange, currency, error, hint, big, autoCents, autoFocus, id, placeholder }: Props) {
+export function MoneyField({ label, value, onChange, currency, error, hint, big, autoCents, signed, autoFocus, id, placeholder }: Props) {
   const auto = useId();
   const fid = id ?? auto;
   const exp = currencyExponent(currency);
@@ -33,8 +35,9 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
   const long = symbol.length > 1;
   const ph = placeholder ?? (exp ? `0.${'0'.repeat(exp)}` : '0');
   const [automatic, setAutomatic] = useState(true);
-  const canChoose = autoCents && exp === 2;
-  const cents = canChoose && automatic;
+  const keypad = useContext(KeypadPreference);
+  const canChoose = !keypad && autoCents && exp === 2;
+  const cents = autoCents && exp === 2 && automatic;
   const instruction = hint ?? (canChoose && !value ? (automatic ? '1250 → 12.50' : '1250 → 1,250.00') : undefined);
   const caption = big && canChoose;
   // Only shift digits that were typed into an empty field. Pasted, prefilled
@@ -69,7 +72,11 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
   }
 
   const input = (
-    <input
+    <AmountInput currency={currency} signed={signed} symbol={symbol}
+      commit={amount => {
+        typed.current = { digits: '', display: '' };
+        onChange(amount);
+      }}
       id={fid}
       inputMode={exp ? 'decimal' : 'numeric'}
       autoComplete="off"

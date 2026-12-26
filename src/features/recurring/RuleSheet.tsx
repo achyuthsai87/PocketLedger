@@ -12,12 +12,12 @@ import { parseMoneyInput, parseMoneyMessage, toInputString } from '@/domain/mone
 import { ACCOUNT_TYPES, type PaymentFrequency, type RecurringKind } from '@/domain/types';
 import { ValidationError } from '@/domain/validation';
 
-export function RuleSheet({ id, onClose }: { id?: string; onClose: () => void }) {
+export function RuleSheet({ id, onClose, subscription = false }: { subscription?: boolean; id?: string; onClose: () => void }) {
   const L = useLedger();
   const { toast, confirm } = useUI();
   const existing = id ? L.recurring.find((r) => r.id === id) : undefined;
   const used = !!existing && existing.handled.length > 0;
-  const firstAccount = L.state.accounts.find((a) => !a.isArchived && !ACCOUNT_TYPES[a.accountType].liability)?.id ?? '';
+  const firstAccount = L.state.accounts.find((a) => !a.isArchived && (!subscription || a.currencyCode === L.base) && !ACCOUNT_TYPES[a.accountType].liability)?.id ?? '';
   const [f, setF] = useState({
     name: existing?.name ?? '',
     kind: (existing?.kind ?? 'expense') as RecurringKind,
@@ -28,7 +28,7 @@ export function RuleSheet({ id, onClose }: { id?: string; onClose: () => void })
     frequency: (existing?.frequency ?? 'monthly') as PaymentFrequency,
     startDate: existing?.startDate ?? L.today,
     endDate: existing?.endDate ?? '',
-    isSubscription: !!existing?.isSubscription,
+    isSubscription: existing?.isSubscription ?? subscription,
   });
   const deletion = useAction();
   const dirty = useDirty(f);

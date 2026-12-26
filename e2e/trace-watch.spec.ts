@@ -47,7 +47,7 @@ test('the diagnostic log flags what a person would see go wrong, and nothing els
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
 
   // Everyday use: tabs, a scrolled screen, You, a Settings page and Back, a sheet opened and closed.
-  for (const tab of ['Activity', 'Analytics', 'Budget', 'Home']) {
+  for (const tab of ['Activity', 'Analytics', 'Planning', 'Home']) {
     await nav.getByRole('link', { name: tab }).tap();
     await page.waitForTimeout(500);
   }
@@ -59,7 +59,7 @@ test('the diagnostic log flags what a person would see go wrong, and nothing els
   await page.waitForTimeout(500);
   // Tap the avatar where it is: a click that first scrolls it into view would move the page itself.
   await page.locator('#main [data-avatar]').first().dispatchEvent('click');
-  const you = page.getByRole('dialog', { name: 'You' });
+  const you = page.getByRole('dialog', { name: 'More' });
   await expect(you).toBeVisible();
   await page.waitForTimeout(600);
   await you.getByRole('link', { name: /^Settings/ }).dispatchEvent('click');
@@ -72,7 +72,7 @@ test('the diagnostic log flags what a person would see go wrong, and nothing els
   await page.waitForTimeout(800);
   await page.goBack();
   await page.waitForTimeout(800);
-  await page.getByRole('dialog', { name: 'You' }).getByRole('button', { name: 'Done' }).tap();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Done' }).tap();
   await page.waitForTimeout(600);
   await page.locator('.dock [data-add]').tap();
   await page.waitForTimeout(600);

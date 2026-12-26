@@ -5,22 +5,22 @@ import { createPortal } from 'react-dom';
 import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, UserRound } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, Menu } from 'lucide-react';
 import { markArrowBack, PreviousRoute } from '@/app/routeHistory';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAction } from '@/app/useAction';
 import { useUI, type ToastSpec } from '@/app/ui';
 import { SheetOpen } from '@/app/sheetOpen';
-import { AvatarName } from '@/app/avatarName';
+
 import { BACK_STATE } from '@/app/scrollMemory';
 import type { Tone } from './categoryTone';
 
 /* ---------- layout ---------- */
 
 const BACK_LABEL: Record<string, string> = {
-  '/': 'Home', '/transactions': 'Activity', '/analytics': 'Analytics', '/budget': 'Budget', '/more': 'You',
+  '/': 'Home', '/transactions': 'Activity', '/analytics': 'Analytics', '/budget': 'Planning', '/more': 'More',
   '/accounts': 'Accounts', '/cards': 'Credit cards', '/debt': 'Debt', '/settings': 'Settings', '/recurring': 'Bills',
-  '/planner': 'Planner', '/backup': 'Backup', '/books': 'Books check', '/deleted': 'Deleted', '/categories': 'Categories',
+  '/investments': 'Investments', '/planner': 'Planner', '/backup': 'Backup', '/books': 'Books check', '/deleted': 'Deleted', '/categories': 'Categories',
   '/about': 'About', '/notifications': 'Alerts',
 };
 const labelFor = (path: string) => BACK_LABEL[path] ?? (path.startsWith('/accounts/') ? 'Account' : 'Back');
@@ -43,7 +43,7 @@ function BackButton({ back, compact }: { back: string; compact?: boolean }) {
       void navigate(-1);
     } else void navigate(back, { replace: true, state: BACK_STATE });
   };
-  const label = previous ? (fromYou ? 'You' : labelFor(previous)) : labelFor(back);
+  const label = previous ? (fromYou ? 'More' : labelFor(previous)) : labelFor(back);
   return (
     <button type="button" onClick={goBack} className={compact ? 'detail-control' : '-ml-2 flex min-h-11 items-center gap-1 px-2 text-[17px] text-accent'} aria-label={label === 'Back' ? 'Back' : `Back to ${label}`}>
       <ChevronLeft className={compact ? 'size-6' : 'size-5'} aria-hidden />{!compact && label}
@@ -51,15 +51,13 @@ function BackButton({ back, compact }: { back: string; compact?: boolean }) {
   );
 }
 
-/** The round initial (or person) button on the main tabs. Opens the You sheet. */
+/** Shared menu button for the main tabs. */
 export function Avatar({ size = 48 }: { size?: number }) {
   const { openSheet } = useUI();
-  const ledger = useContext(AvatarName);
-  const initial = ledger.trim().charAt(0).toUpperCase();
   return (
-    <button type="button" data-avatar onClick={() => openSheet({ kind: 'you' })} aria-label="You: accounts, backup and settings"
-      className={`grid flex-none place-items-center rounded-full text-[20px] font-semibold active:scale-95 ${initial ? 'bg-[image:var(--avatar)] text-white' : 'glass text-ink'}`} style={{ width: size, height: size }}>
-      {initial || <UserRound className="size-5" aria-hidden />}
+    <button type="button" data-avatar onClick={() => openSheet({ kind: 'you' })} aria-label="More" aria-haspopup="dialog"
+      className="grid flex-none place-content-center justify-items-center text-[11px] font-semibold active:scale-95" style={{ width: size, height: size }}>
+      <Menu className="size-5" aria-hidden />More
     </button>
   );
 }

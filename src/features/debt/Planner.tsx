@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowDown, ArrowUp, Info, PartyPopper } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, EmptyState, Field, Page, SectionTitle, Segmented } from '@/components/ui';
+import { AmountInput } from '@/components/AmountInput';
 import { MoneyField } from '@/components/MoneyField';
 import { addMonths } from '@/domain/dates';
 import { currencyExponent, formatBasisPoints, parseMoneyInput, parsePercentToBasisPoints, toInputString } from '@/domain/money';
@@ -127,7 +128,7 @@ export function Planner() {
         <label htmlFor="pl-extra" className="muted text-[15px] font-semibold">Extra each month<span className="sr-only"> (on top of the minimums)</span></label>
         <div className="flex items-center gap-4">
           <button type="button" className="grid size-11 place-items-center rounded-full bg-chip text-[22px] font-semibold active:scale-95 disabled:opacity-40" aria-label="Less" disabled={extraMinor <= 0} onClick={() => setExtraMinor(Math.max(0, extraMinor - unit))}>−</button>
-          <input id="pl-extra" className="tnum w-40 bg-transparent text-center text-[40px] font-extrabold tracking-tight outline-none placeholder:text-ink2" inputMode="decimal" placeholder={fmt.money(0, currency, { whole: true })} value={extra} onChange={(e) => setExtra(e.target.value)} aria-invalid={parsed.extra === null} />
+          <AmountInput currency={currency} commit={setExtra} id="pl-extra" className="tnum w-40 bg-transparent text-center text-[40px] font-extrabold tracking-tight outline-none placeholder:text-ink2" inputMode="decimal" placeholder={fmt.money(0, currency, { whole: true })} value={extra} onChange={(e) => setExtra(e.target.value)} aria-invalid={parsed.extra === null} />
           <button type="button" className="grid size-11 place-items-center rounded-full bg-chip text-[22px] font-semibold active:scale-95" aria-label="More" onClick={() => setExtraMinor(extraMinor + unit)}>+</button>
         </div>
         {parsed.extra === null && <p role="alert" className="text-[13px] text-bad">Enter an amount like 150.</p>}
