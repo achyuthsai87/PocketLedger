@@ -48,7 +48,7 @@ export function WhatIfCard({ currency }: { currency: string }) {
             <input type="range" min={0} max={100} step={5} value={cuts[c.categoryId] ?? 0} onChange={(e) => setCuts((p) => ({ ...p, [c.categoryId]: Number(e.target.value) }))} className="mt-1 w-full" aria-label={`Spend less on ${name(c.categoryId)}, percent`} />
           </label>
         ))}
-        <MoneyField label="Change in monthly income (use − for less)" value={income} error={invalidIncome ? 'Enter an amount such as 100 or −100.' : undefined} onChange={setIncome} currency={currency} />
+        <MoneyField signed label="Change in monthly income (use − for less)" value={income} error={invalidIncome ? 'Enter an amount such as 100 or −100.' : undefined} onChange={setIncome} currency={currency} />
         <MoneyField label="A savings goal to reach (optional)" value={target} onChange={setTarget} currency={currency} />
         <Field label="Savings you already have" htmlFor="wi-start" hint="Counts toward the goal above. Only used here; nothing is recorded.">
           <select id="wi-start" className="input" value={startMode} onChange={(e) => setStartMode(e.target.value)}>

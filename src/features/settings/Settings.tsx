@@ -1,3 +1,4 @@
+import { setKeypadPreference, useKeypadPreference } from '@/components/AmountInput';
 import { useTabOrder, chooseTabOrder, tabOrders } from '@/app/tabOrder';
 import { clearSessionState } from '@/app/sessionState';
 import { forgetPushDevice } from '@/app/PushControls';
@@ -54,6 +55,7 @@ export function Settings() {
 
 function DeviceAppearance() {
   const order = useTabOrder();
+  const keypad = useKeypadPreference();
   const label: Record<string,string> = { '/transactions':'Activity', '/budget':'Planning', '/analytics':'Analytics' };
   const [accent,setAccent] = useState(document.documentElement.dataset.accent || 'violet');
   const [start,setStart] = useState(() => {
@@ -64,6 +66,10 @@ function DeviceAppearance() {
     try { localStorage.setItem(key,value); } catch { toast('This browser could not save your preference.'); }
   }
   return <div className="mt-4 space-y-3">
+    <Switch label="Calculator keypad" hint="Tap an amount to calculate it. Turn off to use your device keyboard." checked={keypad}
+      onChange={enabled => {
+        try { setKeypadPreference(enabled); } catch { toast('Could not save your keypad preference.'); }
+      }} />
     <label className="block">Accent color
       <select className="input" value={accent} onChange={e => {
         setAccent(e.target.value);

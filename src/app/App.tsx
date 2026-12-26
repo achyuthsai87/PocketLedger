@@ -3,6 +3,7 @@ import { RuleSheet } from '@/features/recurring/RuleSheet';
 import { GoalSheet } from '@/features/budget/GoalSheet';
 import { QuickActions } from '@/features/transactions/QuickActions';
 import { useTabOrder } from './tabOrder';
+import { KeypadPreference, useKeypadPreference } from '@/components/AmountInput';
 import { useDockSlide } from './useDockSlide';
 import { clearDraft, recoverDraft } from './draft';
 import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBudgetTab } from './sessionState';
@@ -199,6 +200,7 @@ function TabLink({ tab: t, onTap }: { tab: (typeof TABS)[number]; onTap: (event:
 }
 
 function Shell() {
+  const keypad = useKeypadPreference();
   usePaymentPush();
   const dockSlide = useDockSlide();
   const order = useTabOrder();
@@ -355,6 +357,7 @@ function Shell() {
   }, [needsOnboarding, scrollKey]);
   return (
     <MotionConfig reducedMotion={L.settings.reducedMotion === 'reduce' ? 'always' : 'user'}>
+      <KeypadPreference.Provider value={keypad}>
       <ThemeSync />
       <div className="app-frame flex h-full">
         {!needsOnboarding && (
@@ -418,6 +421,7 @@ function Shell() {
       <SheetHost />
       <ConfirmHost />
       <Toaster />
+      </KeypadPreference.Provider>
     </MotionConfig>
   );
 }

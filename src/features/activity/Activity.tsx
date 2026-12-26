@@ -1,3 +1,4 @@
+import { AmountInput } from '@/components/AmountInput';
 import { ActivityTools } from './ActivityTools';
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { useSessionState } from '@/app/sessionState';
@@ -174,8 +175,16 @@ export function Activity() {
           <fieldset className="min-w-0">
             <legend className="mb-2.5 text-[17px] font-bold">Amount</legend>
             <div className="grid grid-cols-2 gap-3">
-              <label className="flex min-w-0 flex-col"><span className="label">Minimum amount</span><input className="input" inputMode="decimal" placeholder="Any" value={min} onChange={(e) => setMin(e.target.value)} /></label>
-              <label className="flex min-w-0 flex-col"><span className="label">Maximum amount</span><input className="input" inputMode="decimal" placeholder="Any" value={max} onChange={(e) => setMax(e.target.value)} /></label>
+              <div className="flex min-w-0 flex-col">
+                <label htmlFor="filter-min" className="label">Minimum amount</label>
+                <AmountInput id="filter-min" className="input" inputMode="decimal" currency={currency || L.base} commit={setMin}
+                  placeholder="Any" value={min} onChange={(e) => setMin(e.target.value)} />
+              </div>
+              <div className="flex min-w-0 flex-col">
+                <label htmlFor="filter-max" className="label">Maximum amount</label>
+                <AmountInput id="filter-max" className="input" inputMode="decimal" currency={currency || L.base} commit={setMax}
+                  placeholder="Any" value={max} onChange={(e) => setMax(e.target.value)} />
+              </div>
             </div>
           </fieldset>
         </div>
