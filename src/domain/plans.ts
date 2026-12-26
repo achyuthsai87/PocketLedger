@@ -43,7 +43,7 @@ export function checkPlanIntegrity(p: PlanData, ledger: { accounts: readonly Acc
     const latest = b.amounts.at(-1);
     if (!latest) continue;
     const errors = validateBudget(
-      { categoryId: b.categoryId ?? null, currencyCode: b.currencyCode, period: b.period, amountMinor: latest.amountMinor, startDate: b.startDate ?? null, endDate: b.endDate ?? null, notes: b.notes ?? null },
+      { rules: b.rules, categoryId: b.categoryId ?? null, currencyCode: b.currencyCode, period: b.period, amountMinor: latest.amountMinor, startDate: b.startDate ?? null, endDate: b.endDate ?? null, notes: b.notes ?? null },
       { categories: ledger.categories, budgets: p.budgets }, b.id,
     );
     for (const m of Object.values(errors)) say(`budget ${b.id}: ${m}`);

@@ -88,7 +88,7 @@ export function Analytics() {
           <FlowHero key={base + period.start + period.end} report={report} title={period.kind === 'month' ? 'Monthly report' : 'This period'} />
           {!!(s.interest || s.fees) && <p className="card text-sm">{[s.interest && m(s.interest) + ' interest', s.fees && m(s.fees) + ' fees'].filter(Boolean).join(' and ')} before refunds. <Link to="/debt" className="tap-44 font-semibold text-accent">Review debts</Link></p>}
           {budget && (
-            <Story eyebrow={budget.budget.categoryId ? `${L.categoriesById.get(budget.budget.categoryId)?.name ?? 'Category'} budget` : 'Overall budget'} aside={<Link to="/budget" className="text-sm font-semibold text-accent">Review budget</Link>}
+            <Story eyebrow={budget.budget.rules?.name || (budget.budget.categoryId ? `${L.categoriesById.get(budget.budget.categoryId)?.name ?? 'Category'} budget` : 'Overall budget')} aside={<Link to="/budget" className="text-sm font-semibold text-accent">Review budget</Link>}
               title={<>{m(Math.abs(budget.remainingMinor))} {budget.remainingMinor < 0 ? 'over the limit' : 'left'} through {fmt.date(period.end)}.</>}>
               <p className="muted mt-1 text-[15px]">You’ve spent {m(budget.spentMinor)} of {m(budget.amountMinor)}.</p>
             </Story>

@@ -155,6 +155,12 @@ export interface Fmt {
 }
 
 /** Locale-aware formatting bound to the user's settings. */
+export function MaskAmounts({ children }: { children: ReactNode }) {
+  const ledger = useLedger();
+  const value = useMemo(() => ({ ...ledger, fmt: { ...ledger.fmt, money: () => '••••' } }), [ledger]);
+  return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
+}
+
 export function useFmt(): Fmt {
   return useLedger().fmt;
 }

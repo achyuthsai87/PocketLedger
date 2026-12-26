@@ -129,6 +129,9 @@ export type Direction = 'in' | 'out';
 type EntryStatus = 'posted' | 'pending' | 'void';
 
 export interface JournalEntry {
+  receipt?: string;
+  excludeBudget?: boolean;
+  assignedBudget?: string;
   tags?: string[];
   id: string;
   kind: EntryKind;
@@ -266,7 +269,17 @@ interface BudgetAmount {
   amountMinor: number;
 }
 
+export interface BudgetRules {
+  name: string;
+  accounts: string[];
+  categories: string[];
+  exclude: boolean;
+  manual: boolean;
+  repeat?: boolean;
+}
+
 export interface Budget {
+  rules?: BudgetRules;
   isSample?: boolean;
   id: string;
   /** An expense category, or null for all spending. */

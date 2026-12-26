@@ -42,6 +42,9 @@ export interface EntryForm {
   date: string;
   merchant: string;
   payer: string;
+  receipt?: string;
+  excludeBudget?: boolean;
+  assignedBudget?: string;
   tags: string;
   notes: string;
   pending: boolean;
@@ -95,7 +98,7 @@ export function formFromRecords(state: LedgerState, today: string, editId?: stri
       amount: toInputString(d.amountMinor, src), toAmount: d.toAmountMinor ? toInputString(d.toAmountMinor, t.destination.currencyCode) : '',
       fee: d.feeMinor ? toInputString(d.feeMinor, src) : '', interest: d.interestMinor ? toInputString(d.interestMinor, src) : '',
       extraPrincipal: d.extraPrincipalMinor ? toInputString(d.extraPrincipalMinor, src) : '',
-      date: d.date, tags: d.tags?.join(', ') ?? '', notes: d.notes ?? '', pending: d.status === 'pending', statementId: d.statementId ?? '',
+      date: d.date, receipt: d.receipt, excludeBudget: d.excludeBudget, assignedBudget: d.assignedBudget, tags: d.tags?.join(', ') ?? '', notes: d.notes ?? '', pending: d.status === 'pending', statementId: d.statementId ?? '',
     };
   }
   const d = entryDraftFromEntry(entry, lines);
@@ -112,7 +115,7 @@ export function formFromRecords(state: LedgerState, today: string, editId?: stri
     date: d.date,
     merchant: d.type === 'income' ? '' : shownName(entry).slice(0, 80),
     payer: d.type === 'income' ? shownName(entry).slice(0, 80) : '',
-    tags: d.tags?.join(', ') ?? '', notes: d.notes ?? '',
+    receipt: d.receipt, excludeBudget: d.excludeBudget, assignedBudget: d.assignedBudget, tags: d.tags?.join(', ') ?? '', notes: d.notes ?? '',
     pending: d.status === 'pending',
     refundOfId: d.refundOfId ?? '',
     direction: d.direction ?? 'out',

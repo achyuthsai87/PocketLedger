@@ -43,6 +43,7 @@ export async function saveBudget(db: PocketLedgerDB, input: BudgetInput, opts: {
     const b: Budget = {
       id: existing?.id ?? newId(),
       ...(existing?.isSample === true ? { isSample: true } : {}),
+      ...(fixed.rules ? {rules: fixed.rules} : {}),
       categoryId: fixed.categoryId,
       currencyCode: fixed.currencyCode,
       period: fixed.period,

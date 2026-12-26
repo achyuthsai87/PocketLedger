@@ -1,6 +1,6 @@
 import { comparisonWindow, throughToday } from './analytics';
 import { lastMonths, periodContaining, type ISODate, type Period, type PeriodPrefs } from './dates';
-import { budgetProgress, spendingByCategory } from './budgets';
+import { budgetProgress, spendingLookup } from './budgets';
 import { categoryTotals, periodSummary, type PeriodSummary } from './reports';
 import type { Budget, LedgerState } from './types';
 
@@ -27,10 +27,10 @@ export function monthlyBudgetSummary(
   state: Pick<LedgerState, 'accounts' | 'entries' | 'postings' | 'categories'>,
   budgets: readonly Budget[], period: Period, currency: string,
 ) {
-  const amounts = spendingByCategory(state, period, currency);
+  const amounts = spendingLookup(state)(period, currency);
   const rows = budgets.flatMap(b => {
     if (b.currencyCode !== currency || b.period !== 'monthly') return [];
-    const progress = budgetProgress(b, state, period, amounts);
+    const progress = budgetProgress(b, state, period, b.rules ? undefined : amounts);
     return progress ? [progress] : [];
   });
   const over = rows.filter(p => p.status === 'over').length;

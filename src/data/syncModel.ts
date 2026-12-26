@@ -158,7 +158,7 @@ export function localRecords(data: BackupData): Map<string, LocalRecord> {
   }
   for (const b of data.budgets) {
     const latest = b.amounts[b.amounts.length - 1]?.amountMinor ?? 0;
-    add(TABS.budgets, b.id, b, [b.categoryId ? categories.get(b.categoryId)?.name ?? '?' : 'All spending', b.period === 'monthly' ? 'Monthly' : `${b.startDate ?? ''} to ${b.endDate ?? ''}`, num(latest, b.currencyCode), b.currencyCode]);
+    add(TABS.budgets, b.id, b, [b.rules?.name || (b.categoryId ? categories.get(b.categoryId)?.name ?? '?' : 'All spending'), b.period === 'monthly' ? 'Monthly' : `${b.startDate ?? ''} to ${b.endDate ?? ''}`, num(latest, b.currencyCode), b.currencyCode]);
   }
   for (const g of data.goals) add(TABS.goals, g.id, g, [g.name, num(g.targetMinor, g.currencyCode), g.currencyCode, g.targetDate ?? '', g.accountId ? accounts.get(g.accountId)?.name ?? '' : '', g.isArchived ? 'Yes' : '']);
   for (const c of data.goalContributions) {

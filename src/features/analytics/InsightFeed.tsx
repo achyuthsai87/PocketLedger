@@ -68,7 +68,7 @@ export function useInsightItems(currency: string) {
     items.push({
       key: 'budget', tag: over ? 'Over budget' : 'Budget near its limit', tone: over ? 'bad' : 'warn',
       impactMinor: Math.abs(urgent.remainingMinor),
-      title: over ? `${name(urgent.budget.categoryId ?? undefined)} is ${m(-urgent.remainingMinor)} over its budget.` : `${name(urgent.budget.categoryId ?? undefined)} has ${m(urgent.remainingMinor)} left this month.`,
+      title: over ? `${urgent.budget.rules?.name || name(urgent.budget.categoryId ?? undefined)} is ${m(-urgent.remainingMinor)} over its budget.` : `${urgent.budget.rules?.name || name(urgent.budget.categoryId ?? undefined)} has ${m(urgent.remainingMinor)} left this month.`,
       evidence: (
         <>
           <div className="h-2.5 overflow-hidden rounded-full bg-chip" aria-hidden><div className={`h-full rounded-full ${over ? 'bg-bad' : 'bg-warn'}`} style={{ width: `${share * 100}%` }} /></div>

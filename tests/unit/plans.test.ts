@@ -223,3 +223,21 @@ describe('goal contribution links to transfers', () => {
   });
 });
 
+
+it('filters flexible budgets without changing spending reports', () => {
+  const { b, chk, card } = ledger();
+  const purchase = {type:'expense' as const, accountId:chk.id, date:'2026-12-03', amountMinor:500, categoryId:'sys-dining'};
+  b.entry({...purchase,assignedBudget:'b1'});
+  b.entry({...purchase,categoryId:'sys-household'});
+  b.entry({...purchase,accountId:card.id});
+  b.entry({...purchase,excludeBudget:true});
+  const rules = {name:'Trip',accounts:[chk.id],categories:['sys-dining','sys-household'],manual:false,exclude:false};
+  const limit = {...budget({categoryId:null}),rules};
+  expect(budgetProgress(limit,b.state,DEC)?.spentMinor).toBe(1000);
+  expect(budgetProgress({...limit,rules:{...rules,manual:true}},b.state,DEC)?.spentMinor).toBe(500);
+  expect(budgetProgress({...limit,rules:{...rules,exclude:true}},b.state,DEC)?.spentMinor).toBe(0);
+  expect(budgetProgress(budget({categoryId:null}),b.state,DEC)?.spentMinor).toBe(1500);
+  expect(periodSummary(b.state,DEC,'USD').spending).toBe(2000);
+  const weekly = {...limit,period:'custom' as const,startDate:'2026-12-01',endDate:'2026-12-07',rules:{...rules,repeat:true}};
+  expect(budgetPeriod(weekly,'2026-12-16',PREFS)).toMatchObject({start:'2026-12-15',end:'2026-12-21'});
+});

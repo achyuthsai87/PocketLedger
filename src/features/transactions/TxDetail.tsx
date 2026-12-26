@@ -1,3 +1,4 @@
+import { TemplateButton } from '../home/Dashboard';
 import { useDeleteEntry } from './useDeleteEntry';
 import { Check, CheckCircle2, Copy, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -143,6 +144,9 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <StatusBadge tone={entry.status === 'pending' ? 'warn' : 'good'}>{entry.status === 'pending' ? 'Pending' : 'Posted'}</StatusBadge>
         </div>
       )}
+      {quick.copy && <TemplateButton id={entry.id} />}
+      {entry.receipt && <details className="card mb-3 p-4"><summary>View receipt</summary><img className="mt-2 w-full" src={entry.receipt} alt="Receipt" /></details>}
+      {entry.excludeBudget && <p>Excluded from budgets</p>}
       <dl className="divide-y divide-line rounded-[20px] bg-card">
         {rows.map(([k, v]) => (
           <div key={k + v} className="flex justify-between gap-4 px-4 py-3 text-[15px]">

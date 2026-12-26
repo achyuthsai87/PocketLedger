@@ -18,6 +18,8 @@ export function BudgetSheet({ id, onClose }: { id?: string; onClose: () => void 
   const cur0 = existing?.currencyCode ?? L.base;
   const now0 = existing ? budgetAmountFor(existing, budgetPeriod(existing, L.today, L.prefs)) : null;
   const [f, setF] = useState({
+    advanced: !!existing?.rules,
+    rules: existing?.rules ?? { name: '', categories: [] as string[], accounts: [] as string[], exclude: false, manual: false, repeat: false },
     categoryId: existing ? existing.categoryId ?? '' : '',
     currency: cur0,
     period: (existing?.period ?? 'monthly') as 'monthly' | 'custom',
@@ -42,7 +44,8 @@ export function BudgetSheet({ id, onClose }: { id?: string; onClose: () => void 
       const r = parseMoneyInput(f.amount, f.currency, L.settings.locale);
       if (!r.ok) throw new ValidationError({ amountMinor: parseMoneyMessage(r.error, f.currency) });
       await saveBudget(getDb(), {
-        categoryId: f.categoryId || null, currencyCode: f.currency, period: f.period, amountMinor: r.minor,
+        rules: f.advanced ? f.rules : undefined,
+        categoryId: f.advanced ? null : f.categoryId || null, currencyCode: f.currency, period: f.period, amountMinor: r.minor,
         startDate: f.period === 'custom' ? f.startDate : null, endDate: f.period === 'custom' ? f.endDate || null : null, notes: f.notes,
       }, { id, today: L.today, prefs: L.prefs });
       toast(existing ? 'Budget updated' : 'Budget added');
@@ -72,18 +75,35 @@ export function BudgetSheet({ id, onClose }: { id?: string; onClose: () => void 
         <button type="button" className="btn btn-primary flex-1" onClick={save} disabled={busy || deletion.busy}>Save</button>
       </div>}>
       <div className="space-y-4">
-        <Field label="Applies to" htmlFor="b-cat" error={errors.categoryId} hint={existing ? 'The category can’t change. Make a new budget instead.' : undefined}>
+        {!existing && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={f.advanced} onChange={() => setF({...f, advanced: !f.advanced})}/> Flexible budget</label>}
+        {f.advanced ? <div className="space-y-3">
+          <Field label="Budget name" htmlFor="budget-name" error={errors.categoryId}>
+            <input id="budget-name" className="input" maxLength={60} value={f.rules.name} onChange={e => setF({...f, rules: {...f.rules, name:e.target.value}})} />
+          </Field>
+          <p className="muted text-sm">Tracked separately from monthly totals and Safe to spend. Changing filters also recalculates past periods.</p>
+          {(['manual','exclude','repeat'] as const).map(k => k === 'repeat' && f.period !== 'custom' ? null :
+            <label key={k} className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={!!f.rules[k]} onChange={() => setF({...f, rules:{...f.rules,[k]:!f.rules[k]}})} />
+            {{manual:'Only purchases assigned in More details',exclude:'Exclude selected categories',repeat:'Repeat this date range every cycle'}[k]}</label>)}
+          {(['accounts','categories'] as const).map(k => <details key={k}>
+            <summary className="min-h-11 capitalize">{k} · {f.rules[k].length || 'All'}</summary>
+            {(k === 'accounts' ? L.state.accounts.filter(a => a.currencyCode === f.currency) : cats).map(x =>
+              <label key={x.id} className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={f.rules[k].includes(x.id)} onChange={() => {
+                const ids = f.rules[k];
+                setF({...f, rules:{...f.rules,[k]:ids.includes(x.id) ? ids.filter(id => id !== x.id) : [...ids,x.id]}});
+              }}/>{x.name}</label>)}
+          </details>)}
+        </div> : <Field label="Applies to" htmlFor="b-cat" error={errors.categoryId} hint={existing ? 'The category can’t change. Make a new budget instead.' : undefined}>
           <select id="b-cat" className="input" value={f.categoryId} disabled={!!existing} onChange={(e) => set('categoryId', e.target.value)}>
             <option value="">All spending</option>
             {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-        </Field>
+        </Field>}
         <MoneyField label={f.period === 'monthly' ? 'Monthly limit' : 'Limit'} value={f.amount} onChange={(v) => set('amount', v)} currency={f.currency} error={errors.amountMinor}
           hint={existing && f.period === 'monthly' ? 'A new amount applies from this month on. Earlier months keep theirs.' : undefined} autoFocus />
         {!existing && (
           <>
             {(!L.settings.tracking || L.settings.tracking.mode === 'together') && (<Field label="Currency" htmlFor="b-cur" error={errors.currencyCode}>
-              <select id="b-cur" className="input" value={f.currency} onChange={(e) => set('currency', e.target.value)}>
+              <select id="b-cur" className="input" value={f.currency} onChange={(e) => setF({...f, currency:e.target.value, rules:{...f.rules,accounts:[]}})}>
                 {(L.settings.tracking?.currencies ?? SUPPORTED_CURRENCIES).map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </Field>)}

@@ -41,7 +41,7 @@ export function budgetOverview(budgets: readonly Budget[], { state, recurring }:
   const needs = rows.filter(p => p.atRisk || p.reason === 'over' || p.reason === 'near');
   const fine = rows.filter(p => p.reason === 'ok');
   const monthly = rows.filter(p => p.budget.period === 'monthly');
-  const monthRows = monthly.filter(p => p.budget.currencyCode === currency);
+  const monthRows = monthly.filter(p => !p.budget.rules && p.budget.currencyCode === currency);
   const risky = monthRows.filter(p => p.atRisk);
   const due = new Map(monthRows.map(p => [p.budget.id, p.bills]));
   const totals = budgetTotals(monthRows, currency, today, due);

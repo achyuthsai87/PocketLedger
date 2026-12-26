@@ -1,10 +1,13 @@
+import { AccountBalances } from './AccountBalances';
+import { Dashboard } from './Dashboard';
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { DateTile } from '@/components/DateTile';
 import { useAction } from '@/app/useAction';
 import { CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
 import { Link } from 'react-router';
 import { useMemo } from 'react';
-import { useFmt, useLedger } from '@/app/ledger';
+import { useSessionState } from '@/app/sessionState';
+import { MaskAmounts, useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Avatar, Card, EmptyState, SectionTitle } from '@/components/ui';
 import { fitSize, HeroAmount } from '@/components/HeroAmount';
@@ -70,6 +73,12 @@ function CommitmentRow({ c, asOf, currency }: { c: Commitment; asOf: string; cur
 }
 
 export function Home() {
+  const [hidden,setHidden] = useSessionState<boolean>('home.mask',false);
+  const content = <HomeContent hidden={hidden} toggle={() => setHidden(!hidden)} />;
+  return hidden ? <MaskAmounts>{content}</MaskAmounts> : content;
+}
+
+function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
   const L = useLedger();
   const fmt = useFmt();
   const { openSheet } = useUI();
@@ -86,6 +95,7 @@ export function Home() {
         <p className="muted text-[15px]">{fmt.date(L.today, (L.settings.tracking?.currencies.length ?? 0) > 1 ? 'weekday' : 'dayLong')}</p>
         <h1 className="page-title">{name ? `Hi, ${name}` : 'Home'}</h1>
       </div>
+      <button type="button" className="size-11 text-sm font-semibold text-accent" aria-label={hidden ? 'Show Home amounts' : 'Hide Home amounts'} onClick={toggle}>{hidden ? 'Show' : 'Hide'}</button>
       <CurrencySwitch />
       <NotificationBell />
       <Avatar />
@@ -115,9 +125,12 @@ export function Home() {
     <div className="page-enter mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
       {header}
       <div className="flex flex-col gap-[var(--section-gap)]">
+        <AccountBalances />
         <SyncNotice />
         <SampleBanner />
-        <SafeToSpendCard r={r} />
+        <Dashboard items={items} days={byDay.current} cards={{
+          'Safe to spend': <SafeToSpendCard r={r} />,
+          'Cash and spending': <>
         <div className="-mt-2 grid grid-cols-2 gap-3">
           <Link to="/accounts" className="card flex flex-col p-[18px] active:opacity-80" aria-label={`Available cash ${fmt.money(cashMinor, base)}. Open accounts.`}>
             <span className="truncate text-[15px] font-semibold">Available cash</span>
@@ -145,6 +158,8 @@ export function Home() {
           <p key={t.currency} className="muted -mt-3 px-1 text-[13px]">Also in {t.currency}: cash {fmt.money(t.cash, t.currency)} · net worth {fmt.money(t.netWorth, t.currency)} (not converted)</p>
         ))}
 
+          </>,
+          Payday: <>
         {L.settings.payday === undefined && r.status !== 'none' && (
           <Link to="/settings?section=payday" className="-mt-2 flex min-h-11 items-center gap-3 px-1 text-sm active:opacity-70">
             <CalendarHeart className="size-5 text-accent" aria-hidden />
@@ -152,8 +167,10 @@ export function Home() {
             <ChevronRight className="size-4 flex-none text-ink2" aria-hidden />
           </Link>
         )}
-        <CheckTheseCard />
-        <PrioritiesCard />
+          </>,
+          'Check these': <CheckTheseCard />,
+          Priorities: <PrioritiesCard />,
+          'Upcoming bills': <>
 
         {coming.length > 0 && (
           <>
@@ -165,9 +182,13 @@ export function Home() {
           </>
         )}
 
-        <SectionTitle title="Recent" aside={<Link to="/transactions" className="tap-44 font-semibold text-accent">See all</Link>} />
+          </>,
+          Recent: <>
+        <SectionTitle title="Recent"  aside={<Link to="/transactions" className="tap-44 font-semibold text-accent">See all</Link>} />
         {items.length ? <TxList items={items} limit={3} dated={false} />
           : <Card><EmptyState icon={<Inbox className="size-6" aria-hidden />} title="Nothing recorded yet">Tap + to add your first income, expense or transfer.</EmptyState></Card>}
+          </>
+        }} />
       </div>
     </div>
   );
