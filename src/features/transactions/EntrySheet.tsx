@@ -1,3 +1,4 @@
+import { TagPicker } from './TagPicker';
 import { parseTags, uniqueTags } from '@/domain/tags';
 import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
@@ -426,21 +427,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {errors.statementId && <p className="text-bad text-sm" role="alert">{errors.statementId}</p>}
           {dateRow}
         </div>}
-        <Field label="Tags (optional)" htmlFor="tags" error={errors.tags}>
-          <input id="tags" className="input" placeholder="Travel, Work" autoComplete="off"
-            value={f.tags ?? ''} onChange={e => set('tags', e.target.value)} aria-describedby="tags-help" />
-        </Field>
-        <p id="tags-help" className="muted text-sm">Separate tags with commas.</p>
-        {(tags.length > 0 || suggestions.length > 0) && <div className="flex flex-wrap gap-2">
-          {uniqueTags([...tags, ...suggestions]).slice(0, Math.max(10, tags.length)).map(tag => {
-            const selected = tags.includes(tag);
-            return <button key={tag} type="button" aria-pressed={selected}
-              className="chip max-w-full"
-              onClick={() => set('tags', (selected ? tags.filter(t => t !== tag) : [...tags, tag]).join(', '))}>
-              <span className="truncate">{selected ? '✓' : '+'} {tag}</span>
-            </button>;
-          })}
-        </div>}
+        <TagPicker selected={tags} suggestions={suggestions} error={errors.tags}
+          onChange={values => set('tags', values.join(', '))} />
         <button type="button" aria-expanded={details} className="muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={() => setDetails(!details)}>
           <SlidersHorizontal className="size-4" aria-hidden />{details ? 'Hide details' : 'More details'}{extra && ' · ' + extra}
         </button>

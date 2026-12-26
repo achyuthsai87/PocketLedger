@@ -146,3 +146,10 @@
 .entry-add svg { width: 20px; height: 20px; }
 .entry-add:active { opacity: .7; }
 .entry-add[aria-expanded=true] { background: var(--selection); }
+
+.tag-pill {
+  display: flex; align-items: center; gap: 7px; min-height: 36px;
+  border-radius: 999px; padding: 4px 12px 4px 8px;
+  background: var(--selected); color: var(--ink); font-size: 14px; font-weight: 500;
+}
+[aria-pressed=true] > .tag-pill { background: var(--btn); color: var(--btn-ink); }

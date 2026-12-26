@@ -236,9 +236,27 @@ it('saves multiple tags once and removes a selected chip without touching the no
   await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
   await user.click(screen.getByRole('button', { name: 'Groceries' }));
   expect(screen.getByRole('button', { name: /More details/ })).toHaveAttribute('aria-expanded', 'false');
-  await user.type(screen.getByLabelText('Tags (optional)'), 'Trip, Work, trip, Personal');
+  const input = screen.getByLabelText('Add tags');
+  await user.type(input, 'Trip{Enter}Work{Enter}trip{Enter}Personal');
+  expect(close).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Create' }));
+  expect(input).toHaveValue('');
   await user.click(screen.getByRole('button', { name: /Personal/, pressed: true }));
   await user.click(screen.getByRole('button', { name: /^Save expense/ }));
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect((await recorded())[0]).toMatchObject({ tags: ['Trip', 'Work'], notes: null });
+});
+
+it('finds existing emoji tags and toggles them without creating a tag from the search', async () => {
+  await repo.addEntry(getDb(), { type: 'expense', accountId: checking, categoryId: 'sys-groceries',
+    date: '2026-01-02', amountMinor: 100, tags: ['vacation🌴', 'in-hand_cash'] });
+  const user = userEvent.setup();
+  renderSheet();
+  const input = await screen.findByLabelText('Add tags');
+  await user.type(input, 'VAC');
+  expect(screen.queryByRole('button', { name: 'in-hand_cash' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'vacation🌴', pressed: false }));
+  expect(input).toHaveValue('');
+  await user.click(screen.getByRole('button', { name: 'vacation🌴', pressed: true }));
+  expect(screen.getByRole('button', { name: 'vacation🌴', pressed: false })).toBeVisible();
 });

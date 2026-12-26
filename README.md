@@ -71,7 +71,7 @@ Change these choices in Settings → Money. Hiding a currency also hides its rem
 
 ## Activity shortcuts
 
-Open **Tags (optional)** when adding or editing a transaction. Separate tags with commas, or tap a suggested tag. Tap a selected tag to remove it. Use up to 12 tags of 40 characters each. Tags apply to the entire transaction, including split purchases.
+Use **# Add tags** when adding or editing a transaction. Tap an existing tag or type a new name and tap Create or press Enter. Tap a selected tag to remove it. Use up to 12 tags of 40 characters each. Tags apply to the entire transaction, including split purchases.
 
 Search for `#Travel` in Activity, or use **Filters → Tag** for an exact match. Combine a tag with a date range to see totals for that period. Tags are included in backups and the journal CSV.
 
