@@ -27,12 +27,12 @@ export function usePeriod(screen: 'home' | 'analytics' | `account.${string}`) {
   return { period, setPeriod };
 }
 
-export function PeriodPicker({ period, onChange }: { period: Period; onChange: (p: Period) => void }) {
+export function PeriodPicker({ period, onChange, lifetime, onLifetime }: { lifetime?: boolean; onLifetime?: () => void; period: Period; onChange: (p: Period) => void }) {
   const { today, prefs } = useLedger();
   const fmt = useFmt();
   const swipe=useRef<{x:number;y:number}|null>(null);
   const [open, setOpen] = useState(false);
-  const label =
+  const label = lifetime ? 'All Time' :
     period.kind === 'day' ? fmt.date(period.start, 'weekday')
       : period.kind === 'month' && prefs.monthStartDay === 1 ? fmt.date(period.start, 'month')
         : period.kind === 'year' ? period.start.slice(0, 4)
@@ -44,22 +44,23 @@ export function PeriodPicker({ period, onChange }: { period: Period; onChange: (
         onTouchEnd={e=>{
           const t=e.changedTouches[0], start=swipe.current;
           swipe.current=null;
-          if(!t||!start||period.kind==='custom')return;
+          if(lifetime||!t||!start||period.kind==='custom')return;
           const dx=t.clientX-start.x;
           if(Math.abs(dx)>60 && Math.abs(dx)>2*Math.abs(t.clientY-start.y)) onChange(shiftPeriod(period,dx>0?-1:1,prefs));
         }}>
-        {period.kind !== 'custom' && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Previous period" onClick={() => onChange(shiftPeriod(period, -1, prefs))}><ChevronLeft className="size-5" aria-hidden /></button>}
+        {!lifetime && period.kind !== 'custom' && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Previous period" onClick={() => onChange(shiftPeriod(period, -1, prefs))}><ChevronLeft className="size-5" aria-hidden /></button>}
         <button type="button" className="flex min-h-11 flex-1 items-center justify-center gap-1 text-[17px] font-semibold"
           aria-label={`Change period, ${label}`} aria-expanded={open} onClick={() => setOpen(!open)}>
           {label}<ChevronDown aria-hidden className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
-        {period.kind !== 'custom' && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Next period" onClick={() => onChange(shiftPeriod(period, 1, prefs))}><ChevronRight className="size-5" aria-hidden /></button>}
+        {!lifetime && period.kind !== 'custom' && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Next period" onClick={() => onChange(shiftPeriod(period, 1, prefs))}><ChevronRight className="size-5" aria-hidden /></button>}
       </div>
       {open && <>
+        {onLifetime && <button type="button" aria-pressed={lifetime} className="btn" onClick={() => { onLifetime(); setOpen(false); }}>All Time</button>}
         <div className="grid grid-cols-5 gap-1 rounded-full bg-chip p-1" role="radiogroup" aria-label="Period length">
           {KINDS.map((k) => (
-            <button key={k.value} type="button" role="radio" aria-checked={period.kind === k.value}
-              className={`min-h-9 rounded-full px-1 text-[13px] font-semibold transition-colors ${period.kind === k.value ? 'bg-btn text-btn-ink' : 'text-ink2'}`}
+            <button key={k.value} type="button" role="radio" aria-checked={!lifetime && period.kind === k.value}
+              className={`min-h-9 rounded-full px-1 text-[13px] font-semibold transition-colors ${!lifetime && period.kind === k.value ? 'bg-btn text-btn-ink' : 'text-ink2'}`}
               onClick={() => {
                 setOpen(k.value === 'custom');
                 onChange(k.value === 'custom' ? customPeriod(period.start, period.end) : periodContaining(k.value, today, prefs));
@@ -68,13 +69,13 @@ export function PeriodPicker({ period, onChange }: { period: Period; onChange: (
             </button>
           ))}
         </div>
-        {period.kind === 'custom' && (
+        {!lifetime && period.kind === 'custom' && (
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col"><span className="label">From</span><input type="date" className="input" value={period.start} onChange={(e) => e.target.value && onChange(customPeriod(e.target.value, period.end))} /></label>
             <label className="flex flex-col"><span className="label">To</span><input type="date" className="input" value={period.end} onChange={(e) => e.target.value && onChange(customPeriod(period.start, e.target.value))} /></label>
           </div>
         )}
-        {period.kind !== 'custom' && (period.start > today || period.end < today) && (
+        {!lifetime && period.kind !== 'custom' && (period.start > today || period.end < today) && (
           <button type="button" className="min-h-11 text-sm font-semibold text-accent"
             onClick={() => {
               if (period.kind !== 'custom') onChange(periodContaining(period.kind, today, prefs));

@@ -5,7 +5,7 @@ import { Archive, ArchiveRestore, LineChart, Pencil, Plus, Receipt, Scale, Trash
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Card, EmptyState, Page, Stat, StatusBadge } from '@/components/ui';
-import { HeroAmount } from '@/components/HeroAmount';
+
 import { HeroStat } from '@/components/HeroStat';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
@@ -78,14 +78,18 @@ export function AccountDetail() {
 
   return (
     <Page title={acc.name} back="/accounts" action={<button type="button" className="btn btn-ghost px-3" onClick={() => openSheet({ kind: 'account', id: acc.id })} aria-label="Edit account"><Pencil className="size-5" aria-hidden /></button>}>
-      <section className="hero" aria-labelledby="account-hero">
+      <Card className="text-center">
+        <h2 className="text-base font-semibold">Account Total</h2>
+        <p className="tnum my-1 break-words text-2xl font-bold">{heroAmount} <span className="text-lg">{cur}</span></p>
+        <p className="muted text-sm">{meta.liability && (owed >= 0 ? 'Owed now · ' : 'In credit · ')}{items.length} {items.length === 1 ? 'transaction' : 'transactions'}{acc.isArchived && ' · Archived'}</p>
+      </Card>
+      <AccountActivity key={acc.id} id={acc.id} currency={cur} items={items} />
+      <section className="hero">
         <div className="relative z-[1]">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <p id="account-hero" className="text-[13px] font-semibold text-hero-muted">{meta.liability ? (owed >= 0 ? 'Owed now' : 'In credit') : 'Balance'}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">{accountTypeLabel(acc)}{acc.institutionLabel ? ` · ${acc.institutionLabel}` : ''}{d.last4 ? ` · •••• ${d.last4}` : ''}</p>
             {snap && level && <span className={`hero-chip ${level === 'very_high' ? 'bad' : level === 'high' ? 'warn' : 'good'}`}>{UTILIZATION_LABEL[level]}</span>}
           </div>
-          <HeroAmount text={heroAmount} currency={cur} className="mt-1" />
-          <p className="mt-2 text-[15px] text-hero-muted">{accountTypeLabel(acc)}{acc.institutionLabel ? ` · ${acc.institutionLabel}` : ''}{d.last4 ? ` · •••• ${d.last4}` : ''}{acc.isArchived ? ' · Archived' : ''}</p>
           {snap && (
             <>
               <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[var(--hero-track)]" role="progressbar" aria-label="Card utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={snap.utilization === null ? undefined : Math.round(Math.min(snap.utilization, 1) * 100)}>
@@ -120,7 +124,7 @@ export function AccountDetail() {
         <button type="button" className="btn" onClick={() => openSheet({ kind: 'adjust', accountId: acc.id })}><Scale className="size-4" aria-hidden />Reconcile</button>
       </div>
 
-      <AccountActivity key={acc.id} id={acc.id} currency={cur} items={items} />
+
 
       {meta.liability && (
         <Card title="Debt details">

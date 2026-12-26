@@ -9,7 +9,13 @@ test('Home remembers horizontal account scrolling across navigation and reload',
   await row.evaluate(el => { el.scrollLeft = el.scrollWidth; });
   const end = await offset();
   expect(end).toBeGreaterThan(0);
-  await row.getByRole('link').last().click();
+  // Locator.click can scroll the card into alignment before pointerdown.
+  // Tap its visible center without changing the horizontal offset under test.
+  const card = row.getByRole('link').last();
+  await expect(card).toBeInViewport({ ratio: 0.95 });
+  const box = await card.boundingBox();
+  if (!box) throw new Error('Account card is missing');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(row).toBeHidden();
   await page.goBack();
   await expect.poll(offset).toBe(end);
