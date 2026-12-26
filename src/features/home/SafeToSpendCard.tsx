@@ -98,25 +98,31 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
               : <span className="hero-chip good">On track</span>}
         </div>
         <HeroAmount text={amount} currency={r.currency} className="mt-3 text-ink" />
-        <p className="mt-3 text-[17px] text-ink">
+        <p className="mt-1 text-[16px] text-ink">
           {short
             ? <>Planned payments before {until} are more than your checking and cash.</>
             : cushion
               ? <>Payments before {until} need {m(r.shortfallMinor)} of your {m(r.cushionMinor)} cushion.</>
               : <DailyAmount kind="cash" result={r} until={until} />}
         </p>
-        <Runway r={r} end={r.payday ? `Payday ${endShort}` : r.pastMonthEnd ? endShort : `Month end ${endShort}`} payday={!!r.payday} />
-        {line && (
+        {r.payday && !open && <span className="muted text-xs">Payday {endShort}</span>}
+        {r.spendableMinor > 0 && <div className="mt-3 h-2 overflow-hidden rounded-full bg-chip" role="meter" aria-label="Share of available cash safe to spend" aria-valuemin={0} aria-valuemax={r.spendableMinor} aria-valuenow={Math.max(0,r.restOfMonthMinor)}>
+          <div className="h-full rounded-full bg-accent" style={{width:Math.min(100,Math.max(0,100*r.restOfMonthMinor/r.spendableMinor))+'%'}} />
+        </div>}
+        {line && (line.tone === 'bad' || r.latePayday || open) && (
           <p className="mt-3 flex items-start gap-2 text-[15px] text-ink">
             <span className={`mt-1 size-3 flex-none rounded-full border-2 ${line.tone === 'bad' ? 'border-[#ff453a] bg-[#ff453a]' : 'border-[#ff9f0a]'}`} aria-hidden />
             {line.text}
           </p>
         )}
         <button type="button" aria-expanded={open} aria-controls="sts-working" onClick={() => setOpen((v) => !v)}
-          className="mt-4 flex min-h-11 w-full items-center justify-between border-t border-line pt-3 text-left text-[17px] font-medium text-ink">
+          className="mt-1 flex min-h-11 w-full items-center justify-between text-left text-sm font-medium text-ink">
           How it’s calculated<ChevronDown className={`size-5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
         </button>
-        {open && <Working r={r} m={m} short={short} />}
+        {open && <>
+          <Runway r={r} end={r.payday ? `Payday ${endShort}` : r.pastMonthEnd ? endShort : `Month end ${endShort}`} payday={!!r.payday} />
+          <Working r={r} m={m} short={short} />
+        </>}
       </div>
     </section>
   );

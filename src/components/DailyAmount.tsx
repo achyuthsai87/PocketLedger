@@ -14,7 +14,7 @@ export function DailyAmount(props: Props) {
   const money = (n: number) => fmt.money(n, props.result.currency);
   switch (props.kind) {
     case 'cash':
-      return <>Your available cash after reserves works out to about <strong>{money(props.result.perDayMinor)} a day</strong> until {props.until}</>;
+      return <><span className="sr-only">Your available cash after reserves works out to about </span><strong>{money(props.result.perDayMinor)} a day</strong> until {props.until}</>;
     case 'budget': {
       const { perDayMinor, overall, daysLeft } = props.result;
       if (perDayMinor === null) return null;

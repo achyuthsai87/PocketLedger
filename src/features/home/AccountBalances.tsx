@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { ACCOUNT_TYPES } from '@/domain/types';
-import { accountIcon } from '../transactions/EntryPickers';
+import { fitSize } from '@/components/HeroAmount';
 
 export function AccountBalances() {
   const { state, settings, base, balances, fmt } = useLedger();
@@ -36,25 +36,18 @@ export function AccountBalances() {
   }, [positionKey]);
 
   return (
-    <section ref={row} aria-label="Account balances" className="flex min-w-0 snap-x gap-3 overflow-x-auto pb-1">
+    <section ref={row} aria-label="Account balances" className="flex min-w-0 snap-x gap-2 overflow-x-auto pb-1">
       {accounts.map(a => {
         const balance = balances.get(a.id);
         const debt = ACCOUNT_TYPES[a.accountType].liability;
-        const Icon = accountIcon(a);
+        const amount = balance == null ? "—" : fmt.money(debt ? Math.abs(balance) : balance, a.currencyCode);
         const label = debt ? (balance != null && balance > 0 ? 'In credit' : 'Owed') : 'Balance';
         return (
           <Link key={a.id} to={`/accounts/${a.id}`}
-            className="flex min-w-[45%] shrink-0 snap-start flex-col justify-between gap-2 rounded-[20px] border border-line bg-card p-3.5 active:opacity-70 sm:min-w-44">
-            <span className="flex items-center justify-between gap-2">
-              <span className="max-w-44 truncate text-[15px] font-semibold">{a.name}</span>
-              <Icon aria-hidden className={debt ? 'size-5 text-warn' : 'size-5 text-accent'} />
-            </span>
-            <span>
-              <strong className="tnum block whitespace-nowrap text-[21px] tracking-tight">
-                {balance == null ? '—' : fmt.money(debt ? Math.abs(balance) : balance, a.currencyCode)}
-              </strong>
-              <span className="muted text-[13px]">{label} · {a.currencyCode}</span>
-            </span>
+            className="flex [container-type:inline-size] basis-[calc((100%_-_1rem)/_3)] min-w-0 shrink-0 snap-start flex-col justify-center gap-1 rounded-2xl border border-line bg-card px-2 py-3 active:opacity-70 sm:px-4">
+            <span className="line-clamp-2 break-words text-sm font-medium" title={a.name}>{a.name}</span>
+            <strong className="tnum whitespace-nowrap tracking-tight" style={{fontSize:fitSize(amount,'1.25rem')}}>{amount}</strong>
+            <span className="muted text-xs">{debt ? label + ' · ' : ''}{a.currencyCode}</span>
           </Link>
         );
       })}

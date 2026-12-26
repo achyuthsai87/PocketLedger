@@ -14,8 +14,8 @@ import { entryActions } from '../transactions/entryActions';
 import type { ActivityItem } from '../transactions/items';
 import { TxList } from '../transactions/TxList';
 
-const defaults = ['Safe to spend','Income and spending','Monthly budgets','Needs attention','Payday','Upcoming bills','Recent','Templates'];
-const extras = ['Quick actions','Spending calendar','Categories','Top merchants','Subscriptions','Cash flow'];
+const defaults = ['Safe to spend','Income and spending','Monthly budgets','Spending overview','Upcoming bills','Recent','Needs attention','Templates'];
+const extras = ['Payday','Quick actions','Spending calendar','Categories','Top merchants','Subscriptions','Cash flow'];
 const key = 'pl-dashboard-v1';
 export function readDashboard(): string[] {
   try {
@@ -81,10 +81,19 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
   const budgets = L.plans.budgets.filter(b => b.currencyCode === L.base && (editing || order.includes('b:'+b.id) || (order.includes('Monthly budgets') && b.period === 'monthly' && !b.rules)));
   const progress = budgetRows(budgets,L.state,L.today,L.prefs).rows;
   const totals = budgetTotals(progress,L.base,L.today);
-  if (totals) nodes.set('Monthly budgets',<Link to="/budget" onClick={() => rememberView('budget.tab','budgets')} className="card block space-y-2">
-    <span className="flex flex-wrap justify-between gap-2"><strong>Monthly budgets</strong><span>{money(totals.spentMinor)} / {money(totals.amountMinor)}</span></span>
-    <progress className="w-full accent-current" aria-label="Monthly spending" value={Math.max(0,totals.spentMinor)} max={totals.amountMinor} />
-    <span className="muted block text-sm">{money(Math.abs(totals.remainingMinor))} {totals.remainingMinor < 0 ? 'over budget' : 'left'}</span>
+  const percent = totals && totals.amountMinor > 0 ? Math.max(0,Math.round(100 * totals.spentMinor / totals.amountMinor)) : null;
+  nodes.set('Monthly budgets',<Link to="/budget" onClick={() => rememberView('budget.tab','budgets')} className="card block space-y-2">
+    <span className="flex flex-wrap justify-between gap-2"><strong>Monthly budgets</strong><span className="text-sm font-semibold text-accent">View all</span></span>
+    {totals ? <>
+      {percent !== null && <span className="flex items-center gap-3">
+        <span role="progressbar" aria-label="Monthly spending" aria-valuenow={Math.min(100,percent)} aria-valuetext={percent+'%'}
+          className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-chip">
+          <span className={'block h-full rounded-full '+(totals.remainingMinor < 0 ? 'bg-bad' : 'bg-accent')} style={{width:Math.min(100,percent)+'%'}} />
+        </span>
+        <strong className={totals.remainingMinor < 0 ? 'text-bad' : 'text-accent'}>{percent}%</strong>
+      </span>}
+      <span className="muted block text-sm">{money(totals.spentMinor)} / {money(totals.amountMinor)} · {money(Math.abs(totals.remainingMinor))} {totals.remainingMinor < 0 ? 'over budget' : 'left'}</span>
+    </> : <span className="muted block text-sm">Set a monthly budget</span>}
   </Link>);
   for (const p of progress) {
     const b = p.budget;
