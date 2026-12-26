@@ -1,3 +1,5 @@
+import {convertMinor} from '@/app/rates';
+import { useTools } from '@/app/deviceTools';
 import { TagPicker } from './TagPicker';
 import { Receipt } from './Receipt';
 import { parseTags, uniqueTags } from '@/domain/tags';
@@ -34,6 +36,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const { toast, openSheet } = useUI();
   const { state, settings, today, accountsById } = L;
   const editing = !!editId;
+  const tools=useTools();
+  const [repeat,setRepeat]=useState(false);
   // A reminder or refund may explicitly target a different tracked currency.
   const targetId = init?.toAccountId ?? init?.accountId;
   const scope = !editing && !restored && settings.tracking?.mode === 'separate'
@@ -43,7 +47,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const titleOf = edited && !edited.merchant && !edited.payer ? shownName(edited).slice(0, 80) : '';
 
   const [baseUpdatedAt] = useState(() => restored?.baseUpdatedAt ?? (editId ? state.entries.find(e => e.id === editId)?.updatedAt : undefined));
-  const [dateTouched, setDateTouched] = useState(restored?.dateTouched ?? false);
+  const [dateTouched, setDateTouched] = useState(restored?.dateTouched ?? !!init?.date);
   const [f, setF] = useState<EntryForm>(() => {
     if (restored) return restored.form;
     if (editing) return formFromRecords(state, today, editId) ?? emptyForm(today);
@@ -53,9 +57,9 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     const okAcc = (id?: string) => (id && active.some((a) => a.id === id) ? id : '');
     const okCat = (id?: string) => (id && state.categories.some((c) => c.id === id && !c.isArchived) ? id : '');
     const only = active.length === 1 ? active[0]?.id : '';
-    const source = okAcc(init?.accountId) || okAcc(last.accountId) || only || '';
+    const source = okAcc(init?.accountId) || (mode==='expense' ? okAcc(tools.primary) : '') || okAcc(last.accountId) || only || '';
     return {
-      ...emptyForm(today), mode,
+      ...emptyForm(init?.date ?? today), mode, receipt:init?.receipt,
       accountId: mode === 'transfer' && source === init?.toAccountId ? '' : source,
       toAccountId: okAcc(init?.toAccountId) || (mode === 'transfer' ? okAcc(last.toAccountId) : ''),
       categoryId: okCat(init?.categoryId) || okCat(last.categoryId),
@@ -116,6 +120,12 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const acc = accountsById.get(f.accountId);
   const toAcc = accountsById.get(f.toAccountId);
   const cur = acc?.currencyCode ?? scope ?? settings.baseCurrency;
+  const merchantKey=f.merchant.trim().toLowerCase();
+  const rule=tools.rules?.find(r=>r.merchant.toLowerCase()===merchantKey);
+  const recent=useMemo(()=>merchantKey && !rule ? state.entries.filter(e=>!e.deletedAt && e.status==='posted' && e.kind==='expense' && e.merchant?.trim().toLowerCase()===merchantKey).sort((a,b)=>b.date.localeCompare(a.date))[0]:undefined,[state,merchantKey,rule]);
+  const usualAccount=rule?.account ?? (recent && accountLine(state.postings.filter(p=>p.entryId===recent.id))?.ledgerId);
+  const preferred=active.find(a=>a.id===usualAccount && !a.isArchived);
+  const preferredCategory=state.categories.find(c=>c.id===rule?.category && !c.isArchived && c.type==='expense');
   const other = picker === 'toAccountId' ? acc : f.mode === 'transfer' ? toAcc : undefined;
   const hasCash = state.accounts.some(a => a.accountType === 'cash' && !a.isArchived);
   const catType = f.mode === 'income' ? 'income' : 'expense';
@@ -154,6 +164,9 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     return s;
   })();
   const amountMinor = amountOf(f.amount, cur, settings.locale, { optional: true }).minor ?? 0;
+  const quote=toAcc && tools.rates?.[cur+'/'+toAcc.currencyCode];
+  const inverse=toAcc && tools.rates?.[toAcc.currencyCode+'/'+cur];
+  const suggested=toAcc && convertMinor(amountMinor,cur,toAcc.currencyCode,quote?.value??(inverse?1/inverse.value:0));
   const paidMinor = amountMinor + (amountOf(f.interest, cur, settings.locale, { optional: true }).minor ?? 0);
 
   async function submit(another = false) {
@@ -226,7 +239,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         }
         rememberLastUsed(f.mode, { accountId: f.accountId, categoryId: f.categoryId || undefined });
       }
-      if (another) {
+      if (repeat && !editing && !another && !f.splitOn && !f.pending && (f.mode==='expense'||f.mode==='income')) {
+        recovery.clear();
+        openSheet({kind:'rule',seed:{mode:f.mode,amount:f.amount,accountId:f.accountId,merchant:f.merchant||undefined,payer:f.payer,categoryId:f.categoryId,date}});
+      } else if (another) {
         recovery.clear();
         openSheet({kind:'entry',init:{mode:f.mode,accountId:f.accountId}});
       } else close();
@@ -302,6 +318,15 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {errors.date && <p role="alert" className="text-sm text-bad">{errors.date}</p>}
   </>;
   const extra = [f.pending && 'Pending', f.splitOn && 'Split', f.notes && 'Note', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
+  function applyReceipt(suggestion: ReturnType<typeof import('@/domain/capture').readCapture>) {
+    const date = !dateTouched ? suggestion.date : undefined;
+    if (date) setDateTouched(true);
+    setF(p => ({
+      ...p, amount: p.amount || suggestion.amount, date: date ?? p.date,
+      merchant: p.mode === 'expense' ? (p.merchant || suggestion.merchant) : p.merchant,
+    }));
+  }
+
   return (<>
     <Sheet open dirty={dirty} busy={busy || compressing} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
       footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy || compressing} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
@@ -324,12 +349,12 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             onAddAccount={editing ? undefined : () => setAddingAccount(true)} />}
       </div>}
       <form ref={form} hidden={!!picker} className={picker ? 'hidden' : trigger ? 'entry-form sheet-pop' : 'entry-form'} onSubmit={e => { e.preventDefault(); if (!picker) void submit(); }} noValidate>
-        {init?.showReceipt && <Receipt value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />}
+        {init?.showReceipt && <Receipt suggest={editing ? undefined : applyReceipt} value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />}
         {!editing && (f.mode === 'expense' || f.mode === 'income' || f.mode === 'transfer') && (
           <Segmented label="Entry type" value={f.mode} options={modeOptions} onChange={m => {
             if (m === f.mode) return;
             const last = readLastUsed()[m];
-            const accountId = active.find(a => a.id === last?.accountId)?.id ?? (active.length === 1 ? active[0]?.id : '') ?? '';
+            const accountId = (m==='expense' ? active.find(a=>a.id===tools.primary)?.id : undefined) ?? active.find(a => a.id === last?.accountId)?.id ?? (active.length === 1 ? active[0]?.id : '') ?? '';
             const categoryId = state.categories.find(c => !c.isArchived && c.id === last?.categoryId && c.type === m)?.id ?? '';
             setErrors({});
             setF(p => ({ ...p, mode: m, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', splitOn: false, splits: [] }));
@@ -355,6 +380,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             {acc && toAcc && acc.currencyCode !== toAcc.currencyCode && (
               <MoneyField label={`Amount received in ${toAcc.currencyCode}`} value={f.toAmount} onChange={(v) => set('toAmount', v)} currency={toAcc.currencyCode} error={errors.toAmount} hint="Enter exactly what arrived; the exchange rate is stored with the transfer." />
             )}
+            {cross && toAcc && !!suggested && <button type="button" className="btn" onClick={()=>set('toAmount',toInputString(suggested,toAcc.currencyCode))}>Use estimate · {fmt.money(suggested,toAcc.currencyCode)} ({quote?.date??inverse?.date})</button>}
             {payingBill && (
               <div className="entry-accent flex items-start gap-2 rounded-2xl px-3 py-2.5 text-[15px]">
                 <FileText className="mt-0.5 size-4 flex-none" aria-hidden />
@@ -433,6 +459,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           )}
           <datalist id="merchant-list">{merchants.slice(0, 50).map(m => <option key={m.name} value={m.name} />)}</datalist>
           <datalist id="payer-list">{payers.slice(0, 50).map(m => <option key={m.name} value={m.name} />)}</datalist>
+          {f.mode==='expense' && !f.splitOn && preferred && (preferred.id!==f.accountId || (preferredCategory && preferredCategory.id!==f.categoryId)) &&
+            <button type="button" className="btn" onClick={()=>setF(p=>({...p,accountId:preferred.id,categoryId:preferredCategory?.id??p.categoryId,amount:cur===preferred.currencyCode?p.amount:'',statementId:''}))}>
+              Use {preferred.name}{preferredCategory?' · '+preferredCategory.name:''} · {rule?'Merchant rule':'Last used'}
+            </button>}
           {(errors.merchant || errors.payer) && <p role="alert" className="text-bad">{errors.merchant || errors.payer}</p>}
           {(f.mode === 'expense' || f.mode === 'refund') && usual(matchName(merchants, f.merchant))}
           {f.mode === 'income' && usual(matchName(payers, f.payer))}
@@ -448,7 +478,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           </button>
         </div>
         {details && <>
-          {!init?.showReceipt && <Receipt value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />}
+          {!init?.showReceipt && <Receipt suggest={editing ? undefined : applyReceipt} value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />}
           <label className="block">Budget tracking
             <select className="input" value={f.excludeBudget ? 'none' : f.assignedBudget ?? ''} onChange={e => {
               const id = e.target.value;
@@ -473,6 +503,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {f.mode !== 'adjustment' && <Switch label="Pending" hint="Not yet cleared by the bank. Left out of balances and reports until posted." checked={f.pending} onChange={(v) => set('pending', v)} />}
         </div>
         </>}
+        {!editing && details && !f.splitOn && !f.pending && (f.mode==='income'||f.mode==='expense') &&
+          <Switch label="Set up repeats after saving" checked={repeat} onChange={setRepeat} hint="Review the next due date and frequency before creating the rule."/>}
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
         {!editing && details && (f.mode === 'expense' || f.mode === 'income') &&
           <button type="button" className="btn" disabled={busy || compressing} onClick={() => void submit(true)}>Save and add another</button>}

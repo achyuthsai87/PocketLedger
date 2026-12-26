@@ -101,6 +101,7 @@ export function accountTypeLabel(account: Account) {
 
 /** An asset or liability account. Its balance is the sum of its postings. */
 export interface Account {
+  iou?: {due?: ISODate};
   id: string;
   name: string;
   accountType: AccountType;

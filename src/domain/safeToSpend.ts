@@ -431,7 +431,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
     if (!p) return 0;
     const { start, end } = period;
     const alreadyReserved = reservedExpenses
-      .filter(x => (!b.categoryId || x.categoryId === b.categoryId) && x.date >= start && x.date <= end)
+      .filter(x => (!b.categoryId || x.categoryId === b.categoryId || (x.categoryId && categoryOf(x.categoryId)?.parentCategoryId === b.categoryId)) && x.date >= start && x.date <= end)
       .reduce((total, x) => total + x.amountMinor, 0);
     const room = Math.max(p.remainingMinor - alreadyReserved, 0);
     if (b.period === 'monthly') return room;
@@ -443,6 +443,8 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
     // each overlapping limit, so use the largest remaining share per category.
     const rooms = new Map<string, number>();
     for (const b of byCategory) {
+      const parent = b.categoryId && categoryOf(b.categoryId)?.parentCategoryId;
+      if (parent && byCategory.some(other=>other.categoryId===parent && other.period===b.period)) continue;
       if (b.categoryId) rooms.set(b.categoryId, Math.max(rooms.get(b.categoryId) ?? 0, roomFor(b)));
     }
     if (rooms.size < byCategory.length) limitations.push('For overlapping budgets in one category, only the largest remaining share this month counts.');

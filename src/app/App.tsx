@@ -1,7 +1,11 @@
+import { useDailyRates } from './rates';
+import { People } from '@/features/accounts/People';
+import { Tools, Capture } from '@/features/settings/Tools';
 import { Investments } from '@/features/analytics/InvestmentsCard';
 import { RuleSheet } from '@/features/recurring/RuleSheet';
 import { GoalSheet } from '@/features/budget/GoalSheet';
 import { QuickActions } from '@/features/transactions/QuickActions';
+import { useTools } from './deviceTools';
 import { useTabOrder } from './tabOrder';
 import { KeypadPreference, useKeypadPreference } from '@/components/AmountInput';
 import { useDockSlide } from './useDockSlide';
@@ -17,7 +21,7 @@ import { NavLink, Route, Routes, useLocation, useNavigationType } from 'react-ro
 import { MotionConfig } from 'motion/react';
 import { downloadBackup } from '@/features/backup/actions';
 import { todayIn } from '@/domain/dates';
-import { ArrowLeftRight, ChartNoAxesColumn, ChartPie, House, Plus } from 'lucide-react';
+import { Users, Landmark, CalendarDays, ArrowLeftRight, ChartNoAxesColumn, ChartPie, House, Plus } from 'lucide-react';
 import { LedgerProvider, useLedger } from './ledger';
 import { UIProvider, useUI, type SheetSpec } from './ui';
 import { ConfirmHost, Toaster } from '@/components/ui';
@@ -78,6 +82,9 @@ const TABS = [
   { to: '/transactions', label: 'Activity', icon: ArrowLeftRight },
   { to: '/analytics', label: 'Analytics', icon: ChartNoAxesColumn },
   { to: '/budget', label: 'Planning', icon: ChartPie },
+  { to: '/accounts', label:'Accounts', icon:Landmark },
+  { to: '/people', label:'IOUs', icon:Users },
+  { to: '/recurring', label:'Bills', icon:CalendarDays },
 ] as const;
 
 function Resume({ onboarded }: { onboarded: boolean }) {
@@ -120,7 +127,7 @@ function SheetHost() {
   const body = (() => {
     switch (shown.kind) {
       case 'goal': return <GoalSheet key={key} id={shown.id} onClose={closeSheet} />;
-      case 'rule': return <RuleSheet key={key} onClose={closeSheet} />;
+      case 'rule': return <RuleSheet seed={shown.seed} key={key} onClose={closeSheet} />;
       case 'quick': return <QuickActions onClose={closeSheet} />;
       case 'entry': return <EntrySheet key={key} restored={shown.restored} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
       case 'tx': return <TxDetail key={key} id={shown.id} onClose={closeSheet} />;
@@ -204,7 +211,8 @@ function Shell() {
   usePaymentPush();
   const dockSlide = useDockSlide();
   const order = useTabOrder();
-  const ordered = [TABS[0], ...TABS.slice(1).sort((a,b) => order.indexOf(a.to) - order.indexOf(b.to))];
+  const {tabs}=useTools();
+  const ordered = [TABS[0], ...(tabs??order).map(path=>TABS.find(t=>t.to===path)!).filter(Boolean)];
   useBackHistory();
   const closingDetails = useRef(false);
   const previousRoute = useRef<RouteTrail>({
@@ -212,6 +220,7 @@ function Shell() {
     markClosing: () => { closingDetails.current = true; },
   });
   const L = useLedger();
+  useDailyRates(L.today,L.base);
   const loc = useLocation();
   useEffect(() => { void requestPersistentStorage(); }, []);
   // Fetch the split screens once the first one is up, so none waits on its code when opened.
@@ -398,6 +407,9 @@ function Shell() {
               <Route path="/settings" element={<Settings />} />
               <Route path="/categories" element={<Categories />} />
               <Route path="/deleted" element={<Deleted />} />
+              <Route path="/people" element={<People/>}/>
+              <Route path="/tools" element={<Tools/>}/>
+              <Route path="/capture" element={<Capture/>}/>
               <Route path="/books" element={<Books />} />
               <Route path="/about" element={<About />} />
               <Route path="/notifications" element={<Notifications />} />

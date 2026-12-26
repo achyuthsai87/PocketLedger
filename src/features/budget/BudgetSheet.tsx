@@ -95,7 +95,7 @@ export function BudgetSheet({ id, onClose }: { id?: string; onClose: () => void 
         </div> : <Field label="Applies to" htmlFor="b-cat" error={errors.categoryId} hint={existing ? 'The category can’t change. Make a new budget instead.' : undefined}>
           <select id="b-cat" className="input" value={f.categoryId} disabled={!!existing} onChange={(e) => set('categoryId', e.target.value)}>
             <option value="">All spending</option>
-            {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {cats.map((c) => <option key={c.id} value={c.id}>{c.parentCategoryId && L.categoriesById.get(c.parentCategoryId)?.name+' › '}{c.name}</option>)}
           </select>
         </Field>}
         <MoneyField label={f.period === 'monthly' ? 'Monthly limit' : 'Limit'} value={f.amount} onChange={(v) => set('amount', v)} currency={f.currency} error={errors.amountMinor}

@@ -1,3 +1,5 @@
+import type { EntryFormInit } from '../transactions/entryForm';
+import { addMonths } from '@/domain/dates';
 import { useAction } from '@/app/useAction';
 import { useDirty } from '@/app/modalLayer';
 import { useRef, useState } from 'react';
@@ -12,21 +14,21 @@ import { parseMoneyInput, parseMoneyMessage, toInputString } from '@/domain/mone
 import { ACCOUNT_TYPES, type PaymentFrequency, type RecurringKind } from '@/domain/types';
 import { ValidationError } from '@/domain/validation';
 
-export function RuleSheet({ id, onClose, subscription = false }: { subscription?: boolean; id?: string; onClose: () => void }) {
+export function RuleSheet({ id, onClose, subscription = false, seed }: { seed?: EntryFormInit; subscription?: boolean; id?: string; onClose: () => void }) {
   const L = useLedger();
   const { toast, confirm } = useUI();
   const existing = id ? L.recurring.find((r) => r.id === id) : undefined;
   const used = !!existing && existing.handled.length > 0;
   const firstAccount = L.state.accounts.find((a) => !a.isArchived && (!subscription || a.currencyCode === L.base) && !ACCOUNT_TYPES[a.accountType].liability)?.id ?? '';
   const [f, setF] = useState({
-    name: existing?.name ?? '',
-    kind: (existing?.kind ?? 'expense') as RecurringKind,
-    accountId: existing?.accountId ?? firstAccount,
+    name: existing?.name ?? seed?.merchant ?? seed?.payer ?? '',
+    kind: (existing?.kind ?? seed?.mode ?? 'expense') as RecurringKind,
+    accountId: existing?.accountId ?? seed?.accountId ?? firstAccount,
     toAccountId: existing?.toAccountId ?? '',
-    amount: existing ? toInputString(existing.amountMinor, L.accountsById.get(existing.accountId)?.currencyCode ?? L.base) : '',
-    categoryId: existing?.categoryId ?? '',
+    amount: existing ? toInputString(existing.amountMinor, L.accountsById.get(existing.accountId)?.currencyCode ?? L.base) : seed?.amount ?? '',
+    categoryId: existing?.categoryId ?? seed?.categoryId ?? '',
     frequency: (existing?.frequency ?? 'monthly') as PaymentFrequency,
-    startDate: existing?.startDate ?? L.today,
+    startDate: existing?.startDate ?? (seed?.date ? addMonths(seed.date,1) : L.today),
     endDate: existing?.endDate ?? '',
     isSubscription: existing?.isSubscription ?? subscription,
   });

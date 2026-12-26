@@ -5,7 +5,8 @@ import { periodInsights } from '@/domain/analytics';
 import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { possibleDuplicates } from '@/domain/leaks';
 import { ChangesCard, FlowHero, LongView, RecordsSection, RegularsCard, Story, WeekCard } from './MonthStory';
-import { useMemo } from 'react';
+import { Explore } from './Explore';
+import { useMemo, useState } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Page, Segmented } from '@/components/ui';
 import { CategoryBars } from '@/components/CategoryBars';
@@ -19,6 +20,7 @@ import { reportCurrencies } from '@/domain/reports';
 import { diffDays } from '@/domain/dates';
 
 export function Analytics() {
+  const [explore,setExplore]=useState(false);
   const L = useLedger();
   const fmt = useFmt();
   const navigate = useNavigate();
@@ -66,6 +68,8 @@ export function Analytics() {
       {!L.settings.tracking && currencies.length > 1 && (
         <Segmented label="Currency" value={base} onChange={setPicked} options={currencies.map((c) => ({ value: c, label: c }))} />
       )}
+      <button className="btn" aria-expanded={explore} onClick={()=>setExplore(!explore)}>{explore?'Close account comparison':'Compare accounts & categories'}</button>
+      {explore && <Explore slot="Analytics" currency={base}/>}
       <div role="radiogroup" aria-label="Analytics view" className="flex flex-wrap gap-1.5">
         {([['overview','Overview'],['spending','Spending'],['worth','Net worth'],['trends','Trends'],['insights','Insights']] as const).map(([id,label]) =>
           <button key={id} type="button" role="radio" aria-checked={view === id} className="chip" onClick={() => setView(id)}>

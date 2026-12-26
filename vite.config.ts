@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -40,7 +41,7 @@ function contentSecurityPolicy(): Plugin {
           `style-src 'self' 'unsafe-inline'${google ? ' https://accounts.google.com/gsi/style' : ''}`,
           "img-src 'self' data: blob:",
           "font-src 'self' data:",
-          `connect-src 'self' https://script.google.com https://script.googleusercontent.com ${google ? 'https://accounts.google.com/gsi/ https://www.googleapis.com ' : ''}${dropbox ? 'https://api.dropboxapi.com https://content.dropboxapi.com ' : ''}${pushConfig.origin}`.trim(),
+          `connect-src 'self' https://api.frankfurter.dev https://script.google.com https://script.googleusercontent.com ${google ? 'https://accounts.google.com/gsi/ https://www.googleapis.com ' : ''}${dropbox ? 'https://api.dropboxapi.com https://content.dropboxapi.com ' : ''}${pushConfig.origin}`.trim(),
           "worker-src 'self'",
           "manifest-src 'self'",
           "object-src 'none'",
@@ -85,6 +86,15 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 700 },
   plugins: [
     {
+      name:'receipt-reader',
+      apply:'build',
+      buildStart(){
+        for(const path of ['tesseract.js/dist/worker.min.js','tesseract.js-core/tesseract-core-lstm.wasm.js','@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz']){
+          this.emitFile({type:'asset',fileName:'ocr/'+path.split('/').at(-1),source:readFileSync('node_modules/'+path)});
+        }
+      },
+    },
+    {
       name: 'morning-worker',
       apply: 'build',
       async buildStart() {
@@ -109,6 +119,8 @@ export default defineConfig({
       manifest: {
         name: 'PocketLedger',
         short_name: 'PocketLedger',
+        shortcuts:[{name:'Capture purchase',url:'./#/capture'},{name:'People & IOUs',url:'./#/people'}],
+        share_target:{action:'./share-receipt',method:'POST',enctype:'multipart/form-data',params:{text:'text',files:[{name:'image',accept:['image/*']}]}},
         description: 'Private, offline-first personal finance.',
         start_url: './',
         scope: './',
@@ -122,9 +134,10 @@ export default defineConfig({
         ],
       },
       workbox: {
-        importScripts: ['morning.js', 'reminder-push.js'],
+        importScripts: ['share.js','morning.js', 'reminder-push.js'],
         // Only the app's own files are cached. Financial data lives in
         // IndexedDB and is never stored in, or served from, this cache.
+        globIgnores:['ocr/**','**/node_modules/**'],
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ttf,wasm}'],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',

@@ -167,6 +167,7 @@ const formatters = new Map<string, Intl.NumberFormat>();
 export interface FormatOptions {
   signDisplay?: 'auto' | 'always' | 'exceptZero' | 'never';
   /** Drop the minor units (for chart axes and compact summaries). */
+  minDigits?: number;
   whole?: boolean;
   compact?: boolean;
 }
@@ -174,13 +175,13 @@ export interface FormatOptions {
 export function formatMoney(minor: number, currency: string, locale?: string, opts: FormatOptions = {}): string {
   const exp = currencyExponent(currency);
   const digits = opts.whole || opts.compact ? 0 : exp;
-  const key = [locale ?? '', currency, opts.signDisplay ?? 'auto', digits, opts.compact ? 'c' : ''].join('|');
+  const key = [locale ?? '', currency, opts.signDisplay ?? 'auto', digits, opts.minDigits, opts.compact ? 'c' : ''].join('|');
   let nf = formatters.get(key);
   if (!nf) {
     nf = new Intl.NumberFormat(locale, {
       style: 'currency',
       currency,
-      minimumFractionDigits: opts.compact ? 0 : digits,
+      minimumFractionDigits: opts.compact ? 0 : Math.min(digits,opts.minDigits ?? digits),
       maximumFractionDigits: opts.compact ? 1 : digits,
       signDisplay: opts.signDisplay ?? 'auto',
       ...(opts.compact ? { notation: 'compact' as const } : {}),

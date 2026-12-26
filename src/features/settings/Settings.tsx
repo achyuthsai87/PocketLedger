@@ -1,4 +1,5 @@
 import { setKeypadPreference, useKeypadPreference } from '@/components/AmountInput';
+import { updateTools, useTools, resetTools } from '@/app/deviceTools';
 import { useTabOrder, chooseTabOrder, tabOrders } from '@/app/tabOrder';
 import { clearSessionState } from '@/app/sessionState';
 import { forgetPushDevice } from '@/app/PushControls';
@@ -55,8 +56,9 @@ export function Settings() {
 
 function DeviceAppearance() {
   const order = useTabOrder();
+  const {tabs}=useTools();
   const keypad = useKeypadPreference();
-  const label: Record<string,string> = { '/transactions':'Activity', '/budget':'Planning', '/analytics':'Analytics' };
+  const label: Record<string,string> = { '/transactions':'Activity', '/budget':'Planning', '/analytics':'Analytics','/accounts':'Accounts','/people':'People & IOUs','/recurring':'Bills' };
   const [accent,setAccent] = useState(document.documentElement.dataset.accent || 'violet');
   const [start,setStart] = useState(() => {
     try { return localStorage.getItem('pl-start') || '/'; } catch { return '/'; }
@@ -81,11 +83,24 @@ function DeviceAppearance() {
     </label>
     <label className="block">Tab order after Home
       <select className="input" value={order.join(',')} onChange={e => {
-        try { chooseTabOrder(e.target.value); } catch { toast('Could not save your preferred tab.'); }
+        try { updateTools({tabs:undefined}); chooseTabOrder(e.target.value); } catch { toast('Could not save your preferred tab.'); }
       }}>
         {tabOrders.map(paths => <option key={paths.join(',')} value={paths.join(',')}>{paths.map(path => label[path]).join(' · ')}</option>)}
       </select>
     </label>
+    <details>
+      <summary className="py-3 font-semibold">Customize individual tabs</summary>
+      {(tabs??order).map((path,i)=><label className="block" key={i}>Tab {i+2}
+        <select className="input" value={path} onChange={e=>{
+          const next=[...(tabs??order)];
+          const swap=next.indexOf(e.target.value);
+          if(swap>=0)next[swap]=path;
+          next[i]=e.target.value;
+          updateTools({tabs:next});
+        }}>{Object.entries(label).map(([route,name])=><option key={route} value={route}>{name}</option>)}</select>
+      </label>)}
+      <button className="btn" onClick={()=>updateTools({tabs:undefined})}>Use standard tabs</button>
+    </details>
     <label className="block">Opening screen on this device
       <select className="input" value={start} onChange={e => {
         setStart(e.target.value);
@@ -340,7 +355,7 @@ function CategoryRow({ c, count, open, onToggle }: { c: Category; count: number;
     <li className="border-t border-line first:border-t-0">
       <button type="button" className="flex min-h-[60px] w-full items-center gap-3.5 text-left active:opacity-70" aria-expanded={open} onClick={onToggle}>
         <span className={`tone-${toneOf(c.id)} grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--tone-bg)] text-[var(--tone-ink)]`}><CategoryGlyph iconKey={c.iconKey} /></span>
-        <span className={`min-w-0 flex-1 break-words text-[17px] ${c.isArchived ? 'muted line-through' : ''}`}>{c.name}</span>
+        <span className={`min-w-0 flex-1 break-words text-[17px] ${c.isArchived ? 'muted line-through' : ''}`}>{c.parentCategoryId && state.categories.find(x=>x.id===c.parentCategoryId)?.name + ' › '}{c.name}</span>
         <span className="muted tnum text-[15px]" aria-label={`${count} this month`}>{count}</span>
         <ChevronRight className={`size-4 flex-none text-ink2 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden />
       </button>
@@ -497,6 +512,7 @@ export function About() {
             await forgetPushDevice();
             await repo.clearAllData(getDb());
             clearSessionState();
+            resetTools();
             try {
               await clearUpgradeSnapshot();
             } catch {

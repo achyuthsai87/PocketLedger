@@ -31,6 +31,7 @@ export function CategoryEditor({ category, type, initialName = '', onClose, onSa
   const free = CATEGORY_TONES.filter((t) => !taken.has(t));
   const open = (t: Tone) => !taken.has(t) || !free.length;
   const [name, setName] = useState(category?.name ?? initialName.slice(0, 40));
+  const [parent,setParent] = useState(category?.parentCategoryId ?? '');
   const [pickedIcon, setIcon] = useState(category?.iconKey ?? 'tag');
   // Until an icon is picked, it follows the name being typed.
   const iconKey = categoryIconKey({ name, type: kind, iconKey: pickedIcon });
@@ -41,14 +42,14 @@ export function CategoryEditor({ category, type, initialName = '', onClose, onSa
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const dirty = useDirty({ name, kind, iconKey, tone, essential });
+  const dirty = useDirty({ name, kind, parent, iconKey, tone, essential });
   const matches = Object.entries(icons).filter(([key]) => key !== 'tag' &&
     (key.replaceAll('-', ' ') + ' ' + (aliases[key] ?? '')).includes(search.trim().toLowerCase()));
   async function save() {
     if (busy) return;
     setBusy(true);
     try {
-      const style = { iconKey, colorToken: category && L.toneOf(category.id) === tone ? category.colorToken : 'tone-' + tone,
+      const style = { parentCategoryId:parent || null, iconKey, colorToken: category && L.toneOf(category.id) === tone ? category.colorToken : 'tone-' + tone,
         isEssential: kind === 'expense' && essential };
       if (category) await editCategory(getDb(), category.id, name, style);
       const id = category?.id ?? await addCategory(getDb(), name, kind, style);
@@ -64,13 +65,19 @@ export function CategoryEditor({ category, type, initialName = '', onClose, onSa
     footer={<><p role="alert" className="text-sm text-bad">{error}</p>
       <button type="button" className="btn btn-primary w-full" disabled={busy || !name.trim()} onClick={save}>{category ? 'Save category' : 'Add category'}</button></>}>
     <div className="space-y-4">
-      {!category && !type && <Segmented label="Category type" value={kind} onChange={setKind} options={[{ value: 'expense', label: 'Spending' }, { value: 'income', label: 'Money in' }]} />}
+      {!category && !type && <Segmented label="Category type" value={kind} onChange={v=>{setKind(v);setParent('');}} options={[{ value: 'expense', label: 'Spending' }, { value: 'income', label: 'Money in' }]} />}
       <div className="flex items-center gap-3">
         <span className={`tone-${tone} grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--tone-bg)] text-[var(--tone-ink)]`}><CategoryGlyph iconKey={iconKey} className="size-5 text-[color:var(--tone-ink)]" /></span>
         <input className="input min-w-0" aria-label="Category name" autoComplete="off" placeholder="Category name" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
       </div>
       <div>
-        <div role="group" aria-label="Color" className="grid grid-cols-6 justify-items-center">
+        <label className="block">Parent category
+          <select className="input" value={parent} onChange={e=>setParent(e.target.value)}>
+            <option value="">Main category</option>
+            {L.state.categories.filter(c=>c.type===kind && !c.parentCategoryId && !c.isArchived && c.id!==category?.id).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <div role="group" aria-label="Color"  className="grid grid-cols-6 justify-items-center">
           {CATEGORY_TONES.map(t => {
             const by = taken.get(t);
             return <button type="button" key={t} aria-label={by ? `${TONE_NAMES[t]}, used by ${by.name}` : TONE_NAMES[t]} aria-pressed={tone === t}
