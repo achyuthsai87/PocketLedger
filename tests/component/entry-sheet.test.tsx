@@ -235,7 +235,7 @@ it('saves multiple tags once and removes a selected chip without touching the no
   await user.click(screen.getByRole('button', { name: /^Paid from / }));
   await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
   await user.click(screen.getByRole('button', { name: 'Groceries' }));
-  await user.click(screen.getByRole('button', { name: /More details/ }));
+  expect(screen.getByRole('button', { name: /More details/ })).toHaveAttribute('aria-expanded', 'false');
   await user.type(screen.getByLabelText('Tags (optional)'), 'Trip, Work, trip, Personal');
   await user.click(screen.getByRole('button', { name: /Personal/, pressed: true }));
   await user.click(screen.getByRole('button', { name: /^Save expense/ }));

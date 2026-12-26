@@ -224,7 +224,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           const target = FIELD_MAP[k] ?? 'form';
           errs[target] = errs[target] ?? v;
         }
-        if (errs.fee || errs.interest || errs.notes || errs.tags) setDetails(true);
+        if (errs.fee || errs.interest || errs.notes) setDetails(true);
         setErrors(errs);
       } else {
         setErrors({ form: e instanceof Error ? e.message : 'Something went wrong. Nothing was saved.' });
@@ -288,7 +288,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           <button type="button" className="entry-row" onClick={() => openPicker('date')}><CalendarDays aria-hidden />Date <strong>{dateLabel}</strong><ChevronRight aria-hidden /></button>
           {errors.date && <p role="alert" className="text-sm text-bad">{errors.date}</p>}
   </>;
-  const extra = [f.pending && 'Pending', f.splitOn && 'Split', f.notes && 'Note', tags.length > 0 && 'Tags', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
+  const extra = [f.pending && 'Pending', f.splitOn && 'Split', f.notes && 'Note', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
   return (<>
     <Sheet open dirty={dirty} busy={busy} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
       footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
@@ -426,6 +426,21 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {errors.statementId && <p className="text-bad text-sm" role="alert">{errors.statementId}</p>}
           {dateRow}
         </div>}
+        <Field label="Tags (optional)" htmlFor="tags" error={errors.tags}>
+          <input id="tags" className="input" placeholder="Travel, Work" autoComplete="off"
+            value={f.tags ?? ''} onChange={e => set('tags', e.target.value)} aria-describedby="tags-help" />
+        </Field>
+        <p id="tags-help" className="muted text-sm">Separate tags with commas.</p>
+        {(tags.length > 0 || suggestions.length > 0) && <div className="flex flex-wrap gap-2">
+          {uniqueTags([...tags, ...suggestions]).slice(0, Math.max(10, tags.length)).map(tag => {
+            const selected = tags.includes(tag);
+            return <button key={tag} type="button" aria-pressed={selected}
+              className="chip max-w-full"
+              onClick={() => set('tags', (selected ? tags.filter(t => t !== tag) : [...tags, tag]).join(', '))}>
+              <span className="truncate">{selected ? '✓' : '+'} {tag}</span>
+            </button>;
+          })}
+        </div>}
         <button type="button" aria-expanded={details} className="muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={() => setDetails(!details)}>
           <SlidersHorizontal className="size-4" aria-hidden />{details ? 'Hide details' : 'More details'}{extra && ' · ' + extra}
         </button>
@@ -433,21 +448,6 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {f.mode === 'transfer' && (
             <MoneyField label="Fee (optional)" value={f.fee} onChange={(v) => set('fee', v)} currency={cur} error={errors.fee} hint="Charged by your bank for this transfer; counted as spending." />
           )}
-          <Field label="Tags (optional)" htmlFor="tags" error={errors.tags}>
-            <input id="tags" className="input" placeholder="Travel, Work" autoComplete="off"
-              value={f.tags ?? ''} onChange={e => set('tags', e.target.value)} aria-describedby="tags-help" />
-          </Field>
-          <p id="tags-help" className="muted text-sm">Separate tags with commas. Tap a tag to add or remove it.</p>
-          <div className="flex flex-wrap gap-2">
-            {uniqueTags([...tags, ...suggestions]).slice(0, Math.max(10, tags.length)).map(tag => {
-              const selected = tags.includes(tag);
-              return <button key={tag} type="button" aria-pressed={selected}
-                className="chip max-w-full"
-                onClick={() => set('tags', (selected ? tags.filter(t => t !== tag) : [...tags, tag]).join(', '))}>
-                <span className="truncate">{selected ? '✓' : '+'} {tag}</span>
-              </button>;
-            })}
-          </div>
           <Field label="Notes (optional)" htmlFor="notes" error={errors.notes}>
             <input id="notes" className="input" value={f.notes} onChange={(e) => set('notes', e.target.value)} maxLength={500} autoComplete="off" />
           </Field>
