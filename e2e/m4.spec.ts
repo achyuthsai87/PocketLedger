@@ -46,9 +46,11 @@ test('a month that starts on the 15th ends on the 14th: the safe-to-spend card f
   await page.goto('/#/settings?section=region');
   await page.getByLabel('Months start on day').selectOption('15');
   await page.goto('/#/');
+  await page.getByRole('button', { name: 'How it’s calculated' }).click();
   await expect(page.getByText(/Month end \w+ 14\b/)).toBeVisible();
   await page.goto('/#/settings?section=region');
   await page.getByLabel('Months start on day').selectOption('1');
   await page.goto('/#/');
+  await page.getByRole('button', { name: 'How it’s calculated' }).click();
   await expect(page.getByText(/Month end \w+ (28|29|30|31)\b/)).toBeVisible();
 });
