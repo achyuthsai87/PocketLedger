@@ -1,0 +1,80 @@
+import { expect, test } from '@playwright/test';
+import { closed, exploreSample, openAdd } from './helpers';
+
+test('Home preferences persist and receipt photos are compressed before saving', async ({page}) => {
+  await page.setViewportSize({width:375,height:790});
+  await exploreSample(page);
+  await page.getByRole('button',{name:'Customize Home'}).click();
+  await page.getByLabel('Spending calendar',{exact:true}).check();
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await page.reload();
+  await expect(page.getByText('Spending calendar',{exact:true})).toBeVisible();
+  await openAdd(page);
+  const dialog = page.getByRole('dialog');
+  const button = (name:RegExp) => dialog.getByRole('button',{name});
+  await dialog.getByLabel('Amount',{exact:true}).pressSequentially('2480');
+  await button(/^All categories$/).click();
+  await dialog.getByRole('searchbox').fill('health');
+  await button(/^Health$/).click();
+  await button(/^Paid from/).click();
+  await button(/Checking.*USD/).first().click();
+  await dialog.getByLabel('Merchant (optional)').fill('Receipt test');
+  await button(/More details/).click();
+  await expect(dialog.getByLabel('Camera')).toHaveAttribute('capture','environment');
+  const source = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1600;
+    c.height = 2400;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0,0,c.width,c.height);
+    ctx.fillStyle = 'black';
+    ctx.font = '40px sans-serif';
+    for (let row=1;row<45;row++) ctx.fillText('Item '+row+'    $24.80',70,row*52);
+    return c.toDataURL().split(',')[1]!;
+  });
+  const buffer = Buffer.from(source,'base64');
+  expect(buffer.length).toBeGreaterThan(24000);
+  await dialog.getByLabel('Gallery').setInputFiles({name:'receipt.png',mimeType:'image/png',buffer});
+  await dialog.getByText('Check photo').click();
+  const jpeg = await dialog.getByAltText('Compressed receipt').getAttribute('src');
+  expect(jpeg).toMatch(/^data:image\/jpeg;base64,/);
+  expect(Buffer.from(jpeg!.split(',')[1]!,'base64').length).toBeLessThanOrEqual(24000);
+  await button(/^Save expense/).click();
+  await closed(page);
+  await page.reload();
+  await page.getByText('Receipt test',{exact:true}).first().click();
+  await dialog.getByText('View receipt').click();
+  await expect(dialog.getByAltText('Receipt',{exact:true})).toHaveAttribute('src',jpeg!);
+});
+
+test('pin a flexible budget and open the new Home charts', async ({page}) => {
+  await page.setViewportSize({width:375,height:790});
+  await exploreSample(page);
+  const nav = page.getByRole('navigation',{name:'Main'}).last();
+  await nav.getByRole('link',{name:'Budget'}).click();
+  await page.getByRole('button',{name:'New budget'}).first().click();
+  await page.getByLabel('Flexible budget').check();
+  await page.getByLabel('Budget name').fill('Two categories');
+  await page.getByText(/categories · all/i).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Dining out').check();
+  await dialog.getByLabel('Groceries').check();
+  await dialog.getByLabel('Monthly limit',{exact:true}).fill('450');
+  await dialog.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Edit budget: Two categories'})).toBeVisible();
+  await nav.getByRole('link',{name:'Home'}).click();
+  await page.getByRole('button',{name:'Customize Home'}).click();
+  for (const name of ['Budget · Two categories','Categories','Top merchants','Cash flow']) {
+    await dialog.getByLabel(name,{exact:true}).check();
+  }
+  await dialog.getByRole('button',{name:'Done',exact:true}).click();
+  await page.reload();
+  await expect(page.getByRole('link',{name:/Two categories/})).toBeVisible();
+  await expect(page.getByLabel('Categories time range')).toBeVisible();
+  await expect(page.getByText(/Estimated low of/)).toBeVisible();
+  expect(await page.evaluate(() => {
+    const m = document.getElementById('main')!;
+    return m.scrollWidth - m.clientWidth;
+  })).toBeLessThanOrEqual(1);
+});

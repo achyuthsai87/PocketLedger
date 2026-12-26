@@ -524,7 +524,7 @@ async function removalPlan(db: PocketLedgerDB, id: string) {
   if (!source || source.isSystem || source.systemKey || id.startsWith('sys-'))
     fail({ category: 'Built-in categories can only be archived.' });
   const blockers: string[] = [];
-  if (await db.budgets.filter(b => b.categoryId === id).first()) blockers.push('budgets');
+  if (await db.budgets.filter(b => b.categoryId === id || !!b.rules?.categories.includes(id)).first()) blockers.push('budgets');
   if (await db.recurring.filter(r => r.categoryId === id).first()) blockers.push('recurring rules');
   if (await db.savedFilters.filter(f => f.spec.categoryId === id).first()) blockers.push('saved filters');
   if (await db.categories.filter(c => c.parentCategoryId === id).first()) blockers.push('subcategories');

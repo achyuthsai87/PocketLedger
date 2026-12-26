@@ -88,6 +88,10 @@ function BackupIndex() {
         </div>
         {s.connection && <div className="mt-4 border-t border-line pt-3"><SyncStatusPanel /></div>}
       </section>
+      {!newest && <Card>
+        <p className="mb-2 text-sm">Start with an encrypted file. It includes receipt photos. Keep the password separately.</p>
+        <ListLink to="/backup?section=export" icon={<Download className="size-5" aria-hidden />} label="Make your first backup" sub="No cloud setup required" />
+      </Card>}
       <SecretCard />
       <HoldCard />
       <ConflictsCard />

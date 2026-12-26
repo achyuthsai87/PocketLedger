@@ -419,9 +419,9 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   const catName = (id: string | null) => categoryOf(id)?.name ?? 'Category';
   const lookup = spendingLookup(state);
   let discretionaryBudgetMinor = 0;
-  const monthly = input.budgets.filter((b) => b.period === 'monthly' && b.currencyCode === currency);
+  const monthly = input.budgets.filter((b) => !b.rules && b.period === 'monthly' && b.currencyCode === currency);
   // A custom-date budget counts while it is running, and only the share of what is left that falls in this month.
-  const custom = input.budgets.filter((b) => b.period === 'custom' && b.currencyCode === currency && b.startDate && b.endDate && b.startDate <= today && b.endDate >= today);
+  const custom = input.budgets.filter((b) => !b.rules && b.period === 'custom' && b.currencyCode === currency && b.startDate && b.endDate && b.startDate <= today && b.endDate >= today);
   const byCategory = [...monthly.filter((b) => b.categoryId), ...custom.filter((b) => b.categoryId)];
   const overall = monthly.filter((b) => !b.categoryId);
   const overallCustom = custom.filter((b) => !b.categoryId);

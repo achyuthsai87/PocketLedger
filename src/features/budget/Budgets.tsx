@@ -59,7 +59,7 @@ export function Budgets() {
     () => budgetOverview(budgets, { state: L.state, recurring: L.recurring }, L.today, L.prefs, L.base),
     [budgets, L.state, L.recurring, L.today, L.prefs, L.base],
   );
-  const name = (p: BudgetProgress) => (p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.name ?? 'Category' : 'All spending');
+  const name = (p: BudgetProgress) => p.budget.rules?.name || (p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.name ?? 'Category' : 'All spending');
   const seePurchases = ({ budget, period }: BudgetProgress) => {
     const categoryId = budget.categoryId ?? '';
     for (const key of ['accountId', 'q', 'min', 'max']) rememberView('activity.' + key, '');
@@ -137,7 +137,7 @@ function History({ items }: { items: ReturnType<typeof budgetOverview>['history'
       <ul className="divide-y divide-line">
         {items.map(({ b, h }) => (
           <li key={b.id} className="py-3">
-            <p className="font-semibold">{b.categoryId ? L.categoriesById.get(b.categoryId)?.name ?? 'Category' : 'All spending'}</p>
+            <p className="font-semibold">{b.rules?.name || (b.categoryId ? L.categoriesById.get(b.categoryId)?.name ?? 'Category' : 'All spending')}</p>
             <ul className="mt-1 space-y-1">
               {h.map((p) => (
                 <li key={p.period.start} className="tnum flex justify-between text-[15px]">

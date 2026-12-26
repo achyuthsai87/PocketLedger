@@ -1,3 +1,4 @@
+import { useSecondTab, chooseSecondTab } from '@/app/tabOrder';
 import { clearSessionState } from '@/app/sessionState';
 import { forgetPushDevice } from '@/app/PushControls';
 import { useAction } from '@/app/useAction';
@@ -50,6 +51,44 @@ export function Settings() {
   return section && section in SECTION_TITLE ? <SettingsSection id={section} /> : <SettingsIndex />;
 }
 
+function DeviceAppearance() {
+  const second = useSecondTab();
+  const [accent,setAccent] = useState(document.documentElement.dataset.accent || 'violet');
+  const [start,setStart] = useState(() => {
+    try { return localStorage.getItem('pl-start') || '/'; } catch { return '/'; }
+  });
+  const {toast} = useUI();
+  function store(key:string,value:string) {
+    try { localStorage.setItem(key,value); } catch { toast('This browser could not save your preference.'); }
+  }
+  return <div className="mt-4 space-y-3">
+    <label className="block">Accent color
+      <select className="input" value={accent} onChange={e => {
+        setAccent(e.target.value);
+        document.documentElement.dataset.accent = e.target.value;
+        store('pl-accent',e.target.value);
+      }}>
+        <option value="violet">Violet</option><option value="teal">Teal</option><option value="blue">Blue</option>
+      </select>
+    </label>
+    <label className="block">Tab next to Home
+      <select className="input" value={second} onChange={e => {
+        try { chooseSecondTab(e.target.value); } catch { toast('Could not save your preferred tab.'); }
+      }}>
+        <option value="/transactions">Activity</option><option value="/budget">Budget</option><option value="/analytics">Analytics</option>
+      </select>
+    </label>
+    <label className="block">Opening screen on this device
+      <select className="input" value={start} onChange={e => {
+        setStart(e.target.value);
+        store('pl-start',e.target.value);
+      }}>
+        <option value="/">Home</option><option value="/transactions">Activity</option><option value="/budget">Budget</option><option value="/analytics">Analytics</option>
+      </select>
+    </label>
+  </div>;
+}
+
 function SettingsIndex() {
   const L = useLedger();
   const fmt = useFmt();
@@ -90,6 +129,7 @@ function SettingsIndex() {
       <Card>
         <p className="muted mb-2 text-[15px]">Appearance</p>
         <Segmented label="Theme" value={s.theme} onChange={(v) => void save({ theme: v })} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+        <DeviceAppearance />
         <div className="mt-2"><Switch label="Reduce motion" hint="Fewer animations, whatever the device says" checked={s.reducedMotion === 'reduce'} onChange={(v) => void save({ reducedMotion: v ? 'reduce' : 'system' })} /></div>
       </Card>
       <SectionTitle title="You and your data" />

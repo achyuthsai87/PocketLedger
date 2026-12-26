@@ -24,7 +24,7 @@ export function PrioritiesCard() {
     const safe = safeToSpend(input);
     const limits = L.plans.budgets.filter(b => b.period === 'monthly' && b.currencyCode === L.base);
     const budgets = budgetRows(limits, L.state, L.today, L.prefs).rows.map(p => ({
-      ...p, name: p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.name ?? 'Category' : 'All spending',
+      ...p, name: p.budget.rules?.name || (p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.name ?? 'Category' : 'All spending'),
     }));
     const funds = sinkingFunds(L.plans.goals, L.plans.contributions, L.base, L.today, L.prefs);
     const contributedThisMonth = new Map(funds.funds.map(f => [f.goal.id, Math.max(0, f.thisMonthMinor)]));

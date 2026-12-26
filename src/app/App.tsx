@@ -1,3 +1,4 @@
+import { useSecondTab } from './tabOrder';
 import { useDockSlide } from './useDockSlide';
 import { clearDraft, recoverDraft } from './draft';
 import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBudgetTab } from './sessionState';
@@ -170,6 +171,8 @@ function TabLink({ tab: t, onTap }: { tab: (typeof TABS)[number]; onTap: (event:
 function Shell() {
   usePaymentPush();
   const dockSlide = useDockSlide();
+  const second = useSecondTab();
+  const ordered = [TABS[0], ...TABS.slice(1).sort((a,b) => Number(b.to === second) - Number(a.to === second))];
   useBackHistory();
   const closingDetails = useRef(false);
   const previousRoute = useRef<RouteTrail>({
@@ -329,7 +332,7 @@ function Shell() {
           <nav aria-label="Main" className="hidden w-60 flex-none flex-col gap-1 border-r border-line bg-card p-4 lg:flex">
             <p className="px-3 pb-4 pt-2 text-lg font-bold tracking-tight">PocketLedger</p>
             <AddButton className="mb-4 h-12 w-full rounded-2xl" />
-            {TABS.map((t) => (
+            {ordered.map((t) => (
               <NavLink replace onClick={event => tapTab(event, t.to)} key={t.to} to={t.to} end={'end' in t} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-accent-t text-accent' : 'text-ink2 hover:bg-chip'}`}>
                 <t.icon className="size-5" aria-hidden />{t.label}
               </NavLink>
@@ -374,9 +377,9 @@ function Shell() {
       {!needsOnboarding && !hideDock && (
         <>
           <nav ref={dock} {...dockSlide} aria-label="Main" className="dock fixed inset-x-[20px] bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">
-            {TABS.slice(0, 2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
+            {ordered.slice(0, 2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
             <AddButton className="relative mx-auto size-[52px]" />
-            {TABS.slice(2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
+            {ordered.slice(2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
           </nav>
         </>
       )}

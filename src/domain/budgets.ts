@@ -1,8 +1,8 @@
-import { customPeriod, diffDays, isISODate, periodContaining, shiftPeriod, type ISODate, type Period, type PeriodPrefs } from './dates';
+import { addDays, customPeriod, diffDays, isISODate, periodContaining, shiftPeriod, type ISODate, type Period, type PeriodPrefs } from './dates';
 import { throughToday } from './analytics';
 import { entriesById, isCounted } from './journal';
 import { isMinor, isSupportedCurrency } from './money';
-import { periodSummary } from './reports';
+
 import { occurrencesBetween } from './recurring';
 import type { Budget, BudgetPeriod, Category, LedgerState, RecurringRule } from './types';
 
@@ -27,6 +27,11 @@ type ReportState = Pick<LedgerState, 'accounts' | 'categories' | 'entries' | 'po
 
 /** The period a budget covers on a date (its month, or its fixed custom dates). */
 export function budgetPeriod(b: Budget, date: ISODate, prefs: PeriodPrefs): Period {
+  if (b.period === 'custom' && b.startDate && b.endDate && b.rules?.repeat) {
+    const days = diffDays(b.startDate, b.endDate) + 1;
+    const offset = Math.max(0, Math.floor(diffDays(b.startDate, date) / days)) * days;
+    return customPeriod(addDays(b.startDate, offset), addDays(b.endDate, offset));
+  }
   if (b.period === 'custom' && b.startDate && b.endDate) return customPeriod(b.startDate, b.endDate);
   return periodContaining('month', date, prefs);
 }
@@ -38,7 +43,7 @@ export function spendingLookup(state: ReportState) {
     const key = [currency, period.start, period.end].join(':');
     let amounts = cache.get(key);
     if (!amounts) {
-      amounts = spendingByCategory(state, period, currency);
+      amounts = spendingByCategory({ ...state, entries: state.entries.filter(e => !e.excludeBudget) }, period, currency);
       cache.set(key, amounts);
     }
     return amounts;
@@ -55,9 +60,9 @@ export function budgetRows(budgets: readonly Budget[], state: ReportState, today
   for (const b of budgets) {
     const period = budgetPeriod(b, today, prefs);
     const amounts = lookup(throughToday(period, today), b.currencyCode);
-    const p = budgetProgress(b, state, period, amounts);
+    const p = budgetProgress(b, state, period, b.rules ? undefined : amounts);
     if (!p) continue;
-    if (period.end > today) p.laterMinor = budgetSpent(b, state, period, lookup(period, b.currencyCode)) - p.spentMinor;
+    if (period.end > today) p.laterMinor = budgetSpent(b, state, period, b.rules ? undefined : lookup(period, b.currencyCode)) - p.spentMinor;
     if (b.period === 'monthly') monthlySpending.set(b.currencyCode, amounts);
     rows.push(p);
   }
@@ -110,15 +115,28 @@ export function statusFor(spentMinor: number, amountMinor: number): BudgetStatus
 }
 
 /** Spending a budget counts in a period. Pass `byCategory` to reuse one scan for many budgets. */
+function includesCategory(b: Budget, id: string) {
+  const rules = b.rules;
+  if (!rules?.categories.length) return !b.categoryId || b.categoryId === id;
+  return rules.categories.includes(id) !== rules.exclude;
+}
+
+function eligibleEntries(state: ReportState, b: Budget) {
+  const rules = b.rules;
+  const accounts = rules?.accounts.length ? new Set(state.postings.filter(l =>
+    l.ledgerKind === 'account' && rules.accounts.includes(l.ledgerId)).map(l => l.entryId)) : null;
+  return state.entries.filter(e => !e.excludeBudget && (!accounts || accounts.has(e.id))
+    && (!rules?.manual || e.assignedBudget === b.id));
+}
+
 function budgetSpent(b: Budget, state: ReportState, period: Period, byCategory?: Map<string, number>): number {
+  if (!byCategory || b.rules) byCategory = spendingByCategory({ ...state, entries: eligibleEntries(state, b) }, period, b.currencyCode);
   if (b.categoryId === null) {
-    if (!byCategory) return periodSummary(state, period, b.currencyCode).spending;
     let total = 0;
-    for (const amount of byCategory.values()) total += amount;
+    for (const [id, amount] of byCategory) if (includesCategory(b, id)) total += amount;
     return total;
   }
-  const map = byCategory ?? spendingByCategory(state, period, b.currencyCode);
-  return map.get(b.categoryId) ?? 0;
+  return byCategory.get(b.categoryId) ?? 0;
 }
 
 export function budgetProgress(b: Budget, state: ReportState, period: Period, byCategory?: Map<string, number>): BudgetProgress | null {
@@ -143,7 +161,7 @@ export function budgetHistory(b: Budget, state: ReportState, date: ISODate, pref
   let period = budgetPeriod(b, date, prefs);
   for (let i = 0; i < count; i++) {
     if (budgetAmountFor(b, period) === null) break;
-    const p = budgetProgress(b, state, period, lookup(period, b.currencyCode));
+    const p = budgetProgress(b, state, period, b.rules ? undefined : lookup(period, b.currencyCode));
     if (!p) break;
     out.push(p);
     period = shiftPeriod(period, -1, prefs);
@@ -163,6 +181,7 @@ export function daysLeft(period: Period, today: ISODate): number {
 /* ------------------------------------------------------------------ */
 
 export interface BudgetInput {
+  rules?: Budget['rules'];
   categoryId: string | null;
   currencyCode: string;
   period: BudgetPeriod;
@@ -176,6 +195,13 @@ export function validateBudget(input: BudgetInput, ctx: { categories: readonly C
   const e: Record<string, string> = {};
   if (!isMinor(input.amountMinor) || input.amountMinor <= 0) e.amountMinor = 'Enter a budget above zero.';
   if (!isSupportedCurrency(input.currencyCode)) e.currencyCode = 'Choose a supported currency.';
+  const rules = input.rules;
+  if (rules && (typeof rules.name !== 'string' || !rules.name.trim() || rules.name.length > 60 ||
+    !Array.isArray(rules.accounts) || !rules.accounts.every(id => typeof id === 'string') ||
+    !Array.isArray(rules.categories) || !rules.categories.every(id => ctx.categories.some(c => c.id === id && c.type === 'expense')) ||
+    typeof rules.manual !== 'boolean' || typeof rules.exclude !== 'boolean' || input.categoryId !== null)) {
+    e.categoryId = 'Give this budget a name and check its filters.';
+  }
   if (input.categoryId !== null) {
     const c = ctx.categories.find((x) => x.id === input.categoryId);
     if (!c || c.type !== 'expense') e.categoryId = 'Choose a spending category.';
@@ -188,7 +214,7 @@ export function validateBudget(input: BudgetInput, ctx: { categories: readonly C
   }
   if (input.notes && input.notes.trim().length > 200) e.notes = 'Keep notes under 200 characters.';
   if (input.period === 'monthly') {
-    const clash = ctx.budgets.find((b) => b.id !== editingId && b.period === 'monthly' && b.categoryId === input.categoryId && b.currencyCode === input.currencyCode);
+    const clash = ctx.budgets.find((b) => !rules && !b.rules && b.id !== editingId && b.period === 'monthly' && b.categoryId === input.categoryId && b.currencyCode === input.currencyCode);
     if (clash) e.categoryId = input.categoryId === null ? 'You already have a monthly budget for all spending.' : 'This category already has a monthly budget. Edit that one instead.';
   }
   return e;
@@ -254,7 +280,8 @@ export function budgetBillsDue(p: BudgetProgress, { state, recurring }: Projecti
   const accountCurrency = new Map(state.accounts.map((a) => [a.id, a.currencyCode]));
   let billsDue = 0;
   for (const r of recurring) {
-    if (r.isPaused || r.kind !== 'expense' || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
+    if (b.rules?.manual || (b.rules?.accounts.length && !b.rules.accounts.includes(r.accountId)) ||
+      !includesCategory(b, r.categoryId ?? '') || r.isPaused || r.kind !== 'expense' || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
     const handled = new Set(r.handled.map((h) => h.date));
     for (const d of occurrencesBetween(r, p.period.start, p.period.end)) {
       if (handled.has(d)) continue;
@@ -294,11 +321,11 @@ export function projectBudget(p: BudgetProgress, today: ISODate, ctx: Projection
   const fromRule = new Set<string>();
   for (const r of recurring) for (const h of r.handled) if (h.entryId) fromRule.add(h.entryId);
 
-  const entries = entriesById(state.entries);
+  const entries = entriesById(eligibleEntries(state, b));
   const net = new Map<string, number>();
   const lines = b.categoryId && ctx.byCategory ? ctx.byCategory.get(b.categoryId) ?? [] : state.postings;
   for (const l of lines) {
-    if (l.ledgerKind !== 'category' || l.currencyCode !== b.currencyCode || !expense.has(l.ledgerId) || !matches(l.ledgerId)) continue;
+    if (l.ledgerKind !== 'category' || l.currencyCode !== b.currencyCode || !expense.has(l.ledgerId) || !includesCategory(b, l.ledgerId) || !matches(l.ledgerId)) continue;
     const e = entries.get(l.entryId);
     if (!e || e.kind === 'opening' || !isCounted(e) || e.date < p.period.start || e.date > p.period.end) continue;
     net.set(l.entryId, (net.get(l.entryId) ?? 0) + l.amountMinor);
@@ -351,7 +378,7 @@ export interface BudgetTotals {
  * when there is one, otherwise the category budgets added up. Monthly budgets only.
  */
 export function budgetTotals(rows: readonly BudgetProgress[], currency: string, today: ISODate, due: ReadonlyMap<string, number> = new Map()): BudgetTotals | null {
-  const monthly = rows.filter((r) => r.budget.period === 'monthly' && r.budget.currencyCode === currency);
+  const monthly = rows.filter((r) => !r.budget.rules && r.budget.period === 'monthly' && r.budget.currencyCode === currency);
   const overallRow = monthly.find((r) => !r.budget.categoryId);
   const use = overallRow ? [overallRow] : monthly;
   const first = use[0];
@@ -375,7 +402,7 @@ export function budgetTotals(rows: readonly BudgetProgress[], currency: string, 
  * first. Null when an all-spending budget already covers everything.
  */
 export function unbudgetedSpending(byCategory: ReadonlyMap<string, number>, budgets: readonly Budget[], currency: string): { totalMinor: number; categories: { categoryId: string; amountMinor: number }[] } | null {
-  const mine = budgets.filter((b) => b.currencyCode === currency && b.period === 'monthly');
+  const mine = budgets.filter((b) => !b.rules && b.currencyCode === currency && b.period === 'monthly');
   if (!mine.length || mine.some((b) => !b.categoryId)) return null;
   const covered = new Set(mine.map((b) => b.categoryId));
   const categories = [...byCategory].filter(([id, amount]) => !covered.has(id) && amount > 0)

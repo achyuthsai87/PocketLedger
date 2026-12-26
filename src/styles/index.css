@@ -479,3 +479,8 @@
 [role=dialog]:has(.sheet-push, .sheet-pop) > .overflow-y-auto { overflow-x: hidden; }
 @media (prefers-reduced-motion: reduce) { .sheet-push, .sheet-pop { animation: none; } }
 :root[data-motion=reduce] .sheet-push, :root[data-motion=reduce] .sheet-pop { animation: none; }
+
+:root[data-accent=teal] { --btn: #006b60; --focus: #006b60; }
+:root[data-accent=blue] { --btn: #1955bd; --focus: #1955bd; }
+:root[data-theme=dark][data-accent=teal] { --focus: #65deca; }
+:root[data-theme=dark][data-accent=blue] { --focus: #96c4ff; }

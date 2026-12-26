@@ -40,6 +40,7 @@
       (function () {
         try {
           var root = document.documentElement, store = window.localStorage;
+          root.dataset.accent = store.getItem('pl-accent') || 'violet';
           var theme = store.getItem('pl-theme') || 'system';
           var dark = theme === 'dark' || (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           root.setAttribute('data-theme', dark ? 'dark' : 'light');
@@ -57,6 +58,12 @@
           var session = window.sessionStorage;
           if (session.getItem('pl-session')) launch = 'resume';
           session.setItem('pl-session', '1');
+          var start = window.localStorage.getItem('pl-start');
+          if (launch === 'fresh' && !location.hash && ['/transactions','/budget','/analytics'].includes(start)) {
+            history.replaceState(null, '', location.pathname + location.search + '#' + start);
+            document.documentElement.setAttribute('data-launch', launch);
+            return;
+          }
           var standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
           if (standalone) {
             var here = location.pathname + location.search, place = JSON.parse(session.getItem('pl-place') || 'null');

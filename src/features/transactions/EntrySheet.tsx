@@ -1,4 +1,5 @@
 import { TagPicker } from './TagPicker';
+import { Receipt } from './Receipt';
 import { parseTags, uniqueTags } from '@/domain/tags';
 import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
@@ -30,7 +31,7 @@ const TITLES: Record<EntryMode, string> = { expense: 'Expense', income: 'Income'
 export function EntrySheet({ init, editId, restored, onClose }: { restored?: EntryDraftSnapshot; init?: EntryFormInit; editId?: string; onClose: () => void }) {
   const L = useLedger();
   const fmt = useFmt();
-  const { toast } = useUI();
+  const { toast, openSheet } = useUI();
   const { state, settings, today, accountsById } = L;
   const editing = !!editId;
   // A reminder or refund may explicitly target a different tracked currency.
@@ -67,6 +68,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       notes: init?.notes ?? '',
     };
   });
+  const [compressing, setCompressing] = useState(false);
   const tags = parseTags(f.tags);
   const suggestions = useMemo(() => uniqueTags(state.entries.flatMap(e => e.deletedAt ? [] : e.tags ?? [])), [state.entries]);
   const displayDate = entryDate(f, today, editing || dateTouched);
@@ -154,8 +156,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const amountMinor = amountOf(f.amount, cur, settings.locale, { optional: true }).minor ?? 0;
   const paidMinor = amountMinor + (amountOf(f.interest, cur, settings.locale, { optional: true }).minor ?? 0);
 
-  async function submit() {
-    if (submitting.current) return; // no double submission from repeated taps
+  async function submit(another = false) {
+    if (compressing || submitting.current) return; // no double submission from repeated taps
     submitting.current = true;
     recovery.submitting();
     setBusy(true);
@@ -187,7 +189,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         const draft: TransferDraft = {
           fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
           feeMinor: fee.minor, interestMinor: interest.minor, extraPrincipalMinor: extraPrincipal.minor, date, status: f.pending ? 'pending' : 'posted',
-          description: edited?.description, tags, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
+          description: edited?.description, receipt: f.receipt, excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
         };
         if (editId) {
           await repo.updateTransfer(db, editId, draft, baseUpdatedAt);
@@ -212,7 +214,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date,
           status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
           description: titleOf && ![f.merchant.trim(), f.payer.trim()].includes(titleOf) ? null : edited?.description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
-          merchant: f.merchant, payer: f.payer, tags, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
+          merchant: f.merchant, payer: f.payer, receipt: f.receipt, excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
           direction: f.mode === 'adjustment' ? f.direction : null,
         };
         if (editId) {
@@ -224,7 +226,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         }
         rememberLastUsed(f.mode, { accountId: f.accountId, categoryId: f.categoryId || undefined });
       }
-      close();
+      if (another) {
+        recovery.clear();
+        openSheet({kind:'entry',init:{mode:f.mode,accountId:f.accountId}});
+      } else close();
     } catch (e) {
       recovery.failed();
       if (e instanceof ValidationError) {
@@ -298,8 +303,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   </>;
   const extra = [f.pending && 'Pending', f.splitOn && 'Split', f.notes && 'Note', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
   return (<>
-    <Sheet open dirty={dirty} busy={busy} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
-      footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
+    <Sheet open dirty={dirty} busy={busy || compressing} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
+      footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy || compressing} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
       {picker && <div tabIndex={-1} ref={panel} className="sheet-push outline-none">
         {picker === 'date' ? <>
           <div className="entry-group">
@@ -442,6 +447,18 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           </button>
         </div>
         {details && <>
+          <Receipt value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />
+          <label className="block">Budget tracking
+            <select className="input" value={f.excludeBudget ? 'none' : f.assignedBudget ?? ''} onChange={e => {
+              const id = e.target.value;
+              setF(p => ({ ...p, excludeBudget: id === 'none', assignedBudget: id && id !== 'none' ? id : undefined }));
+            }}>
+              <option value="">Automatic</option>
+              <option value="none">Exclude from all budgets</option>
+              {L.plans.budgets.filter(b => b.rules?.manual && b.currencyCode === accountsById.get(f.accountId)?.currencyCode).map(b =>
+                <option key={b.id} value={b.id}>Also count in {b.rules?.name}</option>)}
+            </select>
+          </label>
           {f.mode === 'transfer' && (
             <MoneyField label="Fee (optional)" value={f.fee} onChange={(v) => set('fee', v)} currency={cur} error={errors.fee} hint="Charged by your bank for this transfer; counted as spending." />
           )}
@@ -456,6 +473,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         </div>
         </>}
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
+        {!editing && details && (f.mode === 'expense' || f.mode === 'income') &&
+          <button type="button" className="btn" disabled={busy || compressing} onClick={() => void submit(true)}>Save and add another</button>}
         <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
     </Sheet>
