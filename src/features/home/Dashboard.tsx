@@ -6,7 +6,7 @@ import { useLedger, useFmt } from '@/app/ledger';
 import { rememberView } from '@/app/sessionState';
 import { useUI } from '@/app/ui';
 import { Sheet, Card } from '@/components/ui';
-import { budgetRows } from '@/domain/budgets';
+import { budgetRows, budgetTotals } from '@/domain/budgets';
 import { goalRows } from '@/domain/goals';
 import { addDays, periodContaining } from '@/domain/dates';
 import { isCounted } from '@/domain/journal';
@@ -14,13 +14,15 @@ import { entryActions } from '../transactions/entryActions';
 import type { ActivityItem } from '../transactions/items';
 import { TxList } from '../transactions/TxList';
 
-const defaults = ['Safe to spend','Cash and spending','Payday','Check these','Priorities','Upcoming bills','Recent','Templates'];
+const defaults = ['Safe to spend','Income and spending','Monthly budgets','Needs attention','Payday','Upcoming bills','Recent','Templates'];
 const extras = ['Quick actions','Spending calendar','Categories','Top merchants','Subscriptions','Cash flow'];
 const key = 'pl-dashboard-v1';
-function read(): string[] {
+export function readDashboard(): string[] {
   try {
     const data: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (Array.isArray(data) && data.every(x => typeof x === 'string')) return [...new Set<string>(data)];
+    if (Array.isArray(data) && data.every(x => typeof x === 'string')) return [...new Set<string>(data.map(id =>
+      id === 'Check these' || id === 'Priorities' ? 'Needs attention' :
+      id === 'Cash and spending' ? 'Income and spending' : id))];
   } catch { /* Local preferences may be unavailable. */ }
   return defaults;
 }
@@ -30,10 +32,10 @@ function persist(ids: string[]) {
 }
 
 export function TemplateButton({ id }: {id:string}) {
-  const [selected,setSelected] = useState(() => read().includes('tx:'+id));
+  const [selected,setSelected] = useState(() => readDashboard().includes('tx:'+id));
   const {toast} = useUI();
   return <button type="button" className="btn w-full" onClick={() => {
-    const next = read().filter(x => x !== 'tx:'+id);
+    const next = readDashboard().filter(x => x !== 'tx:'+id);
     if (!selected) {
       if (!next.includes('Templates')) next.push('Templates');
       next.push('tx:'+id);
@@ -50,13 +52,13 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
   const {openSheet, toast} = useUI();
   const fmt = useFmt();
   const [editing,setEditing] = useState(false);
-  const [order,setOrder] = useState(read);
+  const [order,setOrder] = useState(readDashboard);
   useEffect(() => {
-    const refresh = () => setOrder(read());
+    const refresh = () => setOrder(readDashboard());
     window.addEventListener(key,refresh);
     return () => window.removeEventListener(key,refresh);
   },[]);
-  const [compact,setCompact] = useState(() => read().includes('compact'));
+  const [compact,setCompact] = useState(() => readDashboard().includes('compact'));
   const actions = ['expense','income','transfer','accounts','recurring','backup'] as const;
   const [drag,setDrag] = useState('');
   const [focus,setFocus] = useState<{title:string; rows:ActivityItem[]}>();
@@ -76,8 +78,15 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
       <p className="muted text-sm">{tab === 'goals' ? 'Saved' : 'Spent'} · {Math.round(100*amount/limit)}%</p>
     </Link>);
   }
-  const budgets = L.plans.budgets.filter(b => b.currencyCode === L.base && (editing || order.includes('b:'+b.id)));
-  for (const p of budgetRows(budgets,L.state,L.today,L.prefs).rows) {
+  const budgets = L.plans.budgets.filter(b => b.currencyCode === L.base && (editing || order.includes('b:'+b.id) || (order.includes('Monthly budgets') && b.period === 'monthly' && !b.rules)));
+  const progress = budgetRows(budgets,L.state,L.today,L.prefs).rows;
+  const totals = budgetTotals(progress,L.base,L.today);
+  if (totals) nodes.set('Monthly budgets',<Link to="/budget" onClick={() => rememberView('budget.tab','budgets')} className="card block space-y-2">
+    <span className="flex flex-wrap justify-between gap-2"><strong>Monthly budgets</strong><span>{money(totals.spentMinor)} / {money(totals.amountMinor)}</span></span>
+    <progress className="w-full accent-current" aria-label="Monthly spending" value={Math.max(0,totals.spentMinor)} max={totals.amountMinor} />
+    <span className="muted block text-sm">{money(Math.abs(totals.remainingMinor))} {totals.remainingMinor < 0 ? 'over budget' : 'left'}</span>
+  </Link>);
+  for (const p of progress) {
     const b = p.budget;
     pin('b:'+b.id,b.rules?.name || (b.categoryId ? L.categoriesById.get(b.categoryId)?.name ?? 'Category' : 'All spending'),p.spentMinor,p.amountMinor,'budgets');
   }

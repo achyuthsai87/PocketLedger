@@ -39,7 +39,7 @@ test('a screen keeps its scroll position when you leave and return', async ({ pa
   const tolerance = browserName === 'webkit' ? 1 : 0;
   await recent.waitFor();
   await page.evaluate(async () => { await document.fonts.ready; });
-  for (const [tab, target] of [['Analytics', 400], ['Budget', 250]] as const) {
+  for (const [tab, target] of [['Analytics', 400], ['Planning', 250]] as const) {
     await page.locator('#main').evaluate((main, y) => main.scrollTo(0, y), target);
     await expect.poll(async () => Math.abs(await top() - target)).toBeLessThanOrEqual(tolerance);
     // Let the scroll listener record the change before navigation.
@@ -112,7 +112,7 @@ test('Back and reopening Accounts through You both restore the list', async ({ p
   await page.goBack();
   await expect(page).toHaveURL(/\/(#\/)?$/);
   // Back restores You over the original tab. Re-enter from that panel.
-  const restored = page.getByRole('dialog', { name: 'You' });
+  const restored = page.getByRole('dialog', { name: 'More' });
   await expect(restored).toBeVisible();
   await expect(page.locator('#main')).toHaveAttribute('inert', '');
   await restored.locator('a[href="#/accounts"]').click();
@@ -125,7 +125,7 @@ test('primary tabs share one history entry and nested sections still go back', a
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
   const length = () => page.evaluate(() => history.length);
   const initial = await length();
-  for (const tab of ['Activity', 'Analytics', 'Budget', 'Home']) {
+  for (const tab of ['Activity', 'Analytics', 'Planning', 'Home']) {
     const link = nav.getByRole('link', { name: tab });
     await link.click();
     await expect(link).toHaveAttribute('aria-current', 'page');
@@ -222,7 +222,7 @@ test('You and Settings remember independent positions through Done, reopen and r
   await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(y);
   const settings = you.getByRole('link', { name: /^Settings/ });
   await settings.dispatchEvent('click');
-  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to More' })).toBeVisible();
   await slid(page);
   const main = page.locator('#main');
   const before = await main.evaluate(el => {
@@ -240,7 +240,7 @@ test('You and Settings remember independent positions through Done, reopen and r
   await openYou(page);
   await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(y);
   await settings.dispatchEvent('click');
-  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to More' })).toBeVisible();
   await expect.poll(() => main.evaluate(el => el.scrollTop)).toBe(before);
 });
 

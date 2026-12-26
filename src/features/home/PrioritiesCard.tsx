@@ -1,3 +1,5 @@
+import { CheckTheseCard } from './CheckTheseCard';
+import { billMatches } from '@/domain/billQuestions';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -38,9 +40,11 @@ export function PrioritiesCard() {
       money: (n, c) => fmt.money(n, c), categoryName: (id) => L.categoriesById.get(id)?.name ?? 'Category',
     });
   }, [L, fmt, input, billIds]);
-  if (!list.length) return null;
+  const matches = useMemo(() => billMatches(L.state, L.recurring, L.today), [L.state, L.recurring, L.today]);
+  if (!list.length && !matches.length) return null;
   return (
     <Card title="Needs attention">
+      <CheckTheseCard matches={matches} />
       <ul className="divide-y divide-line">
         {list.map((p) => (
           <li key={p.id}>

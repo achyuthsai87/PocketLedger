@@ -1,9 +1,12 @@
-import { useSecondTab } from './tabOrder';
+import { Investments } from '@/features/analytics/InvestmentsCard';
+import { RuleSheet } from '@/features/recurring/RuleSheet';
+import { GoalSheet } from '@/features/budget/GoalSheet';
+import { QuickActions } from '@/features/transactions/QuickActions';
+import { useTabOrder } from './tabOrder';
 import { useDockSlide } from './useDockSlide';
 import { clearDraft, recoverDraft } from './draft';
 import { onSessionReset, rememberPositions, savedOffset, useAnalyticsView, useBudgetTab } from './sessionState';
 import { useBackHistory } from './backDismiss';
-import { AvatarName } from './avatarName';
 import { PreviousRoute, RouteTracker, type RouteTrail } from './routeHistory';
 import { inYou, PushRouter } from './pushRouter';
 import { usePaymentPush } from "./PushControls";
@@ -73,7 +76,7 @@ const TABS = [
   { to: '/', label: 'Home', icon: House, end: true },
   { to: '/transactions', label: 'Activity', icon: ArrowLeftRight },
   { to: '/analytics', label: 'Analytics', icon: ChartNoAxesColumn },
-  { to: '/budget', label: 'Budget', icon: ChartPie },
+  { to: '/budget', label: 'Planning', icon: ChartPie },
 ] as const;
 
 function Resume({ onboarded }: { onboarded: boolean }) {
@@ -115,6 +118,9 @@ function SheetHost() {
   const key = `${opening}:${JSON.stringify(shown)}`;
   const body = (() => {
     switch (shown.kind) {
+      case 'goal': return <GoalSheet key={key} id={shown.id} onClose={closeSheet} />;
+      case 'rule': return <RuleSheet key={key} onClose={closeSheet} />;
+      case 'quick': return <QuickActions onClose={closeSheet} />;
       case 'entry': return <EntrySheet key={key} restored={shown.restored} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
       case 'tx': return <TxDetail key={key} id={shown.id} onClose={closeSheet} />;
       case 'account': return <AccountSheet setup={shown.setup} key={key} id={shown.id} presetType={shown.presetType} onClose={closeSheet} />;
@@ -151,9 +157,33 @@ function ThemeSync() {
 function AddButton({ className = '' }: { className?: string }) {
   const { openSheet } = useUI();
   const { state, settings, base } = useLedger();
+  const timer = useRef<number | undefined>(undefined);
+  const held = useRef(false);
+  const cancel = () => window.clearTimeout(timer.current);
+  useEffect(() => cancel, []);
+  const quick = () => {
+    cancel();
+    held.current = true;
+    openSheet({ kind: 'quick' });
+  };
   return (
     <button data-add type="button" className={`glass-tint grid place-items-center rounded-full transition-transform active:scale-95 ${className}`}
-      onClick={() => openSheet(state.accounts.some(a => !a.isArchived && (settings.tracking?.mode !== 'separate' || a.currencyCode === base)) ? { kind: 'entry' } : { kind: 'account' })} aria-label="Add a transaction">
+      aria-description="Hold for quick actions or press Shift+Enter" aria-haspopup="dialog"
+      onPointerDown={e => {
+        held.current = false;
+        if (e.isPrimary && e.button === 0) timer.current = window.setTimeout(quick, 500);
+      }}
+      onPointerCancel={cancel} onPointerUp={cancel} onPointerLeave={cancel}
+      onPointerMove={e => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) cancel();
+      }}
+      onContextMenu={e => { e.preventDefault(); if (!held.current) quick(); }}
+      onKeyDown={e => {
+        if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); quick(); }
+        else held.current = false;
+      }}
+      onClick={() => !held.current && openSheet(state.accounts.some(a => !a.isArchived && (settings.tracking?.mode !== 'separate' || a.currencyCode === base)) ? { kind: 'entry' } : { kind: 'account' })} aria-label="Add a transaction">
       <Plus className="size-7" aria-hidden />
     </button>
   );
@@ -171,8 +201,8 @@ function TabLink({ tab: t, onTap }: { tab: (typeof TABS)[number]; onTap: (event:
 function Shell() {
   usePaymentPush();
   const dockSlide = useDockSlide();
-  const second = useSecondTab();
-  const ordered = [TABS[0], ...TABS.slice(1).sort((a,b) => Number(b.to === second) - Number(a.to === second))];
+  const order = useTabOrder();
+  const ordered = [TABS[0], ...TABS.slice(1).sort((a,b) => order.indexOf(a.to) - order.indexOf(b.to))];
   useBackHistory();
   const closingDetails = useRef(false);
   const previousRoute = useRef<RouteTrail>({
@@ -325,7 +355,6 @@ function Shell() {
   }, [needsOnboarding, scrollKey]);
   return (
     <MotionConfig reducedMotion={L.settings.reducedMotion === 'reduce' ? 'always' : 'user'}>
-      <AvatarName.Provider value={L.settings.ownerName ?? ''}>
       <ThemeSync />
       <div className="app-frame flex h-full">
         {!needsOnboarding && (
@@ -338,7 +367,7 @@ function Shell() {
               </NavLink>
             ))}
             <NavLink replace to="/more" className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-accent-t text-accent' : 'text-ink2 hover:bg-chip'}`}>
-              <span className="grid size-5 place-items-center rounded-full bg-btn text-[11px] font-semibold text-btn-ink" aria-hidden>{(L.settings.ownerName?.trim().charAt(0) || '·').toUpperCase()}</span>You
+              <span className="grid size-5 place-items-center rounded-full bg-btn text-[11px] font-semibold text-btn-ink" aria-hidden>{(L.settings.ownerName?.trim().charAt(0) || '·').toUpperCase()}</span>More
             </NavLink>
           </nav>
         )}
@@ -357,6 +386,7 @@ function Shell() {
               <Route path="/more" element={<More />} />
               <Route path="/accounts" element={<Accounts />} />
               <Route path="/accounts/:id" element={<AccountDetail />} />
+              <Route path="/investments" element={<Investments />} />
               <Route path="/cards" element={<CreditCards />} />
               <Route path="/debt" element={<DebtOverview />} />
               <Route path="/planner" element={<Planner />} />
@@ -388,7 +418,6 @@ function Shell() {
       <SheetHost />
       <ConfirmHost />
       <Toaster />
-      </AvatarName.Provider>
     </MotionConfig>
   );
 }

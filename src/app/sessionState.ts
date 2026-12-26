@@ -76,4 +76,4 @@ export function useSessionState<T extends Value>(key: string, initial: T, allowe
 }
 
 export const useBudgetTab = () => useSessionState<'budgets' | 'goals' | 'plan'>('budget.tab', 'budgets', ['budgets', 'goals', 'plan']);
-export const useAnalyticsView = () => useSessionState<'overview' | 'insights'>('analytics.view', 'overview', ['overview', 'insights']);
+export const useAnalyticsView = () => useSessionState<'overview' | 'insights' | 'spending' | 'worth' | 'trends'>('analytics.view', 'overview', ['overview', 'insights', 'spending', 'worth', 'trends']);

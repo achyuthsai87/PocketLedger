@@ -54,7 +54,7 @@ test('screens draw quickly and Activity scrolls smoothly with five years of tran
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
   const times: Record<string, number> = {};
   for (let round = 0; round < 2; round++) {
-    for (const [name, href] of [['Activity', 'transactions'], ['Analytics', 'analytics'], ['Budget', 'budget'], ['Home', '']] as const) {
+    for (const [name, href] of [['Activity', 'transactions'], ['Analytics', 'analytics'], ['Planning', 'budget'], ['Home', '']] as const) {
       const ms = await timeTap(() => nav.locator(`a[href="#/${href}"]`).click(), '#main h1', name);
       await expect(page.locator('#main h1')).toHaveText(name);
       await page.waitForTimeout(500);

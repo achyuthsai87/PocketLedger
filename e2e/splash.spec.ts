@@ -121,7 +121,7 @@ test('opening the app plays the whole animation, then goes straight to Home; mov
 
   await setUpLedger(page);
   await page.evaluate(() => { window.__splash.events = []; });
-  for (const tab of ['Activity', 'Analytics', 'Budget', 'Home']) {
+  for (const tab of ['Activity', 'Analytics', 'Planning', 'Home']) {
     await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: tab }).click();
   }
   await (await openYou(page)).getByRole('link', { name: /Settings/ }).click();
@@ -163,7 +163,7 @@ test('home-screen app: opening always lands on Home; if iOS reloads it at its st
   await expect(page.getByRole('button', { name: 'Explore with sample data' })).toBeVisible(); // Home
   expect(new URL(page.url()).hash).toBe('');
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
-  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Budget' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Planning' }).click();
   await expect(page).toHaveURL(/#\/budget$/);
 
   await page.goto('/'); // iOS reloads the app at its start address

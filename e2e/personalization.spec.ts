@@ -52,7 +52,7 @@ test('pin a flexible budget and open the new Home charts', async ({page}) => {
   await page.setViewportSize({width:375,height:790});
   await exploreSample(page);
   const nav = page.getByRole('navigation',{name:'Main'}).last();
-  await nav.getByRole('link',{name:'Budget'}).click();
+  await nav.getByRole('link',{name:'Planning'}).click();
   await page.getByRole('button',{name:'New budget'}).first().click();
   await page.getByLabel('Flexible budget').check();
   await page.getByLabel('Budget name').fill('Two categories');

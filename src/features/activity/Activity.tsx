@@ -1,3 +1,4 @@
+import { ActivityTools } from './ActivityTools';
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { useSessionState } from '@/app/sessionState';
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
@@ -76,6 +77,8 @@ export function Activity() {
   const accountId = L.accountsById.has(savedAccountId) && (!separate || L.accountsById.get(savedAccountId)?.currencyCode === L.base) ? savedAccountId : '';
   const categoryId = L.categoriesById.has(savedCategoryId) ? savedCategoryId : '';
   const all = useMemo(() => buildItems(L, { accountId: accountId || undefined }).filter(i => !separate || i.currency === L.base), [L, accountId, separate]);
+  const calendarItems = useMemo(() => accountId ? buildItems(L).filter(i => !separate || i.currency === L.base) : all,
+    [L, accountId, all, separate]);
   const parse = (s: string, cur: string) => {
     const r = parseMoneyInput(s, cur, L.settings.locale);
     return r.ok ? r.minor : null;
@@ -121,6 +124,9 @@ export function Activity() {
 
   return (
     <Page title="Activity" avatar action={<CurrencySwitch />}>
+      <ActivityTools items={calendarItems} select={date => {
+        clear(); setType('all'); setQ(''); setFrom(date); setTo(date);
+      }} />
       <label className="relative block">
         <span className="sr-only">Search transactions</span>
         <Search className="pointer-events-none absolute left-5 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
@@ -135,6 +141,7 @@ export function Activity() {
           {activeFilters > 0 && <span aria-hidden className="grid size-5 place-items-center rounded-full bg-accent text-[11px] text-ink">{activeFilters}</span>}
         </button>
       </div>
+      {from && from === to && <button type="button" className="chip self-start" onClick={() => {setFrom(''); setTo('');}}>{fmt.date(from,'long')} ×</button>}
       {tag && <button type="button" className="chip max-w-full self-start" aria-label={`Remove tag filter ${tag}`} onClick={() => setTag('')}><span className="truncate">#{tag}</span> ×</button>}
       <Sheet open={showFilters} onClose={() => setShowFilters(false)} title="Filters" done
         footer={

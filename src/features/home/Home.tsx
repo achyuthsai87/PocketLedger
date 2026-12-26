@@ -6,11 +6,11 @@ import { useAction } from '@/app/useAction';
 import { CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
 import { Link } from 'react-router';
 import { useMemo } from 'react';
-import { useSessionState } from '@/app/sessionState';
+import { rememberView, useSessionState } from '@/app/sessionState';
 import { MaskAmounts, useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Avatar, Card, EmptyState, SectionTitle } from '@/components/ui';
-import { fitSize, HeroAmount } from '@/components/HeroAmount';
+import { HeroAmount } from '@/components/HeroAmount';
 import { getDb } from '@/data/db';
 import { removeSampleData, SAMPLE_NOTE } from '@/data/repo';
 import { type ReminderStatus } from '@/domain/debt';
@@ -23,7 +23,7 @@ import { useSafeToSpend } from '@/app/useSafeToSpend';
 import { SafeToSpendCard } from './SafeToSpendCard';
 import { NotificationBell } from '@/features/notifications/Notifications';
 import { PrioritiesCard } from './PrioritiesCard';
-import { CheckTheseCard } from './CheckTheseCard';
+
 import { SyncNotice } from './SyncNotice';
 import { SpendSparkline } from './SpendSparkline';
 import { spendingByDay } from '@/domain/monthStory';
@@ -130,18 +130,14 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
         <SampleBanner />
         <Dashboard items={items} days={byDay.current} cards={{
           'Safe to spend': <SafeToSpendCard r={r} />,
-          'Cash and spending': <>
+          'Income and spending': <>
         <div className="-mt-2 grid grid-cols-2 gap-3">
-          <Link to="/accounts" className="card flex flex-col p-[18px] active:opacity-80" aria-label={`Available cash ${fmt.money(cashMinor, base)}. Open accounts.`}>
-            <span className="truncate text-[15px] font-semibold">Available cash</span>
-            <HeroAmount text={fmt.money(cashMinor, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
-            <dl className="fit-box tnum mt-2 space-y-0.5 text-[15px]">
-              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Checking</dt><dd className="ml-auto whitespace-nowrap text-right" style={{ fontSize: fitSize(fmt.money(o.checkingMinor, base), 'calc(15px * var(--ts, 1))') }}>{fmt.money(o.checkingMinor, base)}</dd></div>
-              <div className="flex flex-wrap justify-between gap-x-2"><dt className="muted">Cash</dt><dd className="ml-auto whitespace-nowrap text-right" style={{ fontSize: fitSize(fmt.money(o.cashOnHandMinor, base), 'calc(15px * var(--ts, 1))') }}>{fmt.money(o.cashOnHandMinor, base)}</dd></div>
-            </dl>
-            <span className="muted mt-auto border-t border-line pt-2 text-[13px]">Excludes savings</span>
+          <Link to="/analytics" onClick={() => rememberView('analytics.view','overview')} className="card flex flex-col p-[18px] active:opacity-80">
+            <span className="text-[15px] font-semibold">Income</span>
+            <HeroAmount text={fmt.money(o.month.income, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px]" />
+            <span className="muted mt-auto border-t border-line pt-2 text-[13px]">This month</span>
           </Link>
-          <Link to="/analytics" className="card flex flex-col p-[18px] active:opacity-80" aria-label={`${monthName} ${fmt.money(o.month.spending, base)}. Open analytics.`}>
+          <Link to="/analytics" onClick={() => rememberView('analytics.view','overview')} className="card flex flex-col p-[18px] active:opacity-80" aria-label={`${monthName} ${fmt.money(o.month.spending, base)}. Open analytics.`}>
             <span className="truncate text-[15px] font-semibold">{monthName}</span>
             <HeroAmount text={fmt.money(o.month.spending, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
             {o.month.refunds > 0 && <span className="muted mt-1 text-[13px]">after {fmt.money(o.month.refunds, base)} in refunds</span>}
@@ -154,6 +150,9 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
             </span>
           </Link>
         </div>
+        <Link to="/accounts" className="flex min-h-11 items-center justify-between px-1 text-sm font-semibold" aria-label={`Available cash ${fmt.money(cashMinor, base)}. Open accounts.`}>
+          <span>Available cash</span><span>{fmt.money(cashMinor, base)} ›</span>
+        </Link>
         {others.map((t) => (
           <p key={t.currency} className="muted -mt-3 px-1 text-[13px]">Also in {t.currency}: cash {fmt.money(t.cash, t.currency)} · net worth {fmt.money(t.netWorth, t.currency)} (not converted)</p>
         ))}
@@ -168,8 +167,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
           </Link>
         )}
           </>,
-          'Check these': <CheckTheseCard />,
-          Priorities: <PrioritiesCard />,
+          'Needs attention': <PrioritiesCard />,
           'Upcoming bills': <>
 
         {coming.length > 0 && (
@@ -184,7 +182,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
 
           </>,
           Recent: <>
-        <SectionTitle title="Recent"  aside={<Link to="/transactions" className="tap-44 font-semibold text-accent">See all</Link>} />
+        <SectionTitle title="Recent" aside={<Link to="/transactions" className="tap-44 font-semibold text-accent">See all</Link>} />
         {items.length ? <TxList items={items} limit={3} dated={false} />
           : <Card><EmptyState icon={<Inbox className="size-6" aria-hidden />} title="Nothing recorded yet">Tap + to add your first income, expense or transfer.</EmptyState></Card>}
           </>

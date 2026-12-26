@@ -73,7 +73,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const suggestions = useMemo(() => uniqueTags(state.entries.flatMap(e => e.deletedAt ? [] : e.tags ?? [])), [state.entries]);
   const displayDate = entryDate(f, today, editing || dateTouched);
   const [picker, setPicker] = useState<Picker | null>(null);
-  const [details, setDetails] = useState(false);
+  const [details, setDetails] = useState(!!init?.showReceipt);
   // A new account made from the picker opens over this sheet and comes back selected.
   const [newPart, setNewPart] = useState<number | null>(null);
   const [addingAccount, setAddingAccount] = useState(false);
@@ -324,6 +324,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             onAddAccount={editing ? undefined : () => setAddingAccount(true)} />}
       </div>}
       <form ref={form} hidden={!!picker} className={picker ? 'hidden' : trigger ? 'entry-form sheet-pop' : 'entry-form'} onSubmit={e => { e.preventDefault(); if (!picker) void submit(); }} noValidate>
+        {init?.showReceipt && <Receipt value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />}
         {!editing && (f.mode === 'expense' || f.mode === 'income' || f.mode === 'transfer') && (
           <Segmented label="Entry type" value={f.mode} options={modeOptions} onChange={m => {
             if (m === f.mode) return;
@@ -447,7 +448,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           </button>
         </div>
         {details && <>
-          <Receipt value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />
+          {!init?.showReceipt && <Receipt value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />}
           <label className="block">Budget tracking
             <select className="input" value={f.excludeBudget ? 'none' : f.assignedBudget ?? ''} onChange={e => {
               const id = e.target.value;

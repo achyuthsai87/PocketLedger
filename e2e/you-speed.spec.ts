@@ -30,11 +30,11 @@ test('screens open from the You sheet without waiting', async ({ page }) => {
     await sheet.getByRole('link', { name: new RegExp(`^${link}`) }).click();
     // The screen is on the page now; the slide that carries it over You is not part of the wait.
     times.push(Math.round(await page.evaluate(() => (window as unknown as { youSpeed: Promise<number> }).youSpeed)));
-    await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByRole('dialog', { name: 'More' })).toBeHidden({ timeout: 10_000 });
     await page.goBack();
-    await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
-    await page.getByRole('dialog', { name: 'You' }).getByRole('button', { name: 'Done' }).click();
-    await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'More' })).toBeVisible();
+    await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('dialog', { name: 'More' })).toBeHidden();
   }
   console.log(`[you-speed] ${test.info().project.name}: ${times.join(', ')} ms`);
   for (const t of times) expect(t).toBeLessThan(1500);
@@ -54,11 +54,11 @@ test('a tapped link opens once and Back returns to You', async ({ browser }) => 
   expect(await touch.evaluate(() => history.length)).toBe(initial);
   const before = await touch.evaluate(() => history.length);
   await sheet.getByRole('link', { name: /^Settings/ }).tap();
-  await expect(touch.getByRole('button', { name: 'Back to You' })).toBeVisible();
+  await expect(touch.getByRole('button', { name: 'Back to More' })).toBeVisible();
   expect(await touch.evaluate(() => history.length)).toBe(before + 1);
   await touch.goBack();
-  await expect(touch.getByRole('dialog', { name: 'You' })).toBeVisible();
-  await expect(touch.getByRole('dialog', { name: 'You' })).toHaveCSS('transform', 'none');
+  await expect(touch.getByRole('dialog', { name: 'More' })).toBeVisible();
+  await expect(touch.getByRole('dialog', { name: 'More' })).toHaveCSS('transform', 'none');
   const parent = touch.url();
   await touch.evaluate(() => history.forward());
   await expect.poll(() => touch.evaluate(() => performance.getEntriesByName('forward-attempt').length)).toBe(1);
@@ -83,7 +83,7 @@ test('Back keeps the scroll position of You and of Settings', async ({ browser }
   const youTop = await body.evaluate((el) => el.scrollTop);
   expect(youTop).toBeGreaterThan(50);
   await sheet.getByRole('link', { name: /^Settings/ }).dispatchEvent('click'); // a click that doesn't scroll the list first
-  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to More' })).toBeVisible();
   await page.waitForTimeout(800);
   const main = page.locator('#main');
   await main.evaluate((el) => { el.scrollTop = el.scrollHeight; });
@@ -113,8 +113,8 @@ test('Back keeps the scroll position of You and of Settings', async ({ browser }
   expect(Math.min(...frames.map((f) => f.top))).toBeGreaterThan(settingsTop - 5);
   expect(frames.map((f) => f.small)).not.toContain(false);
   await page.goBack();
-  await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
-  await expect.poll(() => page.getByRole('dialog', { name: 'You' }).locator('.overflow-y-auto').first().evaluate((el) => el.scrollTop)).toBe(youTop);
+  await expect(page.getByRole('dialog', { name: 'More' })).toBeVisible();
+  await expect.poll(() => page.getByRole('dialog', { name: 'More' }).locator('.overflow-y-auto').first().evaluate((el) => el.scrollTop)).toBe(youTop);
   await ctx.close();
 });
 
@@ -148,7 +148,7 @@ test('native Back restores You at full height on the first frame without replayi
     window.addEventListener('popstate', () => {
       const seen: boolean[] = [];
       const sample = () => {
-        const panel = document.querySelector('[data-full-screen]:not([data-outgoing]) > [aria-label="You"]');
+        const panel = document.querySelector('[data-full-screen]:not([data-outgoing]) > [aria-label="More"]');
         const box = panel?.getBoundingClientRect();
         seen.push(!!box && Math.abs(box.top) < 1 && box.bottom >= innerHeight - 1);
         if (seen.length === 30) resolve(seen);

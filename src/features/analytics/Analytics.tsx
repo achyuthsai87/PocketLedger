@@ -66,8 +66,23 @@ export function Analytics() {
       {!L.settings.tracking && currencies.length > 1 && (
         <Segmented label="Currency" value={base} onChange={setPicked} options={currencies.map((c) => ({ value: c, label: c }))} />
       )}
-      <Segmented label="Analytics view" value={view} onChange={setView} options={[{ value: 'overview', label: 'Overview' }, { value: 'insights', label: <>Insights{items.length > 0 && <span aria-hidden className="rounded-full bg-[#ff9f0a] px-1.5 text-xs text-[#302236]">{items.length}</span>}</> }]} />
-      {detailed ? (
+      <div role="radiogroup" aria-label="Analytics view" className="flex flex-wrap gap-1.5">
+        {([['overview','Overview'],['spending','Spending'],['worth','Net worth'],['trends','Trends'],['insights','Insights']] as const).map(([id,label]) =>
+          <button key={id} type="button" role="radio" aria-checked={view === id} className="chip" onClick={() => setView(id)}>
+            {label}{id === 'insights' && items.length > 0 && <span aria-hidden>{items.length}</span>}
+          </button>)}
+      </div>
+      {view === 'worth' || view === 'trends' ? <>
+        <LongView currency={base} focus={view === 'worth' ? 'worth' : 'flow'} />
+        {view === 'worth' ? <InvestmentsCard currency={base} /> : <SavingsRateCard currency={base} />}
+      </> : view === 'spending' ? <>
+        <PeriodPicker period={period} onChange={setPeriod} />
+        <Story eyebrow="Spending by category" title={share(spend, 'your spending')}>
+          {spend.length > 0 && <CategoryDonut key={base + period.start + period.end} rows={donut} currency={base} onOpen={seePurchases} />}
+        </Story>
+        {period.kind !== 'day' && <RegularsCard report={report} />}
+        <LongView currency={base} focus="spending" />
+      </> : detailed ? (
         <div className="flex flex-col gap-4">
           <InsightFeed items={items} currency={base} />
           <SavingsRateCard currency={base} />
@@ -88,7 +103,7 @@ export function Analytics() {
           <FlowHero key={base + period.start + period.end} report={report} title={period.kind === 'month' ? 'Monthly report' : 'This period'} />
           {!!(s.interest || s.fees) && <p className="card text-sm">{[s.interest && m(s.interest) + ' interest', s.fees && m(s.fees) + ' fees'].filter(Boolean).join(' and ')} before refunds. <Link to="/debt" className="tap-44 font-semibold text-accent">Review debts</Link></p>}
           {budget && (
-            <Story eyebrow={budget.budget.rules?.name || (budget.budget.categoryId ? `${L.categoriesById.get(budget.budget.categoryId)?.name ?? 'Category'} budget` : 'Overall budget')} aside={<Link to="/budget" className="text-sm font-semibold text-accent">Review budget</Link>}
+            <Story eyebrow={budget.budget.rules?.name || (budget.budget.categoryId ? `${L.categoriesById.get(budget.budget.categoryId)?.name ?? 'Category'} budget` : 'Overall budget')} aside={<Link to="/budget" onClick={() => rememberView('budget.tab','budgets')} className="text-sm font-semibold text-accent">Review budget</Link>}
               title={<>{m(Math.abs(budget.remainingMinor))} {budget.remainingMinor < 0 ? 'over the limit' : 'left'} through {fmt.date(period.end)}.</>}>
               <p className="muted mt-1 text-[15px]">You’ve spent {m(budget.spentMinor)} of {m(budget.amountMinor)}.</p>
             </Story>
@@ -99,9 +114,7 @@ export function Analytics() {
           {period.kind === 'month' && period.start <= L.today && L.today <= period.end && <WeekCard currency={base} />}
           {period.kind !== 'day' && <RegularsCard report={report} />}
           {period.kind !== 'day' && <RecordsSection report={report} title={period.kind === 'month' ? `${fmt.date(period.start, 'monthName')}’s records` : 'Records this period'} />}
-          <LongView currency={base} />
           {income.length > 0 && <Story eyebrow="Income by category" title={share(income, 'what came in')}><div className="mt-3"><CategoryBars rows={income} currency={base} emptyText="" negativeLabel="Net reversal" /></div></Story>}
-          <InvestmentsCard currency={base} />
         </>
       )}
     </Page>
