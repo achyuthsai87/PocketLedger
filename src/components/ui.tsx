@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useLayerCount, useModalLayer } from '@/app/modalLayer';
 import { AnimatePresence, motion } from 'motion/react';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, Menu } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Clock, Scale, Undo2, UserRound } from 'lucide-react';
 import { markArrowBack, PreviousRoute } from '@/app/routeHistory';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAction } from '@/app/useAction';
@@ -55,9 +55,9 @@ function BackButton({ back, compact }: { back: string; compact?: boolean }) {
 export function Avatar({ size = 48 }: { size?: number }) {
   const { openSheet } = useUI();
   return (
-    <button type="button" data-avatar onClick={() => openSheet({ kind: 'you' })} aria-label="More" aria-haspopup="dialog"
-      className="grid flex-none place-content-center justify-items-center text-[11px] font-semibold active:scale-95" style={{ width: size, height: size }}>
-      <Menu className="size-5" aria-hidden />More
+    <button type="button" data-avatar onClick={() => openSheet({ kind: 'you' })} aria-label="Profile and settings" aria-haspopup="dialog"
+      className="grid flex-none place-items-center rounded-full bg-chip text-accent active:scale-95" style={{ width: size, height: size }}>
+      <UserRound className="size-5" aria-hidden />
     </button>
   );
 }

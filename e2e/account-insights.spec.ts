@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test';
+import { exploreSample } from './helpers';
+
+test('Home shows account counts, privacy controls and account-only monthly spending', async ({page}) => {
+  await page.setViewportSize({width:375,height:812});
+  await exploreSample(page);
+  const main = page.locator('#main');
+  const checking = main.getByRole('link',{name:/Sample Checking.*transactions/}).first();
+  await expect(checking).toBeVisible();
+  await expect(main.getByText('Hide amounts',{exact:true})).toBeVisible();
+  await main.getByRole('button',{name:'How it’s calculated'}).click();
+  await expect(main.getByText('= Safe to spend')).toBeVisible();
+  await main.getByRole('button',{name:'How it’s calculated'}).click();
+  await main.getByRole('button',{name:'Category pie'}).click();
+  await expect(main.getByRole('button',{name:'Daily trend'})).toBeVisible();
+  await checking.click();
+  await expect(main.getByText('Account analytics')).toBeVisible();
+  await main.getByRole('button',{name:/Change period/}).click();
+  await expect(main.getByRole('radio',{name:'Month',exact:true})).toHaveAttribute('aria-checked','true');
+  await main.getByRole('button',{name:/Change period/}).click();
+  await main.getByRole('button',{name:'Previous period'}).click();
+  const chart = main.getByRole('img',{name:/Spending of/});
+  await expect(chart).toHaveAccessibleName(/1,062/);
+  await expect(main.getByText('Example Apartments',{exact:true})).toBeVisible();
+  await expect(main.getByText('Corner Market',{exact:true})).toHaveCount(0);
+  await main.getByRole('button',{name:'View activity'}).click();
+  await expect(main.getByText('Activity',{exact:true}).first()).toBeInViewport();
+  await main.getByRole('button',{name:'All dates'}).click();
+  await expect(main.getByText('Corner Market',{exact:true})).toHaveCount(0);
+});
