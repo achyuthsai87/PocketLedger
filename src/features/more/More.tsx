@@ -1,3 +1,4 @@
+import { rememberPositions, savedOffset } from '@/app/sessionState';
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { BookCheck, CalendarClock, CalendarSync, CreditCard, DatabaseBackup, Info, Landmark, Scale, Settings as Cog, Tags, Trash2, UserRound } from 'lucide-react';
@@ -90,7 +91,10 @@ export function More() {
 }
 
 /** How far down You was when a screen was opened from it, so Back returns to the same row. */
-let youScrollTop = 0;
+const YOU_POSITION = 'sheet:you';
+function saveYouPosition(body?: HTMLElement | null) {
+  if (body) rememberPositions([[YOU_POSITION, Math.max(0, Math.round(body.scrollTop))]]);
+}
 
 /** Opened from the avatar on any main tab. Release the history slot first, but keep the panel painted until the destination commits. */
 export function YouSheet({ onClose, returning }: { onClose: () => void; returning?: boolean }) {
@@ -101,7 +105,7 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
   useLayoutEffect(() => {
     const body = list.current?.parentElement;
     if (!body) return;
-    const target = returning ? youScrollTop : 0;
+    const target = savedOffset(YOU_POSITION);
     body.scrollTop = target;
     // The rows fill in over the first frames (counts, balances): keep placing until there is room, up to ~1 s.
     let frame = 0;
@@ -115,8 +119,19 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
     const stop = () => { tries = 99; };
     body.addEventListener('touchstart', stop, { passive: true, once: true });
     body.addEventListener('wheel', stop, { passive: true, once: true });
-    return () => { cancelAnimationFrame(frame); body.removeEventListener('touchstart', stop); body.removeEventListener('wheel', stop); };
+    const save = () => saveYouPosition(body);
+    const onHide = () => { if (document.hidden) save(); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', save);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', save);
+      body.removeEventListener('touchstart', stop);
+      body.removeEventListener('wheel', stop);
+    };
   }, [returning]);
+  const savePosition = () => saveYouPosition(list.current?.parentElement);
   const follow = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest('a');
     const href = link?.getAttribute('href');
@@ -126,12 +141,12 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
     // Push the screen above the current tab while You is visible. Back (the arrow or the iPhone edge swipe)
     // then lands on that entry, whose snapshot shows You, and You is drawn there in place.
     trace('you', `open ${href} on top of You`);
-    youScrollTop = list.current?.parentElement?.scrollTop ?? 0;
+    savePosition();
     void navigate(href.slice(1), { state: { fromYou: true, youParent: key } });
     setPushing(true);
   };
   return (
-    <Sheet open onClose={onClose} title="You" done fullScreen returning={returning} pushing={pushing}>
+    <Sheet open onClose={() => { savePosition(); onClose(); }} title="You" done fullScreen returning={returning} pushing={pushing}>
       <div ref={list} onClickCapture={follow}><YouContent /></div>
     </Sheet>
   );

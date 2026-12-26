@@ -1,3 +1,4 @@
+import { captureScrollPosition } from './scrollMemory';
 import { clearDraft } from './draft';
 import { useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
 
@@ -53,6 +54,7 @@ export function rememberPositions(positions: [string, number][]) {
 }
 
 export function rememberView(key: string, value: Value) {
+  if (key === 'budget.tab' || key === 'analytics.view') captureScrollPosition();
   values.set(key, value);
   persist();
   listeners.forEach(fn => fn());

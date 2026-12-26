@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Router, UNSAFE_createHashHistory as createHashHistory, type Location, NavigationType } from 'react-router';
 
 import { arrowBackRecent } from './routeHistory';
-import { isBackState, TAB_PATHS } from './scrollMemory';
+import { captureScrollPosition, isBackState, TAB_PATHS } from './scrollMemory';
 
 type State = { action: NavigationType; location: Location };
 type Direction = 'forward' | 'back';
@@ -79,6 +79,7 @@ export function PushRouter({ children }: { children: ReactNode }) {
     const unlisten = h.listen(({ action, location }) => {
       // A menu's temporary history entry represents a new screen in the route trail.
       if (action === 'REPLACE' && location.state?.replacesMenu) action = NavigationType.Push;
+      captureScrollPosition();
       const returningToYou = action === 'POP' && current.current.state?.youParent === location.key;
       const dir = pushDirection(current.current, location, action);
       // Preserve the route's origin through nested links, replacements and

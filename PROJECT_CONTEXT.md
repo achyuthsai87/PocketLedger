@@ -5,6 +5,8 @@ Updated 2026-12-18. This is a living orientation document, not a substitute for 
 ## Purpose and owner preferences
 An offline-first personal finance PWA designed for the iPhone 16 Pro (402 × 874 CSS pixels). Keep it inexpensive, private, fast, beautiful and straightforward. GitHub hosts code, never financial records. No unnecessary features, accounts, servers, tracking, theme proliferation or visibility toggles. Preserve existing useful functionality. Prefer conclusions and actionable guidance over dashboards that require hunting for answers.
 
+**Scroll restoration is a standing requirement.** Preserve the last scroll position of every visited page, including You, nested lists and transaction forms returning from pickers. Test Back, dismissal and reopening, tab switches and same-session reloads when changing navigation, sheets or layout. Only a first visit or an explicit reset such as tapping the active tab should start at the top.
+
 ## Architecture and invariants
 React, TypeScript, Vite, Dexie/IndexedDB, GitHub Pages, Node 22+. Read README.md, docs/ARCHITECTURE.md and docs/KNOWN-ISSUES.md first. Domain functions in src/domain are pure; persistence and atomic writes in src/data; providers in src/app; UI in src/features and src/components. Keep calculations out of presentation. Backup schema v5, database v7 as documented at this snapshot; verify before changes.
 - Integer minor units, explicit currency precision, balanced postings per currency, derived balances, no floating-point money accounting or adding currencies together.

@@ -1,16 +1,5 @@
-/**
- * Where each screen was scrolled to, kept while the app is open, so leaving a
- * screen and coming back puts you where you were instead of at the top.
- *
- * A screen keeps its place when you come back to it: the five tabs, the
- * browser's Back, or the on-screen Back arrow. A screen you open by tapping
- * into it (Accounts from More, an account from the list) always starts at the top.
- */
+/** Every visited route keeps its position for this session, including direct re-entry. */
 export const TAB_PATHS: readonly string[] = ['/', '/transactions', '/analytics', '/budget', '/more'];
-
-export function shouldRestore(pathname: string, navigationType: 'POP' | 'PUSH' | 'REPLACE', viaBackArrow = false): boolean {
-  return navigationType === 'POP' || viaBackArrow || TAB_PATHS.includes(pathname);
-}
 
 /** Marks a link as a Back arrow, so the screen it returns to is restored. */
 export const BACK_STATE = { back: true } as const;
@@ -20,6 +9,12 @@ export const isBackState = (state: unknown): boolean => !!state && typeof state 
 export function pathOfHash(hash: string): string {
   const p = hash.replace(/^#/, '').split('?')[0] ?? '';
   return p.startsWith('/') ? p : `/${p}`;
+}
+
+// Read the outgoing scrollport synchronously, before a pending scroll event
+// can be overtaken by navigation or a Budget/Analytics section switch.
+export function captureScrollPosition() {
+  document.getElementById('main')?.dispatchEvent(new Event('pl-before-route'));
 }
 
 export class ScrollMemory {
@@ -33,8 +28,8 @@ export class ScrollMemory {
     this.map.set(path, Math.max(0, Math.round(y)));
   }
 
-  tabPositions() {
-    return [...this.map].filter(([key]) => TAB_PATHS.includes(key.split('#')[0]!));
+  positions() {
+    return [...this.map];
   }
 
   get(path: string, fallback = 0): number {
