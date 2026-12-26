@@ -129,6 +129,7 @@ export type Direction = 'in' | 'out';
 type EntryStatus = 'posted' | 'pending' | 'void';
 
 export interface JournalEntry {
+  tags?: string[];
   id: string;
   kind: EntryKind;
   status: EntryStatus;

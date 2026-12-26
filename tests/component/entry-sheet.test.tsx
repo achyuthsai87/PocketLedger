@@ -227,3 +227,18 @@ it('flushes the latest amount on pagehide and clears it on a clean revert', asyn
   expect(close).toHaveBeenCalledTimes(1);
   expect(sessionStorage.getItem('pl-entry-draft')).toBeNull();
 });
+
+it('saves multiple tags once and removes a selected chip without touching the notes', async () => {
+  const user = userEvent.setup();
+  const close = renderSheet();
+  await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '1250');
+  await user.click(screen.getByRole('button', { name: /^Paid from / }));
+  await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
+  await user.click(screen.getByRole('button', { name: 'Groceries' }));
+  await user.click(screen.getByRole('button', { name: /More details/ }));
+  await user.type(screen.getByLabelText('Tags (optional)'), 'Trip, Work, trip, Personal');
+  await user.click(screen.getByRole('button', { name: /Personal/, pressed: true }));
+  await user.click(screen.getByRole('button', { name: /^Save expense/ }));
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect((await recorded())[0]).toMatchObject({ tags: ['Trip', 'Work'], notes: null });
+});

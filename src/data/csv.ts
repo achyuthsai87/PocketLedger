@@ -5,7 +5,7 @@ import type { LedgerState } from '@/domain/types';
 const KIND_LABEL: Record<string, string> = { income: 'Income', expense: 'Expense', transfer: 'Transfer', refund: 'Refund', adjustment: 'Adjustment', opening: 'Opening balance' };
 
 /** Header of the journal export. The repository's data guard looks for it. */
-export const JOURNAL_CSV_HEADER = ['Date', 'Transaction ID', 'Type', 'Status', 'Description', 'Merchant or payer', 'Account or category', 'Line type', 'Debit', 'Credit', 'Currency', 'Memo'];
+export const JOURNAL_CSV_HEADER = ['Date', 'Transaction ID', 'Type', 'Status', 'Description', 'Merchant or payer', 'Account or category', 'Line type', 'Debit', 'Credit', 'Currency', 'Memo', 'Tags'];
 
 function cell(v: string | number | null | undefined): string {
   let s = v == null ? '' : String(v);
@@ -36,7 +36,7 @@ export function transactionsToCsv(state: LedgerState): string {
         ledgerName(l, accounts, categories), cls ? LINE_CLASS_LABEL[cls] : '',
         l.amountMinor > 0 ? toDecimalString(l.amountMinor, l.currencyCode) : '',
         l.amountMinor < 0 ? toDecimalString(-l.amountMinor, l.currencyCode) : '',
-        l.currencyCode, [l.memo, e.notes].filter(Boolean).join(' · '),
+        l.currencyCode, [l.memo, e.notes].filter(Boolean).join(' · '), e.tags?.join(', ') ?? '',
       ]);
     }
   }

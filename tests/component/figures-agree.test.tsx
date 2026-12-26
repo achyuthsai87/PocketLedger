@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -46,3 +47,17 @@ it('Home sentences never show a computer-style date', async () => {
   expect(document.body.textContent).toMatch(/overdueDue [A-Z][a-z]{2} \d{1,2}, \d{4}/);
   expect(document.body.textContent).not.toMatch(/\b\d{4}-\d{2}-\d{2}\b/);
 }, 20_000);
+
+it('filters totals by exact tag, ignoring case and counting each entry once', async () => {
+  const user = userEvent.setup();
+  for (const tags of [['Work', 'Trip'], ['work'], ['Workshop']]) {
+    await repo.addEntry(getDb(), { type: 'expense', accountId: bank, amountMinor: 100, date: today, categoryId: 'sys-dining', tags });
+  }
+  shell(<Activity />);
+  await user.click(await screen.findByRole('button', { name: 'Filters' }));
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Tag' }), 'work');
+  await user.click(screen.getByRole('button', { name: 'Show 2 transactions' }));
+  expect(screen.getByLabelText('Totals for these entries')).toHaveTextContent('Spent$2.00');
+  await user.click(screen.getByRole('button', { name: 'Remove tag filter work' }));
+  expect(screen.getByLabelText('Totals for these entries')).toHaveTextContent('Spent$3.00');
+});

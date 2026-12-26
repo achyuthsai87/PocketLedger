@@ -71,6 +71,10 @@ Change these choices in Settings → Money. Hiding a currency also hides its rem
 
 ## Activity shortcuts
 
+Open **More details → Tags** when adding or editing a transaction. Separate tags with commas, or tap a suggested tag. Tap a selected tag to remove it. Use up to 12 tags of 40 characters each. Tags apply to the entire transaction, including split purchases.
+
+Search for `#Travel` in Activity, or use **Filters → Tag** for an exact match. Combine a tag with a date range to see totals for that period. Tags are included in backups and the journal CSV.
+
 Tap an entry for details or hold it for options. Swipe left to reveal Edit and Delete. Swipe right or tap outside to dismiss. Deleting a transfer removes both sides together after confirmation. Use Undo or Recently deleted to restore it.
 
 ### Importing transactions from another app

@@ -59,7 +59,7 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
         ...(t.interestMinor ? [`${money(t.interestMinor, t.source.currencyCode)} interest`] : []),
       ];
       const title = isPayment ? `Payment to ${accName(dst)}` : `${accName(src)} → ${accName(dst)}`;
-      const subtitle = [isPayment ? `From ${accName(src)}` : 'Transfer', ...(parts.length ? [`incl. ${parts.join(' + ')}`] : []), ...(e.notes ? [e.notes] : [])].join(' · ');
+      const subtitle = [isPayment ? `From ${accName(src)}` : 'Transfer', ...(parts.length ? [`incl. ${parts.join(' + ')}`] : []), ...(e.tags ?? []).map(t => '#' + t), ...(e.notes ? [e.notes] : [])].join(' · ');
       items.push({
         key: e.id, entry: e, kind: isPayment ? 'payment' : 'transfer', date: e.date, title, subtitle,
         amountMinor: perspectiveDst ? t.toAmountMinor : t.paidMinor,
@@ -84,7 +84,7 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
       case 'adjustment': kind = 'adjustment'; title = 'Balance adjustment'; break;
       default: kind = 'expense'; title = shownName(e) || category || 'Expense';
     }
-    const subtitle = [title === category ? '' : category, accName(acct.ledgerId), e.notes ?? ''].filter(Boolean).join(' · ');
+    const subtitle = [title === category ? '' : category, accName(acct.ledgerId), ...(e.tags ?? []).map(t => '#' + t), e.notes ?? ''].filter(Boolean).join(' · ');
     const amountMinor = Math.abs(acct.amountMinor);
     items.push({
       key: e.id, entry: e, kind, date: e.date, title, subtitle, amountMinor,
