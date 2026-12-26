@@ -8,7 +8,7 @@ test.beforeEach(async ({page}) => {
 
 test('More, Planning and Activity expose finance tools on a phone', async ({page}) => {
   const nav = page.getByRole('navigation',{name:'Main'}).last();
-  await page.getByRole('button',{name:'More',exact:true}).click();
+  await page.getByRole('button',{name:'Profile and settings',exact:true}).click();
   const more = page.getByRole('dialog',{name:'More'});
   await expect(more.getByRole('link',{name:'Investments'})).toBeVisible();
   await more.getByRole('button',{name:'Done'}).click();

@@ -87,18 +87,20 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
   const line = summary(r, inMonth, m, r.payday ? 'payday' : endShort, r.latePayday ? fmt.date(r.latePayday, 'short') : null);
   const amount = short || cushion ? `−${m(r.shortfallMinor)}` : m(r.restOfMonthMinor);
   return (
-    <section className={`hero ${short ? 'short' : ''}`} aria-labelledby="sts-title">
+    <section className={`hero !px-4 !py-3 ${short ? 'short' : ''}`} aria-labelledby="sts-title">
       <div className="relative z-[1]">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="sts-title" className="text-[17px] font-semibold text-ink">Safe to spend</h2>
+        <button type="button" aria-expanded={open} aria-controls="sts-working" aria-label="How it’s calculated" onClick={() => setOpen(v => !v)} className="absolute inset-0 z-10 w-full rounded-xl" style={open ? {height:44} : undefined} />
+        <div className="flex items-center justify-between gap-2">
+          <ChevronDown className={`order-last size-4 shrink-0 ${open ? 'rotate-180' : ''}`} aria-hidden />
+          <h2 id="sts-title" className="mr-auto text-[15px] font-semibold text-ink">Safe to spend</h2>
           {short ? <span className="hero-chip bad">Short</span>
             : cushion ? <span className="hero-chip warn">Using cushion</span>
             : overdue ? <span className="hero-chip bad">{overdue} overdue</span>
             : unknown ? <span className="hero-chip warn">Amount missing</span>
               : <span className="hero-chip good">On track</span>}
         </div>
-        <HeroAmount text={amount} currency={r.currency} className="mt-3 text-ink" />
-        <p className="mt-1 text-[16px] text-ink">
+        <HeroAmount text={amount} currency={r.currency} className="text-ink [--hero-size:30px] [--cents-size:18px]" />
+        <p className="text-sm text-ink">
           {short
             ? <>Planned payments before {until} are more than your checking and cash.</>
             : cushion
@@ -106,7 +108,7 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
               : <DailyAmount kind="cash" result={r} until={until} />}
         </p>
         {r.payday && !open && <span className="muted text-xs">Payday {endShort}</span>}
-        {r.spendableMinor > 0 && <div className="mt-3 h-2 overflow-hidden rounded-full bg-chip" role="meter" aria-label="Share of available cash safe to spend" aria-valuemin={0} aria-valuemax={r.spendableMinor} aria-valuenow={Math.max(0,r.restOfMonthMinor)}>
+        {r.spendableMinor > 0 && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-chip" role="meter" aria-label="Share of available cash safe to spend" aria-valuemin={0} aria-valuemax={r.spendableMinor} aria-valuenow={Math.max(0,r.restOfMonthMinor)}>
           <div className="h-full rounded-full bg-accent" style={{width:Math.min(100,Math.max(0,100*r.restOfMonthMinor/r.spendableMinor))+'%'}} />
         </div>}
         {line && (line.tone === 'bad' || r.latePayday || open) && (
@@ -115,10 +117,6 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
             {line.text}
           </p>
         )}
-        <button type="button" aria-expanded={open} aria-controls="sts-working" onClick={() => setOpen((v) => !v)}
-          className="mt-1 flex min-h-11 w-full items-center justify-between text-left text-sm font-medium text-ink">
-          How it’s calculated<ChevronDown className={`size-5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
-        </button>
         {open && <>
           <Runway r={r} end={r.payday ? `Payday ${endShort}` : r.pastMonthEnd ? endShort : `Month end ${endShort}`} payday={!!r.payday} />
           <Working r={r} m={m} short={short} />

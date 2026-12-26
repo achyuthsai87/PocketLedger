@@ -36,7 +36,7 @@ export function sliceTones(rows: { tone: Tone }[]): Tone[] {
  * The ring spins open each time it appears, then the category icons pop in on its edge (not with Reduce motion).
  * Tapping a slice, its icon or its row picks it out: the slice grows and the middle shows its share.
  */
-export function CategoryDonut({ rows, currency, onOpen }: { rows: DonutRow[]; currency: string; onOpen?: (categoryId: string) => void }) {
+export function CategoryDonut({ rows, currency, onOpen, compact }: { compact?: boolean; rows: DonutRow[]; currency: string; onOpen?: (categoryId: string) => void }) {
   const fmt = useFmt();
   const mask = useId().replace(/:/g, '');
   // Wait until the ring is on screen, so the animation is seen rather than played below the fold.
@@ -89,8 +89,8 @@ export function CategoryDonut({ rows, currency, onOpen }: { rows: DonutRow[]; cu
   const amount = fmt.money(middle, currency, { whole: middle >= 10_000 * 10 ** currencyExponent(currency) });
   return (
     <div className={`donut-${play}`}>
-      {total > 0 && <div className="flex justify-center py-6">
-        <div ref={box} className="relative aspect-square w-full max-w-[290px]">
+      {total > 0 && <div className={compact ? "flex justify-center py-2" : "flex justify-center py-6"}>
+        <div ref={box} className={"relative aspect-square w-full "+(compact ? "max-w-[184px]" : "max-w-[290px]")}>
           <svg viewBox="0 0 280 280" className="size-full -rotate-90 overflow-visible" role="img" aria-label={label}>
             {/* Gloss: the ring is shaded like a rounded tube, with light falling from the top (the drawing is turned, so its right is up). */}
             <radialGradient id={`${mask}-round`} gradientUnits="userSpaceOnUse" cx="140" cy="140" r="120">
@@ -123,16 +123,16 @@ export function CategoryDonut({ rows, currency, onOpen }: { rows: DonutRow[]; cu
               ))}
             </g>
           </svg>
-          {arcs.map((a, i) => (badged.has(a.key) || picked === a.key) && (
+          {!compact && arcs.map((a, i) => (badged.has(a.key) || picked === a.key) && (
             <span key={a.key} aria-hidden onClick={() => pick(a.key)} className={`donut-badge tone-${a.tone} absolute -ml-[22px] -mt-[22px] size-[44px] ${picked === a.key ? 'z-[1]' : ''}`}
               style={{ left: `${50 + a.x * 42}%`, top: `${50 + a.y * 42}%`, animationDelay: badged.has(a.key) ? `${450 + i * 70}ms` : '0ms' }}>
               <span className={`donut-icon shadow-[0_2px_6px_rgb(0_0_0/22%)] grid size-full place-items-center rounded-full border-[2.5px] border-[var(--tone-dot)] bg-[var(--tone-bg)] text-[var(--tone-ink)] ${picked === a.key ? 'donut-picked' : ''}`}><CategoryGlyph iconKey={a.iconKey} className="size-[22px]" /></span>
               {picked === a.key && <span className={`tnum absolute left-1/2 -translate-x-1/2 rounded-md border border-[var(--tone-dot)] bg-card px-2 text-[14px] font-bold leading-5 ${a.y < 0 ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}>{share(a.amountMinor)}</span>}
             </span>
           ))}
-          <div className="pointer-events-none absolute inset-0 m-auto grid h-[110px] w-[118px] place-content-center text-center" aria-hidden>
-            <span className="muted line-clamp-2 text-[15px] leading-tight [overflow-wrap:anywhere]">{chosen?.name ?? 'Spent'}</span>
-            <span className="fit-box tnum block w-[118px] whitespace-nowrap font-bold leading-tight"><span style={{ fontSize: fitSize(amount, '26px') }}>{amount}</span></span>
+          <div className="pointer-events-none absolute inset-0 m-auto flex w-[43%] flex-col justify-center text-center" aria-hidden>
+            <span className={compact ? "muted truncate text-xs" : "muted line-clamp-2 text-[15px] leading-tight [overflow-wrap:anywhere]"}>{chosen?.name ?? 'Spent'}</span>
+            <span className="fit-box tnum block whitespace-nowrap font-bold leading-tight"><span style={{ fontSize: fitSize(amount, compact ? '18px' : '26px') }}>{amount}</span></span>
           </div>
         </div>
       </div>}

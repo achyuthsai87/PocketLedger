@@ -1,15 +1,17 @@
+import { categoryTotals } from '@/domain/reports';
+import { CategoryDonut } from '@/components/CategoryDonut';
 import { AccountBalances } from './AccountBalances';
 import { Dashboard } from './Dashboard';
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { DateTile } from '@/components/DateTile';
 import { useAction } from '@/app/useAction';
-import { UserRound, Eye, EyeOff, CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
+import { Eye, EyeOff, CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
 import { Link } from 'react-router';
 import { useMemo } from 'react';
 import { rememberView, useSessionState } from '@/app/sessionState';
 import { MaskAmounts, useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Card, EmptyState, SectionTitle } from '@/components/ui';
+import { Avatar, Card, EmptyState, SectionTitle } from '@/components/ui';
 import { HeroAmount } from '@/components/HeroAmount';
 import { getDb } from '@/data/db';
 import { removeSampleData, SAMPLE_NOTE } from '@/data/repo';
@@ -88,6 +90,16 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
   const byDay = useMemo(() => spendingByDay(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
   const items = useMemo(() => buildItems(L).filter(i => L.settings.tracking?.mode !== 'separate' || i.currency === base), [L, base]);
   const r = useSafeToSpend();
+  const [pie,setPie] = useSessionState<boolean>('home.pie',false);
+  const categories = useMemo(() => pie ? categoryTotals(L.state, {...periodContaining('month', L.today, L.prefs), end:L.today}, base, 'expense').map(({categoryId,amountMinor}) => ({
+    id:categoryId, amountMinor, name:L.categoriesById.get(categoryId)?.name ?? 'Uncategorized',
+    iconKey:L.categoriesById.get(categoryId)?.iconKey, tone:L.toneOf(categoryId),
+  })) : [], [L,base,pie]);
+  function openMonthly(view: 'overview' | 'spending') {
+    rememberView('analytics.period','month');
+    rememberView('analytics.currency',base);
+    rememberView('analytics.view',view);
+  }
   const cashMinor = r.status === 'none' ? o.checkingMinor + o.cashOnHandMinor : r.spendableMinor;
   const header = (
     <header className="flex items-center gap-1 pb-3 pt-2">
@@ -97,13 +109,13 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
           <span>Available cash</span> {fmt.money(cashMinor, base)} ›
         </Link>}
       </div>
-      <button type="button" className="size-11 text-sm font-semibold text-accent" aria-label={hidden ? 'Show Home amounts' : 'Hide Home amounts'} onClick={toggle}>{hidden ? <EyeOff className="mx-auto size-5" aria-hidden /> : <Eye className="mx-auto size-5" aria-hidden />}</button>
+      <button type="button" className="grid min-h-11 shrink-0 justify-items-center px-1 text-xs font-medium text-accent" aria-label={hidden ? 'Show Home amounts' : 'Hide Home amounts'} onClick={toggle}>
+        {hidden ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
+        {hidden ? 'Show amounts' : 'Hide amounts'}
+      </button>
       <CurrencySwitch />
       <NotificationBell />
-      <button type="button" data-avatar aria-label="More" aria-haspopup="dialog" onClick={() => openSheet({kind:'you'})}
-        className="grid size-11 shrink-0 place-items-center rounded-full bg-chip text-accent">
-        <UserRound className="size-5" aria-hidden />
-      </button>
+      <Avatar size={44} />
     </header>
   );
 
@@ -125,19 +137,19 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
     <div className="page-enter mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
       {header}
       <div className="flex flex-col gap-[var(--section-gap)]">
-        <AccountBalances />
+        <AccountBalances items={items} />
         <SyncNotice />
         <SampleBanner />
         <Dashboard items={items} days={byDay.current} cards={{
           'Safe to spend': <SafeToSpendCard r={r} />,
           'Income and spending': <>
         <div className="grid grid-cols-2 gap-3">
-          <Link to="/analytics" onClick={() => rememberView('analytics.view','overview')} className="card flex min-w-0 flex-col p-4 active:opacity-80">
+          <Link to="/analytics" onClick={() => openMonthly('overview')} className="card flex min-w-0 flex-col p-4 active:opacity-80">
             <span className="text-[15px] font-semibold">Income</span>
             <HeroAmount text={fmt.money(o.month.income, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px]" />
             <span className="muted mt-1 text-[13px]">This month</span>
           </Link>
-          <Link to="/analytics" onClick={() => rememberView('analytics.view','overview')} className="card flex min-w-0 flex-col p-4 active:opacity-80" aria-label={`Expenses ${fmt.money(o.month.spending, base)}. Open analytics.`}>
+          <Link to="/analytics" onClick={() => openMonthly('overview')} className="card flex min-w-0 flex-col p-4 active:opacity-80" aria-label={`Expenses ${fmt.money(o.month.spending, base)}. Open analytics.`}>
             <span className="truncate text-[15px] font-semibold">Expenses</span>
             <HeroAmount text={fmt.money(o.month.spending, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
             {o.month.refunds > 0 && <span className="muted mt-1 text-[13px]">after {fmt.money(o.month.refunds, base)} in refunds</span>}
@@ -149,15 +161,18 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
         ))}
 
           </>,
-          'Spending overview': <Link to="/analytics" onClick={() => rememberView('analytics.view','spending')} className="card block space-y-2 p-4">
-            <div className="flex items-center justify-between"><strong>Spending overview</strong><ChevronRight className="size-4 text-accent" aria-hidden /></div>
-            <div className="muted text-sm">Daily expenses · {fmt.date(month.start,'short')} – {fmt.date(L.today,'short')}</div>
-            <SpendSparkline s={byDay} />
+          'Spending overview': <section className="card space-y-2 p-4">
+            <Link to="/analytics" onClick={() => openMonthly('spending')} className="flex items-center justify-between"><strong>Spending overview</strong><ChevronRight className="size-4 text-accent" aria-hidden /></Link>
+            <div className="flex items-center justify-between gap-2">
+              <span className="muted text-sm"> {fmt.date(month.start,'short')} – {fmt.date(L.today,'short')}</span>
+              <button className="min-h-11 text-sm font-semibold text-accent" onClick={() => setPie(!pie)}>{pie ? 'Daily trend' : 'Category pie'}</button>
+            </div>
+            {pie ? (categories.length ? <CategoryDonut compact rows={categories} currency={base} /> : <p className="muted text-sm">No category spending this month.</p>) : <SpendSparkline s={byDay} />}
             {change !== null && <p className="muted text-sm">
               <strong className={change > 0 ? 'text-warn' : 'text-good'}>{fmt.money(change, base, { signDisplay: 'exceptZero' })}</strong>
               {' '}vs {fmt.date(lastStart.start, 'short')}–{fmt.date(lastStart.end, 'day')}
             </p>}
-          </Link>,
+          </section>,
           Payday: <>
         {L.settings.payday === undefined && r.status !== 'none' && (
           <Link to="/settings?section=payday" className="-mt-2 flex min-h-11 items-center gap-3 px-1 text-sm active:opacity-70">

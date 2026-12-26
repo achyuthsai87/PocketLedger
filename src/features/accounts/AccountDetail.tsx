@@ -19,7 +19,7 @@ import { holdingsSummary, unitsText } from '@/domain/holdings';
 import { FREQUENCY_LABEL } from '@/domain/recurring';
 import { formatBasisPoints } from '@/domain/money';
 import { accountTypeLabel, ACCOUNT_TYPES } from '@/domain/types';
-import { TxList } from '@/features/transactions/TxList';
+import { AccountActivity } from './AccountActivity';
 import { InterestCard } from './InterestCard';
 import { useAccountActions } from './useAccountActions';
 import { cardOverview } from '@/domain/cardOverview';
@@ -119,6 +119,8 @@ export function AccountDetail() {
         {isCard && <button type="button" className="btn" onClick={() => openSheet({ kind: 'statement', accountId: acc.id })}><Receipt className="size-4" aria-hidden />Add statement</button>}
         <button type="button" className="btn" onClick={() => openSheet({ kind: 'adjust', accountId: acc.id })}><Scale className="size-4" aria-hidden />Reconcile</button>
       </div>
+
+      <AccountActivity key={acc.id} id={acc.id} currency={cur} items={items} />
 
       {meta.liability && (
         <Card title="Debt details">
@@ -233,10 +235,6 @@ export function AccountDetail() {
           <div className="row border-t border-line pt-2 font-semibold"><dt>{meta.liability ? 'Owed now' : 'Balance'}</dt><dd>{fmt.money(meta.liability ? owed : bal, cur)}</dd></div>
         </dl>
         {meta.liability && <p className="muted mt-2 text-[12px]">Shown as amounts owed: purchases, interest and fees add to it; payments and refunds reduce it.</p>}
-      </Card>
-
-      <Card title="Activity">
-        {items.length ? <TxList items={items} pageKey={`account:${acc.id}`} /> : <p className="muted text-sm">No entries for this account yet.</p>}
       </Card>
 
       <div className="flex flex-wrap gap-2">

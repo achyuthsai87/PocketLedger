@@ -8,7 +8,7 @@ const KINDS: { value: PeriodKind; label: string }[] = [
   { value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'year', label: 'Year' }, { value: 'custom', label: 'Custom' },
 ];
 
-export function usePeriod(screen: 'home' | 'analytics') {
+export function usePeriod(screen: 'home' | 'analytics' | `account.${string}`) {
   const { today, prefs } = useLedger();
   const [selection, setSelection] = useSessionState<string>(screen + '.period', 'month');
   const period = useMemo(() => {
