@@ -29,7 +29,7 @@ test('a loan asks what money above its payment is for, and when a new payment am
   await page.goto('/#/');
   await openAdd(page);
   const dialog = page.getByRole('dialog');
-  await page.getByRole('radio', { name: 'Transfer', exact: true }).click();
+  await dialog.getByRole('radio', { name: 'Transfer', exact: true }).check();
   await page.getByLabel('Amount', { exact: true }).fill('500.00');
   await dialog.getByRole('button', { name: /^From / }).click();
   await dialog.getByRole('button').filter({ hasText: 'Checking' }).first().click();

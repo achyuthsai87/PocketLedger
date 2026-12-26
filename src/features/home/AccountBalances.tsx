@@ -66,7 +66,7 @@ export function AccountBalances({ items }: { items: ActivityItem[] }) {
   }, [positionKey]);
 
   return (
-    <section ref={row} aria-label="Account balances" className="flex min-w-0 snap-x gap-2 overflow-x-auto pb-1">
+    <section ref={row} aria-label="Account balances" className="flex min-w-0 gap-2 overflow-x-auto pb-1">
       {accounts.map((a) => {
         const card = tools.cards?.[a.id];
         let total = 0;
