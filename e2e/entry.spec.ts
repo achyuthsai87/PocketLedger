@@ -68,3 +68,26 @@ test('entry keeps the draft through category, account and date selection on a na
   await expect(dialog).toHaveCSS('border-top-left-radius', '24px');
   await expect(dialog.getByLabel('Amount', { exact: true })).toHaveValue('24.80');
 });
+
+test('installed app releases stale keyboard height after leaving tags', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+  await exploreSample(page);
+  await openAdd(page);
+  const panel = page.locator('[data-entry=form]');
+  await expect(panel).toHaveCSS('transform', 'none');
+  const tags = panel.getByRole('textbox', { name: 'Add tags' });
+  await tags.focus();
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport!, 'height', { configurable: true, value: 480 });
+    visualViewport!.dispatchEvent(new Event('resize'));
+  });
+  const bottom = () => panel.evaluate(el => Math.round(el.getBoundingClientRect().bottom));
+  await expect.poll(bottom).toBe(480);
+  expect(await panel.evaluate(el => el.querySelector('h2')!.getBoundingClientRect().bottom <=
+    el.querySelector('.overflow-y-auto')!.getBoundingClientRect().top)).toBe(true);
+  await tags.blur();
+  await expect.poll(bottom).toBe(874);
+  await page.evaluate(() => visualViewport!.dispatchEvent(new Event('scroll')));
+  await expect.poll(bottom).toBe(874);
+});
