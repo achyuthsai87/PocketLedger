@@ -70,6 +70,8 @@ function YouContent() {
         <ListLink plain to="/cards" icon={<CreditCard className="size-5" aria-hidden />} label="Credit cards"
           detail={nextCard?.amountMinor ? `${fmt.money(nextCard.amountMinor, nextCard.currency)} due ${fmt.date(nextCard.dueDate, 'short')}` : cards ? String(cards) : undefined} />
         <ListLink plain to="/recurring" icon={<CalendarSync className="size-5" aria-hidden />} label="Bills & recurring" detail={billsDetail} />
+        <ListLink plain to="/people" icon={<Landmark className="size-5" />} label="People & IOUs"/>
+        <ListLink plain to="/tools" icon={<Palette className="size-5" />} label="Shortcuts, rules & rates"/>
         <ListLink plain to="/debt" icon={<Scale className="size-5" aria-hidden />} label="Debt overview" detail={t?.liabilities ? `${fmt.money(t.liabilities, L.base)} owed` : undefined} />
         <ListLink plain to="/planner" icon={<CalendarClock className="size-5" aria-hidden />} label="Payoff planner" detail={debtFree ? `Debt-free ${fmt.date(debtFree, 'monthShort')} ${debtFree.slice(0, 4)}` : undefined} />
       </div>

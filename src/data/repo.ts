@@ -365,7 +365,8 @@ export async function addCategory(db: PocketLedgerDB, name: string, type: Catego
     const all = await db.categories.toArray();
     if (all.some((c) => c.type === type && !c.isArchived && c.name.toLowerCase() === n.toLowerCase())) fail({ name: 'You already have that category.' });
     const now = nowISO();
-    const c: Category = { id: newId(), name: n, type, iconKey: style?.iconKey ?? 'tag', ...(style && { isEssential: type === 'expense' && style.isEssential }), colorToken: style?.colorToken ?? `c${(all.length % 8) + 1}`, parentCategoryId: null, isSystem: false, systemKey: null, isArchived: false, sortOrder: all.length, createdAt: now, updatedAt: now };
+    await checkParent(db,type,style?.parentCategoryId);
+    const c: Category = { id: newId(), name: n, type, iconKey: style?.iconKey ?? 'tag', ...(style && { isEssential: type === 'expense' && style.isEssential }), colorToken: style?.colorToken ?? `c${(all.length % 8) + 1}`, parentCategoryId: style?.parentCategoryId ?? null, isSystem: false, systemKey: null, isArchived: false, sortOrder: all.length, createdAt: now, updatedAt: now };
     await db.categories.add(c);
     return c.id;
   });
@@ -502,7 +503,14 @@ export async function removeSampleData(db: PocketLedgerDB): Promise<void> {
   });
 }
 
-type CategoryStyle = Pick<Category, 'iconKey' | 'colorToken' | 'isEssential'>;
+async function checkParent(db: PocketLedgerDB, type: CategoryType, parent?: string | null, id?: string) {
+  if (!parent) return;
+  const c = await db.categories.get(parent);
+  if (!c || c.type !== type || c.isArchived || c.parentCategoryId || parent === id ||
+    (id && await db.categories.filter(x => x.parentCategoryId === id).first()))
+    fail({name:'Choose an active main category of the same type. Only one level of subcategories is supported.'});
+}
+type CategoryStyle = Pick<Category, 'parentCategoryId' | 'iconKey' | 'colorToken' | 'isEssential'>;
 
 export async function editCategory(db: PocketLedgerDB, id: string, name: string, style: CategoryStyle) {
   await db.transaction('rw', db.categories, async () => {
@@ -512,7 +520,8 @@ export async function editCategory(db: PocketLedgerDB, id: string, name: string,
     if (!n || n.length > 40) fail({ name: 'Use a name of 1–40 characters.' });
     if (await db.categories.filter(c => c.id !== id && c.type === category.type && !c.isArchived && c.name.toLowerCase() === n.toLowerCase()).first())
       fail({ name: 'You already have that category.' });
-    await db.categories.update(id, { name: n, iconKey: style.iconKey, colorToken: style.colorToken,
+    await checkParent(db,category.type,style.parentCategoryId,id);
+    await db.categories.update(id, { ...(style.parentCategoryId !== undefined && {parentCategoryId:style.parentCategoryId}), name: n, iconKey: style.iconKey, colorToken: style.colorToken,
       isEssential: category.type === 'expense' && style.isEssential, updatedAt: nowISO() });
   });
 }

@@ -15,7 +15,10 @@ import type { ActivityItem } from '../transactions/items';
 import { TxList } from '../transactions/TxList';
 
 const defaults = ['Safe to spend','Income and spending','Monthly budgets','Spending overview','Upcoming bills','Recent','Needs attention','Templates'];
-const extras = ['Payday','Quick actions','Spending calendar','Categories','Top merchants','Subscriptions','Cash flow'];
+import { Explore } from '../analytics/Explore';
+import { useTools, updateTools } from '@/app/deviceTools';
+const reports=['Custom report 1','Custom report 2'];
+const extras = [...reports,'Payday','Quick actions','Spending calendar','Categories','Top merchants','Subscriptions','Cash flow'];
 const key = 'pl-dashboard-v1';
 export function readDashboard(): string[] {
   try {
@@ -62,14 +65,17 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
   const actions = ['expense','income','transfer','accounts','recurring','backup'] as const;
   const [drag,setDrag] = useState('');
   const [focus,setFocus] = useState<{title:string; rows:ActivityItem[]}>();
-  const [range,setRange] = useState('month');
+  const [ranges,setRanges] = useState<Record<string,string>>({});
+  const [sources,setSources] = useState<Record<string,string>>({});
   const money = (n:number) => fmt.money(n,L.base);
   const month = periodContaining('month', L.today, L.prefs);
-  const start = range === 'month' ? month.start : addDays(L.today,1-Number(range));
+
   const local = items.filter(i => i.currency === L.base && isCounted(i.entry));
-  const spending = local.filter(i => i.date >= start && i.date <= L.today && i.kind === 'expense');
+
   const labels = new Map([...defaults,...extras].map(x => [x,x]));
   const nodes = new Map(Object.entries(cards));
+  const {collapsed=[]}=useTools();
+  for(const id of reports) nodes.set(id,<Explore slot={id} currency={L.base}/>);
   function pin(id:string,name:string,amount:number,limit:number,tab:'budgets'|'goals') {
     labels.set(id,(tab === 'budgets' ? 'Budget · ' : 'Goal · ')+name);
     nodes.set(id,<Link to="/budget" onClick={() => rememberView('budget.tab',tab)} className="card block space-y-2 p-4">
@@ -127,6 +133,9 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
   </Card>);
   for (const label of ['Categories','Top merchants']) {
     if (!order.includes(label)) continue;
+    const range=ranges[label]??'month';
+    const start = range === 'month' ? month.start : addDays(L.today,1-Number(range));
+    const spending = local.filter(i => i.date >= start && i.date <= L.today && i.kind === 'expense' && (!sources[label] || i.accountIds.includes(sources[label]!)));
     const groups = new Map<string,ActivityItem[]>();
     for (const i of spending) {
       const name = label === 'Categories' ? (i.categoryIds.length > 1 ? 'Split purchases' : L.categoriesById.get(i.categoryIds[0] ?? '')?.name ?? 'Other') : i.entry.merchant || 'No merchant';
@@ -144,8 +153,12 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
       slices.push(colors[i]+' '+from+'% '+end+'%');
     }
     nodes.set(label,<Card title={label}>
-      <select className="input" aria-label={label+' time range'} value={range} onChange={e => setRange(e.target.value)}>
+      <select className="input" aria-label={label+' time range'} value={range} onChange={e => setRanges({...ranges,[label]:e.target.value})}>
         <option value="month">This month</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
+      </select>
+      <select className="input mt-2" aria-label={label+' account'} value={sources[label]??''} onChange={e=>setSources({...sources,[label]:e.target.value})}>
+        <option value="">All accounts</option>
+        {L.state.accounts.filter(a=>a.currencyCode===L.base).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
       <p className="muted py-2 text-sm">Top purchases before refunds</p>
       {label === 'Categories' && totalSpent > 0 &&
@@ -175,7 +188,7 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
   }
   return <>
     <div className={'flex flex-col '+(compact ? 'gap-3' : 'gap-[var(--section-gap)]')}>
-      {visible.map(id => <Fragment key={id}>{nodes.get(id)}</Fragment>)}
+      {visible.map(id => <Fragment key={id}>{collapsed.includes(id)?<details className="space-y-3"><summary className="cursor-pointer font-semibold">{labels.get(id)}</summary>{nodes.get(id)}</details>:nodes.get(id)}</Fragment>)}
     </div>
     <button className="btn w-full" onClick={() => setEditing(true)}>Customize Home</button>
     {editing && <Sheet open title="Customize Home" onClose={save} footer={<button className="btn btn-primary w-full" onClick={save}>Done</button>}>
@@ -186,6 +199,7 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
           onDragOver={e => e.preventDefault()} onDrop={() => {if (drag && shown) move(drag,order.indexOf(id));}}
           className="flex min-h-12 items-center gap-2 border-b border-line">
           <label className="flex min-h-11 flex-1 items-center gap-3"><input type="checkbox" checked={shown} onChange={() => setOrder(shown ? order.filter(x => x !== id) : [...order,id])}/>{labels.get(id)}</label>
+          {shown && <button type="button" className="min-h-11 text-xs text-accent" aria-label={'Start collapsed '+labels.get(id)} aria-pressed={collapsed.includes(id)} onClick={()=>updateTools({collapsed:collapsed.includes(id)?collapsed.filter(x=>x!==id):[...collapsed,id]})}>{collapsed.includes(id)?'Expand':'Fold'}</button>}
           {shown && [-1,1].map(delta => <button key={delta} className="size-11 disabled:opacity-25" aria-label={(delta < 0 ? 'Move up ' : 'Move down ')+labels.get(id)} disabled={!visible[i+delta]} onClick={() => move(id,order.indexOf(visible[i+delta]!))}>{delta < 0 ? '↑' : '↓'}</button>)}
         </div>;
       })}
@@ -199,7 +213,7 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
         })}
       </fieldset>}
       <label className="flex min-h-12 items-center gap-3"><input type="checkbox" checked={compact} onChange={() => setCompact(!compact)}/>Compact spacing</label>
-      <button className="btn" onClick={() => {setOrder([...defaults,...order.filter(x => x.startsWith('tx:'))]);setCompact(false);}}>Reset layout</button>
+      <button className="btn" onClick={() => {updateTools({collapsed:[]});setOrder([...defaults,...order.filter(x => x.startsWith('tx:'))]);setCompact(false);}}>Reset layout</button>
     </Sheet>}
     {focus && <Sheet open title={focus.title} onClose={() => setFocus(undefined)}>{focus.rows.length ? <TxList items={focus.rows}/> : 'No activity'}</Sheet>}
   </>;

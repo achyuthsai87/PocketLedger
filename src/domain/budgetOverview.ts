@@ -45,7 +45,7 @@ export function budgetOverview(budgets: readonly Budget[], { state, recurring }:
   const risky = monthRows.filter(p => p.atRisk);
   const due = new Map(monthRows.map(p => [p.budget.id, p.bills]));
   const totals = budgetTotals(monthRows, currency, today, due);
-  const unbudgeted = unbudgetedSpending(monthlySpending.get(currency) ?? new Map(), monthRows.map(p => p.budget), currency);
+  const unbudgeted = unbudgetedSpending(monthlySpending.get(currency) ?? new Map(), monthRows.map(p => p.budget), currency,state.categories);
   const history = monthly.map(({ budget: b }) => ({ b, h: budgetHistory(b, state, today, prefs, 6, lookup).slice(1) }))
     .filter(item => item.h.length);
   return { rows, upcoming, ended, risky, needs, fine, monthRows, totals, unbudgeted, history };

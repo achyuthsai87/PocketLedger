@@ -1,5 +1,7 @@
 import { categoryTotals } from '@/domain/reports';
 import { CategoryDonut } from '@/components/CategoryDonut';
+import { DueLoans } from '../accounts/People';
+import { Shortcuts } from '../settings/Tools';
 import { AccountBalances } from './AccountBalances';
 import { Dashboard } from './Dashboard';
 import { CurrencySwitch } from '@/components/CurrencyTracking';
@@ -138,7 +140,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
       {header}
       <div className="flex flex-col gap-[var(--section-gap)]">
         <AccountBalances items={items} />
-        <SyncNotice />
+        <SyncNotice /><DueLoans /><Shortcuts />
         <SampleBanner />
         <Dashboard items={items} days={byDay.current} cards={{
           'Safe to spend': <SafeToSpendCard r={r} />,

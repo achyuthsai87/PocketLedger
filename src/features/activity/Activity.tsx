@@ -93,7 +93,7 @@ export function Activity() {
       if (!matchesType(i, type)) return false;
       if (needle && !i.search.includes(needle)) return false;
       if (tag && !i.entry.tags?.some(t => t.toLowerCase() === tag)) return false;
-      if (categoryId && !i.categoryIds.includes(categoryId)) return false;
+      if (categoryId && !i.categoryIds.some(id=>id===categoryId || L.categoriesById.get(id)?.parentCategoryId===categoryId)) return false;
       if (from && i.date < from) return false;
       if (to && i.date > to) return false;
       const lo = min ? parse(min, i.currency) : null;
@@ -103,7 +103,7 @@ export function Activity() {
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, query, type, currency, tag, categoryId, from, to, min, max]);
+  }, [all, query, type, currency, tag, categoryId, from, to, min, max,L.categoriesById]);
   const activeFilters = [currency, accountId, tag, categoryId, from || to, min, max].filter(Boolean).length;
   const groups = together ? [...new Set(items.map(i => i.currency))].map(c => items.filter(i => i.currency === c)) : [items];
   const summaries = groups.map((g) => listTotals(g, L.today)).filter(t => t !== null);

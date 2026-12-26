@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useSessionState } from '@/app/sessionState';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -30,6 +30,7 @@ export function usePeriod(screen: 'home' | 'analytics' | `account.${string}`) {
 export function PeriodPicker({ period, onChange }: { period: Period; onChange: (p: Period) => void }) {
   const { today, prefs } = useLedger();
   const fmt = useFmt();
+  const swipe=useRef<{x:number;y:number}|null>(null);
   const [open, setOpen] = useState(false);
   const label =
     period.kind === 'day' ? fmt.date(period.start, 'weekday')
@@ -38,7 +39,15 @@ export function PeriodPicker({ period, onChange }: { period: Period; onChange: (
           : `${fmt.date(period.start, 'short')} – ${fmt.date(period.end, 'short')}`;
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-1">
+      <div className="flex touch-pan-y items-center gap-1"
+        onTouchStart={e=>{const t=e.touches[0];swipe.current=t && e.touches.length===1?{x:t.clientX,y:t.clientY}:null;}}
+        onTouchEnd={e=>{
+          const t=e.changedTouches[0], start=swipe.current;
+          swipe.current=null;
+          if(!t||!start||period.kind==='custom')return;
+          const dx=t.clientX-start.x;
+          if(Math.abs(dx)>60 && Math.abs(dx)>2*Math.abs(t.clientY-start.y)) onChange(shiftPeriod(period,dx>0?-1:1,prefs));
+        }}>
         {period.kind !== 'custom' && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Previous period" onClick={() => onChange(shiftPeriod(period, -1, prefs))}><ChevronLeft className="size-5" aria-hidden /></button>}
         <button type="button" className="flex min-h-11 flex-1 items-center justify-center gap-1 text-[17px] font-semibold"
           aria-label={`Change period, ${label}`} aria-expanded={open} onClick={() => setOpen(!open)}>

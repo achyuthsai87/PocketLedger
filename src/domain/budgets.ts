@@ -94,6 +94,7 @@ export function spendingByCategory(state: Pick<LedgerState, 'categories' | 'entr
 }
 
 export interface BudgetProgress {
+  parentId?: string;
   budget: Budget;
   period: Period;
   amountMinor: number;
@@ -115,10 +116,10 @@ export function statusFor(spentMinor: number, amountMinor: number): BudgetStatus
 }
 
 /** Spending a budget counts in a period. Pass `byCategory` to reuse one scan for many budgets. */
-function includesCategory(b: Budget, id: string) {
+function includesCategory(b: Budget, id: string, parent?: string | null) {
   const rules = b.rules;
-  if (!rules?.categories.length) return !b.categoryId || b.categoryId === id;
-  return rules.categories.includes(id) !== rules.exclude;
+  if (!rules?.categories.length) return !b.categoryId || b.categoryId === id || b.categoryId === parent;
+  return (rules.categories.includes(id) || (!!parent && rules.categories.includes(parent))) !== rules.exclude;
 }
 
 function eligibleEntries(state: ReportState, b: Budget) {
@@ -133,10 +134,12 @@ function budgetSpent(b: Budget, state: ReportState, period: Period, byCategory?:
   if (!byCategory || b.rules) byCategory = spendingByCategory({ ...state, entries: eligibleEntries(state, b) }, period, b.currencyCode);
   if (b.categoryId === null) {
     let total = 0;
-    for (const [id, amount] of byCategory) if (includesCategory(b, id)) total += amount;
+    for (const [id, amount] of byCategory) if (includesCategory(b, id, state.categories.find(c=>c.id===id)?.parentCategoryId)) total += amount;
     return total;
   }
-  return byCategory.get(b.categoryId) ?? 0;
+  let total = byCategory.get(b.categoryId) ?? 0;
+  for (const c of state.categories) if (c.parentCategoryId === b.categoryId) total += byCategory.get(c.id) ?? 0;
+  return total;
 }
 
 export function budgetProgress(b: Budget, state: ReportState, period: Period, byCategory?: Map<string, number>): BudgetProgress | null {
@@ -144,6 +147,7 @@ export function budgetProgress(b: Budget, state: ReportState, period: Period, by
   if (amountMinor === null) return null;
   const spentMinor = budgetSpent(b, state, period, byCategory);
   return {
+    parentId: state.categories.find(c=>c.id===b.categoryId)?.parentCategoryId ?? undefined,
     budget: b, period, amountMinor, spentMinor, laterMinor: 0,
     remainingMinor: amountMinor - spentMinor,
     ratio: amountMinor > 0 ? Math.max(spentMinor, 0) / amountMinor : 0,
@@ -275,13 +279,13 @@ export interface ProjectionContext {
 export function budgetBillsDue(p: BudgetProgress, { state, recurring }: ProjectionContext): number {
   const b = p.budget;
   const expense = new Set(state.categories.filter(c => c.type === 'expense').map(c => c.id));
-  const matches = (id?: string | null) => b.categoryId === null ? !!id && expense.has(id) : id === b.categoryId;
+  const matches = (id?: string | null) => b.categoryId === null ? !!id && expense.has(id) : !!id;
   // Bills still due in the period that haven't been confirmed or skipped.
   const accountCurrency = new Map(state.accounts.map((a) => [a.id, a.currencyCode]));
   let billsDue = 0;
   for (const r of recurring) {
     if (b.rules?.manual || (b.rules?.accounts.length && !b.rules.accounts.includes(r.accountId)) ||
-      !includesCategory(b, r.categoryId ?? '') || r.isPaused || r.kind !== 'expense' || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
+      !includesCategory(b, r.categoryId ?? '', state.categories.find(c=>c.id===r.categoryId)?.parentCategoryId) || r.isPaused || r.kind !== 'expense' || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
     const handled = new Set(r.handled.map((h) => h.date));
     for (const d of occurrencesBetween(r, p.period.start, p.period.end)) {
       if (handled.has(d)) continue;
@@ -315,7 +319,7 @@ export function projectBudget(p: BudgetProgress, today: ISODate, ctx: Projection
   const { state, recurring } = ctx;
   const b = p.budget;
   const expense = new Set(state.categories.filter((c) => c.type === 'expense').map((c) => c.id));
-  const matches = (categoryId: string | null | undefined) => (b.categoryId === null ? !!categoryId && expense.has(categoryId) : categoryId === b.categoryId);
+  const matches = (categoryId: string | null | undefined) => (b.categoryId === null ? !!categoryId && expense.has(categoryId) : !!categoryId);
 
   // Entries that came from a recurring rule.
   const fromRule = new Set<string>();
@@ -323,9 +327,9 @@ export function projectBudget(p: BudgetProgress, today: ISODate, ctx: Projection
 
   const entries = entriesById(eligibleEntries(state, b));
   const net = new Map<string, number>();
-  const lines = b.categoryId && ctx.byCategory ? ctx.byCategory.get(b.categoryId) ?? [] : state.postings;
+  const lines = b.categoryId && ctx.byCategory && !state.categories.some(c=>c.parentCategoryId===b.categoryId) ? ctx.byCategory.get(b.categoryId) ?? [] : state.postings;
   for (const l of lines) {
-    if (l.ledgerKind !== 'category' || l.currencyCode !== b.currencyCode || !expense.has(l.ledgerId) || !includesCategory(b, l.ledgerId) || !matches(l.ledgerId)) continue;
+    if (l.ledgerKind !== 'category' || l.currencyCode !== b.currencyCode || !expense.has(l.ledgerId) || !includesCategory(b, l.ledgerId, state.categories.find(c=>c.id===l.ledgerId)?.parentCategoryId) || !matches(l.ledgerId)) continue;
     const e = entries.get(l.entryId);
     if (!e || e.kind === 'opening' || !isCounted(e) || e.date < p.period.start || e.date > p.period.end) continue;
     net.set(l.entryId, (net.get(l.entryId) ?? 0) + l.amountMinor);
@@ -378,7 +382,8 @@ export interface BudgetTotals {
  * when there is one, otherwise the category budgets added up. Monthly budgets only.
  */
 export function budgetTotals(rows: readonly BudgetProgress[], currency: string, today: ISODate, due: ReadonlyMap<string, number> = new Map()): BudgetTotals | null {
-  const monthly = rows.filter((r) => !r.budget.rules && r.budget.period === 'monthly' && r.budget.currencyCode === currency);
+  const limits = rows.filter((r) => !r.budget.rules && r.budget.period === 'monthly' && r.budget.currencyCode === currency);
+  const monthly = limits.filter(r=>!r.parentId || !limits.some(x=>x.budget.categoryId===r.parentId));
   const overallRow = monthly.find((r) => !r.budget.categoryId);
   const use = overallRow ? [overallRow] : monthly;
   const first = use[0];
@@ -401,10 +406,11 @@ export function budgetTotals(rows: readonly BudgetProgress[], currency: string, 
  * Spending this month in categories with no budget of their own, largest
  * first. Null when an all-spending budget already covers everything.
  */
-export function unbudgetedSpending(byCategory: ReadonlyMap<string, number>, budgets: readonly Budget[], currency: string): { totalMinor: number; categories: { categoryId: string; amountMinor: number }[] } | null {
+export function unbudgetedSpending(byCategory: ReadonlyMap<string, number>, budgets: readonly Budget[], currency: string, tree: ReportState["categories"] = []): { totalMinor: number; categories: { categoryId: string; amountMinor: number }[] } | null {
   const mine = budgets.filter((b) => !b.rules && b.currencyCode === currency && b.period === 'monthly');
   if (!mine.length || mine.some((b) => !b.categoryId)) return null;
   const covered = new Set(mine.map((b) => b.categoryId));
+  for(const c of tree) if(c.parentCategoryId && covered.has(c.parentCategoryId)) covered.add(c.id);
   const categories = [...byCategory].filter(([id, amount]) => !covered.has(id) && amount > 0)
     .map(([categoryId, amountMinor]) => ({ categoryId, amountMinor }))
     .sort((a, b) => b.amountMinor - a.amountMinor);

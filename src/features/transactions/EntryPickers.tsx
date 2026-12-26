@@ -1,3 +1,4 @@
+import { useTools } from '@/app/deviceTools';
 import { useMemo, useState } from 'react';
 import { Check, CreditCard, Landmark, LayoutGrid, Pencil, PiggyBank, Plus, Receipt, Search, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 import { categoryIcon } from '@/components/categoryIcons';
@@ -105,6 +106,7 @@ function AddCashForm({ add, onPick }: { add: AddCash; onPick: (id: string) => vo
 // Count each posted entry once per category, including split purchases.
 export function useRankedCategories(type: Category['type'], selected: string) {
   const { state, today } = useLedger();
+  const {favorites} = useTools();
   return useMemo(() => {
     const counted = new Set(state.entries.filter(e => isCounted(e) && e.date <= today && e.kind === type).map(e => e.id));
     const usage = new Map<string, Set<string>>();
@@ -117,14 +119,14 @@ export function useRankedCategories(type: Category['type'], selected: string) {
     const count = (c: Category) => usage.get(c.id)?.size ?? 0;
     const order = (c: Category) => c.id === 'sys-transport' ? 1.5 : c.sortOrder;
     return state.categories.filter(c => c.type === type && (!c.isArchived || c.id === selected))
-      .sort((a, b) => count(b) - count(a) || order(a) - order(b));
-  }, [type, state, today, selected]);
+      .sort((a, b) => Number(!!favorites?.includes(b.id))-Number(!!favorites?.includes(a.id)) || count(b) - count(a) || order(a) - order(b));
+  }, [type, state, today, selected, favorites]);
 }
 
 type CategoryProps = { items: Category[]; value: string; onPick: (id: string) => void };
 
 function CategoryTile({ c, selected, pick }: { c: Category; selected: boolean; pick: () => void }) {
-  const { toneOf } = useLedger();
+  const { toneOf, categoriesById } = useLedger();
   const [editing, setEditing] = useState(false);
   const { trigger, menu } = useContextMenu(() => [[{
     label: 'Edit category', icon: <Pencil aria-hidden />, onSelect: () => setEditing(true),
@@ -132,7 +134,7 @@ function CategoryTile({ c, selected, pick }: { c: Category; selected: boolean; p
   return <>
     <button {...trigger} type="button" aria-pressed={selected} onClick={pick}>
       <Tile icon={categoryIcon(c.iconKey)} tone={toneOf(c.id)} />
-      <span>{c.name}</span>
+      <span>{c.parentCategoryId && categoriesById.get(c.parentCategoryId)?.name+' › '}{c.name}</span>
     </button>
     {menu}
     {editing && <CategoryEditor category={c} onClose={() => setEditing(false)} />}
