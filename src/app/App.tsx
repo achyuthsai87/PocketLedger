@@ -165,6 +165,8 @@ function ThemeSync() {
 function AddButton({ className = '' }: { className?: string }) {
   const { openSheet } = useUI();
   const { state, settings, base } = useLedger();
+  const path = useLocation().pathname;
+  const account = state.accounts.find(a => !a.isArchived && path === '/accounts/' + a.id && (settings.tracking?.mode !== 'separate' || a.currencyCode === base));
   const timer = useRef<number | undefined>(undefined);
   const held = useRef(false);
   const cancel = () => window.clearTimeout(timer.current);
@@ -191,7 +193,7 @@ function AddButton({ className = '' }: { className?: string }) {
         if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); quick(); }
         else held.current = false;
       }}
-      onClick={() => !held.current && openSheet(state.accounts.some(a => !a.isArchived && (settings.tracking?.mode !== 'separate' || a.currencyCode === base)) ? { kind: 'entry' } : { kind: 'account' })} aria-label="Add a transaction">
+      onClick={() => !held.current && openSheet(state.accounts.some(a => !a.isArchived && (settings.tracking?.mode !== 'separate' || a.currencyCode === base)) ? { kind: 'entry', init: account ? {accountId:account.id} : undefined } : { kind: 'account' })} aria-label="Add a transaction">
       <Plus className="size-7" aria-hidden />
     </button>
   );
@@ -227,7 +229,8 @@ function Shell() {
   useEffect(() => { const t = window.setTimeout(preloadScreens, 800); return () => window.clearTimeout(t); }, []);
   const { openSheet, closeSheet, sheet } = useUI();
   const youOpen = sheet?.kind === 'you';
-  const hideDock = youOpen || inYou(loc);
+  const detailAccount = L.state.accounts.find(a => loc.pathname === '/accounts/' + a.id);
+  const hideDock = youOpen || inYou(loc) || !!detailAccount;
   const dock = useRef<HTMLElement>(null);
   const wasHidden = useRef(false);
   useLayoutEffect(() => {
@@ -419,6 +422,9 @@ function Shell() {
           )}
         </main>
       </div>
+      {!needsOnboarding && detailAccount && !detailAccount.isArchived && !sheet && (
+        <AddButton className="fixed right-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-20 size-14 !rounded-2xl shadow-lg lg:hidden" />
+      )}
       {!needsOnboarding && !hideDock && (
         <>
           <nav ref={dock} {...dockSlide} aria-label="Main" className="dock fixed inset-x-[20px] bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">

@@ -36,7 +36,7 @@ export function sliceTones(rows: { tone: Tone }[]): Tone[] {
  * The ring spins open each time it appears, then the category icons pop in on its edge (not with Reduce motion).
  * Tapping a slice, its icon or its row picks it out: the slice grows and the middle shows its share.
  */
-export function CategoryDonut({ rows, currency, onOpen, compact }: { compact?: boolean; rows: DonutRow[]; currency: string; onOpen?: (categoryId: string) => void }) {
+export function CategoryDonut({ rows, currency, onOpen, compact, income }: { income?: boolean; compact?: boolean; rows: DonutRow[]; currency: string; onOpen?: (categoryId: string) => void }) {
   const fmt = useFmt();
   const mask = useId().replace(/:/g, '');
   // Wait until the ring is on screen, so the animation is seen rather than played below the fold.
@@ -82,7 +82,7 @@ export function CategoryDonut({ rows, currency, onOpen, compact }: { compact?: b
     return (a.amountMinor / total) >= 0.03;
   }).map((a) => a.key));
   const share = (n: number) => fmt.pct(total ? n / total : 0);
-  const label = `Spending of ${fmt.money(total, currency)}: ${slices.map((s) => `${s.name} ${share(s.amountMinor)}`).join(', ')}.`;
+  const label = `${income ? 'Income' : 'Spending'} of ${fmt.money(total, currency)}: ${slices.map((s) => `${s.name} ${share(s.amountMinor)}`).join(', ')}.`;
   const chosen = arcs.find((a) => a.key === picked);
   const pick = (key: string) => setPicked((k) => (k === key ? null : key));
   const middle = chosen?.amountMinor ?? total;
@@ -131,7 +131,7 @@ export function CategoryDonut({ rows, currency, onOpen, compact }: { compact?: b
             </span>
           ))}
           <div className="pointer-events-none absolute inset-0 m-auto flex w-[43%] flex-col justify-center text-center" aria-hidden>
-            <span className={compact ? "muted truncate text-xs" : "muted line-clamp-2 text-[15px] leading-tight [overflow-wrap:anywhere]"}>{chosen?.name ?? 'Spent'}</span>
+            <span className={compact ? "muted truncate text-xs" : "muted line-clamp-2 text-[15px] leading-tight [overflow-wrap:anywhere]"}>{chosen?.name ?? (income ? 'Received' : 'Spent')}</span>
             <span className="fit-box tnum block whitespace-nowrap font-bold leading-tight"><span style={{ fontSize: fitSize(amount, compact ? '18px' : '26px') }}>{amount}</span></span>
           </div>
         </div>
