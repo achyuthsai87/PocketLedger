@@ -33,7 +33,7 @@ test('a screen keeps its scroll position when you leave and return', async ({ pa
   await expect(page.getByRole('heading', { name: 'Safe to spend' })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Main' }).last();
   const top = () => page.evaluate(() => document.getElementById('main')!.scrollTop);
-  const recent = page.getByRole('heading', { name: 'Recent', exact: true });
+  const recent = page.getByRole('heading', { name: 'Recent transactions', exact: true });
   // Wait for the list and fonts before measuring. WebKit on the iPhone
   // profile can report 249 for 250 CSS pixels. Chromium must be exact.
   const tolerance = browserName === 'webkit' ? 1 : 0;
@@ -184,7 +184,7 @@ test('Back from a direct account URL replaces the detail with its list', async (
 test('switching tabs mid-scroll isolates late movement and saves the last offset', async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 600 });
   await exploreSample(page);
-  await page.getByRole('heading', { name: 'Recent', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Recent transactions', exact: true }).waitFor();
   const main = page.locator('#main');
   const top = () => main.evaluate(el => el.scrollTop);
   const outgoing = await main.elementHandle();
