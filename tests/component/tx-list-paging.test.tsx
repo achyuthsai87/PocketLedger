@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { UIProvider } from '@/app/ui';
@@ -30,10 +30,14 @@ describe('a long list of entries', () => {
         <Routes><Route path="/accounts/:id" element={<AccountDetail />} /></Routes>
       </LedgerProvider></UIProvider></MemoryRouter>,
     );
-    await screen.findByRole('button', { name: 'Show all 75 entries' }, { timeout: 5000 });
-    expect(screen.getAllByText('Groceries')).toHaveLength(60);
-    await user.click(screen.getByRole('button', { name: 'Show all 75 entries' }));
-    expect(screen.getAllByText('Groceries')).toHaveLength(75);
-    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+    const allDates = await screen.findByRole('button', { name: 'All dates' }, { timeout: 5000 });
+    const activity = within(allDates.closest('section')!);
+    expect(activity.queryByRole('button', { name: /Show all/ })).toBeNull();
+    await user.click(allDates);
+    await activity.findByRole('button', { name: 'Show all 75 entries' });
+    expect(activity.getAllByText('Groceries')).toHaveLength(60);
+    await user.click(activity.getByRole('button', { name: 'Show all 75 entries' }));
+    expect(activity.getAllByText('Groceries')).toHaveLength(75);
+    expect(activity.queryByRole('button', { name: /Show all/ })).toBeNull();
   }, 30_000);
 });
