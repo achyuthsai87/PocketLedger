@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { exploreSample } from './helpers';
+import { dismissPopup, exploreSample } from './helpers';
 
 test('filtered totals, merchant detail and saved reports use matching splits', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -21,7 +21,7 @@ test('filtered totals, merchant detail and saved reports use matching splits', a
   await button('Merchants').click();
   await page.getByRole('button', { name: /Big Box Store.*42\.00/ }).click();
   await expect(sheet.getByText('Big Box Store', { exact: true }).first()).toBeVisible();
-  await page.goBack();
+  await dismissPopup(page);
   await button('Saved reports').click();
   await sheet.getByLabel('Report name').fill('Card groceries');
   await button('Save current report').click();
