@@ -76,6 +76,7 @@ test('installed app releases stale keyboard height after leaving tags', async ({
   await openAdd(page);
   const panel = page.locator('[data-entry=form]');
   await expect(panel).toHaveCSS('transform', 'none');
+  await panel.getByRole('button',{name:/More options/}).click();
   const tags = panel.getByRole('textbox', { name: 'Add tags' });
   await tags.focus();
   await page.evaluate(() => {

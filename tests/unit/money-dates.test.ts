@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allocate, currencyExponent, formatMoney, parseMoneyInput, parsePercentToBasisPoints, sumMinor, SUPPORTED_CURRENCIES, toDecimalString, toInputString } from '@/domain/money';
-import { addDays, addMonths, dayOfWeek, daysInMonth, fromDayNumber, isISODate, lastMonths, periodContaining, shiftPeriod, toDayNumber, todayIn } from '@/domain/dates';
+import { clockTimeIn, displayClockTime, isClockTime, addDays, addMonths, dayOfWeek, daysInMonth, fromDayNumber, isISODate, lastMonths, periodContaining, shiftPeriod, toDayNumber, todayIn } from '@/domain/dates';
 
 const ok = (s: string, cur = 'USD', loc = 'en-US') => {
   const r = parseMoneyInput(s, cur, loc);
@@ -137,4 +137,11 @@ describe('currency list', () => {
       expect(shown).toBe(toInputString(1234567,c));
     }
   });
+});
+
+it('keeps local transaction times independent of the device zone', () => {
+  expect(clockTimeIn('Asia/Kolkata', new Date('2026-01-02T18:30:00Z'))).toBe('00:00');
+  expect(displayClockTime('18:16', 'en-US')).toMatch(/6:16\sPM/);
+  expect(isClockTime('23:59')).toBe(true);
+  for (const value of ['24:00', '12:60', '6:16 PM', null]) expect(isClockTime(value)).toBe(false);
 });

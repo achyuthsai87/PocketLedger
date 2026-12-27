@@ -8,7 +8,7 @@ import type { EntryFormInit } from '@/features/transactions/entryForm';
 /** Which bottom sheet is open. One at a time keeps navigation predictable. */
 export type SheetSpec =
   | { kind: 'quick' }
-  | { kind: 'rule'; seed?: EntryFormInit }
+  | { kind: 'rule'; subscription?: boolean; seed?: EntryFormInit }
   | { kind: 'goal'; id?: string }
   | { kind: 'entry'; restored?: EntryDraftSnapshot; init?: EntryFormInit; editId?: string }
   | { kind: 'tx'; id: string }

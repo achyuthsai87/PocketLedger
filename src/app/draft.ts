@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { isISODate } from '@/domain/dates';
+import { isClockTime, isISODate } from '@/domain/dates';
 import type { LedgerState } from '@/domain/types';
 import { emptyForm, type EntryForm } from '@/features/transactions/entryForm';
 
@@ -24,6 +24,7 @@ function validForm(input: unknown): input is EntryForm {
   return Object.entries(emptyForm('')).every(([key, value]) => typeof f[key as keyof EntryForm] === typeof value)
     && ['expense', 'income', 'refund', 'transfer', 'adjustment'].includes(f.mode)
     && (f.direction === 'in' || f.direction === 'out') && (!f.date || isISODate(f.date))
+    && (f.transactionTime === undefined || isClockTime(f.transactionTime))
     && Array.isArray(f.splits) && f.splits.every(s => s && Number.isSafeInteger(s.key)
       && typeof s.amount === 'string' && typeof s.categoryId === 'string');
 }

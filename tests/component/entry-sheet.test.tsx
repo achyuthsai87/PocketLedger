@@ -2,7 +2,7 @@ import { recoverDraft } from '@/app/draft';
 import { emptyForm } from '@/features/transactions/entryForm';
 import { ConfirmHost } from '@/components/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { UIProvider } from '@/app/ui';
 import { LedgerProvider } from '@/app/ledger';
@@ -56,6 +56,7 @@ describe('add entry sheet', () => {
     const user = userEvent.setup();
     const onClose = renderSheet();
     await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '1234');
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '18:16' } });
     await user.click(screen.getByRole('button', { name: /^Paid from / }));
     await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
     await user.click(screen.getByRole('button', { name: 'Groceries' }));
@@ -64,7 +65,7 @@ describe('add entry sheet', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const entries = await recorded();
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ kind: 'expense', status: 'posted' });
+    expect(entries[0]).toMatchObject({ kind: 'expense', status: 'posted', transactionTime: '18:16' });
     // Debit Groceries, credit Checking: the double-entry record of the purchase.
     expect(await linesOf(entries[0]!.id)).toEqual([['sys-groceries', 1234], [checking, -1234]]);
   });
@@ -76,6 +77,7 @@ describe('add entry sheet', () => {
     await user.type(screen.getByLabelText('Amount', { selector: 'input' }), '25000');
     await user.click(screen.getByRole('button', { name: /^From / }));
     await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '00:00' } });
     const savings = (await getDb().accounts.toArray()).find((a) => a.name === 'Savings')!.id;
     await user.click(screen.getByRole('button', { name: /^To / }));
     await user.click(screen.getByRole('button', { name: /^Savings .*USD/ }));
@@ -83,6 +85,7 @@ describe('add entry sheet', () => {
     await waitFor(async () => expect(await recorded()).toHaveLength(1));
     const [t] = await recorded();
     expect(t!.kind).toBe('transfer');
+    expect(t!.transactionTime).toBe('00:00');
     expect(await linesOf(t!.id)).toEqual([[savings, 25_000], [checking, -25_000]]);
   });
 
@@ -92,7 +95,7 @@ describe('add entry sheet', () => {
     await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '6000');
     await user.click(screen.getByRole('button', { name: /^Paid from / }));
     await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
-    await user.click(screen.getByRole('button', { name: /More details/ }));
+    await user.click(screen.getByRole('button', { name: /More options/ }));
     await user.click(screen.getByRole('switch', { name: /Split across categories/ }));
     await user.selectOptions(screen.getByLabelText('Part 1 category'), 'sys-groceries');
     await user.selectOptions(screen.getByLabelText('Part 2 category'), 'sys-household');
@@ -169,7 +172,8 @@ it('keeps the statement link when editing a recorded card charge', async () => {
   const user = userEvent.setup();
   const close = vi.fn();
   render(<UIProvider><LedgerProvider fallback={null}><EntrySheet editId={id} onClose={close} /></LedgerProvider></UIProvider>);
-  await user.click(await screen.findByRole('button', { name: /More details/ }));
+  await user.click(await screen.findByRole('button', { name: /More options/ }));
+  expect(screen.getByLabelText('Time')).toHaveValue('');
   await user.type(screen.getByLabelText('Notes (optional)'), 'Checked');
   await user.click(screen.getByRole('button', { name: /Save changes/ }));
   await waitFor(() => expect(close).toHaveBeenCalled());
@@ -235,7 +239,8 @@ it('saves multiple tags once and removes a selected chip without touching the no
   await user.click(screen.getByRole('button', { name: /^Paid from / }));
   await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
   await user.click(screen.getByRole('button', { name: 'Groceries' }));
-  expect(screen.getByRole('button', { name: /More details/ })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: /More options/ })).toHaveAttribute('aria-expanded', 'false');
+  await user.click(await screen.findByRole('button',{name:/More options/}));
   const input = screen.getByLabelText('Add tags');
   await user.type(input, 'Trip{Enter}Work{Enter}trip{Enter}Personal');
   expect(close).not.toHaveBeenCalled();
@@ -252,6 +257,7 @@ it('finds existing emoji tags and toggles them without creating a tag from the s
     date: '2026-01-02', amountMinor: 100, tags: ['vacation🌴', 'in-hand_cash'] });
   const user = userEvent.setup();
   renderSheet();
+  await user.click(await screen.findByRole('button',{name:/More options/}));
   const input = await screen.findByLabelText('Add tags');
   await user.type(input, 'VAC');
   expect(screen.queryByRole('button', { name: 'in-hand_cash' })).toBeNull();

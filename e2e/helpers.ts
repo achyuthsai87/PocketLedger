@@ -34,7 +34,9 @@ export async function entry(page: Page, e: { mode: 'Expense' | 'Income' | 'Trans
     await pick(/^(To|Pay toward) /, e.to!);
   } else {
     await pick(e.mode === 'Income' ? /^Received in / : /^Paid from /, e.account);
-    await dialog.getByRole('button', { name: e.category, exact: true }).click();
+    const category = dialog.getByRole('button', { name: e.category, exact: true });
+    if (!await category.isVisible()) await dialog.getByRole('button', { name: 'All categories' }).click();
+    if (await category.getAttribute('aria-pressed') !== 'true') await category.click();
   }
   await dialog.getByRole('button', { name: e.submit }).click();
   await closed(page);

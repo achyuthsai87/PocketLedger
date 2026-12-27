@@ -1,5 +1,5 @@
 import { validTags } from './tags';
-import { isISODate, type ISODate } from './dates';
+import { isClockTime, isISODate, type ISODate } from './dates';
 import { accountLine, assertBalanced, balanceProblem, categoryLines, linesByEntry, transferParts } from './journal';
 import { currencyExponent, isMinor, isSupportedCurrency } from './money';
 import {
@@ -176,6 +176,7 @@ export interface EntryDraft {
   accountId: string;
   amountMinor: number;
   date: ISODate;
+  transactionTime?: string;
   status?: 'posted' | 'pending';
   categoryId?: string | null;
   splits?: SplitDraft[] | null;
@@ -234,6 +235,7 @@ export function validateEntry(d: EntryDraft, ctx: Ctx, opts: { editingId?: strin
   if (!acc) e.accountId = 'Choose an account.';
   else if (isNew && acc.isArchived) e.accountId = 'This account is archived. Unarchive it to add entries.';
   if (!isMinor(d.amountMinor) || d.amountMinor <= 0) e.amountMinor = 'Enter an amount above zero.';
+  if (d.transactionTime !== undefined && !isClockTime(d.transactionTime)) e.transactionTime = 'Choose a valid time.';
   if (!isISODate(d.date)) e.date = 'Choose a valid date.';
   else if (acc && d.date < acc.openingDate) e.date = `${acc.name} starts on ${acc.openingDate}. Move its start date earlier to record older entries.`;
   if (d.status && d.status !== 'posted' && d.status !== 'pending') e.status = 'Choose posted or pending.';
@@ -342,6 +344,7 @@ export function buildEntry(d: EntryDraft, ctx: Ctx, meta: BuildMeta & { id?: str
     kind: d.type,
     status,
     date: d.date,
+    transactionTime: d.transactionTime,
     postedAt: keepPostedAt(status, meta.now, meta.existing),
     description: clean(d.description, 120),
     merchant: d.type === 'expense' || d.type === 'refund' ? clean(d.merchant, 80) : null,
@@ -373,6 +376,7 @@ export function entryDraftFromEntry(entry: JournalEntry, lines: readonly Posting
     accountId: acct.ledgerId,
     amountMinor: Math.abs(acct.amountMinor),
     date: entry.date,
+    transactionTime: entry.transactionTime,
     status: entry.status === 'pending' ? 'pending' : 'posted',
     categoryId: split ? null : cats[0]?.ledgerId ?? null,
     splits: split ? cats.map((c) => ({ categoryId: c.ledgerId, amountMinor: c.amountMinor, note: c.memo ?? null })) : null,
@@ -404,6 +408,7 @@ export interface TransferDraft {
   /** The part of amountMinor paid to a loan on top of its regular payment. */
   extraPrincipalMinor?: number | null;
   date: ISODate;
+  transactionTime?: string;
   status?: 'posted' | 'pending';
   description?: string | null;
   notes?: string | null;
@@ -443,6 +448,7 @@ export function validateTransfer(d: TransferDraft, ctx: Ctx, opts: { editingId?:
   }
   if ((d.feeMinor ?? 0) > 0 && !systemCategory(ctx, 'fees')) e.feeMinor = 'The Fees category is missing.';
   if ((d.interestMinor ?? 0) > 0 && !systemCategory(ctx, 'interest')) e.interestMinor = 'The Interest category is missing.';
+  if (d.transactionTime !== undefined && !isClockTime(d.transactionTime)) e.transactionTime = 'Choose a valid time.';
   if (!isISODate(d.date)) e.date = 'Choose a valid date.';
   else {
     for (const a of [from, to]) if (a && d.date < a.openingDate) e.date = `${a.name} starts on ${a.openingDate}. Move its start date earlier to record older entries.`;
@@ -507,6 +513,7 @@ export function buildTransfer(d: TransferDraft, ctx: Ctx, meta: BuildMeta & { ex
     kind: 'transfer',
     status,
     date: d.date,
+    transactionTime: d.transactionTime,
     postedAt: keepPostedAt(status, meta.now, meta.existing),
     description: clean(d.description, 120),
     merchant: null,
@@ -542,6 +549,7 @@ export function transferDraftFromEntry(entry: JournalEntry, lines: readonly Post
     interestMinor: t.interestMinor || null,
     extraPrincipalMinor: entry.extraPrincipalMinor || null,
     date: entry.date,
+    transactionTime: entry.transactionTime,
     status: entry.status === 'pending' ? 'pending' : 'posted',
     description: entry.description ?? null,
     notes: entry.notes ?? null,
@@ -673,6 +681,7 @@ export function checkLedgerIntegrity(state: LedgerState): string[] {
     if (!validTags(e.tags)) say(`entry ${e.id}: invalid tags`);
     if (!KINDS.includes(e.kind)) { say(`entry ${e.id}: unknown kind`); continue; }
     if (!STATUSES.includes(e.status)) say(`entry ${e.id}: unknown status`);
+    if (e.transactionTime !== undefined && !isClockTime(e.transactionTime)) say('Invalid transaction time');
     if (!isISODate(e.date)) say(`entry ${e.id}: invalid date`);
     if (e.extraPrincipalMinor != null && (!isMinor(e.extraPrincipalMinor) || e.extraPrincipalMinor < 0)) say(`entry ${e.id}: invalid extra principal`);
     const lines = ctx.lines.get(e.id) ?? [];

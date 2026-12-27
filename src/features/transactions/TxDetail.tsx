@@ -8,7 +8,7 @@ import { categoryLook } from './TxList';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { accountLine, categoryLines, LINE_CLASS_LABEL, ledgerName, lineClass, sumsByCurrency, transferParts } from '@/domain/journal';
-import { periodContaining } from '@/domain/dates';
+import { displayClockTime, periodContaining } from '@/domain/dates';
 import { shownName } from '@/domain/merchants';
 import { merchantSummary } from '@/domain/purchases';
 import { impliedRate } from '@/domain/validation';
@@ -100,6 +100,7 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
     }
   }
   rows.push(['Date', fmt.date(entry.date, 'long')]);
+  if (entry.transactionTime) rows.push(['Time', displayClockTime(entry.transactionTime,L.settings.locale)]);
   rows.push(['Status', entry.status === 'pending' ? 'Pending (not in balances yet)' : 'Posted']);
   if (entry.tags?.length) rows.push(['Tags', entry.tags.join(', ')]);
   if (entry.notes) rows.push(['Notes', entry.notes]);

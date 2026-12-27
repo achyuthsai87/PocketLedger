@@ -93,7 +93,7 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
       search: [title, subtitle, e.merchant, e.payer, e.notes, e.description, category, toDecimalString(amountMinor, acct.currencyCode)].join(' ').toLowerCase(),
     });
   }
-  return items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.entry.createdAt.localeCompare(a.entry.createdAt)));
+  return items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.entry.transactionTime ?? '').localeCompare(a.entry.transactionTime ?? '') || b.entry.createdAt.localeCompare(a.entry.createdAt)));
 }
 
 /**

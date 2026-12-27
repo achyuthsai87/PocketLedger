@@ -256,7 +256,7 @@ test('Back from a picker restores the scrolled transaction draft', async ({ page
   await exploreSample(page);
   await page.getByRole('button', { name: 'Add a transaction' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'More details' }).click();
+  await dialog.getByRole('button', { name: 'More options' }).click();
   const body = dialog.locator('.overflow-y-auto').first();
   const before = await body.evaluate(el => { el.scrollTop = 115; return el.scrollTop; });
   expect(before).toBeGreaterThan(0);

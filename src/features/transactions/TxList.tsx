@@ -9,7 +9,7 @@ import { useFmt, useLedger, type Ledger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { TxIcon, kindLabel } from '@/components/ui';
 import { categoryIcon } from './EntryPickers';
-import { addDays } from '@/domain/dates';
+import { addDays, displayClockTime } from '@/domain/dates';
 import { dayNet, type ActivityItem } from './items';
 
 /** Money in is green with a plus, spending is ink with a minus, and moves between your own accounts are gray. */
@@ -61,6 +61,7 @@ function TxRow({ item }: { item: ActivityItem }) {
           {item.pending && <span className="mr-1 rounded-md bg-chip px-1.5 py-px text-[13px] font-semibold text-ink2">Pending</span>}
           {!item.pending && item.date > L.today && <span className="mr-1 rounded-md bg-chip px-1.5 py-px text-[13px] font-semibold text-ink2">Upcoming</span>}
           {item.kind === 'refund' && <span className="font-semibold text-good">Refund · </span>}
+          {item.entry.transactionTime && <time dateTime={item.date+'T'+item.entry.transactionTime}>{displayClockTime(item.entry.transactionTime,L.settings.locale)} · </time>}
           {item.subtitle || kindLabel(item.kind)}
         </span>
       </span>

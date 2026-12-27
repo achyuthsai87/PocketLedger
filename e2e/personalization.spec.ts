@@ -19,7 +19,8 @@ test('Home preferences persist and receipt photos are compressed before saving',
   await button(/^Paid from/).click();
   await button(/Checking.*USD/).first().click();
   await dialog.getByLabel('Merchant (optional)').fill('Receipt test');
-  await button(/More details/).click();
+  await dialog.getByLabel('Time', {exact:true}).fill('18:16');
+  await button(/Add attachment/).click();
   await expect(dialog.getByLabel('Camera')).toHaveAttribute('capture','environment');
   const source = await page.evaluate(() => {
     const c = document.createElement('canvas');
@@ -46,6 +47,8 @@ test('Home preferences persist and receipt photos are compressed before saving',
   await page.getByText('Receipt test',{exact:true}).first().click();
   await dialog.getByText('View receipt').click();
   await expect(dialog.getByAltText('Receipt',{exact:true})).toHaveAttribute('src',jpeg!);
+  await button(/^Edit$/).click();
+  await expect(dialog.getByLabel('Time', {exact:true})).toHaveValue('18:16');
 });
 
 test('pin a flexible budget and open the new Home charts', async ({page}) => {

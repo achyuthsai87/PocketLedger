@@ -127,7 +127,7 @@ function SheetHost() {
   const body = (() => {
     switch (shown.kind) {
       case 'goal': return <GoalSheet key={key} id={shown.id} onClose={closeSheet} />;
-      case 'rule': return <RuleSheet seed={shown.seed} key={key} onClose={closeSheet} />;
+      case 'rule': return <RuleSheet subscription={shown.subscription} seed={shown.seed} key={key} onClose={closeSheet} />;
       case 'quick': return <QuickActions onClose={closeSheet} />;
       case 'entry': return <EntrySheet key={key} restored={shown.restored} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
       case 'tx': return <TxDetail key={key} id={shown.id} onClose={closeSheet} />;

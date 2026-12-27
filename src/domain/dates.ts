@@ -182,3 +182,19 @@ export function lastMonths(n: number, anchor: ISODate, prefs: PeriodPrefs = DEFA
 export function nowISO(): string {
   return new Date().toISOString();
 }
+
+/** Local wall time belongs to the transaction date, independent of bank clearing and audit timestamps. */
+export function isClockTime(value: unknown): value is string {
+  return typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+export function clockTimeIn(timeZone?: string, now = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
+  }).format(now);
+}
+
+export function displayClockTime(time: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' })
+    .format(new Date('2000-01-01T' + time + ':00Z'));
+}
