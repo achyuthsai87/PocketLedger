@@ -154,7 +154,7 @@ export function Receipt({
   const busy = scanning || status === 'Compressing…';
   return <>
     {/* One image input without capture lets iOS offer Library, Camera and Files directly. */}
-    <label className="entry-attach relative overflow-hidden focus-within:ring-2 focus-within:ring-inset">
+    <label className="entry-attach overflow-hidden">
       <Paperclip aria-hidden className="size-4" />
       {value ? 'Replace attachment' : 'Add attachment'}
       <Plus aria-hidden className="ml-auto size-5" />

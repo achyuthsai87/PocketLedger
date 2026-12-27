@@ -163,7 +163,7 @@ export function CategoryPicker({ items, value, onPick, type }: CategoryProps & {
   const term = query.toLowerCase().trim();
   const matches = items.filter(c => c.name.toLowerCase().includes(term));
   return <>
-    <label className="flex items-center gap-2 rounded-2xl bg-card px-3">
+    <label className="field-shell flex items-center gap-2 rounded-2xl bg-card px-3">
       <Search className="size-5" aria-hidden />
       <input type="search" className="min-h-12 min-w-0 flex-1 text-base" aria-label="Search categories" placeholder="Search categories" value={query} onChange={e => setQuery(e.target.value)} />
     </label>

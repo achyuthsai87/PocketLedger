@@ -200,3 +200,28 @@ test('editing fields stay above the keyboard and split toggles keep their positi
     await input.fill('Test');
   }
 });
+
+test('grouped fields highlight a single row without changing its geometry', async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await exploreSample(page);
+  await openAdd(page);
+  const sheet = page.locator('[data-entry=form]');
+  await expect(sheet).toHaveCSS('transform','none');
+  await sheet.getByRole('button',{name:/More options/}).click();
+  for (const name of ['Merchant (optional)','Notes (optional)','Add tags']) {
+    const field = sheet.getByLabel(name,{exact:true});
+    const row = field.locator('..');
+    await field.blur();
+    const background = await row.evaluate(el=>getComputedStyle(el).backgroundColor);
+    const height = await row.evaluate(el=>el.getBoundingClientRect().height);
+    await field.focus();
+    await expect(field).toHaveCSS('outline-style','none');
+    await expect(row).toHaveCSS('outline-style','none');
+    await expect(row).toHaveCSS('background-color',background);
+    const halo = () => row.evaluate(el=>getComputedStyle(el,'::after').boxShadow);
+    expect(await halo()).toContain('0px 0px 0px 4px');
+    await field.blur();
+    expect(await halo()).toBe('none');
+    expect(await row.evaluate(el=>el.getBoundingClientRect().height)).toBe(height);
+  }
+});
