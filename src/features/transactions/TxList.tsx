@@ -25,7 +25,7 @@ export function categoryLook(L: Pick<Ledger, 'categoriesById' | 'toneOf'>, item:
   return cat ? { icon: categoryIcon(cat.iconKey), tone: L.toneOf(cat.id) } : undefined;
 }
 
-function TxRow({ item }: { item: ActivityItem }) {
+function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
   const fmt = useFmt();
   const { openSheet, toast } = useUI();
   const L = useLedger();
@@ -61,7 +61,7 @@ function TxRow({ item }: { item: ActivityItem }) {
           {item.pending && <span className="mr-1 rounded-md bg-chip px-1.5 py-px text-[13px] font-semibold text-ink2">Pending</span>}
           {!item.pending && item.date > L.today && <span className="mr-1 rounded-md bg-chip px-1.5 py-px text-[13px] font-semibold text-ink2">Upcoming</span>}
           {item.kind === 'refund' && <span className="font-semibold text-good">Refund · </span>}
-          {item.entry.transactionTime && <time dateTime={item.date+'T'+item.entry.transactionTime}>{displayClockTime(item.entry.transactionTime,L.settings.locale)} · </time>}
+          {!hideTime && item.entry.transactionTime && <time dateTime={item.date+'T'+item.entry.transactionTime}>{displayClockTime(item.entry.transactionTime,L.settings.locale)} · </time>}
           {item.subtitle || kindLabel(item.kind)}
         </span>
       </span>
@@ -95,12 +95,12 @@ function usePaged(total: number, key: string | undefined) {
 }
 
 /** Rows grouped under date headings, each day in its own card with the day's net beside the date. */
-export function TxList({ items, limit, dated = true, swipe = false, pageKey, hideDailyNet }: { hideDailyNet?: boolean; swipe?: boolean; items: ActivityItem[]; limit?: number; dated?: boolean; pageKey?: string }) {
+export function TxList({ items, limit, dated = true, swipe = false, pageKey, hideDailyNet, hideTime }: { hideTime?: boolean; hideDailyNet?: boolean; swipe?: boolean; items: ActivityItem[]; limit?: number; dated?: boolean; pageKey?: string }) {
   const fmt = useFmt();
   const { today } = useLedger();
   const { count, more, end, showAll } = usePaged(items.length, pageKey);
   const shown = items.slice(0, limit ?? count);
-  if (!dated) return <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{shown.map((it) => <TxRow key={it.key} item={it} />)}</div>;
+  if (!dated) return <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{shown.map((it) => <TxRow key={it.key} item={it} hideTime={hideTime} />)}</div>;
   const groups: [string, ActivityItem[]][] = [];
   for (const it of shown) {
     const last = groups[groups.length - 1];
@@ -119,7 +119,7 @@ export function TxList({ items, limit, dated = true, swipe = false, pageKey, hid
               <span>{relative ? <><strong className="font-semibold">{relative}</strong><span className="muted"> · {fmt.date(date, 'weekday')}</span></> : <strong className="font-semibold">{fmt.date(date, 'weekday')}</strong>}</span>
               {net && <span className={`tnum whitespace-nowrap ${net.amountMinor > 0 ? 'font-semibold text-good' : 'muted'}`}>{fmt.money(net.amountMinor, net.currency, { signDisplay: 'exceptZero' })}</span>}
             </h3>
-            <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{list.map(it => swipe ? <SwipeRow key={it.key} item={it} /> : <TxRow key={it.key} item={it} />)}</div>
+            <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{list.map(it => swipe ? <SwipeRow key={it.key} item={it} hideTime={hideTime} /> : <TxRow key={it.key} item={it} hideTime={hideTime} />)}</div>
           </section>
         );
       })}
@@ -135,7 +135,7 @@ export function TxList({ items, limit, dated = true, swipe = false, pageKey, hid
 const REVEAL = 144;
 
 /** Horizontal movement reveals buttons only. Vertical panning stays with the browser. */
-function SwipeRow({ item }: { item: ActivityItem }) {
+function SwipeRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
   const { openSheet } = useUI();
   const remove = useDeleteEntry();
   const [open, setOpen] = useState(false);
@@ -209,7 +209,7 @@ function SwipeRow({ item }: { item: ActivityItem }) {
         if (suppressTap.current && e.detail) e.stopPropagation();
         else if (open) { e.stopPropagation(); setOpen(false); }
       }}>
-      <TxRow item={item} />
+      <TxRow item={item} hideTime={hideTime} />
       {(open || dragging) && <div className="activity-actions" inert={!open}
         onPointerDown={e => e.stopPropagation()}>
         <button type="button" className="bg-btn text-btn-ink" onClick={() => {

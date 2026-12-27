@@ -177,6 +177,10 @@
   .btn-danger { min-height: 52px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--bad) 25%, transparent); background: var(--card); color: var(--bad); }
   .btn-ghost { min-height: 44px; background: transparent; }
   .input { width: 100%; min-height: 46px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--field); color: var(--ink); }
+  :is(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=password], textarea):not([data-money-input]) {
+    text-align: left;
+  }
+  .input:is(input, textarea):not([data-money-input]) { padding-left: 16px; }
   /* Keep one focus surface and preserve the radius of each control. */
   :is(input, textarea, [contenteditable=true]) { caret-color: var(--focus); }
   :is(input, textarea)::selection { background: color-mix(in srgb, var(--focus) 25%, transparent); }

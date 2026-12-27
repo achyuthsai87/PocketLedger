@@ -193,11 +193,18 @@ label.entry-row:focus-within::after, button.entry-row:focus-visible::after,
 }
 .entry-schedule svg { grid-column: 3; pointer-events: none; }
 /* Keep the scrolling text viewport entirely inside the focus halo. */
+.entry-meta { display: contents; }
 .entry-notes .entry-editor { padding-block: 12px; }
 .entry-notes textarea { display: block; padding-block: 0; height: 3lh; overflow-y: auto; }
 .entry-attach { position: relative; width: 100%; padding: 11px 16px; border-top: 1px solid var(--line); font-size: 15px; }
 @media (max-height: 570px) {
   [data-entry] > :first-child > span { display: none; }
+  .entry-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+  .entry-meta > p { grid-column: 1 / -1; grid-row: 2; }
+  .entry-meta .entry-when { gap: 4px; padding: 0; }
+  .entry-meta .entry-when svg { display: none; }
+  .entry-meta .entry-when input { max-width: 122px; }
+  .entry-form { gap: 2px; }
   .entry-hero { padding: 3px 12px; }
   .entry-symbol { width: 44px; height: 44px; }
   .entry-choice { min-height: 25px; font-size: 14px; }
@@ -210,11 +217,23 @@ label.entry-row:focus-within::after, button.entry-row:focus-visible::after,
   .entry-attach svg:last-of-type { display: none; }
 }
 .entry-form .entry-row > strong { justify-self: end; text-align: right; max-width: 100%; padding-right: 6px; }
-.entry-form .entry-row > input { width: 100%; text-align: right; }
-.entry-form .entry-row > input[type=date] { appearance: none; max-width: 100%; }
+.entry-form .entry-row > input { width: 100%; }
+.entry-form .entry-text {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 18px;
+}
+.entry-form .entry-text > input { padding-left: 0; text-align: left; min-height: 42px; }
+.entry-form .entry-text > svg:last-child { width: 18px; height: 18px; flex: none; color: var(--ink2); }
+.entry-form .entry-text:focus-within > svg:last-child { color: var(--focus); }
+.entry-meta .entry-text > input { min-width: 0; }
+.entry-notes textarea { padding-inline: 18px; }
+.entry-form .entry-row > input[type=date] { text-align: right; appearance: none; max-width: 100%; }
 
 @container entry (max-width: 36rem) {
   .entry-notes textarea:focus {
-    height: clamp(2lh, min(32cqh, 3lh + (100dvh - 100cqh) / 3), 5lh);
+    height: clamp(2lh, min(32cqh, 3lh + max(0px, 100dvh - 100cqh - 8rem) / 4), 5lh);
   }
 }

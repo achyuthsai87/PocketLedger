@@ -58,8 +58,9 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
         ...(t.feeMinor ? [`${money(t.feeMinor, t.source.currencyCode)} fee`] : []),
         ...(t.interestMinor ? [`${money(t.interestMinor, t.source.currencyCode)} interest`] : []),
       ];
-      const title = isPayment ? `Payment to ${accName(dst)}` : `${accName(src)} → ${accName(dst)}`;
-      const subtitle = [isPayment ? `From ${accName(src)}` : 'Transfer', ...(parts.length ? [`incl. ${parts.join(' + ')}`] : []), ...(e.tags ?? []).map(t => '#' + t), ...(e.notes ? [e.notes] : [])].join(' · ');
+      const route = isPayment ? `Payment to ${accName(dst)}` : `${accName(src)} → ${accName(dst)}`;
+      const title = e.transactionTitle || route;
+      const subtitle = [e.transactionTitle ? route : isPayment ? `From ${accName(src)}` : 'Transfer', ...(parts.length ? [`incl. ${parts.join(' + ')}`] : []), ...(e.tags ?? []).map(t => '#' + t), ...(e.notes ? [e.notes] : [])].join(' · ');
       items.push({
         key: e.id, entry: e, kind: isPayment ? 'payment' : 'transfer', date: e.date, title, subtitle,
         amountMinor: perspectiveDst ? t.toAmountMinor : t.paidMinor,
@@ -84,7 +85,9 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
       case 'adjustment': kind = 'adjustment'; title = 'Balance adjustment'; break;
       default: kind = 'expense'; title = shownName(e) || category || 'Expense';
     }
-    const subtitle = [title === category ? '' : category, accName(acct.ledgerId), ...(e.tags ?? []).map(t => '#' + t), e.notes ?? ''].filter(Boolean).join(' · ');
+    const party = e.merchant || e.payer;
+    if (e.transactionTitle) title = e.transactionTitle;
+    const subtitle = [e.transactionTitle && party !== title ? party : '', title === category ? '' : category, accName(acct.ledgerId), ...(e.tags ?? []).map(t => '#' + t), e.notes ?? ''].filter(Boolean).join(' · ');
     const amountMinor = Math.abs(acct.amountMinor);
     items.push({
       key: e.id, entry: e, kind, date: e.date, title, subtitle, amountMinor,

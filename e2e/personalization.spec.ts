@@ -18,6 +18,14 @@ test('Home preferences persist and receipt photos are compressed before saving',
   await button(/^Health$/).click();
   await button(/^Paid from/).click();
   await button(/Checking.*USD/).first().click();
+  for (const name of ['Title','Merchant (optional)','Notes (optional)']) {
+    const field = dialog.getByLabel(name,{exact:true});
+    await expect(field).toHaveCSS('text-align','left');
+    const inset = await field.evaluate(el => el.getBoundingClientRect().left -
+      el.parentElement!.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft));
+    expect(inset).toBeGreaterThanOrEqual(16);
+  }
+  await dialog.getByLabel('Title',{exact:true}).fill('Phone case');
   await dialog.getByLabel('Merchant (optional)').fill('Receipt test');
   await dialog.getByLabel('Time', {exact:true}).fill('18:16');
   const attachment = dialog.getByLabel('Add attachment');
@@ -45,10 +53,17 @@ test('Home preferences persist and receipt photos are compressed before saving',
   await button(/^Save expense/).click();
   await closed(page);
   await page.reload();
-  await page.getByText('Receipt test',{exact:true}).first().click();
+  await page.getByRole('navigation',{name:'Main'}).last().getByRole('link',{name:'Activity'}).click();
+  const row = page.getByRole('button',{name:/Phone case.*Receipt test/}).first();
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText(/(18|6):16/);
+  await row.click();
+  await expect(dialog.getByText('Time',{exact:true})).toBeVisible();
   await dialog.getByText('View receipt').click();
   await expect(dialog.getByAltText('Receipt',{exact:true})).toHaveAttribute('src',jpeg!);
   await button(/^Edit$/).click();
+  await expect(dialog.getByLabel('Title',{exact:true})).toHaveValue('Phone case');
+  await expect(dialog.getByLabel('Merchant (optional)')).toHaveValue('Receipt test');
   await expect(dialog.getByLabel('Time', {exact:true})).toHaveValue('18:16');
 });
 
