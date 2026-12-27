@@ -1,5 +1,5 @@
 import { useAction } from '@/app/useAction';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Archive, ArchiveRestore, LineChart, Pencil, Plus, Receipt, Scale, Trash2, Wallet } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -32,7 +32,7 @@ export function utilizationTone(u: number | null): 'good' | 'warn' | 'bad' | 'ne
   return level === 'very_high' ? 'bad' : level === 'high' ? 'warn' : 'neutral';
 }
 
-export function AccountDetail() {
+export function AccountDetail({ addButton }: { addButton?: ReactNode }) {
   const { id = '' } = useParams();
   const L = useLedger();
   const fmt = useFmt();
@@ -77,7 +77,7 @@ export function AccountDetail() {
   const remove = async () => { if (await actions.remove(acc)) nav('/accounts'); };
 
   return (
-    <Page title={acc.name} back="/accounts" action={<button type="button" className="btn btn-ghost px-3" onClick={() => openSheet({ kind: 'account', id: acc.id })} aria-label="Edit account"><Pencil className="size-5" aria-hidden /></button>}>
+    <Page title={acc.name} back="/accounts" action={<div className="flex items-center gap-1"><button type="button" className="btn btn-ghost px-3" onClick={() => openSheet({ kind: 'account', id: acc.id })} aria-label="Edit account"><Pencil className="size-5" aria-hidden /></button>{!acc.isArchived && addButton}</div>}>
       <Card className="text-center">
         <h2 className="text-base font-semibold">Account Total</h2>
         <p className="tnum my-1 break-words text-2xl font-bold">{heroAmount} <span className="text-lg">{cur}</span></p>
