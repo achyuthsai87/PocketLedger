@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { Check, CircleHelp, Hash, Plus } from 'lucide-react';
 import { parseTags, uniqueTags } from '@/domain/tags';
 
+const ideas = ['Personal', 'Work', 'Travel', 'Reimbursable', 'Family', 'Shared', 'Tax deductible', 'Subscription'];
+
 export function TagPicker({ selected, suggestions, onChange, error }: {
   selected: string[];
   suggestions: string[];
@@ -11,12 +13,17 @@ export function TagPicker({ selected, suggestions, onChange, error }: {
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [help, setHelp] = useState(false);
+  const [showIdeas, setShowIdeas] = useState(false);
   const [expanded, setExpanded] = useState(false);
   // Keep newly created chips available if the user toggles them off and back on.
   const [created, setCreated] = useState<string[]>([]);
   const name = parseTags(query)[0] ?? '';
   const key = name.toLowerCase();
   const options = uniqueTags([...selected, ...created, ...suggestions]);
+  const known = new Set(options.map(t=>t.toLowerCase()));
+  const starters = ideas.filter(tag=>!known.has(tag.toLowerCase()) && tag.toLowerCase()!==key && tag.toLowerCase().includes(key));
+  const initialIdeas = Math.max(0, 4 - options.length);
+  const visibleIdeas = key || showIdeas ? starters : starters.slice(0,initialIdeas);
   const matches = options.filter(t => selected.includes(t) || t.toLowerCase().includes(key));
   const exact = options.find(t => t.toLowerCase() === key);
   const limit = Math.max(8, selected.length);
@@ -69,6 +76,22 @@ export function TagPicker({ selected, suggestions, onChange, error }: {
       })}
       {matches.length > limit && <button type="button" className="min-h-11 text-sm font-semibold"
         aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'Show all tags'}</button>}
+    </div>}
+    {!!starters.length && <div className="px-3 pb-3">
+      <div className="flex items-center justify-between">
+        {!!visibleIdeas.length && <p className="muted text-sm">Suggested tags</p>}
+        {!key && starters.length > initialIdeas &&
+          <button type="button" className="min-h-10 text-sm font-semibold text-accent"
+            aria-expanded={showIdeas} onClick={()=>setShowIdeas(!showIdeas)}>
+            {showIdeas ? 'Show fewer' : initialIdeas ? 'More ideas' : 'Show suggested tags'}
+          </button>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {visibleIdeas.map(tag=>
+          <button key={tag} type="button" className="chip" disabled={full} onClick={()=>select(tag)}>
+            <Plus aria-hidden className="size-4" />{tag}
+          </button>)}
+      </div>
     </div>}
   </div>;
 }

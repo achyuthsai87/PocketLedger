@@ -1,3 +1,5 @@
+import { changeTags } from '@/data/manageTags';
+import { tagUsage } from '@/domain/tags';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Dexie from 'dexie';
 import { PocketLedgerDB, SCHEMA_V1 } from '@/data/db';
@@ -388,4 +390,40 @@ it('round trips transfer tags through backup and removes them without changing b
   expect((await copy.entries.get(id))?.tags).toBeUndefined();
   expect(await balance(copy, chk)).toBe(98800);
   await expect(repo.updateTransfer(copy, id, { ...transfer, tags: ['x'.repeat(41)] })).rejects.toThrow(ValidationError);
+});
+
+describe('tag management', () => {
+  it('counts case-insensitively, renames, merges and deletes without touching postings', async () => {
+    const {db,chk,sav} = await seeded();
+    const id = await repo.addEntry(db,{type:'expense',accountId:chk,categoryId:'sys-groceries',amountMinor:999,date:'2026-02-01',notes:'Keep me',tags:['Trip','Work','Other']});
+    const transfer = await repo.addTransfer(db,{fromAccountId:chk,toAccountId:sav,date:'2026-02-01',amountMinor:500,tags:['trip']});
+    const postings = await db.postings.toArray();
+    const before = await db.entries.toArray();
+    expect(tagUsage(before)[0]?.count).toBe(2);
+    await expect(changeTags(db,{kind:'rename',source:'Trip',target:'work'},before)).rejects.toThrow(/Merge/);
+    await changeTags(db,{kind:'rename',source:'Trip',target:'Travel'},before);
+    expect((await db.entries.get(transfer))?.tags).toEqual(['Travel']);
+    await changeTags(db,{kind:'merge',source:'Travel',target:'Work'},await db.entries.toArray());
+    expect((await db.entries.get(id))?.tags).toEqual(['Work','Other']);
+    await changeTags(db,{kind:'delete',source:'work'},await db.entries.toArray());
+    expect(await db.entries.get(id)).toMatchObject({tags:['Other'],notes:'Keep me'});
+    expect((await db.entries.get(transfer))?.tags).toBeUndefined();
+    expect(await db.entries.count()).toBe(before.length);
+    expect(await db.postings.toArray()).toEqual(postings);
+  });
+
+  it('cleans only unused tags and refuses a stale cleanup after restore',async()=>{
+    const {db,chk} = await seeded();
+    const draft = {type:'expense' as const,accountId:chk,categoryId:'sys-groceries',amountMinor:100,date:'2026-01-01'};
+    await repo.addEntry(db,{...draft,tags:['Work']});
+    const id = await repo.addEntry(db,{...draft,tags:['work','Old']});
+    await repo.deleteEntry(db,id);
+    const preview = await db.entries.toArray();
+    await repo.restoreEntries(db,[id]);
+    await expect(changeTags(db,{kind:'cleanup'},preview)).rejects.toThrow(/Tags changed/);
+    await repo.deleteEntry(db,id);
+    await changeTags(db,{kind:'cleanup'},await db.entries.toArray());
+    await repo.restoreEntries(db,[id]);
+    expect((await db.entries.get(id))?.tags).toEqual(['work']);
+  });
 });

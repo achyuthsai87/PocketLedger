@@ -2,7 +2,7 @@ import {convertMinor} from '@/app/rates';
 import { useTools } from '@/app/deviceTools';
 import { TagPicker } from './TagPicker';
 import { Receipt } from './Receipt';
-import { parseTags, uniqueTags } from '@/domain/tags';
+import { parseTags, tagUsage } from '@/domain/tags';
 import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
 import { createElement, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -74,7 +74,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   });
   const [compressing, setCompressing] = useState(false);
   const tags = parseTags(f.tags);
-  const suggestions = useMemo(() => uniqueTags(state.entries.flatMap(e => e.deletedAt ? [] : e.tags ?? [])), [state.entries]);
+  const suggestions = useMemo(() => tagUsage(state.entries).filter(t=>t.count).map(t=>t.name), [state.entries]);
   const displayDate = entryDate(f, today, editing || dateTouched);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [details, setDetails] = useState(false);
