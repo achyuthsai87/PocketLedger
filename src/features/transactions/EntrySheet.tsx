@@ -6,7 +6,7 @@ import { parseTags, uniqueTags } from '@/domain/tags';
 import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
 import { createElement, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, CalendarDays, ChevronRight, LayoutGrid, Paperclip, FileText, Plus, SlidersHorizontal, Store, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, ChevronRight, LayoutGrid, FileText, Plus, SlidersHorizontal, Store, Trash2 } from 'lucide-react';
 import { CategoryEditor } from '@/components/CategoryEditor';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
@@ -78,15 +78,6 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const displayDate = entryDate(f, today, editing || dateTouched);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [details, setDetails] = useState(false);
-  const [attach, setAttach] = useState(false);
-  // Mount the chooser after the transaction sheet so it owns focus and Back.
-  const openOnMount = useRef(!!init?.showReceipt && !f.receipt);
-  useLayoutEffect(() => {
-    if (openOnMount.current) {
-      openOnMount.current = false;
-      setAttach(true);
-    }
-  }, []);
   // A new account made from the picker opens over this sheet and comes back selected.
   const [newPart, setNewPart] = useState<number | null>(null);
   const [addingAccount, setAddingAccount] = useState(false);
@@ -585,10 +576,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <div className="entry-group entry-notes">
           <textarea id="notes" rows={2} className="block w-full resize-none bg-transparent px-4 py-3 text-base" aria-label="Notes (optional)" placeholder="Notes" value={f.notes} onChange={e=>set('notes',e.target.value)} maxLength={500} />
           {errors.notes && <p role="alert" className="text-sm text-bad">{errors.notes}</p>}
-          <button type="button" className="entry-attach" aria-haspopup="dialog" aria-expanded={attach} onClick={()=>setAttach(true)}>
-            <Paperclip aria-hidden className="size-4" />{f.receipt?'Replace attachment':'Add attachment'}<Plus aria-hidden className="ml-auto size-5"/>
-          </button>
-          <Receipt open={attach} close={()=>setAttach(false)} suggest={editing ? undefined : applyReceipt} value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />
+          <Receipt autoPick={!!init?.showReceipt && !f.receipt} suggest={editing ? undefined : applyReceipt} value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />
         </div>
         <button type="button" aria-expanded={details} className="entry-more muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={()=>setDetails(!details)}>
           <SlidersHorizontal className="size-4" aria-hidden /><span>{details ? 'Hide options' : 'More options'}{extra && ' · ' + extra}</span>

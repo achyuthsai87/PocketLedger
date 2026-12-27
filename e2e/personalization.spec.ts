@@ -20,8 +20,9 @@ test('Home preferences persist and receipt photos are compressed before saving',
   await button(/Checking.*USD/).first().click();
   await dialog.getByLabel('Merchant (optional)').fill('Receipt test');
   await dialog.getByLabel('Time', {exact:true}).fill('18:16');
-  await button(/Add attachment/).click();
-  await expect(page.getByLabel('Take a Photo')).toHaveAttribute('capture','environment');
+  const attachment = dialog.getByLabel('Add attachment');
+  await expect(attachment).toHaveAttribute('accept','image/*');
+  expect(await attachment.getAttribute('capture')).toBeNull();
   const source = await page.evaluate(() => {
     const c = document.createElement('canvas');
     c.width = 1600;
@@ -36,7 +37,7 @@ test('Home preferences persist and receipt photos are compressed before saving',
   });
   const buffer = Buffer.from(source,'base64');
   expect(buffer.length).toBeGreaterThan(24000);
-  await page.getByLabel('Gallery').setInputFiles({name:'receipt.png',mimeType:'image/png',buffer});
+  await attachment.setInputFiles({name:'receipt.png',mimeType:'image/png',buffer});
   await dialog.getByText(/Check photo/).click();
   const jpeg = await dialog.getByAltText('Compressed receipt').getAttribute('src');
   expect(jpeg).toMatch(/^data:image\/jpeg;base64,/);
