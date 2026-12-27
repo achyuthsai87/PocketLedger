@@ -400,7 +400,7 @@ function Shell() {
               <Route path="/budget" element={<Budget />} />
               <Route path="/more" element={<More />} />
               <Route path="/accounts" element={<Accounts />} />
-              <Route path="/accounts/:id" element={<AccountDetail />} />
+              <Route path="/accounts/:id" element={<AccountDetail addButton={<AddButton className="size-11 lg:hidden" />} />} />
               <Route path="/investments" element={<Investments />} />
               <Route path="/cards" element={<CreditCards />} />
               <Route path="/debt" element={<DebtOverview />} />
@@ -422,9 +422,6 @@ function Shell() {
           )}
         </main>
       </div>
-      {!needsOnboarding && detailAccount && !detailAccount.isArchived && !sheet && (
-        <AddButton className="fixed right-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-20 size-14 !rounded-2xl shadow-lg lg:hidden" />
-      )}
       {!needsOnboarding && !hideDock && (
         <>
           <nav ref={dock} {...dockSlide} aria-label="Main" className="dock fixed inset-x-[20px] bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">

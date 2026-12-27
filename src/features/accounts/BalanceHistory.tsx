@@ -2,12 +2,14 @@ import { useMemo, useState } from 'react';
 import { useLedger } from '@/app/ledger';
 import { addDays, diffDays } from '@/domain/dates';
 import { isCounted } from '@/domain/journal';
-import { currencyExponent } from '@/domain/money';
+import { ACCOUNT_TYPES } from '@/domain/types';
 import { Card } from '@/components/ui';
 
 export function BalanceHistory({ id, start, end }: { id: string; start: string; end: string }) {
   const { state, fmt, accountsById } = useLedger();
-  const currency = accountsById.get(id)!.currencyCode;
+  const account = accountsById.get(id)!;
+  const currency = account.currencyCode;
+  const liability = ACCOUNT_TYPES[account.accountType].liability;
   const [cursor, setCursor] = useState<number>();
   const days = diffDays(start, end);
   const points = useMemo(() => {
@@ -26,56 +28,66 @@ export function BalanceHistory({ id, start, end }: { id: string; start: string; 
     let balance = 0;
     return deltas.map((v, i) => ({
       date: addDays(start, Math.floor((i * days) / (steps || 1))),
-      value: (balance += v),
+      value: (balance += v) * (liability ? -1 : 1),
     }));
-  }, [state, id, start, end, days]);
+  }, [state, id, start, end, days, liability]);
   const last = points.length - 1;
   const active = points[cursor ?? last] ?? points[last];
   if (!active) return <Card>No balance history in this period.</Card>;
   const values = points.map((p) => p.value);
   const low = Math.min(...values);
   const high = Math.max(...values);
-  const span = high - low || 10 ** currencyExponent(currency);
+  const flat = low === high;
+  const span = high - low || 1;
   const x = (i: number) => 72 + (240 * i) / (last || 1);
-  const y = (v: number) => 129 - (112 * (v - low)) / span;
-  const money = (v: number) => fmt.money(v, currency, { compact: true });
+  const y = (v: number) => (flat ? 73 : 129 - (112 * (v - low)) / span);
+  const ticks = flat ? [low] : Array.from(new Set([0, 1, 2, 3, 4].map((i) => Math.round(low + (span * i) / 4))));
+  const labels = ticks.map((v) => fmt.money(v, currency, { compact: true }));
+  const distinct = new Set(labels).size === ticks.length;
+  const title = liability ? (active.value < 0 ? 'In credit' : 'Owed') : 'Balance';
+  const amount = fmt.money(liability ? Math.abs(active.value) : active.value, currency);
   const label = (i: number) => fmt.date(points[i]!.date, days > 330 ? 'medium' : 'short');
   return (
     <Card className="!py-3">
       <div className="flex flex-wrap justify-between gap-1 text-sm">
-        <span className="muted">Balance · {fmt.date(active.date, 'short')}</span>
-        <strong className="tnum">{fmt.money(active.value, currency)}</strong>
+        <span className="muted">
+          {title} · {fmt.date(active.date, 'short')}
+        </span>
+        <strong className="tnum">{amount}</strong>
       </div>
       <div className="relative">
         <svg
           className="w-full max-h-60"
           viewBox="0 0 320 158"
           role="img"
-          aria-label={'Balance history from ' + label(0) + ' to ' + label(last)}
+          aria-label={
+            (liability ? 'Debt history from ' : 'Balance history from ') + label(0) + ' to ' + label(last)
+          }
         >
-          {[0, 1, 2, 3, 4].map((i) => (
+          {ticks.map((v, i) => (
             <g key={i}>
-              <line
-                x1="72"
-                x2="312"
-                y1={129 - i * 28}
-                y2={129 - i * 28}
-                stroke="var(--line)"
-                strokeDasharray="2 5"
-              />
-              <text x="65" y={133 - i * 28} textAnchor="end" fontSize="10" fill="var(--ink2)">
-                {money(Math.round(low + (span * i) / 4))}
+              <line x1="72" x2="312" y1={y(v)} y2={y(v)} stroke="var(--line)" strokeDasharray="2 5" />
+              <text
+                x="65"
+                y={y(v) + 4}
+                textAnchor="end"
+                fontSize="10"
+                textLength={!distinct || (flat && fmt.money(v, currency).length > 10) ? 62 : undefined}
+                lengthAdjust="spacingAndGlyphs"
+                fill="var(--ink2)"
+              >
+                {flat ? fmt.money(v, currency) : distinct ? labels[i] : fmt.money(v, currency)}
               </text>
             </g>
           ))}
           <polyline
-            points={last ? points.map((p, i) => x(i) + ',' + y(p.value)).join(' ') : '72,129 312,129'}
+            points={last ? points.map((p, i) => x(i) + ',' + y(p.value)).join(' ') : '72,73 312,73'}
             fill="none"
             stroke="var(--focus)"
             strokeWidth="2.5"
             strokeLinejoin="round"
           />
-          <circle cx={x(cursor ?? last)} cy={y(active.value)} r="4" fill="var(--focus)" />
+          <circle cx={last ? x(cursor ?? last) : 192} cy={y(active.value)} r="4" fill="var(--focus)" />
           <text x="72" y="150" fontSize="11" fill="var(--ink2)">
             {label(0)}
           </text>
@@ -90,7 +102,7 @@ export function BalanceHistory({ id, start, end }: { id: string; start: string; 
             type="range"
             className="absolute inset-y-0 left-[22%] h-full w-[76%] cursor-crosshair opacity-0 focus-visible:opacity-40"
             aria-label="Inspect balance history"
-            aria-valuetext={fmt.date(active.date) + ' ' + fmt.money(active.value, currency)}
+            aria-valuetext={fmt.date(active.date) + ' ' + title + ' ' + amount}
             min={0}
             max={last}
             value={cursor ?? last}

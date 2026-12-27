@@ -32,11 +32,11 @@ export function PeriodPicker({ period, onChange, lifetime, onLifetime }: { lifet
   const fmt = useFmt();
   const swipe=useRef<{x:number;y:number}|null>(null);
   const [open, setOpen] = useState(false);
-  const label = lifetime ? 'All Time' :
+  const label = lifetime ? 'All Time' : period.kind === 'custom' && period.start === period.end ? fmt.date(period.start, 'medium') :
     period.kind === 'day' ? fmt.date(period.start, 'weekday')
       : period.kind === 'month' && prefs.monthStartDay === 1 ? fmt.date(period.start, 'month')
         : period.kind === 'year' ? period.start.slice(0, 4)
-          : `${fmt.date(period.start, 'short')} – ${fmt.date(period.end, 'short')}`;
+          : `${fmt.date(period.start, period.kind === 'custom' ? 'medium' : 'short')} – ${fmt.date(period.end, period.kind === 'custom' ? 'medium' : 'short')}`;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex touch-pan-y items-center gap-1"
@@ -70,9 +70,9 @@ export function PeriodPicker({ period, onChange, lifetime, onLifetime }: { lifet
           ))}
         </div>
         {!lifetime && period.kind === 'custom' && (
-          <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col"><span className="label">From</span><input type="date" className="input" value={period.start} onChange={(e) => e.target.value && onChange(customPeriod(e.target.value, period.end))} /></label>
-            <label className="flex flex-col"><span className="label">To</span><input type="date" className="input" value={period.end} onChange={(e) => e.target.value && onChange(customPeriod(period.start, e.target.value))} /></label>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2 p-1">
+            <label className="flex min-w-0 flex-col gap-1"><span className="label">From</span><input type="date" className="input min-w-0 max-w-full appearance-none !px-2" value={period.start} onChange={(e) => e.target.value && onChange(customPeriod(e.target.value, period.end))} /></label>
+            <label className="flex min-w-0 flex-col gap-1"><span className="label">To</span><input type="date" className="input min-w-0 max-w-full appearance-none !px-2" value={period.end} onChange={(e) => e.target.value && onChange(customPeriod(period.start, e.target.value))} /></label>
           </div>
         )}
         {!lifetime && period.kind !== 'custom' && (period.start > today || period.end < today) && (
