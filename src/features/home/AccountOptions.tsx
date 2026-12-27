@@ -63,7 +63,7 @@ export function AccountOptions({
         {...trigger}
         to={'/accounts/' + id}
         style={{ borderColor: style.color || undefined }}
-        className="flex [container-type:inline-size] basis-[calc((100%_-_1rem)/_3)] min-w-0 shrink-0 snap-start flex-col gap-1 rounded-2xl border border-line bg-card px-2 py-3 active:opacity-70 sm:px-4"
+        className="flex [container-type:inline-size] min-w-0 snap-start flex-col gap-1 rounded-2xl border border-line bg-card px-2 py-3 active:opacity-70 sm:px-4"
       >
         {children}
       </Link>
