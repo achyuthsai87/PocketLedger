@@ -32,8 +32,7 @@ test('holding Add opens shortcuts while a tap still creates an entry', async ({p
   await add.click({delay:650});
   const quick = page.getByRole('dialog',{name:'Quick actions'});
   await quick.getByRole('button',{name:'Receipt'}).click();
-  await expect(page.getByLabel('Gallery')).toBeAttached();
-  await page.getByRole('dialog',{name:'Add attachment'}).getByRole('button',{name:'Cancel'}).click();
+  await expect(page.getByLabel('Add attachment')).toBeAttached();
   await page.getByRole('button',{name:'Cancel'}).click();
   await openAdd(page);
   await expect(page.getByRole('button',{name:/More options/})).toBeVisible();

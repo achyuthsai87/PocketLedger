@@ -188,10 +188,10 @@
   .entry-symbol { width: 44px; height: 44px; }
   .entry-choice { min-height: 25px; font-size: 14px; }
   .entry-when input, .entry-when button, .entry-form .entry-more { min-height: 36px; }
-  .entry-notes:not(:has(fieldset, [role=alert])) { display: grid; grid-template-columns: minmax(0,1fr) 46px; }
+  .entry-notes:not(:has(fieldset, [role=alert], [role=status])) { display: grid; grid-template-columns: minmax(0,1fr) 46px; }
   .entry-notes textarea { height: 44px; padding-block: 8px; }
-  .entry-attach[aria-expanded=false] { font-size: 0; border: none; gap: 0; }
-  .entry-attach[aria-expanded=false] svg:last-child { display: none; }
+  .entry-attach { font-size: 0; border: none; gap: 0; }
+  .entry-attach svg:last-of-type { display: none; }
 }
 .entry-form .entry-row > strong { justify-self: end; text-align: right; max-width: 100%; padding-right: 6px; }
 .entry-form .entry-row > input { width: 100%; text-align: right; }

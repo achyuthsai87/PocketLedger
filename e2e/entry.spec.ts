@@ -117,22 +117,24 @@ test('only Paid from accepts a right swipe and keeps the draft', async ({page}) 
   await swipe(120,4);
   await expect(sheet).toHaveAccessibleName('Choose category');
   await sheet.getByRole('button',{name:'Back'}).click();
-  await sheet.getByRole('button',{name:'Add attachment'}).click();
-  await expect(page.getByRole('dialog',{name:'Add attachment'})).toBeVisible();
-  await expect(page.getByLabel('File',{exact:true})).toHaveAttribute('type','file');
-  await page.getByRole('dialog',{name:'Add attachment'}).getByRole('button',{name:'Cancel'}).click();
+  const pending = page.waitForEvent('filechooser');
+  await sheet.getByLabel('Add attachment').click();
+  await (await pending).setFiles([]);
+  await expect(sheet).toHaveCount(1);
   await expect(amount).toHaveValue('12.50');
 });
 
 test('File attaches a receipt image to the open transaction', async ({page}) => {
   await exploreSample(page);
   await openAdd(page);
-  await page.getByRole('button',{name:'Add attachment'}).click();
-  const chooser = page.getByRole('dialog',{name:'Add attachment'});
+  const pending = page.waitForEvent('filechooser');
+  await page.getByLabel('Add attachment').click();
+  const chooser = await pending;
+  await expect(page.getByRole('dialog')).toHaveCount(1);
   const png = await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]!);
-  await chooser.getByLabel('File',{exact:true}).setInputFiles({
+  await chooser.setFiles({
     name:'receipt.png', mimeType:'image/png', buffer:Buffer.from(png,'base64'),
   });
-  await expect(chooser).toHaveCount(0);
+  await expect(page.getByLabel('Replace attachment')).toBeVisible();
   await expect(page.getByAltText('Compressed receipt')).toHaveAttribute('src',/^data:image\/jpeg;base64,/);
 });

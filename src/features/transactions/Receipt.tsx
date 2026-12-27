@@ -1,7 +1,6 @@
 import { readCapture } from '@/domain/capture';
-import { Camera, FileImage, Images } from 'lucide-react';
-import { Sheet } from '@/components/ui';
-import { useState } from 'react';
+import { Paperclip, Plus } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 export async function compressReceipt(file: File) {
   const url = URL.createObjectURL(file);
@@ -31,26 +30,27 @@ export async function compressReceipt(file: File) {
   }
 }
 
-const sources = [
-  { label: 'Take a Photo', icon: Camera, accept: 'image/*' },
-  { label: 'Gallery', icon: Images, accept: 'image/*' },
-  { label: 'File', icon: FileImage, accept: '.jpg,.jpeg,.png,.webp,.heic,.heif,.avif' },
-];
-
 export function Receipt({
-  open, close,
+  autoPick,
   value,
   change,
   working,
   suggest,
 }: {
-  open: boolean;
-  close: () => void;
+  autoPick: boolean;
   suggest?: (draft: ReturnType<typeof readCapture>) => void;
   value?: string;
   change: (value?: string) => void;
   working: (busy: boolean) => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  const pickOnMount = useRef(autoPick);
+  useLayoutEffect(() => {
+    if (pickOnMount.current) {
+      pickOnMount.current = false;
+      input.current?.click();
+    }
+  }, []);
   const [original, setOriginal] = useState<File>();
   const [scanning, setScanning] = useState(false);
   async function scan() {
@@ -93,7 +93,6 @@ export function Receipt({
     try {
       change(await compressReceipt(file));
       setOriginal(file);
-      close();
       setStatus('');
     } catch {
       setStatus('Unable to read this photo. Try a cropped JPEG or PNG.');
@@ -103,24 +102,21 @@ export function Receipt({
   }
   const busy = scanning || status === 'Compressing…';
   return <>
-    {open && <Sheet open title={value ? 'Replace attachment' : 'Add attachment'} busy={busy} onClose={()=>{setStatus('');close();}}>
-      <div className="overflow-hidden rounded-2xl bg-card divide-y divide-line">
-        {sources.map(({label, icon: Icon, accept}) => (
-          <label key={label} className="relative flex min-h-14 items-center gap-3 px-4 font-medium focus-within:ring-2 focus-within:ring-inset active:bg-chip">
-            <Icon className="size-5 text-accent" aria-hidden />{label}
-            <input aria-label={label} type="file" accept={accept} disabled={busy}
-              capture={label === 'Take a Photo' ? 'environment' : undefined}
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              onChange={e=>{
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file) void read(file);
-              }} />
-          </label>
-        ))}
-      </div>
-      <p role="status" className="muted mt-3 text-center text-sm">{status || 'Receipt images are compressed to 24 KB or less.'}</p>
-    </Sheet>}
+    {/* One image input without capture lets iOS offer Library, Camera and Files directly. */}
+    <label className="entry-attach relative overflow-hidden focus-within:ring-2 focus-within:ring-inset">
+      <Paperclip aria-hidden className="size-4" />
+      {value ? 'Replace attachment' : 'Add attachment'}
+      <Plus aria-hidden className="ml-auto size-5" />
+      <input ref={input} type="file" accept="image/*" disabled={busy}
+        aria-label={value ? 'Replace attachment' : 'Add attachment'}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        onChange={e => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void read(file);
+        }} />
+    </label>
+    {!value && status && <p role="status" className="muted px-4 pb-3 text-sm">{status}</p>}
     {value && <fieldset className="space-y-2 p-3" disabled={busy}>
       <legend className="sr-only">Receipt</legend>
       <details>
