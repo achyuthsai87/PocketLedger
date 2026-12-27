@@ -23,7 +23,7 @@ import { refundableRemaining, ValidationError, type EntryDraft, type TransferDra
 import { amountOf, emptyForm, FIELD_MAP, formFromRecords, readLastUsed, rememberLastUsed, type EntryForm, type EntryFormInit, type EntryMode } from './entryForm';
 
 import { AccountSheet } from '@/features/accounts/AccountSheet';
-import { AccountPicker, accountIcon, CategoryPicker, categoryIcon, useRankedCategories } from './EntryPickers';
+import { AccountPicker, accountIcon, CategoryPicker, CategoryTile, categoryIcon, useRankedCategories } from './EntryPickers';
 import { addDays, clockTimeIn, todayIn } from '@/domain/dates';
 import './entry.css';
 
@@ -375,11 +375,13 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {canCategorize ? <button type="button" className="entry-symbol" aria-label="All categories" onClick={()=>openPicker('categoryId')}>{createElement(SymbolIcon, {'aria-hidden':true})}</button> : <span className="entry-symbol">{createElement(SymbolIcon, {'aria-hidden':true})}</span>}
           <div className="min-w-0 flex-1">
             <MoneyField big autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing} />
-            {canCategorize && <button type="button" className="entry-choice" aria-pressed={!!selectedCategory} onClick={()=>openPicker('categoryId')}>{selectedCategory?.name ?? 'Choose category'}<ChevronRight aria-hidden className="size-4" /></button>}
+            {canCategorize && (selectedCategory
+              ? <CategoryTile compact selected c={selectedCategory} pick={()=>openPicker('categoryId')} />
+              : <button type="button" className="entry-choice" onClick={()=>openPicker('categoryId')}>Choose category<ChevronRight aria-hidden className="size-4" /></button>)}
           </div>
         </div>
         {canCategorize && !selectedCategory && <div className="entry-shortcuts" role="group" aria-label="Quick categories">
-          {ranked.slice(0,3).map(c=><button type="button" key={c.id} onClick={()=>set('categoryId',c.id)}>{c.name}</button>)}
+          {ranked.slice(0,3).map(c=><CategoryTile compact key={c.id} c={c} selected={false} pick={()=>set('categoryId',c.id)} />)}
         </div>}
         {errors.categoryId && <p role="alert" className="text-sm text-bad">{errors.categoryId}</p>}
         {dateRow}
