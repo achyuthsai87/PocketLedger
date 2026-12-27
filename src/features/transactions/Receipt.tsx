@@ -1,4 +1,6 @@
 import { readCapture } from '@/domain/capture';
+import { Camera, FileImage, Images } from 'lucide-react';
+import { Sheet } from '@/components/ui';
 import { useState } from 'react';
 
 export async function compressReceipt(file: File) {
@@ -29,12 +31,21 @@ export async function compressReceipt(file: File) {
   }
 }
 
+const sources = [
+  { label: 'Take a Photo', icon: Camera, accept: 'image/*' },
+  { label: 'Gallery', icon: Images, accept: 'image/*' },
+  { label: 'File', icon: FileImage, accept: '.jpg,.jpeg,.png,.webp,.heic,.heif,.avif' },
+];
+
 export function Receipt({
+  open, close,
   value,
   change,
   working,
   suggest,
 }: {
+  open: boolean;
+  close: () => void;
   suggest?: (draft: ReturnType<typeof readCapture>) => void;
   value?: string;
   change: (value?: string) => void;
@@ -82,6 +93,7 @@ export function Receipt({
     try {
       change(await compressReceipt(file));
       setOriginal(file);
+      close();
       setStatus('');
     } catch {
       setStatus('Unable to read this photo. Try a cropped JPEG or PNG.');
@@ -89,42 +101,40 @@ export function Receipt({
       working(false);
     }
   }
-  return (
-    <fieldset className="space-y-2" disabled={scanning || status === 'Compressing…'}>
-      <legend className="font-semibold">
-        Receipt {value && '· ' + Math.ceil((value.length - 23) * 0.00075) + ' KB'}
-      </legend>
-      {value && (
-        <details>
-          <summary>Check photo</summary>
-          <img src={value} alt="Compressed receipt" className="w-full" />
-        </details>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {['Camera', 'Gallery'].map((label) => (
-          <label key={label} className="btn relative overflow-hidden focus-within:ring">
-            {label}
-            <input
-              aria-label={label}
-              type="file"
-              accept="image/*"
-              capture={label === 'Camera' ? 'environment' : undefined}
-              className="absolute inset-0 h-full w-full opacity-0"
-              onChange={(e) => {
+  const busy = scanning || status === 'Compressing…';
+  return <>
+    {open && <Sheet open title={value ? 'Replace attachment' : 'Add attachment'} busy={busy} onClose={()=>{setStatus('');close();}}>
+      <div className="overflow-hidden rounded-2xl bg-card divide-y divide-line">
+        {sources.map(({label, icon: Icon, accept}) => (
+          <label key={label} className="relative flex min-h-14 items-center gap-3 px-4 font-medium focus-within:ring-2 focus-within:ring-inset active:bg-chip">
+            <Icon className="size-5 text-accent" aria-hidden />{label}
+            <input aria-label={label} type="file" accept={accept} disabled={busy}
+              capture={label === 'Take a Photo' ? 'environment' : undefined}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              onChange={e=>{
                 const file = e.target.files?.[0];
                 e.target.value = '';
                 if (file) void read(file);
-              }}
-            />
+              }} />
           </label>
         ))}
+      </div>
+      <p role="status" className="muted mt-3 text-center text-sm">{status || 'Receipt images are compressed to 24 KB or less.'}</p>
+    </Sheet>}
+    {value && <fieldset className="space-y-2 p-3" disabled={busy}>
+      <legend className="sr-only">Receipt</legend>
+      <details>
+        <summary>Check photo <span className="muted text-sm">· {Math.ceil((value.length - 23) * 0.00075)} KB</span></summary>
+        <img src={value} alt="Compressed receipt" className="w-full" />
+      </details>
+      <div className="flex flex-wrap gap-2">
         {value && suggest && (
           <button type="button" className="btn" onClick={scan}>
             Read receipt
           </button>
         )}
         {value && (
-          <button type="button" className="btn text-bad" onClick={() => change()}>
+          <button type="button" className="btn text-bad" onClick={() => {setOriginal(undefined);setStatus('');change()}}>
             Remove
           </button>
         )}
@@ -132,6 +142,6 @@ export function Receipt({
       <p role="status" className="muted text-sm">
         {status || 'Up to 24 KB. Check small print before saving. Included in backups and Sheets sync if enabled.'}
       </p>
-    </fieldset>
-  );
+    </fieldset>}
+  </>;
 }

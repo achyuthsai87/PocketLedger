@@ -78,7 +78,15 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const displayDate = entryDate(f, today, editing || dateTouched);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [details, setDetails] = useState(false);
-  const [attach, setAttach] = useState(!!init?.showReceipt || !!f.receipt);
+  const [attach, setAttach] = useState(false);
+  // Mount the chooser after the transaction sheet so it owns focus and Back.
+  const openOnMount = useRef(!!init?.showReceipt && !f.receipt);
+  useLayoutEffect(() => {
+    if (openOnMount.current) {
+      openOnMount.current = false;
+      setAttach(true);
+    }
+  }, []);
   // A new account made from the picker opens over this sheet and comes back selected.
   const [newPart, setNewPart] = useState<number | null>(null);
   const [addingAccount, setAddingAccount] = useState(false);
@@ -90,6 +98,43 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     if (picker) offsets.current[picker] = panel.current?.parentElement?.scrollTop ?? 0;
     setPicker(null);
   }, [picker]);
+  useLayoutEffect(() => {
+    if (picker !== 'accountId' || f.mode !== 'expense' || addingAccount) return;
+    const sheet = panel.current?.closest<HTMLElement>('[role="dialog"]');
+    if (!sheet) return;
+    let start: Touch | undefined;
+    function begin(e: TouchEvent) {
+      start = e.touches.length === 1 && !(e.target as Element).closest('input,textarea,select,[contenteditable]') ? e.touches[0] : undefined;
+    }
+    function cancel() { start = undefined; }
+    function move(e: TouchEvent) {
+      const t = e.touches[0];
+      if (!start || !t) return;
+      const dx = t.clientX - start.clientX;
+      const dy = Math.abs(t.clientY - start.clientY);
+      if (dx < -10 || (dy > 10 && dy > dx)) cancel();
+    }
+    function finish(e: TouchEvent) {
+      const t = e.changedTouches[0];
+      const origin = start;
+      cancel();
+      if (!origin || !t || t.identifier !== origin.identifier || e.touches.length) return;
+      const dx = t.clientX - origin.clientX;
+      if (dx < 65 || dx < 2 * Math.abs(t.clientY - origin.clientY)) return;
+      if (e.cancelable) e.preventDefault();
+      back();
+    }
+    sheet.addEventListener('touchstart', begin, { passive: true });
+    sheet.addEventListener('touchmove', move, { passive: true });
+    sheet.addEventListener('touchcancel', cancel);
+    sheet.addEventListener('touchend', finish, { passive: false });
+    return () => {
+      sheet.removeEventListener('touchstart', begin);
+      sheet.removeEventListener('touchmove', move);
+      sheet.removeEventListener('touchcancel', cancel);
+      sheet.removeEventListener('touchend', finish);
+    };
+  }, [picker, f.mode, addingAccount, back]);
   function openPicker(which: Picker) {
     offsets.current.form = form.current?.parentElement?.scrollTop ?? 0;
     setTrigger(document.activeElement as HTMLElement);
@@ -540,10 +585,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <div className="entry-group entry-notes">
           <textarea id="notes" rows={2} className="block w-full resize-none bg-transparent px-4 py-3 text-base" aria-label="Notes (optional)" placeholder="Notes" value={f.notes} onChange={e=>set('notes',e.target.value)} maxLength={500} />
           {errors.notes && <p role="alert" className="text-sm text-bad">{errors.notes}</p>}
-          <button type="button" className="entry-attach" aria-expanded={attach} onClick={()=>setAttach(!attach)}>
-            <Paperclip aria-hidden className="size-4" />{f.receipt?'Receipt attached':'Add attachment'}<Plus aria-hidden className={'ml-auto size-5 '+(attach?'rotate-45':'')}/>
+          <button type="button" className="entry-attach" aria-haspopup="dialog" aria-expanded={attach} onClick={()=>setAttach(true)}>
+            <Paperclip aria-hidden className="size-4" />{f.receipt?'Replace attachment':'Add attachment'}<Plus aria-hidden className="ml-auto size-5"/>
           </button>
-          <div hidden={!attach} className="p-3"><Receipt suggest={editing ? undefined : applyReceipt} value={f.receipt} working={setCompressing} change={v => set('receipt', v)} /></div>
+          <Receipt open={attach} close={()=>setAttach(false)} suggest={editing ? undefined : applyReceipt} value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />
         </div>
         <button type="button" aria-expanded={details} className="entry-more muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={()=>setDetails(!details)}>
           <SlidersHorizontal className="size-4" aria-hidden /><span>{details ? 'Hide options' : 'More options'}{extra && ' · ' + extra}</span>
