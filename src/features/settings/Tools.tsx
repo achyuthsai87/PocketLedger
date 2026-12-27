@@ -1,4 +1,4 @@
-import { compressReceipt } from '../transactions/Receipt';
+import { compressReceipt, receiptError } from '../transactions/Receipt';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useLedger } from '@/app/ledger';
@@ -53,8 +53,8 @@ export function Capture() {
       if (e.data.image)
         try {
           setPhoto(await compressReceipt(e.data.image));
-        } catch {
-          setStatus('Unable to read the shared photo.');
+        } catch (error) {
+          setStatus(receiptError(error));
         }
     };
     const timer = setTimeout(

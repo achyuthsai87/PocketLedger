@@ -138,3 +138,30 @@ test('File attaches a receipt image to the open transaction', async ({page}) => 
   await expect(page.getByLabel('Replace attachment')).toBeVisible();
   await expect(page.getByAltText('Compressed receipt')).toHaveAttribute('src',/^data:image\/jpeg;base64,/);
 });
+
+test('detailed camera photos fit the receipt limit and invalid replacements keep the original', async ({page}) => {
+  await exploreSample(page);
+  await openAdd(page);
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1200;
+    const ctx = canvas.getContext('2d')!;
+    const pixels = ctx.createImageData(1200,1200);
+    let seed = 123;
+    for (let i=0;i<pixels.data.length;i+=4) {
+      seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+      pixels.data[i] = pixels.data[i+1] = pixels.data[i+2] = seed >>> 24;
+      pixels.data[i+3] = 255;
+    }
+    ctx.putImageData(pixels,0,0);
+    return canvas.toDataURL('image/jpeg',0.9).split(',')[1]!;
+  });
+  await page.getByLabel('Add attachment').setInputFiles({name:'camera.jpg',mimeType:'image/jpeg',buffer:Buffer.from(photo,'base64')});
+  const preview = page.getByAltText('Compressed receipt');
+  await expect(preview).toBeAttached({timeout:10000});
+  const saved = (await preview.getAttribute('src'))!;
+  expect(Buffer.from(saved.split(',')[1]!,'base64').length).toBeLessThanOrEqual(24000);
+  await page.getByLabel('Replace attachment').setInputFiles({name:'bad.jpg',mimeType:'image/jpeg',buffer:Buffer.from('broken')});
+  await expect(page.getByText(/couldn’t open this image/i)).toBeVisible();
+  await expect(preview).toHaveAttribute('src',saved);
+});
