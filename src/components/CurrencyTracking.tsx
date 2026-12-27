@@ -73,7 +73,7 @@ export function CurrencySwitch() {
   const save = useAction();
   if (!tracking || tracking.mode === 'single') return null;
   return (
-    <select aria-label="Active currency" className="min-h-11 rounded-full bg-card px-2 text-base font-medium"
+    <select aria-label="Active currency" className="field-shell min-h-11 rounded-full bg-card px-2 text-base font-medium"
       disabled={save.busy} value={tracking.active} onChange={e => {
         const active = e.target.value;
         void save.run(() => updateSettings(getDb(), { tracking: { ...tracking, active } }));

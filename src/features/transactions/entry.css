@@ -1,14 +1,6 @@
 [data-entry] {
-  --selected: rgb(118 118 128 / 12%);
-  --selected-ink: var(--ink);
-  --selected-line: var(--btn);
   background: var(--bg);
   max-height: 100%;
-}
-[data-theme=dark] [data-entry] {
-  --selected: rgb(118 118 128 / 24%);
-  --selected-ink: var(--ink);
-  --selected-line: var(--btn);
 }
 [data-entry] > :first-child { border: 0; height: auto; padding-inline: 16px; }
 [data-entry] > :nth-child(2) { padding-block: 6px; }
@@ -18,7 +10,7 @@
 @media(min-width:1024px) { [data-entry] { max-height: 88%; } }
 .entry-form { display: flex; flex-direction: column; gap: 9px; }
 .entry-form .items-baseline { padding-block: 0; }
-.entry-form .items-baseline input { line-height: 1.25; caret-color: var(--selected-line); }
+.entry-form .items-baseline input { line-height: 1.25; caret-color: var(--focus); }
 .entry-group { border-radius: 18px; background: var(--card); overflow: hidden; }
 .entry-group [role=alert] { padding: 0 12px 6px; }
 .entry-row {
@@ -26,7 +18,32 @@
   padding: 2px 13px; font-size: 15px; font-weight: 500;
 }
 .entry-row:not(:first-child) { border-top: 1px solid var(--line); }
-.entry-row:focus-visible, .entry-row:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* Leave room for the halo inside clipped groups without moving their contents. */
+.entry-editor, label.entry-row, button.entry-row { position: relative; }
+.entry-editor > :is(input, textarea):focus, .entry-row > :is(input, select):focus,
+button.entry-row:focus-visible { outline: none; }
+.entry-editor:has(> :is(input, textarea):focus)::after,
+label.entry-row:focus-within::after, button.entry-row:focus-visible::after,
+.entry-attach:has(input:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 12px;
+  pointer-events: none;
+  box-shadow: var(--field-ring);
+}
+.entry-when input:focus, .entry-hero:has(input:focus-visible) {
+  outline: none;
+  box-shadow: var(--field-ring);
+}
+.entry-editor:focus-within > svg, .entry-row:focus-within > svg:last-child { color: var(--focus); }
+.entry-row[aria-pressed=true] > svg:last-child { color: var(--focus); }
+
+
+@media (forced-colors: active) {
+  .entry-editor:focus-within, label.entry-row:focus-within, .entry-attach:focus-within,
+  button.entry-row:focus-visible, .entry-when input:focus { outline: 2px solid Highlight; outline-offset: -3px; }
+}
 .entry-row > strong, .entry-row > input {
   margin-left: auto; min-width: 0; max-width: 60%; font-weight: 600; text-align: right;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -59,9 +76,8 @@
   padding: 8px 2px; gap: 5px; border: 1px solid transparent; border-radius: 16px;
   font-weight: 550; font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; min-height: 62px;
 }
-.entry-grid button[aria-pressed=true], .entry-row[aria-pressed=true], .entry-accent {
-  background: var(--selected); color: var(--selected-ink); border-color: var(--selected-line);
-}
+.entry-grid button[aria-pressed=true] { background: var(--choice-fill); border-color: var(--choice-edge); }
+.entry-row[aria-pressed=true], .entry-accent { background: var(--choice-fill); color: var(--ink); }
 .entry-grid.payment-options { grid-template-columns: repeat(auto-fit,minmax(min(29%,110px),1fr)); }
 .payment-options strong { font-size: 16px; font-variant-numeric: tabular-nums; }
 @media(max-width:370px) {
@@ -151,13 +167,10 @@
 .tag-pill {
   display: flex; align-items: center; gap: 7px; min-height: 36px;
   border-radius: 999px; padding: 4px 12px 4px 8px;
-  background: var(--selected); color: var(--ink); font-size: 14px; font-weight: 500;
+  background: var(--selection); color: var(--ink); font-size: 14px; font-weight: 500;
 }
-[aria-pressed=true] > .tag-pill { background: var(--btn); color: var(--btn-ink); }
-
-/* Keep the focus ring inside the rounded group, including at keyboard height. */
-.entry-form #tags:focus { outline: none; }
-.entry-group:has(#tags:focus) { box-shadow: inset 0 0 0 2px var(--focus); }
+[aria-pressed=true] > .tag-pill { background: var(--choice-fill); box-shadow: inset 0 0 0 1px var(--choice-edge); }
+[aria-pressed=true] > .tag-pill > span:first-child { background: var(--btn); color: var(--btn-ink); }
 
 .entry-hero, .entry-when, .entry-when button, .entry-choice, .entry-attach {
   display: flex; align-items: center; gap: 9px;
@@ -181,7 +194,7 @@
   text-align: right; text-align-last: right; padding: 0 36px 0 30%;
 }
 .entry-schedule svg { grid-column: 3; pointer-events: none; }
-.entry-attach { width: 100%; padding: 11px 16px; border-top: 1px solid var(--line); font-size: 15px; }
+.entry-attach { position: relative; width: 100%; padding: 11px 16px; border-top: 1px solid var(--line); font-size: 15px; }
 @container entry (max-height: 570px) {
   [data-entry] > :first-child > span { display: none; }
   .entry-hero { padding: 3px 12px; }

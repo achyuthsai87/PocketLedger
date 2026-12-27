@@ -574,7 +574,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           </div>
         </>}
         <div className="entry-group entry-notes">
-          <textarea id="notes" rows={2} className="block w-full resize-none bg-transparent px-4 py-3 text-base" aria-label="Notes (optional)" placeholder="Notes" value={f.notes} onChange={e=>set('notes',e.target.value)} maxLength={500} />
+          <div className="entry-editor min-w-0"><textarea id="notes" rows={2} className="block w-full resize-none bg-transparent px-4 py-3 text-base" aria-label="Notes (optional)" placeholder="Notes" value={f.notes} onChange={e=>set('notes',e.target.value)} maxLength={500} /></div>
           {errors.notes && <p role="alert" className="text-sm text-bad">{errors.notes}</p>}
           <Receipt autoPick={!!init?.showReceipt && !f.receipt} suggest={editing ? undefined : applyReceipt} value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />
         </div>

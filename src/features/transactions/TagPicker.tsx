@@ -43,7 +43,7 @@ export function TagPicker({ selected, suggestions, onChange, error }: {
     }
   }
   return <div className="entry-group" role="group" aria-label="Tags">
-    <div className="flex items-center gap-2 pl-3 pr-1">
+    <div className="entry-editor flex items-center gap-2 pl-3 pr-1">
       <Hash className="size-5 shrink-0 text-ink2" aria-hidden />
       <input ref={input} id="tags" className="min-h-12 min-w-0 flex-1 text-base" aria-label="Add tags"
         placeholder="Add tags" autoComplete="off" autoCapitalize="none" enterKeyHint="done"

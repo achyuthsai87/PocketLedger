@@ -87,7 +87,8 @@
 .tour .avatar { width: 104px; height: 104px; margin-bottom: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--avatar); color: #fff; font-size: 48px; box-shadow: inset 0 1px 1px #fff4, 0 12px 22px #0001; }
 .tour .name p { color: var(--ink2); font-size: 16px; line-height: 1.43; }
 .tour .name input { width: 100%; height: 64px; margin: 26px 0 11px; padding: 0 18px; border-radius: 18px; background: var(--card); box-shadow: 0 0 0 .5px var(--card-rim); font-size: 21px; outline: none; }
-.tour .name input:focus { outline: 2px solid var(--focus); }
+.tour .name input:focus { box-shadow: var(--field-ring); }
+@media (forced-colors: active) { .tour .name input:focus { outline: 2px solid Highlight; } }
 .tour .name p:last-child { font-size: 13px; }
 
 @media (prefers-reduced-motion: no-preference) {
