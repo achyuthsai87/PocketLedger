@@ -30,6 +30,9 @@ interface SplitRow {
 }
 
 export interface EntryForm {
+  iou?: 'lent' | 'borrowed';
+  person?: string;
+  due?: string;
   mode: EntryMode;
   amount: string;
   toAmount: string;
