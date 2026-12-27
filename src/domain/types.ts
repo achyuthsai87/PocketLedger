@@ -139,6 +139,7 @@ export interface JournalEntry {
   status: EntryStatus;
   /** Calendar date; reports group by it. */
   date: ISODate;
+  transactionTime?: string;
   postedAt?: string | null;
   description?: string | null;
   merchant?: string | null;

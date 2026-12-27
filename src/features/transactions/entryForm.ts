@@ -43,6 +43,7 @@ export interface EntryForm {
   splitOn: boolean;
   splits: SplitRow[];
   date: string;
+  transactionTime?: string;
   merchant: string;
   payer: string;
   receipt?: string;
@@ -101,7 +102,7 @@ export function formFromRecords(state: LedgerState, today: string, editId?: stri
       amount: toInputString(d.amountMinor, src), toAmount: d.toAmountMinor ? toInputString(d.toAmountMinor, t.destination.currencyCode) : '',
       fee: d.feeMinor ? toInputString(d.feeMinor, src) : '', interest: d.interestMinor ? toInputString(d.interestMinor, src) : '',
       extraPrincipal: d.extraPrincipalMinor ? toInputString(d.extraPrincipalMinor, src) : '',
-      date: d.date, receipt: d.receipt, excludeBudget: d.excludeBudget, assignedBudget: d.assignedBudget, tags: d.tags?.join(', ') ?? '', notes: d.notes ?? '', pending: d.status === 'pending', statementId: d.statementId ?? '',
+      date: d.date, transactionTime: d.transactionTime, receipt: d.receipt, excludeBudget: d.excludeBudget, assignedBudget: d.assignedBudget, tags: d.tags?.join(', ') ?? '', notes: d.notes ?? '', pending: d.status === 'pending', statementId: d.statementId ?? '',
     };
   }
   const d = entryDraftFromEntry(entry, lines);
@@ -115,7 +116,7 @@ export function formFromRecords(state: LedgerState, today: string, editId?: stri
     categoryId: d.categoryId ?? '',
     splitOn: !!d.splits?.length,
     splits: (d.splits ?? []).map((p, i) => ({ key: i + 1, categoryId: p.categoryId, amount: toInputString(p.amountMinor, cur) })),
-    date: d.date,
+    date: d.date, transactionTime: d.transactionTime,
     merchant: d.type === 'income' ? '' : shownName(entry).slice(0, 80),
     payer: d.type === 'income' ? shownName(entry).slice(0, 80) : '',
     receipt: d.receipt, excludeBudget: d.excludeBudget, assignedBudget: d.assignedBudget, tags: d.tags?.join(', ') ?? '', notes: d.notes ?? '',
@@ -136,6 +137,6 @@ export function amountOf(text: string, currency: string, locale: string, opts: {
 /** Map domain field names to the form fields that show their errors. */
 export const FIELD_MAP: Record<string, keyof EntryForm | 'form'> = {
   amountMinor: 'amount', accountId: 'accountId', fromAccountId: 'accountId', toAccountId: 'toAccountId', toAmountMinor: 'toAmount',
-  feeMinor: 'fee', interestMinor: 'interest', extraPrincipalMinor: 'extraPrincipal', categoryId: 'categoryId', splits: 'splits', date: 'date', merchant: 'merchant',
+  feeMinor: 'fee', interestMinor: 'interest', extraPrincipalMinor: 'extraPrincipal', categoryId: 'categoryId', splits: 'splits', date: 'date', transactionTime: 'transactionTime', merchant: 'merchant',
   payer: 'payer', tags: 'tags', notes: 'notes', refundOfId: 'refundOfId', direction: 'direction', statementId: 'statementId', id: 'form', type: 'form', status: 'form', description: 'form',
 };

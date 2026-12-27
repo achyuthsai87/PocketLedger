@@ -35,5 +35,5 @@ test('holding Add opens shortcuts while a tap still creates an entry', async ({p
   await expect(page.getByLabel('Gallery')).toBeAttached();
   await page.getByRole('button',{name:'Cancel'}).click();
   await openAdd(page);
-  await expect(page.getByRole('button',{name:/More details/})).toBeVisible();
+  await expect(page.getByRole('button',{name:/More options/})).toBeVisible();
 });
