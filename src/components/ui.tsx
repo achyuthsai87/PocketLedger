@@ -1,3 +1,4 @@
+import { isEditor } from '@/app/formViewport';
 import { usePullDown } from './usePullDown';
 import { trace, traceFrames } from '@/app/trace';
 import { useBackDismiss } from '@/app/backDismiss';
@@ -265,7 +266,7 @@ export function Switch({ checked, onChange, label, hint }: { checked: boolean; o
         {hint && <span className="muted block text-[15px]">{hint}</span>}
       </span>
       <span className="relative inline-flex h-[31px] w-[51px] flex-none">
-        <input id={id} type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <input id={id} type="checkbox" role="switch" className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0" checked={checked} onChange={(e) => onChange(e.target.checked)} />
         <span className="absolute inset-0 rounded-full bg-chip transition-colors peer-checked:bg-[var(--switch-on)] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2" />
         <span className="absolute left-0.5 top-0.5 size-[27px] rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
       </span>
@@ -378,15 +379,16 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
     let dismissed = false;
     const sync = () => {
       if (!vv) return;
-      const editor = document.activeElement?.matches('input, textarea, [contenteditable=true]');
+      const editor = isEditor(document.activeElement);
       const reset = installed && dismissed && !editor && vv.scale === 1;
       setView(reset ? null : { top: vv.offsetTop, height: vv.height });
       if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
     };
-    const focusChanged = () => {
+    const focusChanged = (event: FocusEvent) => {
+      if (!isEditor(document.activeElement) && !isEditor(event.target as Element)) return;
       window.clearTimeout(settle);
       // Ignore focus transfers within the keyboard (e.g. Next).
-      if (document.activeElement?.matches('input, textarea, [contenteditable=true]')) {
+      if (isEditor(document.activeElement)) {
         dismissed = false;
         sync();
       }
@@ -465,7 +467,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
                 </div>
                 )}
               </div>
-              <div ref={scrollBody} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-2">{children}</div>
+              <div data-sheet-body ref={scrollBody} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-2">{children}</div>
               {footer && <div className="flex-none px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">{footer}</div>}
             </motion.div>
           </div>

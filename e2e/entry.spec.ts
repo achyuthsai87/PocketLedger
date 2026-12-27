@@ -165,3 +165,38 @@ test('detailed camera photos fit the receipt limit and invalid replacements keep
   await expect(page.getByText(/couldn’t open this image/i)).toBeVisible();
   await expect(preview).toHaveAttribute('src',saved);
 });
+
+test('editing fields stay above the keyboard and split toggles keep their position', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await exploreSample(page);
+  await openAdd(page);
+  const sheet = page.locator('[data-entry=form]');
+  await expect(sheet).toHaveCSS('transform','none');
+  await sheet.getByRole('button',{name:/More options/}).click();
+  await expect(page.getByRole("button",{name:/^Dismiss: /})).toHaveCount(0,{timeout:10000});
+  const toggle = sheet.getByRole('switch',{name:/Split across categories/});
+  await toggle.evaluate(el=>el.closest('label')!.scrollIntoView({block:'center'}));
+  const position = () => toggle.evaluate(el=>el.closest('label')!.getBoundingClientRect().top);
+  const before = await position();
+  for (const checked of [true,false]) {
+    await toggle.click();
+    await expect(toggle).toBeChecked({checked});
+    await expect.poll(async()=>Math.abs(await position()-before)).toBeLessThan(3);
+  }
+  const resize = (height:number) => page.evaluate(h=>{
+    Object.defineProperty(visualViewport!, 'height',{configurable:true,value:h});
+    visualViewport!.dispatchEvent(new Event('resize'));
+  },height);
+  for (const name of ['Notes (optional)','Merchant (optional)','Add tags']) {
+    const input = sheet.getByLabel(name,{exact:true});
+    await input.evaluate(el=>el.focus({preventScroll:true}));
+    await resize(370);
+    await expect.poll(()=>sheet.evaluate(el=>el.getBoundingClientRect().bottom)).toBeCloseTo(370,0);
+    await expect.poll(()=>input.evaluate(el=>{
+      const rect = el.getBoundingClientRect();
+      const body = el.closest('form')!.parentElement!.getBoundingClientRect();
+      return rect.top >= body.top + 4 && rect.bottom <= body.bottom - 8;
+    })).toBe(true);
+    await input.fill('Test');
+  }
+});
