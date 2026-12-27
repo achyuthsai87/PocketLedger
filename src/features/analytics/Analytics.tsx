@@ -5,13 +5,13 @@ import { periodInsights } from '@/domain/analytics';
 import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { possibleDuplicates } from '@/domain/leaks';
 import { ChangesCard, FlowHero, LongView, RecordsSection, RegularsCard, Story, WeekCard } from './MonthStory';
-import { Explore } from './Explore';
-import { useMemo, useState } from 'react';
+import { ReportPanel } from './ReportPanel';
+import { useMemo } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Page, Segmented } from '@/components/ui';
 import { CategoryBars } from '@/components/CategoryBars';
 import { CategoryDonut } from '@/components/CategoryDonut';
-import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
+import { usePeriod } from '@/components/PeriodPicker';
 import { InsightFeed, useInsightItems } from './InsightFeed';
 import { SavingsRateCard } from './SavingsRateCard';
 import { InvestmentsCard } from './InvestmentsCard';
@@ -20,7 +20,6 @@ import { reportCurrencies } from '@/domain/reports';
 import { diffDays } from '@/domain/dates';
 
 export function Analytics() {
-  const [explore,setExplore]=useState(false);
   const L = useLedger();
   const fmt = useFmt();
   const navigate = useNavigate();
@@ -68,8 +67,7 @@ export function Analytics() {
       {!L.settings.tracking && currencies.length > 1 && (
         <Segmented label="Currency" value={base} onChange={setPicked} options={currencies.map((c) => ({ value: c, label: c }))} />
       )}
-      <button className="btn" aria-expanded={explore} onClick={()=>setExplore(!explore)}>{explore?'Close account comparison':'Compare accounts & categories'}</button>
-      {explore && <Explore slot="Analytics" currency={base}/>}
+      <ReportPanel showPeriod={view==='overview'||view==='spending'} key={base} currency={base} period={period} setPeriod={setPeriod}>
       <div role="radiogroup" aria-label="Analytics view" className="flex flex-wrap gap-1.5">
         {([['overview','Overview'],['spending','Spending'],['worth','Net worth'],['trends','Trends'],['insights','Insights']] as const).map(([id,label]) =>
           <button key={id} type="button" role="radio" aria-checked={view === id} className="chip" onClick={() => setView(id)}>
@@ -80,7 +78,6 @@ export function Analytics() {
         <LongView currency={base} focus={view === 'worth' ? 'worth' : 'flow'} />
         {view === 'worth' ? <InvestmentsCard currency={base} /> : <SavingsRateCard currency={base} />}
       </> : view === 'spending' ? <>
-        <PeriodPicker period={period} onChange={setPeriod} />
         <Story eyebrow="Spending by category" title={share(spend, 'your spending')}>
           {spend.length > 0 && <CategoryDonut key={base + period.start + period.end} rows={donut} currency={base} onOpen={seePurchases} />}
         </Story>
@@ -96,7 +93,6 @@ export function Analytics() {
       ) : (
         <>
           <div>
-            <PeriodPicker period={period} onChange={setPeriod} />
             {report.current.end < period.end && period.start <= L.today && (
               <p className="muted mt-1 text-center text-xs">
                 Day {diffDays(period.start, L.today) + 1} of {diffDays(period.start, period.end) + 1}
@@ -121,6 +117,7 @@ export function Analytics() {
           {income.length > 0 && <Story eyebrow="Income by category" title={share(income, 'what came in')}><div className="mt-3"><CategoryBars rows={income} currency={base} emptyText="" negativeLabel="Net reversal" /></div></Story>}
         </>
       )}
+      </ReportPanel>
     </Page>
   );
 }

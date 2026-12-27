@@ -44,7 +44,7 @@ export function SampleBanner() {
   return (
     <div className="flex items-center gap-3 rounded-[var(--radius-card)] bg-warn-t px-4 py-2 text-[15px]">
       <FlaskConical className="mt-0.5 size-5 flex-none text-warn" aria-hidden />
-      <p className="flex-1 font-medium">Sample data · example accounts and entries</p>
+      <p className="flex-1 font-medium">Sample data<span className="hidden sm:inline"> · example accounts and entries</span></p>
       <button type="button" className="btn tap-44 min-h-9 px-3 text-sm" disabled={action.busy} onClick={() => void action.run(async () => {
         if (await confirm({ title: 'Remove sample data?', message: 'Deletes sample accounts, all transactions involving them, and flagged sample budgets and goals with their contributions.' + (legacy ? ' Older unmarked plans will stay. Review Groceries and Sample trip in Budget.' : ''), confirmLabel: 'Remove', danger: true })) {
           await removeSampleData(getDb());
@@ -100,6 +100,8 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
   function openMonthly(view: 'overview' | 'spending') {
     rememberView('analytics.period','month');
     rememberView('analytics.currency',base);
+    rememberView('analytics.filters.'+base,'{}');
+    rememberView('analytics.compare.'+base,false);
     rememberView('analytics.view',view);
   }
   const cashMinor = r.status === 'none' ? o.checkingMinor + o.cashOnHandMinor : r.spendableMinor;
@@ -136,7 +138,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
   const lastStart = { start: prev.start, end: [addDays(prev.start, o.elapsedDays - 1), prev.end].sort()[0]! };
   const coming = r.status === 'none' ? [] : r.commitments.filter((c) => c.date <= r.period.end && !c.afterPayday);
   return (
-    <div className="page-enter mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
+    <div className="home-page page-enter mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
       {header}
       <div className="flex flex-col gap-[var(--section-gap)]">
         <AccountBalances items={items} />
@@ -146,12 +148,12 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
           'Safe to spend': <SafeToSpendCard r={r} />,
           'Income and spending': <>
         <div className="grid grid-cols-2 gap-3">
-          <Link to="/analytics" onClick={() => openMonthly('overview')} className="card flex min-w-0 flex-col p-4 active:opacity-80">
+          <Link to="/analytics" onClick={() => openMonthly('overview')} className="month-total card flex min-w-0 flex-col p-4 active:opacity-80">
             <span className="text-[15px] font-semibold">Income</span>
             <HeroAmount text={fmt.money(o.month.income, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px]" />
             <span className="muted mt-1 text-[13px]">This month</span>
           </Link>
-          <Link to="/analytics" onClick={() => openMonthly('overview')} className="card flex min-w-0 flex-col p-4 active:opacity-80" aria-label={`Expenses ${fmt.money(o.month.spending, base)}. Open analytics.`}>
+          <Link to="/analytics" onClick={() => openMonthly('overview')} className="month-total card flex min-w-0 flex-col p-4 active:opacity-80" aria-label={`Expenses ${fmt.money(o.month.spending, base)}. Open analytics.`}>
             <span className="truncate text-[15px] font-semibold">Expenses</span>
             <HeroAmount text={fmt.money(o.month.spending, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
             {o.month.refunds > 0 && <span className="muted mt-1 text-[13px]">after {fmt.money(o.month.refunds, base)} in refunds</span>}

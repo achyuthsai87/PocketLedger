@@ -66,7 +66,7 @@ export function AccountBalances({ items }: { items: ActivityItem[] }) {
   }, [positionKey]);
 
   return (
-    <section ref={row} aria-label="Account balances" className="flex min-w-0 gap-2 overflow-x-auto pb-1">
+    <section ref={row} aria-label="Account balances" className="account-strip grid min-w-0 snap-x snap-mandatory grid-flow-col auto-cols-[calc((100%_-_1rem)/_3)] gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
       {accounts.map((a) => {
         const card = tools.cards?.[a.id];
         let total = 0;
@@ -139,7 +139,7 @@ export function AccountBalances({ items }: { items: ActivityItem[] }) {
       })}
       <button
         type="button"
-        className="flex min-h-24 min-w-32 shrink-0 snap-start flex-col items-center gap-1 rounded-[20px] border border-dashed border-chip-line text-sm font-semibold text-accent"
+        className="flex min-h-24 min-w-0 snap-start flex-col items-center justify-center gap-2 rounded-2xl px-1 text-center border border-dashed border-chip-line text-sm font-semibold text-accent"
         onClick={() => openSheet({ kind: 'account' })}
       >
         <Plus aria-hidden className="size-5" />

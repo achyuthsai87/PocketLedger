@@ -70,7 +70,14 @@ test('opening an account page starts at the top, and Back returns to the list wh
   await page.waitForTimeout(500); // late layout can nudge the page; note where it settles
   const before = await top();
   expect(before).toBeGreaterThan(40);
-  await links.first().click();
+  // The dock leaves only part of the row visible on this 220px screen.
+  // Tap the visible portion without auto-scrolling the row into alignment.
+  const box = await links.first().boundingBox();
+  const main = await page.locator('#main').boundingBox();
+  if (!box || !main) throw new Error('Account list is missing');
+  const bottom = Math.min(box.y + box.height, main.y + main.height);
+  expect(bottom).toBeGreaterThan(box.y);
+  await page.mouse.click(box.x + box.width / 2, (box.y + bottom) / 2);
   await expect(page).toHaveURL(/#\/accounts\/.+/);
   await expect.poll(top).toBe(0);
   await page.goBack();

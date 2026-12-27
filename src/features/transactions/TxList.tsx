@@ -94,7 +94,7 @@ function usePaged(total: number, key: string | undefined) {
 }
 
 /** Rows grouped under date headings, each day in its own card with the day's net beside the date. */
-export function TxList({ items, limit, dated = true, swipe = false, pageKey }: { swipe?: boolean; items: ActivityItem[]; limit?: number; dated?: boolean; pageKey?: string }) {
+export function TxList({ items, limit, dated = true, swipe = false, pageKey, hideDailyNet }: { hideDailyNet?: boolean; swipe?: boolean; items: ActivityItem[]; limit?: number; dated?: boolean; pageKey?: string }) {
   const fmt = useFmt();
   const { today } = useLedger();
   const { count, more, end, showAll } = usePaged(items.length, pageKey);
@@ -110,7 +110,7 @@ export function TxList({ items, limit, dated = true, swipe = false, pageKey }: {
   return (
     <div className="flex flex-col gap-1">
       {groups.map(([date, list]) => {
-        const net = dayNet(list);
+        const net = hideDailyNet ? null : dayNet(list);
         const relative = date === today ? 'Today' : date === yesterday ? 'Yesterday' : null;
         return (
           <section key={date}>

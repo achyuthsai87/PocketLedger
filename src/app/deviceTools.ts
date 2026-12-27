@@ -1,6 +1,8 @@
+import type { SavedReport } from "@/features/analytics/reportFilters";
 import { useSyncExternalStore } from 'react';
 
 export type DeviceTools = {
+  reports?: SavedReport[];
   primary?: string;
   filters?: Record<string, string[]>;
   favorites?: string[];

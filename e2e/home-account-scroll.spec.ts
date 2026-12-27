@@ -27,3 +27,23 @@ test('Home remembers horizontal account scrolling across navigation and reload',
   await page.reload();
   await expect.poll(offset).toBe(end);
 });
+
+test('the last three tiles fit and the dock clears the scroll area', async ({ page }) => {
+  await exploreSample(page);
+  const row = page.getByRole('region', { name: 'Account balances' });
+  await expect(row.getByRole('button', { name: 'Add account' })).toBeVisible();
+  for (const width of [390, 320, 430]) {
+    await page.setViewportSize({ width, height: 650 });
+    await row.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    await expect.poll(() => row.evaluate(el => {
+      const frame = el.getBoundingClientRect();
+      const tiles = Array.from(el.children).slice(-3).map(child => child.getBoundingClientRect());
+      return Math.abs(tiles[0]!.left - frame.left) < 1 && Math.abs(tiles[2]!.right - frame.right) < 1 &&
+        tiles.every(tile => Math.abs(tile.width - tiles[0]!.width) < 1);
+    })).toBe(true);
+    const dock = await page.getByRole('navigation', { name: 'Main' }).last().boundingBox();
+    const main = await page.locator('#main').boundingBox();
+    expect(main!.y + main!.height).toBeLessThanOrEqual(dock!.y);
+    if (width === 390) await expect(page.getByRole("link", { name: /^Expenses .*Open analytics/ })).toBeInViewport({ ratio: 0.99 });
+  }
+});

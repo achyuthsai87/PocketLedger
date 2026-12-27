@@ -223,6 +223,12 @@
 :root[data-ios-app] .dock { bottom: auto !important; top: calc(var(--app-h) - var(--dock-height) - max(14px, env(safe-area-inset-bottom) - 6px)); }
 :root[data-ios-app] .toaster { bottom: auto !important; top: calc(var(--app-h) - env(safe-area-inset-bottom) - 112px); transform: translateY(-100%); }
 #main { padding-top: var(--safe-top); }
+:root { --dock-height: 62px; }
+@media (width < 64rem) {
+  .app-frame:has(+ .dock) > #main {
+    height: calc(100% - var(--dock-height) - max(14px, env(safe-area-inset-bottom) - 6px) - 8px);
+  }
+}
 .app-frame > nav { padding-top: calc(1rem + var(--safe-top)); }
 /* Tabs: once the large title scrolls away, a full-width bar fades in behind the small title (solid at the
    top, fading out below it), so list text never shows beside the title. */
@@ -337,7 +343,6 @@
 
 /* Keep one moving surface behind the four links and the independent add button. */
 .dock {
-  --dock-height: 62px;
   height: var(--dock-height);
   isolation: isolate;
   background: var(--card);
@@ -484,3 +489,11 @@
 :root[data-accent=blue] { --btn: #1955bd; --focus: #1955bd; }
 :root[data-theme=dark][data-accent=teal] { --focus: #65deca; }
 :root[data-theme=dark][data-accent=blue] { --focus: #96c4ff; }
+
+/* Short browser windows leave less room above the bottom navigation. */
+@media (width < 64rem) and (max-height: 720px) {
+  .home-page { --section-gap: 10px; padding-top: 4px; }
+  .home-page > header { padding-block: 4px 8px; }
+  .account-strip > a { padding-block: 8px; gap: 2px; }
+  .home-page .month-total { padding-block: 10px; }
+}
