@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addAccount, exploreSample } from './helpers';
+import { openAdd, addAccount, exploreSample } from './helpers';
 
 test('Home shows account counts, privacy controls and account-only monthly spending', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -59,6 +59,6 @@ test('a card with only opening debt fits custom dates and shows a single owed va
       return rect.left >= label.left && rect.right <= label.right + 1 && rect.right <= window.innerWidth;
     }))).toBe(true);
   }
-  await page.getByRole('button', { name: 'Add a transaction' }).click();
+  await openAdd(page);
   await expect(page.getByRole('button', { name: /Paid from Apple/ })).toBeVisible();
 });

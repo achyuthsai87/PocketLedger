@@ -1,4 +1,4 @@
-import { dismissPopup, exploreSample, openYou, setUpLedger, slid } from './helpers';
+import { openAdd, dismissPopup, exploreSample, openYou, setUpLedger, slid } from './helpers';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
@@ -254,7 +254,7 @@ test('You and Settings remember independent positions through Done, reopen and r
 test('Back from a picker restores the scrolled transaction draft', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 440 });
   await exploreSample(page);
-  await page.getByRole('button', { name: 'Add a transaction' }).click();
+  await openAdd(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'More options' }).click();
   const body = dialog.locator('.overflow-y-auto').first();

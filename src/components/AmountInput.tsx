@@ -28,21 +28,30 @@ type InputProps = Omit<ComponentProps<'input'>, 'value'> & {
   symbol?: string;
   signed?: boolean;
   commit: (amount: string) => void;
+  guided?: { cancel: () => void };
 };
 
-export function AmountInput({ currency, symbol, signed = false, value, commit, ...input }: InputProps) {
+export function AmountInput({ currency, symbol, signed = false, value, commit, guided, ...input }: InputProps) {
   const enabled = useContext(KeypadPreference);
   const [open, setOpen] = useState(false);
+  const [start] = useState(enabled && !!guided);
+  // Mount after the parent sheet has registered its focus trap.
+  useEffect(() => {
+    if (!start) return;
+    const frame = requestAnimationFrame(() => setOpen(true));
+    return () => cancelAnimationFrame(frame);
+  }, [start]);
   return <>
     <input {...input} value={value} inputMode={enabled ? 'none' : input.inputMode}
       aria-haspopup={enabled ? 'dialog' : undefined}
       onClick={() => { if (enabled) setOpen(true); }}
       onKeyDown={e => {
-        if (enabled && e.key === 'Enter') { e.preventDefault(); setOpen(true); }
+        if (!enabled) return input.onKeyDown?.(e);
+        if (e.key === 'Enter') { e.preventDefault(); setOpen(true); }
       }}
     />
     {open && <AmountPad currency={currency} symbol={symbol ?? currency} signed={signed} initial={value}
-      close={() => setOpen(false)} commit={amount => { commit(amount); setOpen(false); }} />}
+      close={() => { guided?.cancel(); setOpen(false); }} commit={amount => { commit(amount); setOpen(false); }} />}
   </>;
 }
 

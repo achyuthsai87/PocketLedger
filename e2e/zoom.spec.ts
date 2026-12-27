@@ -1,3 +1,4 @@
+import { openAdd } from './helpers';
 import { expect, test } from '@playwright/test';
 
 /**
@@ -72,7 +73,7 @@ test('no field is small enough to make an iPhone zoom in when you tap it', async
     expect(await tooSmall(), path).toEqual([]);
   }
   await page.goto('/#/');
-  await page.getByRole('button', { name: 'Add a transaction' }).click();
+  await openAdd(page);
   await expect(page.getByRole('dialog')).toBeVisible();
   checked += await page.getByRole('dialog').locator('input, select, textarea').count();
   expect(await tooSmall(), 'add a transaction').toEqual([]);

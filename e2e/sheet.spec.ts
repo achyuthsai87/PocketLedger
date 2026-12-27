@@ -1,3 +1,4 @@
+import { openAdd } from './helpers';
 import { expect, test } from '@playwright/test';
 
 /**
@@ -11,7 +12,7 @@ test('the Add sheet keeps the page still, stays inside the visible area, and giv
   const main = page.locator('#main');
   await expect(main).toHaveCSS('overflow-y', 'auto');
 
-  await page.getByRole('button', { name: 'Add a transaction' }).first().click();
+  await openAdd(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(main).toHaveCSS('overflow-y', 'hidden'); // the page behind can't scroll under your finger
@@ -46,7 +47,7 @@ test('no scroll bar is drawn on the page or in sheets, but they still scroll', a
   expect(m.width).toBe('none');
   expect(m.bar).toBe(0);
   await expect.poll(async () => (await hidden('#main')).scrolls).toBe(true); // the list has loaded and still scrolls
-  await page.getByRole('button', { name: 'Add a transaction' }).first().click();
+  await openAdd(page);
   const s = await hidden('[role=dialog] > div:nth-child(2)');
   expect(s.width).toBe('none');
   expect(s.bar).toBe(0);
@@ -55,7 +56,7 @@ test('no scroll bar is drawn on the page or in sheets, but they still scroll', a
 test('a discard prompt keeps focus above a draft and protects the underlying screen', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
-  await page.getByRole('button', { name: 'Add a transaction' }).click();
+  await openAdd(page);
   const amount = page.getByRole('dialog').getByLabel('Amount', { exact: true });
   await amount.fill('12.50');
   await expect(page.locator('#main')).toHaveAttribute('inert', '');

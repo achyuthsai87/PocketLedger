@@ -51,7 +51,7 @@ test('entry keeps the draft through category, account and date selection on a na
   await expect(button(/^Paid from.*Checking/)).toBeVisible();
   await expect(button(/^Date.*Yesterday/)).toBeVisible();
   await expect(dialog.getByLabel('Amount', { exact: true })).toHaveValue('24.80');
-  await expect(dialog).toHaveCSS('border-top-left-radius', '24px');
+  await expect(dialog).toHaveCSS('border-top-left-radius', '0px');
   await page.setViewportSize({ width: 375, height: 490 });
   await expect(dialog).toHaveCSS('border-top-left-radius', '0px');
   await expect(dialog).toHaveCSS('border-top-right-radius', '0px');
@@ -65,7 +65,7 @@ test('entry keeps the draft through category, account and date selection on a na
     return Math.max(body.scrollWidth - body.clientWidth, body.scrollHeight - body.clientHeight);
   })).toBeLessThanOrEqual(1);
   await page.setViewportSize({ width: 375, height: 790 });
-  await expect(dialog).toHaveCSS('border-top-left-radius', '24px');
+  await expect(dialog).toHaveCSS('border-top-left-radius', '0px');
   await expect(dialog.getByLabel('Amount', { exact: true })).toHaveValue('24.80');
 });
 
@@ -224,4 +224,61 @@ test('grouped fields highlight a single row without changing its geometry', asyn
     expect(await halo()).toBe('none');
     expect(await row.evaluate(el=>el.getBoundingClientRect().height)).toBe(height);
   }
+});
+
+test('multiline notes stay inside the halo with More options above Save', async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await exploreSample(page);
+  await openAdd(page);
+  const sheet = page.locator('[data-entry=form]');
+  const notes = sheet.getByLabel('Notes (optional)');
+  await expect(sheet).toHaveCSS('transform','none');
+  await expect.poll(()=>sheet.evaluate(el=>el.getBoundingClientRect().top)).toBeCloseTo(0,0);
+  await notes.focus();
+  let previous = await notes.evaluate(el=>el.getBoundingClientRect().top);
+  for (const height of [800,750,740,600,464]) {
+    await page.evaluate(h=>{
+      Object.defineProperty(visualViewport!, 'height',{configurable:true,value:h});
+      visualViewport!.dispatchEvent(new Event('resize'));
+    },height);
+    await expect.poll(()=>sheet.evaluate(el=>el.getBoundingClientRect().bottom)).toBeCloseTo(height,0);
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const top = await notes.evaluate(el=>el.getBoundingClientRect().top);
+    if (height === 800) expect(Math.abs(top-previous)).toBeLessThan(80);
+    if (height === 740) expect(Math.abs(top-previous)).toBeLessThanOrEqual(11);
+    previous = top;
+  }
+  await notes.fill('Lunch with Alex\nSplit the check\nPaid by card\nReceipt attached');
+  await expect.poll(()=>sheet.evaluate(el=>el.getBoundingClientRect().bottom)).toBeCloseTo(464,0);
+  await expect.poll(()=>sheet.evaluate(el=>el.getBoundingClientRect().top)).toBeCloseTo(0,0);
+  await expect.poll(()=>notes.evaluate(el=>{
+    const field = el as HTMLTextAreaElement;
+    const editor = field.parentElement!.getBoundingClientRect();
+    const rect = field.getBoundingClientRect();
+    const body = field.closest('[data-sheet-body]')!.getBoundingClientRect();
+    const more = field.closest('form')!.querySelector('.entry-more')!.getBoundingClientRect();
+    return field.scrollHeight <= field.clientHeight + 1 && rect.top >= editor.top + 10 &&
+      rect.bottom <= editor.bottom - 10 && editor.top >= body.top && more.bottom <= body.bottom + 1;
+  })).toBe(true);
+});
+
+test('new expense advances once from amount to category, account and merchant', async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await exploreSample(page);
+  await page.getByRole('button',{name:'Add a transaction'}).click();
+  const pad = page.getByRole('dialog',{name:'Enter Amount'});
+  await pad.getByRole('button',{name:'5',exact:true}).click();
+  await pad.getByRole('button',{name:'Set Amount'}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('searchbox').fill('Dining');
+  await dialog.getByRole('button',{name:'Dining out',exact:true}).click();
+  await dialog.getByRole('button',{name:/Checking.*USD/}).first().click();
+  const merchant = dialog.getByLabel('Merchant (optional)');
+  await expect(merchant).toBeFocused();
+  await merchant.fill('Cafe');
+  await expect(dialog.getByRole('button',{name:/Save expense.*5\.00/})).toBeVisible();
+  await dialog.getByRole('button',{name:'All categories'}).click();
+  await dialog.getByRole('button',{name:'Health',exact:true}).first().click();
+  await expect(merchant).toHaveValue('Cafe');
+  await expect(page.locator('[data-entry=form]')).toBeVisible();
 });

@@ -33,12 +33,17 @@ export function useFormViewport() {
         body.style.maxHeight = room > 0 && room < window.innerHeight ? room + 'px' : '';
       }
       const bounds = body.getBoundingClientRect();
-      const rect = field.getBoundingClientRect();
+      const notes = field.closest('.entry-notes');
+      const rect = (notes?.querySelector('.entry-editor') ?? field).getBoundingClientRect();
       const min = Math.max(bounds.top, top) + 16;
       const max = Math.min(bounds.bottom, bottom) - 20;
       if (max <= min || !rect.height) return;
+      // Keep the next action above the sticky footer if both controls fit.
+      const next = notes?.nextElementSibling;
+      const end = next?.matches('.entry-more') ? next.getBoundingClientRect().bottom : rect.bottom;
+      const target = end - rect.top <= max - min ? end : rect.bottom;
       if (rect.top < min) body.scrollTop += rect.top - min;
-      else if (rect.bottom > max) body.scrollTop += Math.min(rect.bottom - max, rect.top - min);
+      else if (target > max) body.scrollTop += Math.min(target - max, rect.top - min);
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
