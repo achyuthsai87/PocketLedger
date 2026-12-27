@@ -107,27 +107,25 @@ label.entry-row:focus-within::after, button.entry-row:focus-visible::after,
     backdrop-filter: none;
   }
 }
-/* A floating sheet needs room above the corners. Once the keyboard
-   shortens the visible phone viewport, fill it without exposing the scrim.
-   Safari may already have shifted that viewport below the status bar. */
+/* On phones the editor stays full-screen. Only its scrollable body
+   loses space as the visual viewport shrinks above the keyboard. */
 @container entry (max-width: 36rem) {
-  [data-entry] {
-    max-height: calc(100% - var(--sheet-inset) - 12px);
-  }
-}
-@container entry (max-width: 36rem) and (max-height: 570px) {
-  [data-entry] {
-    /* Extend the same panel to the canvas edge when Safari pans the keyboard. */
+  [data-entry=form] {
     height: calc(100% + var(--sheet-offset));
     max-height: none;
     padding-top: max(var(--safe-top), var(--sheet-offset));
     border-radius: 0;
     box-shadow: none;
-    background: var(--bg);
-  }  /* Filling the screen, it is the page again: no raised grey under the status bar. */
-  :root[data-theme=dark] [role=dialog][data-entry] { --bg: #000; --card: #1c1c1e; --line: #38383a; --chip: #2c2c2e; --chip-line: #38383a; }
+  }
+  [data-entry=form] > :first-child > span { display: none; }
+  [data-entry=form] > [data-sheet-body] { overflow-anchor: none; }
+  [data-entry=form] > :nth-child(3) { padding-block: 4px max(8px, env(safe-area-inset-bottom)); }
+  [data-entry=picker] { max-height: calc(100% - var(--sheet-inset) - 12px); }
+  :root[data-theme=dark] [role=dialog][data-entry=form] { --bg: #000; --card: #1c1c1e; --line: #38383a; --chip: #3a3a3c; --chip-line: #38383a; }
 }
-@container entry (max-height: 570px) {
+
+/* Compact only genuinely short windows, not each step of keyboard animation. */
+@media (max-height: 570px) {
   [data-entry] > :first-child { height: auto; }
   [data-entry] > :first-child > div { height: 44px; }
   [data-entry] > :nth-child(2) { padding-block: 3px; }
@@ -194,18 +192,29 @@ label.entry-row:focus-within::after, button.entry-row:focus-visible::after,
   text-align: right; text-align-last: right; padding: 0 36px 0 30%;
 }
 .entry-schedule svg { grid-column: 3; pointer-events: none; }
+/* Keep the scrolling text viewport entirely inside the focus halo. */
+.entry-notes .entry-editor { padding-block: 12px; }
+.entry-notes textarea { display: block; padding-block: 0; height: 3lh; overflow-y: auto; }
 .entry-attach { position: relative; width: 100%; padding: 11px 16px; border-top: 1px solid var(--line); font-size: 15px; }
-@container entry (max-height: 570px) {
+@media (max-height: 570px) {
   [data-entry] > :first-child > span { display: none; }
   .entry-hero { padding: 3px 12px; }
   .entry-symbol { width: 44px; height: 44px; }
   .entry-choice { min-height: 25px; font-size: 14px; }
   .entry-when input, .entry-when button, .entry-form .entry-more { min-height: 36px; }
   .entry-notes:not(:has(fieldset, [role=alert], [role=status])) { display: grid; grid-template-columns: minmax(0,1fr) 46px; }
-  .entry-notes textarea { height: 44px; padding-block: 8px; }
+  .entry-notes .entry-editor { padding-block: 10px; }
+  .entry-notes textarea:placeholder-shown:not(:focus) { height: 1lh; }
+
   .entry-attach { font-size: 0; border: none; gap: 0; }
   .entry-attach svg:last-of-type { display: none; }
 }
 .entry-form .entry-row > strong { justify-self: end; text-align: right; max-width: 100%; padding-right: 6px; }
 .entry-form .entry-row > input { width: 100%; text-align: right; }
 .entry-form .entry-row > input[type=date] { appearance: none; max-width: 100%; }
+
+@container entry (max-width: 36rem) {
+  .entry-notes textarea:focus {
+    height: clamp(2lh, min(32cqh, 3lh + (100dvh - 100cqh) / 3), 5lh);
+  }
+}

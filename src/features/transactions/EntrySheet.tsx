@@ -77,6 +77,9 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const suggestions = useMemo(() => tagUsage(state.entries).filter(t=>t.count).map(t=>t.name), [state.entries]);
   const displayDate = entryDate(f, today, editing || dateTouched);
   const [picker, setPicker] = useState<Picker | null>(null);
+  const [guiding, setGuiding] = useState(!editing && !restored && !init?.amount && !init?.receipt && !init?.showReceipt &&
+    (f.mode === 'expense' || f.mode === 'income'));
+  const focusName = useRef(false);
   const [details, setDetails] = useState(false);
   // A new account made from the picker opens over this sheet and comes back selected.
   const [newPart, setNewPart] = useState<number | null>(null);
@@ -86,6 +89,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const form = useRef<HTMLFormElement>(null);
   const offsets = useRef<Partial<Record<Picker | 'form', number>>>({});
   const back = useCallback(() => {
+    setGuiding(false);
     if (picker) offsets.current[picker] = panel.current?.parentElement?.scrollTop ?? 0;
     setPicker(null);
   }, [picker]);
@@ -126,7 +130,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       sheet.removeEventListener('touchend', finish);
     };
   }, [picker, f.mode, addingAccount, back]);
-  function openPicker(which: Picker) {
+  function openPicker(which: Picker, automatic = false) {
+    if (!automatic) setGuiding(false);
     offsets.current.form = form.current?.parentElement?.scrollTop ?? 0;
     setTrigger(document.activeElement as HTMLElement);
     setPicker(which);
@@ -136,7 +141,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       panel.current?.focus({ preventScroll: true });
       if (panel.current?.parentElement) panel.current.parentElement.scrollTop = offsets.current[picker] ?? 0;
     } else if (form.current?.parentElement && offsets.current.form !== undefined) {
-      if (trigger && form.current.contains(trigger) && trigger.tagName === 'BUTTON') trigger.focus({ preventScroll: true });
+      if (focusName.current) {
+        focusName.current = false;
+        form.current.querySelector<HTMLInputElement>('#merchant, #payer')?.focus({preventScroll:true});
+      } else if (trigger && form.current.contains(trigger) && trigger.tagName === 'BUTTON') trigger.focus({ preventScroll: true });
       form.current.parentElement.scrollTop = offsets.current.form;
     }
   }, [picker, trigger]);
@@ -353,6 +361,22 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const price = amountMinor > 0 ? fmt.money(amountMinor, cur) : '';
   const yesterday = addDays(today, -1);
   const dateLabel = displayDate === today ? 'Today' : displayDate === yesterday ? 'Yesterday' : displayDate ? fmt.date(displayDate) : 'Choose date';
+  function advance(from: 'amount' | 'categoryId' | 'accountId') {
+    if (!guiding) return;
+    if (from === 'amount' && canCategorize && !init?.categoryId) {
+      openPicker('categoryId', true);
+    } else if (from !== 'accountId' && !init?.accountId) {
+      if (picker) setPicker('accountId');
+      else openPicker('accountId', true);
+    } else {
+      setGuiding(false);
+      const empty = !(f.mode === 'income' ? f.payer : f.merchant);
+      if (picker) {
+        focusName.current = empty;
+        back();
+      } else if (empty) form.current?.querySelector<HTMLInputElement>('#merchant, #payer')?.focus();
+    }
+  }
   const pick = (id: string) => {
     if (picker === 'toAccountId' && id !== f.toAccountId) {
       setF(p => ({ ...p, toAccountId: id, statementId: '', toAmount: '', interest: '', extraPrincipal: '' }));
@@ -360,7 +384,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       // Never reinterpret a payment shortcut as an amount in another currency.
       setF(p => ({ ...p, accountId: id, amount: '', toAmount: '', fee: '', interest: '', extraPrincipal: '' }));
     } else if (picker) set(picker, id);
-    back();
+    if (guiding && (picker === 'categoryId' || picker === 'accountId')) advance(picker);
+    else back();
   };
   const accountRow = (key: 'accountId' | 'toAccountId', label: string) => {
     const account = accountsById.get(f[key]);
@@ -419,6 +444,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         {!editing && (f.mode === 'expense' || f.mode === 'income' || f.mode === 'transfer') && (
           <Segmented label="Entry type" value={f.mode} options={modeOptions} onChange={m => {
             if (m === f.mode) return;
+            setGuiding(false);
             setRepeat(null);
             const last = readLastUsed()[m];
             const accountId = (m==='expense' ? active.find(a=>a.id===tools.primary)?.id : undefined) ?? active.find(a => a.id === last?.accountId)?.id ?? (active.length === 1 ? active[0]?.id : '') ?? '';
@@ -433,7 +459,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <div className="entry-hero">
           {canCategorize ? <button type="button" className="entry-symbol" aria-label="All categories" onClick={()=>openPicker('categoryId')}>{createElement(SymbolIcon, {'aria-hidden':true})}</button> : <span className="entry-symbol">{createElement(SymbolIcon, {'aria-hidden':true})}</span>}
           <div className="min-w-0 flex-1">
-            <MoneyField big autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing} />
+            <MoneyField big guided={guiding ? {
+              cancel: () => { setGuiding(false); },
+              next: value => { if ((amountOf(value, cur, settings.locale).minor ?? 0) > 0) advance('amount'); },
+            } : undefined} autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing} />
             {canCategorize && (selectedCategory
               ? <CategoryTile compact selected c={selectedCategory} pick={()=>openPicker('categoryId')} />
               : <button type="button" className="entry-choice" onClick={()=>openPicker('categoryId')}>Choose category<ChevronRight aria-hidden className="size-4" /></button>)}

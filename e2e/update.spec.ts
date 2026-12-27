@@ -1,7 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { exploreSample } from './helpers';
+import { openAdd, exploreSample } from './helpers';
 
 /**
  * A real update, end to end: install an "old" build, publish a "new" one in
@@ -71,7 +71,7 @@ test('Update now switches to the new version', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
     await expect(page.getByText('A new version is downloaded and ready.')).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'A new version of PocketLedger is ready.' })).toBeVisible();
-    await page.getByRole('button', { name: 'Add a transaction' }).click();
+    await openAdd(page);
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByText('Update available', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();

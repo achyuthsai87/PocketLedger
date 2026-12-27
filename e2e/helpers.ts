@@ -4,7 +4,10 @@ export const ORIGIN = 'http://localhost:4173';
 
 export async function openAdd(page: Page) {
   await page.getByRole('button', { name: 'Add a transaction' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  // General form tests exercise manual entry after dismissing the guided keypad.
+  const pad = page.getByRole('dialog',{name:'Enter Amount'});
+  await pad.getByRole('button',{name:'Cancel'}).click();
+  await expect(page.locator('[data-entry=form]')).toBeVisible();
 }
 export async function closed(page: Page) {
   await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -13,6 +13,7 @@ interface Props {
   autoCents?: boolean;
   signed?: boolean;
   autoFocus?: boolean;
+  guided?: { cancel: () => void; next: (amount: string) => void };
   id?: string;
   placeholder?: string;
 }
@@ -26,7 +27,7 @@ function symbolFor(currency: string): string {
 }
 
 /** Decimal keypad input; the exact value is parsed into minor units by the form on save. */
-export function MoneyField({ label, value, onChange, currency, error, hint, big, autoCents, signed, autoFocus, id, placeholder }: Props) {
+export function MoneyField({ label, value, onChange, currency, error, hint, big, autoCents, signed, autoFocus, guided, id, placeholder }: Props) {
   const auto = useId();
   const fid = id ?? auto;
   const exp = currencyExponent(currency);
@@ -73,9 +74,17 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
 
   const input = (
     <AmountInput currency={currency} signed={signed} symbol={symbol}
+      guided={guided}
+      onKeyDown={event => {
+        if (guided && event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          guided.next(value);
+        }
+      }}
       commit={amount => {
         typed.current = { digits: '', display: '' };
         onChange(amount);
+        guided?.next(amount);
       }}
       id={fid}
       inputMode={exp ? 'decimal' : 'numeric'}
