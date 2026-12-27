@@ -92,3 +92,47 @@ test('installed app releases stale keyboard height after leaving tags', async ({
   await page.evaluate(() => visualViewport!.dispatchEvent(new Event('scroll')));
   await expect.poll(bottom).toBe(874);
 });
+
+test('only Paid from accepts a right swipe and keeps the draft', async ({page}) => {
+  await exploreSample(page);
+  await openAdd(page);
+  const sheet = page.getByRole('dialog');
+  const amount = page.getByLabel('Amount', {exact:true});
+  await amount.fill('12.50');
+  const swipe = (dx:number,dy:number) => sheet.evaluate((el,[x,y])=>{
+    for (const type of ['touchstart','touchmove','touchend']) {
+      const point = {identifier:1, clientX:40+(type==='touchstart'?0:x), clientY:200+(type==='touchstart'?0:y)};
+      const event = new Event(type,{bubbles:true,cancelable:true});
+      Object.assign(event,{touches:type==='touchend'?[]:[point],changedTouches:[point]});
+      el.dispatchEvent(event);
+    }
+  },[dx,dy] as const);
+  await sheet.getByRole('button',{name:/^Paid from/}).click();
+  await swipe(15,120);
+  await swipe(-100,0);
+  await expect(sheet).toHaveAccessibleName('Paid from');
+  await swipe(120,4);
+  await expect(amount).toHaveValue('12.50');
+  await sheet.getByRole('button',{name:'All categories'}).click();
+  await swipe(120,4);
+  await expect(sheet).toHaveAccessibleName('Choose category');
+  await sheet.getByRole('button',{name:'Back'}).click();
+  await sheet.getByRole('button',{name:'Add attachment'}).click();
+  await expect(page.getByRole('dialog',{name:'Add attachment'})).toBeVisible();
+  await expect(page.getByLabel('File',{exact:true})).toHaveAttribute('type','file');
+  await page.getByRole('dialog',{name:'Add attachment'}).getByRole('button',{name:'Cancel'}).click();
+  await expect(amount).toHaveValue('12.50');
+});
+
+test('File attaches a receipt image to the open transaction', async ({page}) => {
+  await exploreSample(page);
+  await openAdd(page);
+  await page.getByRole('button',{name:'Add attachment'}).click();
+  const chooser = page.getByRole('dialog',{name:'Add attachment'});
+  const png = await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]!);
+  await chooser.getByLabel('File',{exact:true}).setInputFiles({
+    name:'receipt.png', mimeType:'image/png', buffer:Buffer.from(png,'base64'),
+  });
+  await expect(chooser).toHaveCount(0);
+  await expect(page.getByAltText('Compressed receipt')).toHaveAttribute('src',/^data:image\/jpeg;base64,/);
+});
