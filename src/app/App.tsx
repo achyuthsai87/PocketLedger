@@ -1,3 +1,4 @@
+import { useFormViewport } from './formViewport';
 import { useDailyRates } from './rates';
 import { People } from '@/features/accounts/People';
 import { Tools, Capture } from '@/features/settings/Tools';
@@ -209,6 +210,7 @@ function TabLink({ tab: t, onTap }: { tab: (typeof TABS)[number]; onTap: (event:
 }
 
 function Shell() {
+  useFormViewport();
   const keypad = useKeypadPreference();
   usePaymentPush();
   const dockSlide = useDockSlide();
