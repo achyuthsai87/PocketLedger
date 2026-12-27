@@ -42,7 +42,7 @@ export function AmountInput({ currency, symbol, signed = false, value, commit, g
     return () => cancelAnimationFrame(frame);
   }, [start]);
   return <>
-    <input {...input} value={value} inputMode={enabled ? 'none' : input.inputMode}
+    <input {...input} data-money-input value={value} inputMode={enabled ? 'none' : input.inputMode}
       aria-haspopup={enabled ? 'dialog' : undefined}
       onClick={() => { if (enabled) setOpen(true); }}
       onKeyDown={e => {

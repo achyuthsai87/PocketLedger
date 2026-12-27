@@ -121,7 +121,7 @@ function entryCells(e: JournalEntry, lines: Posting[], accounts: Map<string, Acc
   const amount = e.kind === 'transfer' || acct.length <= 1 ? Math.abs(main?.amountMinor ?? 0) : Math.abs(acct.reduce((s, l) => s + (l.currencyCode === cur ? l.amountMinor : 0), 0));
   const names = (e.kind === 'transfer' ? [...acct].sort((a, b) => a.amountMinor - b.amountMinor) : acct).map((l) => accounts.get(l.ledgerId)?.name ?? '?');
   return [
-    e.date, KIND[e.kind] ?? e.kind, e.status === 'pending' ? 'Pending' : 'Posted', e.description ?? '', e.merchant ?? e.payer ?? '',
+    e.date, KIND[e.kind] ?? e.kind, e.status === 'pending' ? 'Pending' : 'Posted', e.transactionTitle ?? e.description ?? '', e.merchant ?? e.payer ?? '',
     names.join(e.kind === 'transfer' ? ' → ' : ', '),
     // Largest part first (line ids are random, so they can't decide the order).
     [...new Set(lines.filter((l) => l.ledgerKind === 'category').sort((x, y) => Math.abs(y.amountMinor) - Math.abs(x.amountMinor) || x.ledgerId.localeCompare(y.ledgerId)).map((l) => categories.get(l.ledgerId)?.name ?? '?'))].join(', '),
@@ -295,7 +295,7 @@ export function describeRecord(tab: string, json: string | null): string {
     const acct = ls.filter((l) => l.ledgerKind === 'account');
     const main = e.kind === 'transfer' ? acct.find((l) => l.amountMinor < 0) : acct[0];
     const amt = main ? `${toDecimalString(Math.abs(main.amountMinor), main.currencyCode)} ${main.currencyCode}` : '';
-    return [e.date, KIND[e.kind] ?? e.kind, e.description || e.merchant || e.payer || '', amt, e.deletedAt ? '(in trash)' : ''].filter(Boolean).join(' · ');
+    return [e.date, KIND[e.kind] ?? e.kind, e.transactionTitle || e.description || e.merchant || e.payer || '', amt, e.deletedAt ? '(in trash)' : ''].filter(Boolean).join(' · ');
   }
   if (tab === TABS.settings) {
     return Object.entries(pickSynced(v))

@@ -139,7 +139,7 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
       {item && (
         <div className="mb-5 flex flex-col items-center gap-1.5 text-center">
           <TxIcon kind={item.kind} pending={item.pending} category={categoryLook(L, item)} />
-          <p className="mt-1 max-w-full truncate text-[17px] font-semibold">{item.title}</p>
+          <p className="mt-1 max-w-full [overflow-wrap:anywhere] text-[17px] font-semibold">{item.title}</p>
           <p className="tnum text-[40px] leading-tight font-extrabold tracking-tight">{item.sign}{fmt.money(item.amountMinor, item.currency)}</p>
           <p className="muted text-sm">{fmt.date(entry.date, 'short')}{where && ` · ${where}`}</p>
           <StatusBadge tone={entry.status === 'pending' ? 'warn' : 'good'}>{entry.status === 'pending' ? 'Pending' : 'Posted'}</StatusBadge>

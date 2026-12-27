@@ -32,7 +32,7 @@ export function transactionsToCsv(state: LedgerState): string {
     for (const l of ls) {
       const cls = lineClass(l, accounts, categories);
       rows.push([
-        e.date, e.id, KIND_LABEL[e.kind] ?? e.kind, e.status, e.description ?? '', e.merchant ?? e.payer ?? '',
+        e.date, e.id, KIND_LABEL[e.kind] ?? e.kind, e.status, e.transactionTitle ?? e.description ?? '', e.merchant ?? e.payer ?? '',
         ledgerName(l, accounts, categories), cls ? LINE_CLASS_LABEL[cls] : '',
         l.amountMinor > 0 ? toDecimalString(l.amountMinor, l.currencyCode) : '',
         l.amountMinor < 0 ? toDecimalString(-l.amountMinor, l.currencyCode) : '',

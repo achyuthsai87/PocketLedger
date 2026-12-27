@@ -177,6 +177,7 @@ export interface EntryDraft {
   amountMinor: number;
   date: ISODate;
   transactionTime?: string;
+  transactionTitle?: string;
   status?: 'posted' | 'pending';
   categoryId?: string | null;
   splits?: SplitDraft[] | null;
@@ -241,6 +242,7 @@ export function validateEntry(d: EntryDraft, ctx: Ctx, opts: { editingId?: strin
   if (d.status && d.status !== 'posted' && d.status !== 'pending') e.status = 'Choose posted or pending.';
   checkText(e, 'merchant', d.merchant, 80);
   checkText(e, 'payer', d.payer, 80);
+  checkText(e, 'transactionTitle', d.transactionTitle, 120);
   checkText(e, 'description', d.description, 120);
   checkText(e, 'notes', d.notes, 500);
   if (d.receipt !== undefined && !validReceipt(d.receipt)) e.form = 'Invalid receipt photo.';
@@ -345,6 +347,7 @@ export function buildEntry(d: EntryDraft, ctx: Ctx, meta: BuildMeta & { id?: str
     status,
     date: d.date,
     transactionTime: d.transactionTime,
+    transactionTitle: clean(d.transactionTitle, 120) ?? undefined,
     postedAt: keepPostedAt(status, meta.now, meta.existing),
     description: clean(d.description, 120),
     merchant: d.type === 'expense' || d.type === 'refund' ? clean(d.merchant, 80) : null,
@@ -377,6 +380,7 @@ export function entryDraftFromEntry(entry: JournalEntry, lines: readonly Posting
     amountMinor: Math.abs(acct.amountMinor),
     date: entry.date,
     transactionTime: entry.transactionTime,
+    transactionTitle: entry.transactionTitle,
     status: entry.status === 'pending' ? 'pending' : 'posted',
     categoryId: split ? null : cats[0]?.ledgerId ?? null,
     splits: split ? cats.map((c) => ({ categoryId: c.ledgerId, amountMinor: c.amountMinor, note: c.memo ?? null })) : null,
@@ -409,6 +413,7 @@ export interface TransferDraft {
   extraPrincipalMinor?: number | null;
   date: ISODate;
   transactionTime?: string;
+  transactionTitle?: string;
   status?: 'posted' | 'pending';
   description?: string | null;
   notes?: string | null;
@@ -458,6 +463,7 @@ export function validateTransfer(d: TransferDraft, ctx: Ctx, opts: { editingId?:
     const st = ctx.statements.get(d.statementId);
     if (!st || !to || st.accountId !== to.id) e.statementId = 'That statement belongs to a different card.';
   }
+  checkText(e, 'transactionTitle', d.transactionTitle, 120);
   checkText(e, 'description', d.description, 120);
   checkText(e, 'notes', d.notes, 500);
   if (d.receipt !== undefined && !validReceipt(d.receipt)) e.form = 'Invalid receipt photo.';
@@ -514,6 +520,7 @@ export function buildTransfer(d: TransferDraft, ctx: Ctx, meta: BuildMeta & { ex
     status,
     date: d.date,
     transactionTime: d.transactionTime,
+    transactionTitle: clean(d.transactionTitle, 120) ?? undefined,
     postedAt: keepPostedAt(status, meta.now, meta.existing),
     description: clean(d.description, 120),
     merchant: null,
@@ -550,6 +557,7 @@ export function transferDraftFromEntry(entry: JournalEntry, lines: readonly Post
     extraPrincipalMinor: entry.extraPrincipalMinor || null,
     date: entry.date,
     transactionTime: entry.transactionTime,
+    transactionTitle: entry.transactionTitle,
     status: entry.status === 'pending' ? 'pending' : 'posted',
     description: entry.description ?? null,
     notes: entry.notes ?? null,
@@ -681,6 +689,7 @@ export function checkLedgerIntegrity(state: LedgerState): string[] {
     if (!validTags(e.tags)) say(`entry ${e.id}: invalid tags`);
     if (!KINDS.includes(e.kind)) { say(`entry ${e.id}: unknown kind`); continue; }
     if (!STATUSES.includes(e.status)) say(`entry ${e.id}: unknown status`);
+    if (e.transactionTitle !== undefined && (typeof e.transactionTitle !== 'string' || e.transactionTitle.length > 120)) say('Invalid transaction title');
     if (e.transactionTime !== undefined && !isClockTime(e.transactionTime)) say('Invalid transaction time');
     if (!isISODate(e.date)) say(`entry ${e.id}: invalid date`);
     if (e.extraPrincipalMinor != null && (!isMinor(e.extraPrincipalMinor) || e.extraPrincipalMinor < 0)) say(`entry ${e.id}: invalid extra principal`);

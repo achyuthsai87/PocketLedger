@@ -179,7 +179,7 @@ export function AccountActivity({ id, currency, items }: { id: string; currency:
           · {activity.length} {activity.length === 1 ? 'transaction' : 'transactions'}
         </p>
         {activity.length ? (
-          <TxList items={activity} pageKey={'account:' + (all ? id : range)} />
+          <TxList hideTime items={activity} pageKey={'account:' + (all ? id : range)} />
         ) : (
           <p className="muted text-sm">
             {items.length ? 'No transactions in this period.' : 'No entries for this account yet.'}
@@ -188,7 +188,7 @@ export function AccountActivity({ id, currency, items }: { id: string; currency:
       </Card>
       {category && (
         <Sheet open title={L.categoriesById.get(category)?.name ?? 'Purchases'} onClose={() => setCategory('')}>
-          <TxList
+          <TxList hideTime
             items={selected.filter(
               (i) =>
                 i.date <= L.today &&

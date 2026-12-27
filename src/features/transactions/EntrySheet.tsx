@@ -6,7 +6,7 @@ import { parseTags, tagUsage } from '@/domain/tags';
 import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
 import { createElement, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, CalendarDays, ChevronRight, LayoutGrid, FileText, Plus, SlidersHorizontal, Store, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, ChevronRight, LayoutGrid, FileText, Plus, SlidersHorizontal, Store, Trash2, Type, User } from 'lucide-react';
 import { CategoryEditor } from '@/components/CategoryEditor';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
@@ -66,6 +66,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       refundOfId: init?.refundOfId ?? '',
       statementId: init?.statementId ?? '',
       amount: init?.amount ?? '',
+      transactionTitle: init?.transactionTitle,
       merchant: init?.merchant ?? '',
       payer: init?.payer ?? '',
       tags: init?.tags?.join(', ') ?? '',
@@ -242,7 +243,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           }, { iou: f.due ? { due: f.due } : {} });
           await repo.addTransfer(db, {
             fromAccountId: lent ? acc.id : id, toAccountId: lent ? id : acc.id,
-            amountMinor: amount.minor!, date, transactionTime: f.transactionTime,
+            amountMinor: amount.minor!, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle,
             notes: f.notes || (lent ? 'Money lent' : 'Money borrowed'), receipt: f.receipt, tags,
           });
         });
@@ -268,7 +269,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         if (Object.keys(errs).length) throw new ValidationError({});
         const draft: TransferDraft = {
           fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
-          feeMinor: fee.minor, interestMinor: interest.minor, extraPrincipalMinor: extraPrincipal.minor, date, transactionTime: f.transactionTime, status: f.pending ? 'pending' : 'posted',
+          feeMinor: fee.minor, interestMinor: interest.minor, extraPrincipalMinor: extraPrincipal.minor, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle, status: f.pending ? 'pending' : 'posted',
           description: edited?.description, receipt: f.receipt, excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
         };
         if (editId) {
@@ -291,7 +292,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           : null;
         if (Object.keys(errs).length) throw new ValidationError({});
         const draft: EntryDraft = {
-          type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date, transactionTime: f.transactionTime,
+          type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle,
           status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
           description: titleOf && ![f.merchant.trim(), f.payer.trim()].includes(titleOf) ? null : edited?.description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
           merchant: f.merchant, payer: f.payer, receipt: f.receipt, excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
@@ -469,7 +470,17 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           </div>
         </div>
         {errors.categoryId && <p role="alert" className="text-sm text-bad">{errors.categoryId}</p>}
-        {dateRow}
+        <div className="entry-meta">
+          <label className="entry-group entry-editor entry-text min-h-11">
+            <input aria-label="Title" className="min-w-0 flex-1 bg-transparent text-base"
+              placeholder="Title"
+              value={f.transactionTitle ?? ''} maxLength={120} autoComplete="off"
+              onChange={e=>set('transactionTitle', e.target.value || undefined)} />
+            <Type aria-hidden />
+          </label>
+          {errors.transactionTitle && <p role="alert" className="text-sm text-bad">{errors.transactionTitle}</p>}
+          {dateRow}
+        </div>
         {cardHelp && acc && shortcuts.length > 0 && (
           <div className="entry-grid payment-options" aria-label="Payment amount shortcuts">
             {shortcuts.map(({ label, amount }) => <button key={label} type="button"
@@ -491,7 +502,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
                   toAccountId:'', toAmount:'', fee:'', interest:'', extraPrincipal:'', statementId:'', pending:false}));
               }} />}
             {iou ? <div className="entry-group">
-              <label className="entry-row">Person<input maxLength={40} placeholder="Name" value={f.person ?? ''} onChange={e=>set('person',e.target.value)} /></label>
+              <label className="entry-row entry-text"><input aria-label="Person" maxLength={40} placeholder="Person" value={f.person ?? ''} onChange={e=>set('person',e.target.value)} /><User aria-hidden /></label>
               {accountRow('accountId', iou === 'lent' ? 'From' : 'To')}
               <label className="entry-row">Due date<input type="date" aria-label="Due date (optional)" min={displayDate} value={f.due ?? ''} onChange={e=>set('due',e.target.value)} /></label>
             </div> : <div className="entry-group">{accountRow('accountId', sourceLabel)}{accountRow('toAccountId', destLabel)}</div>}
@@ -583,11 +594,11 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {showSchedule && f.pending && <p className="muted px-4 pb-2 text-xs">Excluded from balances and reports until posted.</p>}
           {accountRow('accountId', sourceLabel)}
           {f.mode !== 'adjustment' && (
-            <label className="entry-row">
-              <Store aria-hidden />{f.mode === 'income' ? 'Payer' : 'Merchant'}<span className="sr-only"> (optional)</span>
+            <label className="entry-row entry-text">
               {f.mode === 'income' ?
-                <input aria-label="Payer (optional)" id="payer" placeholder="Optional" list="payer-list" value={f.payer} onChange={e => set('payer', e.target.value)} maxLength={80} autoComplete="off" /> :
-                <input aria-label="Merchant (optional)" id="merchant" placeholder="Optional" list="merchant-list" value={f.merchant} onChange={e => set('merchant', e.target.value)} maxLength={80} autoComplete="off" />}
+                <input aria-label="Payer (optional)" id="payer" placeholder="Payer" list="payer-list" value={f.payer} onChange={e => set('payer', e.target.value)} maxLength={80} autoComplete="off" /> :
+                <input aria-label="Merchant (optional)" id="merchant" placeholder="Merchant" list="merchant-list" value={f.merchant} onChange={e => set('merchant', e.target.value)} maxLength={80} autoComplete="off" />}
+              <Store aria-hidden />
             </label>
           )}
           <datalist id="merchant-list">{merchants.slice(0, 50).map(m => <option key={m.name} value={m.name} />)}</datalist>

@@ -27,6 +27,7 @@ function validForm(input: unknown): input is EntryForm {
     && (f.iou === undefined || (f.mode === 'transfer' && (f.iou === 'lent' || f.iou === 'borrowed')))
     && (f.person === undefined || typeof f.person === 'string')
     && (!f.due || isISODate(f.due))
+    && (f.transactionTitle === undefined || (typeof f.transactionTitle === 'string' && f.transactionTitle.length <= 120))
     && (f.transactionTime === undefined || isClockTime(f.transactionTime))
     && Array.isArray(f.splits) && f.splits.every(s => s && Number.isSafeInteger(s.key)
       && typeof s.amount === 'string' && typeof s.categoryId === 'string');

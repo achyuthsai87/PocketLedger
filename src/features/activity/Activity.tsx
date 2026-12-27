@@ -202,7 +202,7 @@ export function Activity() {
       ))}
       {later && summaries.length > 0 && <p className="muted -mt-3 px-1 text-[13px]">Upcoming entries aren’t in these totals until their date.</p>}
       <p className="sr-only" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
-      {items.length ? <TxList items={items} swipe pageKey="activity" /> : (
+      {items.length ? <TxList hideTime items={items} swipe pageKey="activity" /> : (
         <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}
           action={all.length && (q || type !== 'all' || activeFilters) ? (
             <button type="button" className="btn" onClick={() => { setQ(''); setType('all'); clear(); }}>Show all transactions</button>
