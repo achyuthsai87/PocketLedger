@@ -5,12 +5,13 @@ import { Receipt } from './Receipt';
 import { parseTags, tagUsage } from '@/domain/tags';
 import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
-import { createElement, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createElement, useContext, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, CalendarDays, ChevronRight, LayoutGrid, FileText, Plus, SlidersHorizontal, Store, Trash2, Type, User } from 'lucide-react';
 import { CategoryEditor } from '@/components/CategoryEditor';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Segmented, Sheet, Switch } from '@/components/ui';
+import { KeypadPreference } from '@/components/AmountInput';
 import { MoneyField } from '@/components/MoneyField';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
@@ -80,6 +81,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const [picker, setPicker] = useState<Picker | null>(null);
   const [guiding, setGuiding] = useState(!editing && !restored && !init?.amount && !init?.receipt && !init?.showReceipt &&
     (f.mode === 'expense' || f.mode === 'income'));
+  const calculator = useContext(KeypadPreference);
+  const [askingTitle, setAskingTitle] = useState(guiding && !f.transactionTitle);
   const focusName = useRef(false);
   const [details, setDetails] = useState(false);
   // A new account made from the picker opens over this sheet and comes back selected.
@@ -419,6 +422,22 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     }));
   }
 
+  // Mount the guided amount pad only after the title step is complete.
+  if (askingTitle && guiding && calculator) {
+    const next = () => setAskingTitle(false);
+    return <Sheet open title="Enter Title" onClose={() => setGuiding(false)}
+      footer={<button type="button" className="btn btn-primary w-full" onClick={next}>Enter Amount</button>}>
+      <form onSubmit={e => { e.preventDefault(); next(); }}>
+        <label className="entry-group entry-editor entry-text flex min-h-12 items-center gap-3 px-5">
+          <input data-initial aria-label="Title" className="min-w-0 flex-1 bg-transparent text-base"
+            placeholder="Title (optional)" enterKeyHint="next" autoComplete="off" maxLength={120}
+            value={f.transactionTitle ?? ''} onChange={e=>set('transactionTitle', e.target.value || undefined)} />
+          <Type aria-hidden className="size-5 text-ink2" />
+        </label>
+      </form>
+    </Sheet>;
+  }
+
   return (<>
     <Sheet open dirty={dirty} busy={busy || compressing} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
       footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy || compressing} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
@@ -463,7 +482,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             <MoneyField big guided={guiding ? {
               cancel: () => { setGuiding(false); },
               next: value => { if ((amountOf(value, cur, settings.locale).minor ?? 0) > 0) advance('amount'); },
-            } : undefined} autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing} />
+            } : undefined} autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing && !(guiding && askingTitle)} />
             {canCategorize && (selectedCategory
               ? <CategoryTile compact selected c={selectedCategory} pick={()=>openPicker('categoryId')} />
               : <button type="button" className="entry-choice" onClick={()=>openPicker('categoryId')}>Choose category<ChevronRight aria-hidden className="size-4" /></button>)}
@@ -473,7 +492,13 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <div className="entry-meta">
           <label className="entry-group entry-editor entry-text min-h-11">
             <input aria-label="Title" className="min-w-0 flex-1 bg-transparent text-base"
-              placeholder="Title"
+              placeholder="Title" data-initial={guiding && askingTitle ? '' : undefined}
+              enterKeyHint={guiding ? 'next' : 'done'}
+              onKeyDown={event => {
+                if (!guiding || event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                form.current?.querySelector<HTMLInputElement>('[data-money-input]')?.focus();
+              }}
               value={f.transactionTitle ?? ''} maxLength={120} autoComplete="off"
               onChange={e=>set('transactionTitle', e.target.value || undefined)} />
             <Type aria-hidden />

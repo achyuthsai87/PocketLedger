@@ -262,10 +262,15 @@ test('multiline notes stay inside the halo with More options above Save', async 
   })).toBe(true);
 });
 
-test('new expense advances once from amount to category, account and merchant', async ({page})=>{
+test('new expense advances from title to amount, category, account and merchant before Save', async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await exploreSample(page);
   await page.getByRole('button',{name:'Add a transaction'}).click();
+  const prompt = page.getByRole('dialog',{name:'Enter Title'});
+  const title = prompt.getByLabel('Title',{exact:true});
+  await expect(title).toBeFocused();
+  await title.fill('Iced latte');
+  await prompt.getByRole('button',{name:'Enter Amount'}).click();
   const pad = page.getByRole('dialog',{name:'Enter Amount'});
   await pad.getByRole('button',{name:'5',exact:true}).click();
   await pad.getByRole('button',{name:'Set Amount'}).click();
@@ -280,5 +285,17 @@ test('new expense advances once from amount to category, account and merchant', 
   await dialog.getByRole('button',{name:'All categories'}).click();
   await dialog.getByRole('button',{name:'Health',exact:true}).first().click();
   await expect(merchant).toHaveValue('Cafe');
+  await expect(dialog.getByLabel('Title',{exact:true})).toHaveValue('Iced latte');
   await expect(page.locator('[data-entry=form]')).toBeVisible();
+  await dialog.getByRole('button',{name:/Save expense/}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Iced latte',{exact:true}).first()).toBeVisible();
+});
+
+test('blank title can advance with Enter without saving', async ({page})=>{
+  await exploreSample(page);
+  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('dialog',{name:'Enter Title'}).getByLabel('Title',{exact:true}).press('Enter');
+  await page.getByRole('dialog',{name:'Enter Amount'}).getByRole('button',{name:'Cancel'}).click();
+  await expect(page.getByLabel('Title',{exact:true})).toHaveValue('');
 });
