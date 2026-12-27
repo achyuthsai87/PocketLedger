@@ -24,6 +24,9 @@ function validForm(input: unknown): input is EntryForm {
   return Object.entries(emptyForm('')).every(([key, value]) => typeof f[key as keyof EntryForm] === typeof value)
     && ['expense', 'income', 'refund', 'transfer', 'adjustment'].includes(f.mode)
     && (f.direction === 'in' || f.direction === 'out') && (!f.date || isISODate(f.date))
+    && (f.iou === undefined || (f.mode === 'transfer' && (f.iou === 'lent' || f.iou === 'borrowed')))
+    && (f.person === undefined || typeof f.person === 'string')
+    && (!f.due || isISODate(f.due))
     && (f.transactionTime === undefined || isClockTime(f.transactionTime))
     && Array.isArray(f.splits) && f.splits.every(s => s && Number.isSafeInteger(s.key)
       && typeof s.amount === 'string' && typeof s.categoryId === 'string');

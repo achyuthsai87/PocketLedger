@@ -159,7 +159,7 @@
 .entry-form #tags:focus { outline: none; }
 .entry-group:has(#tags:focus) { box-shadow: inset 0 0 0 2px var(--focus); }
 
-.entry-hero, .entry-when, .entry-when button, .entry-choice, .entry-attach, .entry-shortcuts {
+.entry-hero, .entry-when, .entry-when button, .entry-choice, .entry-attach {
   display: flex; align-items: center; gap: 9px;
 }
 .entry-hero {
@@ -174,22 +174,25 @@
 .entry-when button { font-size: 18px; font-weight: 600; min-height: 44px; }
 .entry-when svg { color: var(--focus); width: 22px; }
 .entry-when input { min-width: 0; max-width: 45%; background: var(--card); border-radius: 12px; padding: 6px 10px; font-size: 16px; min-height: 42px; }
-.entry-shortcuts { overflow-x: auto; scrollbar-width: none; gap: 6px; }
-.entry-shortcuts button {
-  display: flex; align-items: center; justify-content: center; gap: 4px;
-  flex: 1 0 auto; min-height: 42px; padding-inline: 11px; border-radius: 13px;
-  border: 1px solid var(--line); font-size: 14px; font-weight: 500;
+.entry-form .entry-schedule { position: relative; }
+.entry-schedule select {
+  appearance: none; position: absolute; inset: 0; width: 100%; height: 100%;
+  background: transparent; color: var(--ink); font-size: 16px;
+  text-align: right; text-align-last: right; padding: 0 36px 0 30%;
 }
-.entry-shortcuts button[aria-pressed=true] { background: var(--selection); border-color: var(--focus); }
+.entry-schedule svg { grid-column: 3; pointer-events: none; }
 .entry-attach { width: 100%; padding: 11px 16px; border-top: 1px solid var(--line); font-size: 15px; }
 @container entry (max-height: 570px) {
   [data-entry] > :first-child > span { display: none; }
   .entry-hero { padding: 3px 12px; }
   .entry-symbol { width: 44px; height: 44px; }
   .entry-choice { min-height: 25px; font-size: 14px; }
-  .entry-shortcuts button, .entry-when input, .entry-when button, .entry-form .entry-more { min-height: 36px; }
+  .entry-when input, .entry-when button, .entry-form .entry-more { min-height: 36px; }
   .entry-notes:has([aria-expanded=false]):not(:has([role=alert])) { display: grid; grid-template-columns: minmax(0,1fr) 46px; }
   .entry-notes textarea { height: 44px; padding-block: 8px; }
   .entry-attach[aria-expanded=false] { font-size: 0; border: none; gap: 0; }
   .entry-attach[aria-expanded=false] svg:last-child { display: none; }
 }
+.entry-form .entry-row > strong { justify-self: end; text-align: right; max-width: 100%; padding-right: 6px; }
+.entry-form .entry-row > input { width: 100%; text-align: right; }
+.entry-form .entry-row > input[type=date] { appearance: none; max-width: 100%; }

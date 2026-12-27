@@ -31,6 +31,7 @@ test('resume restores only the draft, then discard and save both clear it', asyn
   await amount.pressSequentially('2580');
   await page.getByRole('button', { name: /^Paid from/ }).click();
   await page.getByRole('button', { name: /Checking.*USD/ }).first().click();
+  await page.getByRole('button', { name: 'All categories', exact: true }).click();
   await page.getByRole('button', { name: 'Groceries', exact: true }).click();
   await expect.poll(draft).toContain('25.80');
   await page.reload();

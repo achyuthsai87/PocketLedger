@@ -45,6 +45,7 @@ describe('add entry sheet', () => {
     await user.type(amount, '12.345');
     await user.click(screen.getByRole('button', { name: /^Paid from / }));
     await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
+    await user.click(screen.getByRole('button', { name: 'All categories' }));
     await user.click(screen.getByRole('button', { name: 'Groceries' }));
     await user.click(screen.getByRole('button', { name: /^Save expense/ }));
     expect(await screen.findByText('USD allows 2 decimal places.')).toBeInTheDocument();
@@ -59,6 +60,7 @@ describe('add entry sheet', () => {
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '18:16' } });
     await user.click(screen.getByRole('button', { name: /^Paid from / }));
     await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
+    await user.click(screen.getByRole('button', { name: 'All categories' }));
     await user.click(screen.getByRole('button', { name: 'Groceries' }));
     const add = screen.getByRole('button', { name: /^Save expense/ });
     await user.dblClick(add);
@@ -118,6 +120,7 @@ describe('add entry sheet', () => {
     expect(merchant).toHaveAttribute('list', 'merchant-list');
     await waitFor(() => expect(document.querySelectorAll('#merchant-list option')).toHaveLength(1));
     expect(document.querySelector('#merchant-list option')).toHaveAttribute('value', 'Corner Market');
+    await user.click(screen.getByRole('button', { name: 'All categories' }));
     await user.click(screen.getByRole('button', { name: 'Dining out' }));
     await user.click(merchant);
     await user.paste('corner market');
@@ -238,6 +241,7 @@ it('saves multiple tags once and removes a selected chip without touching the no
   await user.type(await screen.findByLabelText('Amount', { selector: 'input' }), '1250');
   await user.click(screen.getByRole('button', { name: /^Paid from / }));
   await user.click(screen.getByRole('button', { name: /^Checking .*USD/ }));
+  await user.click(screen.getByRole('button', { name: 'All categories' }));
   await user.click(screen.getByRole('button', { name: 'Groceries' }));
   expect(screen.getByRole('button', { name: /More options/ })).toHaveAttribute('aria-expanded', 'false');
   await user.click(await screen.findByRole('button',{name:/More options/}));
@@ -265,4 +269,37 @@ it('finds existing emoji tags and toggles them without creating a tag from the s
   expect(input).toHaveValue('');
   await user.click(screen.getByRole('button', { name: 'vacation🌴', pressed: true }));
   expect(screen.getByRole('button', { name: 'vacation🌴', pressed: false })).toBeVisible();
+});
+
+it.each(['Lent','Borrowed'])('records %s as a balanced IOU transfer', async direction => {
+  const user = userEvent.setup();
+  const close = renderSheet();
+  await user.click(await screen.findByRole('radio', {name:'Transfer'}));
+  await user.click(screen.getByRole('radio', {name:direction}));
+  await user.type(screen.getByLabelText('Person'), 'Alex');
+  await user.type(screen.getByLabelText('Amount', {selector:'input'}), '2500');
+  await user.click(screen.getByRole('button', {name:/^(From|To) /}));
+  await user.click(screen.getByRole('button', {name:/^Checking .*USD/}));
+  await user.click(screen.getByRole('button', {name:/^Save money/}));
+  await waitFor(()=>expect(close).toHaveBeenCalled());
+  const person = (await getDb().accounts.toArray()).find(a=>a.name==='Alex')!;
+  const lent = direction === 'Lent';
+  expect(person.iou).toBeDefined();
+  expect(person.accountType).toBe(lent ? 'other_asset' : 'other_debt');
+  const [entry] = await recorded();
+  expect(entry!.kind).toBe('transfer');
+  expect(await linesOf(entry!.id)).toEqual(lent ? [[person.id,2500],[checking,-2500]] : [[checking,2500],[person.id,-2500]]);
+});
+
+it('keeps suggestions in their pickers and separates subscriptions from recurring entries', async () => {
+  const user = userEvent.setup();
+  renderSheet();
+  const schedule = await screen.findByLabelText('Schedule');
+  expect(screen.queryByText('Groceries')).toBeNull();
+  expect(screen.queryByText('Savings')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Add account'})).toBeNull();
+  for (const choice of ['upcoming','recurring','subscription','pending','default']) {
+    await user.selectOptions(schedule, choice);
+    expect(schedule).toHaveValue(choice);
+  }
 });

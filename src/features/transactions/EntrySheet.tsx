@@ -37,7 +37,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const { state, settings, today, accountsById } = L;
   const editing = !!editId;
   const tools=useTools();
-  const [repeat,setRepeat]=useState(false);
+  const [repeat,setRepeat] = useState<'recurring' | 'subscription' | null>(null);
   // A reminder or refund may explicitly target a different tracked currency.
   const targetId = init?.toAccountId ?? init?.accountId;
   const scope = !editing && !restored && settings.tracking?.mode === 'separate'
@@ -119,6 +119,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
 
   const active = state.accounts.filter(a => (!a.isArchived && (!scope || a.currencyCode === scope)) || a.id === f.accountId || a.id === f.toAccountId).sort((a,b) => a.sortOrder - b.sortOrder);
   const acc = accountsById.get(f.accountId);
+  const iou = !editing && f.mode === 'transfer' ? f.iou : undefined;
   const toAcc = accountsById.get(f.toAccountId);
   const cur = acc?.currencyCode ?? scope ?? settings.baseCurrency;
   const merchantKey=f.merchant.trim().toLowerCase();
@@ -181,7 +182,28 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     try {
       // The ledger clock may still be between ticks just after local midnight.
       const date = entryDate(f, todayIn(settings.timeZone), editing || dateTouched);
-      if (f.mode === 'transfer') {
+      if (iou) {
+        const person = f.person?.trim();
+        if (!person) throw Error('Enter a person’s name.');
+        if (!acc || !['cash','savings','checking'].includes(acc.accountType)) throw Error('Choose a cash, checking or savings account.');
+        if (f.due && f.due < date) throw Error('The due date must be on or after the loan date.');
+        const amount = amountOf(f.amount, cur, settings.locale);
+        if (amount.error || !amount.minor) throw Error(amount.error || 'Enter a positive amount.');
+        const lent = iou === 'lent';
+        // Create the IOU and its first posting together so a failed transfer leaves no account behind.
+        await db.transaction('rw', [db.accounts, db.entries, db.postings, db.categories, db.statements], async () => {
+          const id = await repo.createAccount(db, {
+            name: person, accountType: lent ? 'other_asset' : 'other_debt',
+            currencyCode: cur, openingBalanceMinor: 0, openingDate: date,
+          }, { iou: f.due ? { due: f.due } : {} });
+          await repo.addTransfer(db, {
+            fromAccountId: lent ? acc.id : id, toAccountId: lent ? id : acc.id,
+            amountMinor: amount.minor!, date, transactionTime: f.transactionTime,
+            notes: f.notes || (lent ? 'Money lent' : 'Money borrowed'), receipt: f.receipt, tags,
+          });
+        });
+        toast('Loan recorded in People & IOUs');
+      } else if (f.mode === 'transfer') {
         const from = accountsById.get(f.accountId);
         const to = accountsById.get(f.toAccountId);
         if (!editing && settings.tracking && from && to && from.currencyCode !== to.currencyCode) {
@@ -242,7 +264,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       }
       if (repeat && !editing && !another && !f.splitOn && !f.pending && (f.mode==='expense'||f.mode==='income')) {
         recovery.clear();
-        openSheet({kind:'rule',subscription:f.mode==='expense',seed:{mode:f.mode,amount:f.amount,accountId:f.accountId,merchant:f.merchant||undefined,payer:f.payer,categoryId:f.categoryId,date}});
+        openSheet({kind:'rule',subscription:repeat==='subscription',seed:{mode:f.mode,amount:f.amount,accountId:f.accountId,merchant:f.merchant||undefined,payer:f.payer,categoryId:f.categoryId,date}});
       } else if (another) {
         recovery.clear();
         openSheet({kind:'entry',init:{mode:f.mode,accountId:f.accountId}});
@@ -267,7 +289,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
 
   const modeOptions = (['expense', 'income', 'transfer'] as EntryMode[]).map((m) => ({ value: m, label: TITLES[m] }));
   const isLiabilityDest = !!toAcc && ACCOUNT_TYPES[toAcc.accountType].liability;
-  const title = editing ? `Edit ${TITLES[f.mode].toLowerCase()}` : f.mode === 'transfer' && isLiabilityDest ? 'Debt payment' : `New ${TITLES[f.mode].toLowerCase()}`;
+  const title = iou ? 'Money ' + iou : editing ? `Edit ${TITLES[f.mode].toLowerCase()}` : f.mode === 'transfer' && isLiabilityDest ? 'Debt payment' : `New ${TITLES[f.mode].toLowerCase()}`;
 
   const usual = (match: ReturnType<typeof matchName>) => {
     const cat = match?.categoryId ? state.categories.find((c) => c.id === match.categoryId && c.type === catType && !c.isArchived) : undefined;
@@ -280,7 +302,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     );
   };
 
-  const sourceLabel = f.mode === 'transfer' ? 'From' : f.mode === 'income' ? 'Received in' : f.mode === 'refund' ? 'Refunded to' : f.mode === 'adjustment' ? 'Account' : 'Paid from';
+  const sourceLabel = iou === 'borrowed' ? 'To' : f.mode === 'transfer' ? 'From' : f.mode === 'income' ? 'Received in' : f.mode === 'refund' ? 'Refunded to' : f.mode === 'adjustment' ? 'Account' : 'Paid from';
   const destLabel = isLiabilityDest ? 'Pay toward' : 'To';
   const pickerTitle = picker === 'categoryId' ? 'Choose category' : picker === 'date' ? 'Date' : picker === 'toAccountId' ? destLabel : sourceLabel;
   const cross = !!(toAcc && cur !== toAcc.currencyCode);
@@ -291,7 +313,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     { label: 'Statement', amount: payingBill?.remainingMinor ?? 0 },
     { label: 'Full balance', amount: cardHelp?.snap.owedMinor ?? 0 },
   ].filter(x => x.amount > 0);
-  const action = editing ? 'Save changes' : f.mode === 'transfer' && isLiabilityDest ? 'Record payment' : `Save ${TITLES[f.mode].toLowerCase()}`;
+  const action = iou ? 'Save money ' + iou : editing ? 'Save changes' : f.mode === 'transfer' && isLiabilityDest ? 'Record payment' : `Save ${TITLES[f.mode].toLowerCase()}`;
   const price = amountMinor > 0 ? fmt.money(amountMinor, cur) : '';
   const yesterday = addDays(today, -1);
   const dateLabel = displayDate === today ? 'Today' : displayDate === yesterday ? 'Yesterday' : displayDate ? fmt.date(displayDate) : 'Choose date';
@@ -317,6 +339,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const selectedCategory = ranked.find(c => c.id === f.categoryId);
   const canCategorize = f.mode !== 'transfer' && f.mode !== 'adjustment' && !f.splitOn;
   const SymbolIcon = canCategorize ? (selectedCategory ? categoryIcon(selectedCategory.iconKey) : LayoutGrid) : ArrowLeftRight;
+  const showSchedule = !editing && !f.splitOn && (f.mode === 'expense' || f.mode === 'income');
   const dateRow = <>
     <div className="entry-when">
       <button type="button" aria-label={'Date '+dateLabel} onClick={() => openPicker('date')}><CalendarDays aria-hidden />{dateLabel}</button>
@@ -346,7 +369,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           <input id="date" type="date" className="input" value={displayDate} min={acc?.openingDate} onChange={e => set('date', e.target.value)} />
           <button type="button" className="btn btn-primary mt-4 w-full" onClick={back}>Done</button>
         </> : picker === 'categoryId' ? <CategoryPicker type={catType} items={ranked} value={f.categoryId} onPick={pick} /> :
-          <AccountPicker accounts={active.filter(a => !other || (a.id !== other.id && (editing || !settings.tracking || a.currencyCode === other.currencyCode)))}
+          <AccountPicker accounts={active.filter(a => iou ? ['cash','checking','savings'].includes(a.accountType) : !other || (a.id !== other.id && (editing || !settings.tracking || a.currencyCode === other.currencyCode)))}
             value={f[picker]} onPick={pick} context={(f.mode === 'income' ? f.payer : f.mode === 'transfer' ? '' : f.merchant) || TITLES[f.mode]} amount={price}
             addCash={hasCash || editing ? undefined : {
               currency: other?.currencyCode ?? scope ?? settings.baseCurrency,
@@ -360,12 +383,12 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         {!editing && (f.mode === 'expense' || f.mode === 'income' || f.mode === 'transfer') && (
           <Segmented label="Entry type" value={f.mode} options={modeOptions} onChange={m => {
             if (m === f.mode) return;
-            setRepeat(false);
+            setRepeat(null);
             const last = readLastUsed()[m];
             const accountId = (m==='expense' ? active.find(a=>a.id===tools.primary)?.id : undefined) ?? active.find(a => a.id === last?.accountId)?.id ?? (active.length === 1 ? active[0]?.id : '') ?? '';
             const categoryId = state.categories.find(c => !c.isArchived && c.id === last?.categoryId && c.type === m)?.id ?? '';
             setErrors({});
-            setF(p => ({ ...p, mode: m, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', splitOn: false, splits: [] }));
+            setF(p => ({ ...p, mode: m, iou: undefined, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', splitOn: false, splits: [] }));
           }} />
         )}
         {f.mode === 'refund' && <p className="muted text-sm">Money back for a purchase. It reduces spending in its category and is never counted as income.</p>}
@@ -380,17 +403,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
               : <button type="button" className="entry-choice" onClick={()=>openPicker('categoryId')}>Choose category<ChevronRight aria-hidden className="size-4" /></button>)}
           </div>
         </div>
-        {canCategorize && !selectedCategory && <div className="entry-shortcuts" role="group" aria-label="Quick categories">
-          {ranked.slice(0,3).map(c=><CategoryTile compact key={c.id} c={c} selected={false} pick={()=>set('categoryId',c.id)} />)}
-        </div>}
         {errors.categoryId && <p role="alert" className="text-sm text-bad">{errors.categoryId}</p>}
         {dateRow}
-        {!editing && !f.splitOn && !f.pending && (f.mode==='expense'||f.mode==='income') && <div className="entry-shortcuts" role="group" aria-label="Schedule">
-          <button type="button" aria-pressed={!repeat && displayDate<=today} onClick={()=>{setRepeat(false);if(displayDate>today)set('date',today)}}>Default</button>
-          <button type="button" aria-pressed={!repeat && displayDate>today} onClick={()=>{setRepeat(false);if(displayDate<=today)set('date',addDays(today,1))}}>Upcoming</button>
-          <button type="button" aria-pressed={repeat} onClick={()=>setRepeat(!repeat)}>{f.mode==='expense'?'Subscription':'Recurring'}</button>
-        </div>}
-        {repeat && !f.pending && !f.splitOn && <p className="muted text-xs">Save this entry first, then review the next date and frequency.</p>}
         {cardHelp && acc && shortcuts.length > 0 && (
           <div className="entry-grid payment-options" aria-label="Payment amount shortcuts">
             {shortcuts.map(({ label, amount }) => <button key={label} type="button"
@@ -402,7 +416,20 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         )}
         {f.mode === 'transfer' ? (
           <>
-            <div className="entry-group">{accountRow('accountId', sourceLabel)}{accountRow('toAccountId', destLabel)}</div>
+            {!editing && <Segmented label="Transfer type" value={iou ?? 'between'}
+              options={[{value:'between',label:'Accounts'}, {value:'lent',label:'Lent'}, {value:'borrowed',label:'Borrowed'}]}
+              onChange={kind=>{
+                if (kind === (iou ?? 'between')) return;
+                setErrors({});
+                setF(p=>({...p, iou:kind === 'between' ? undefined : kind,
+                  accountId: acc && ['cash','checking','savings'].includes(acc.accountType) ? acc.id : '',
+                  toAccountId:'', toAmount:'', fee:'', interest:'', extraPrincipal:'', statementId:'', pending:false}));
+              }} />}
+            {iou ? <div className="entry-group">
+              <label className="entry-row">Person<input maxLength={40} placeholder="Name" value={f.person ?? ''} onChange={e=>set('person',e.target.value)} /></label>
+              {accountRow('accountId', iou === 'lent' ? 'From' : 'To')}
+              <label className="entry-row">Due date<input type="date" aria-label="Due date (optional)" min={displayDate} value={f.due ?? ''} onChange={e=>set('due',e.target.value)} /></label>
+            </div> : <div className="entry-group">{accountRow('accountId', sourceLabel)}{accountRow('toAccountId', destLabel)}</div>}
             {acc && toAcc && acc.currencyCode !== toAcc.currencyCode && (
               <MoneyField label={`Amount received in ${toAcc.currencyCode}`} value={f.toAmount} onChange={(v) => set('toAmount', v)} currency={toAcc.currencyCode} error={errors.toAmount} hint="Enter exactly what arrived; the exchange rate is stored with the transfer." />
             )}
@@ -468,16 +495,28 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           </>
         )}
         {f.mode !== 'transfer' && <>
-          <div key={f.accountId} className="entry-shortcuts" role="group" aria-label={sourceLabel}>
-            <button type="button" aria-label={sourceLabel+' '+(acc?.name ?? 'Choose account')} aria-pressed={!!acc} onClick={()=>openPicker('accountId')}>
-              {acc?.name ?? 'Choose account'}<ChevronRight className="size-4" aria-hidden />
-            </button>
-            {!editing && <button type="button" aria-label="Add account" onClick={()=>setAddingAccount(true)}><Plus className="size-4" aria-hidden /></button>}
-            {active.filter(a=>a.id!==acc?.id && a.currencyCode===cur && !a.isArchived).map(a=>
-              <button type="button" key={a.id} onClick={()=>set('accountId',a.id)}>{a.name}</button>)}
-          </div>
-          {errors.accountId && <p role="alert" className="text-sm text-bad">{errors.accountId}</p>}
           <div className="entry-group">
+          {showSchedule && <label className="entry-row entry-schedule">
+            Schedule
+            <select aria-label="Schedule" value={f.pending ? 'pending' : repeat ?? (displayDate > today ? 'upcoming' : 'default')}
+              onChange={e => {
+                const choice = e.target.value;
+                setRepeat(choice === 'subscription' || choice === 'recurring' ? choice : null);
+                set('pending', choice === 'pending');
+                if (choice === 'default' && displayDate > today) set('date', today);
+                if (choice === 'upcoming' && displayDate <= today) set('date', addDays(today, 1));
+              }}>
+              <option value="default">Default</option>
+              <option value="upcoming">Upcoming</option>
+              <option value="recurring">Recurring</option>
+              {f.mode === 'expense' && <option value="subscription">Subscription</option>}
+              <option value="pending">Pending</option>
+            </select>
+            <ChevronRight aria-hidden />
+          </label>}
+          {showSchedule && repeat && <p className="muted px-4 pb-2 text-xs">After saving, review the next date and frequency.</p>}
+          {showSchedule && f.pending && <p className="muted px-4 pb-2 text-xs">Excluded from balances and reports until posted.</p>}
+          {accountRow('accountId', sourceLabel)}
           {f.mode !== 'adjustment' && (
             <label className="entry-row">
               <Store aria-hidden />{f.mode === 'income' ? 'Payer' : 'Merchant'}<span className="sr-only"> (optional)</span>
@@ -512,7 +551,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         {details && <>
           <TagPicker selected={tags} suggestions={suggestions} error={errors.tags}
             onChange={values => set('tags', values.join(', '))} />
-          <label className="block">Budget tracking
+          {!iou && <><label className="block">Budget tracking
             <select className="input" value={f.excludeBudget ? 'none' : f.assignedBudget ?? ''} onChange={e => {
               const id = e.target.value;
               setF(p => ({ ...p, excludeBudget: id === 'none', assignedBudget: id && id !== 'none' ? id : undefined }));
@@ -528,10 +567,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           )}
           <div className="flex flex-col divide-y divide-line rounded-2xl border border-line px-3">
           {f.mode === 'expense' && (
-            <Switch label="Split across categories" checked={f.splitOn} onChange={(on) => setF((p) => ({ ...p, splitOn: on, categoryId: on ? '' : p.categoryId, splits: on && p.splits.length < 2 ? [{ key: ++keySeq.current, categoryId: p.categoryId, amount: '' }, { key: ++keySeq.current, categoryId: '', amount: '' }] : p.splits }))} />
+            <Switch label="Split across categories" checked={f.splitOn} onChange={(on) => {setRepeat(null); setF((p) => ({ ...p, splitOn: on, categoryId: on ? '' : p.categoryId, splits: on && p.splits.length < 2 ? [{ key: ++keySeq.current, categoryId: p.categoryId, amount: '' }, { key: ++keySeq.current, categoryId: '', amount: '' }] : p.splits }))}} />
           )}
-          {f.mode !== 'adjustment' && <Switch label="Pending" hint="Not yet cleared by the bank. Left out of balances and reports until posted." checked={f.pending} onChange={(v) => set('pending', v)} />}
-        </div>
+          {!showSchedule && f.mode !== 'adjustment' && <Switch label="Pending" hint="Not yet cleared by the bank. Left out of balances and reports until posted." checked={f.pending} onChange={(v) => set('pending', v)} />}
+        </div></>}
         </>}
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
         {!editing && !repeat && details && (f.mode === 'expense' || f.mode === 'income') &&
@@ -541,6 +580,6 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     </Sheet>
     {newPart !== null && <CategoryEditor type="expense" onClose={() => setNewPart(null)}
       onSaved={id => set('splits', f.splits.map(x => x.key === newPart ? { ...x, categoryId: id } : x))} />}
-    {addingAccount && <AccountSheet onClose={() => setAddingAccount(false)} onSaved={id=>picker ? pick(id) : set('accountId',id)} />}
+    {addingAccount && <AccountSheet onClose={() => setAddingAccount(false)} onSaved={pick} />}
   </>);
 }
