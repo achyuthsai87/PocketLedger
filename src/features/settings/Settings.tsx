@@ -1,3 +1,4 @@
+import { ManageTags } from './ManageTags';
 import { setKeypadPreference, useKeypadPreference } from '@/components/AmountInput';
 import { updateTools, useTools, resetTools } from '@/app/deviceTools';
 import { useTabOrder, chooseTabOrder, tabOrders } from '@/app/tabOrder';
@@ -7,7 +8,7 @@ import { useAction } from '@/app/useAction';
 import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearTrace, onTrace, setTracing, traceLines, traceText, tracing } from '@/app/trace';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Archive, ArchiveRestore, Bell, CalendarDays, ChevronRight, Coins, DatabaseBackup, Globe, Lock, PlayCircle, UserRound, Download, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { Tags, Archive, ArchiveRestore, Bell, CalendarDays, ChevronRight, Coins, DatabaseBackup, Globe, Lock, PlayCircle, UserRound, Download, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { Tour } from '@/features/onboarding/Tour';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -50,6 +51,7 @@ const SECTION_TITLE: Record<SectionId, string> = {
 export function Settings() {
   const [search] = useSearchParams();
   const section = search.get('section') as SectionId | null;
+  if (search.get('section') === 'tags') return <ManageTags />;
   if (search.get('section') === 'appearance') return <SettingsIndex appearance />;
   return section && section in SECTION_TITLE ? <SettingsSection id={section} /> : <SettingsIndex />;
 }
@@ -152,6 +154,7 @@ function SettingsIndex({ appearance = false }: { appearance?: boolean }) {
         {row('currency', <Coins className="size-5" aria-hidden />, `${mode} · ${sample}`, <span className="font-semibold text-ink">{L.base}</span>)}
         {row('payday', <CalendarDays className="size-5" aria-hidden />, pay ? describePaySchedule(pay, (d) => fmt.date(d, 'weekdayName')) : 'Not set: Safe to spend runs to month end')}
         {row('cushion', <Lock className="size-5" aria-hidden />, 'Kept out of Safe to spend', <span className="font-semibold text-ink tnum">{cushion ? fmt.money(cushion, L.base, { whole: cushion % 100 === 0 }) : 'None'}</span>)}
+        <ListLink to="/settings?section=tags" icon={<Tags className="size-5" aria-hidden />} label="Manage Tags" sub="Rename, merge or delete tags" />
         {row('region', <Globe className="size-5" aria-hidden />, `${s.locale} · ${s.timeZone.replace(/_/g, ' ')}`)}
       </Card>
       <SectionTitle title="Reminders" />
