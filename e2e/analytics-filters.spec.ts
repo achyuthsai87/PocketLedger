@@ -1,0 +1,35 @@
+import { test, expect } from '@playwright/test';
+import { exploreSample } from './helpers';
+
+test('filtered totals, merchant detail and saved reports use matching splits', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
+  await exploreSample(page);
+  await page.goto('/#/analytics');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Filters').click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByText('Accounts', { exact: true }).click();
+  await sheet.getByLabel('Sample Visa', { exact: true }).check();
+  await sheet.getByText('Categories', { exact: true }).click();
+  await sheet.getByRole('checkbox', { name: 'Groceries', exact: true }).check();
+  await sheet.getByText('Merchants and payers', { exact: true }).click();
+  await sheet.getByLabel('Big Box Store', { exact: true }).check();
+  await button('Show 1 transaction').click();
+  const expense = page.getByRole('button', { name: /Expenses.*42\.00/ });
+  await expect(expense).toBeVisible();
+  await button('Merchants').click();
+  await page.getByRole('button', { name: /Big Box Store.*42\.00/ }).click();
+  await expect(sheet.getByText('Big Box Store', { exact: true }).first()).toBeVisible();
+  await page.goBack();
+  await button('Saved reports').click();
+  await sheet.getByLabel('Report name').fill('Card groceries');
+  await button('Save current report').click();
+  await button('Clear all').click();
+  await page.reload();
+  await button('Saved reports').click();
+  await button('Card groceries').click();
+  await expect(expense).toBeVisible();
+  await expect(page.getByText('Corner Market', { exact: true })).toHaveCount(0);
+  expect(await page.locator('#main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});

@@ -100,6 +100,8 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
   function openMonthly(view: 'overview' | 'spending') {
     rememberView('analytics.period','month');
     rememberView('analytics.currency',base);
+    rememberView('analytics.filters.'+base,'{}');
+    rememberView('analytics.compare.'+base,false);
     rememberView('analytics.view',view);
   }
   const cashMinor = r.status === 'none' ? o.checkingMinor + o.cashOnHandMinor : r.spendableMinor;
