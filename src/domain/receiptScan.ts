@@ -1,4 +1,4 @@
-import { receiptNumbers } from './receiptFormat';
+import { receiptLabels, receiptNumbers } from './receiptFormat';
 import { isISODate } from './dates';
 import { readCapture } from './capture';
 
@@ -91,6 +91,7 @@ export function merchantAlternative(name: string) {
 }
 
 export function receiptDraft(text: string) {
+  text = receiptLabels(text);
   const rows = lines(text);
   // Long receipts can exceed readCapture's input limit. Search from the
   // bottom, preferring explicit final amounts over intermediate totals.
