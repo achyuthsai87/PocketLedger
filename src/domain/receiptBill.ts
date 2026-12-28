@@ -1,4 +1,4 @@
-import { receiptNumbers } from './receiptFormat';
+import { receiptLabels, receiptNumbers } from './receiptFormat';
 
 type Row = {
   kind: 'item' | 'tax' | 'discount' | 'fee';
@@ -31,7 +31,7 @@ export function checkBill(text: string, printed: string) {
   let itemCount = 0;
   let quantityColumns = false;
   for (const raw of text.split('\n')) {
-    const line = receiptNumbers(raw.trim()).replace(/(?:₹|\$|€|£|\b(?:INR|USD|EUR|GBP|Rs)\b\.?)\s*/gi, '');
+    const line = receiptNumbers(receiptLabels(raw.trim())).replace(/(?:₹|\$|€|£|\b(?:INR|USD|EUR|GBP|Rs)\b\.?)\s*/gi, '');
     if (/\b(?:qty|quantity)\s+(?:rate|price|unit price)\s+(?:amount|total)\b/i.test(line)) {
       quantityColumns = true;
       continue;
