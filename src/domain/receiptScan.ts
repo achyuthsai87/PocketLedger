@@ -93,18 +93,25 @@ export function merchantAlternative(name: string) {
 export function receiptDraft(text: string) {
   text = receiptLabels(text);
   const rows = lines(text);
-  // Long receipts can exceed readCapture's input limit. Search from the
-  // bottom, preferring explicit final amounts over intermediate totals.
-  const totals = rows.slice().reverse().filter(row =>
-    !/(?:tax|gst|vat|discount|savings)\s+total\b|sub[\s-]?total|balance|change due/i.test(row));
   const draft = readCapture(text);
   draft.date ??= localDate(text);
-  for (const pattern of [/\b(grand\s+total|total due|amount paid|amount due|amount payable|net payable|net total|bill total|total payable)\b/i, /\btotal\b/i]) {
-    for (const row of totals) {
+  // Prefer the bill over money already tendered or a remaining balance.
+  // A bare label may be followed by a standalone amount on the next row.
+  const priorities = [
+    /^(?:grand\s+total|net total|bill total)\b/i,
+    /^total\b(?!\s+(?:due|payable)\b)/i,
+    /^(?:total due|amount due|amount payable|net payable|total payable)\b/i,
+    /^amount paid\b/i,
+  ];
+  for (const pattern of priorities) {
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i]!.replace(/^[*#= -]+/, '');
       const match = pattern.exec(row);
       if (!match) continue;
-      const tail = receiptNumbers(row.slice(match.index + match[0].length));
-      const amount = tail.match(/^\s*[:=]?\s*(?:[₹$€£]|INR|USD|EUR|GBP|Rs\.?)?\s*((?:\d{1,3}(?:,\d{2})*,\d{3}|\d+)(?:\.\d{1,3})?)(?:\s*(?:[₹$€£]|INR|USD|EUR|GBP))?\s*$/i)?.[1];
+      const suffix = row.slice(match[0].length).replace(/^\s*[:=]?\s*/, '');
+      const tail = receiptNumbers(suffix || rows[i + 1] || '');
+      if (!suffix && !/[₹$€£]|[.,]\d{2}\b|INR|USD|EUR|GBP|Rs\b/i.test(tail)) continue;
+      const amount = tail.match(/^(?:[₹$€£]|INR|USD|EUR|GBP|Rs\.?)?\s*((?:\d{1,3}(?:,\d{2})*,\d{3}|\d+)(?:\.\d{1,3})?)(?:\s*(?:[₹$€£]|INR|USD|EUR|GBP))?\s*$/i)?.[1];
       if (amount) return { ...draft, amount };
     }
   }
