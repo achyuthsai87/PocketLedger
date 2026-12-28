@@ -370,7 +370,10 @@ export function Receipt({
       } finally {
         await worker?.terminate();
       }
-    } catch {
+    } catch (error) {
+      // Runtime diagnostics only; never log recognized receipt text or images.
+      const detail = error instanceof Error ? error.message : String(error);
+      console.warn('Receipt OCR runtime failure:', detail);
       setStatus('Receipt reader failed to start or process the image. Try again online, or enter the receipt manually.');
     } finally {
       working(false);
