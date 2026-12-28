@@ -1,3 +1,5 @@
+import { receiptNumbers } from './receiptFormat';
+
 type Row = {
   kind: 'item' | 'tax' | 'discount';
   name: string;
@@ -26,8 +28,13 @@ export function checkBill(text: string, printed: string) {
   let items = 0;
   let adjustments = 0;
   let itemCount = 0;
+  let quantityColumns = false;
   for (const raw of text.split('\n')) {
-    const line = raw.trim().replace(/(?:₹|\$|€|£|\b(?:INR|USD|EUR|GBP|Rs)\b\.?)\s*/gi, '');
+    const line = receiptNumbers(raw.trim()).replace(/(?:₹|\$|€|£|\b(?:INR|USD|EUR|GBP|Rs)\b\.?)\s*/gi, '');
+    if (/\b(?:qty|quantity)\s+(?:rate|price|unit price)\s+(?:amount|total)\b/i.test(line)) {
+      quantityColumns = true;
+      continue;
+    }
     const match = /^(.+?)\s+(-?[\d,]+\.\d{2})$/.exec(line);
     if (!match) continue;
     const label = match[1]!.replace(/[:\s]+$/, '');
@@ -57,7 +64,8 @@ export function checkBill(text: string, printed: string) {
       warnings.push('Check the missing line total for ' + label + '.');
       continue;
     }
-    const detail = /^(.+?)\s+(\d{1,6})\s*[x×@]\s*([\d,]+\.\d{2})$/i.exec(label);
+    const detail = /^(.+?)\s+(\d{1,6})\s*[x×@]\s*([\d,]+\.\d{2})$/i.exec(label)
+      ?? (quantityColumns ? /^(.+?)\s+(\d{1,6})\s+([\d,]+\.\d{2})$/.exec(label) : null);
     const row: Row = { kind: 'item', name: detail?.[1] ?? label, amount };
     if (detail) {
       row.quantity = Number(detail[2]);
