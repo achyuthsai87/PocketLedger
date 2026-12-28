@@ -1,3 +1,4 @@
+import { straighten } from '@/domain/receiptPerspective';
 import { ReceiptCamera } from './ReceiptCamera';
 import { needsPriceRetry, priceCorrection } from '@/domain/receiptRetry';
 import { checkBill, displayAmount } from '@/domain/receiptBill';
@@ -48,7 +49,14 @@ async function retryPhoto(file: File, recognize: (canvas: HTMLCanvasElement) => 
     ctx.fillStyle = 'white';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const flat = straighten(pixels.data, pixels.width, pixels.height);
+    if (flat) {
+      canvas.width = flat.width;
+      canvas.height = flat.height;
+      pixels = ctx.createImageData(flat.width, flat.height);
+      pixels.data.set(flat.pixels);
+    }
     enhanceReceipt(pixels.data, canvas.width, canvas.height);
     ctx.putImageData(pixels, 0, 0);
     return await recognize(canvas);
@@ -186,13 +194,24 @@ export function Receipt({
           if (!reading) {
             const { data } = await worker.recognize(photo).catch(() => ({ data: { text: '', confidence: 0 } }));
             const original = { text: data.text.trim(), confidence: data.confidence };
-            reading = file ? await improveReading(original, () => {
-              setStatus('Improving contrast for photo ' + (index + 1) + '…');
+            const fields = receiptDraft(original.text);
+            const unreadableTotal = photos.length === 1 && !fields.amount;
+            const brokenDate = !fields.date && /\b\d{4}[-/.]\d{2}/.test(original.text);
+            const initial = unreadableTotal || brokenDate ? { ...original, confidence: 0 } : original;
+            reading = file ? await improveReading(initial, () => {
+              setStatus('Checking perspective and contrast for photo ' + (index + 1) + '…');
               return retryPhoto(file, async canvas => {
                 const result = await worker.recognize(canvas, { rotateAuto: true });
+                const next = receiptDraft(result.data.text);
+                if (original.text && (unreadableTotal || brokenDate)) {
+                  if (result.data.confidence < 80 || (unreadableTotal && !next.amount)
+                    || (brokenDate && !next.date) || (fields.amount && next.amount !== fields.amount)
+                    || (fields.date && next.date !== fields.date)) return original;
+                }
                 return { text: result.data.text.trim(), confidence: result.data.confidence };
               });
             }) : original;
+            if (reading === initial) reading = original;
             if (!reading.text) {
               setStatus('Couldn’t read photo ' + (index + 1) + '. Replace it or try again.');
               return;
@@ -270,7 +289,7 @@ export function Receipt({
     {!value && status && <p role="status" className="muted px-4 pb-3 text-sm">{status}</p>}
     {value && <fieldset className="space-y-2 p-3" disabled={busy}>
       <legend className="sr-only">Receipt</legend>
-      {suggest && <p className="muted text-sm">Add photos from top to bottom with two or more lines in common. Only the first photo is saved. Other photos are for scanning only.</p>}
+      {suggest && <p className="muted text-sm">For angled photos, show all four corners against a dark background. Add photos from top to bottom with two or more lines in common. Only the first photo is saved. Other photos are for scanning only.</p>}
       {photos.map((photo, i) => (
         <div key={i} className="space-y-2">
           <details>
