@@ -53,3 +53,31 @@ test('PDF pages retain repeated items and preserve the user’s entered merchant
   await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('4.00');
   await expect(merchant).toHaveValue('My store');
 });
+
+for (const mode of ['faded', 'tilted']) {
+  test(mode + ' receipt keeps the printed total through review', async ({page}) => {
+    const image = await page.evaluate(mode => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 960;
+      canvas.height = 600;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(480, 300);
+      if (mode === 'tilted') ctx.rotate(-7 * Math.PI / 180);
+      ctx.fillStyle = mode === 'faded' ? '#bcbcbc' : 'black';
+      ctx.font = '36px "DejaVu Sans Mono", monospace';
+      ['CORNER MARKET', '2026-05-02', 'Rice       12.00', 'Tea         3.50', 'Milk        2.00', 'TOTAL      17.50']
+        .forEach((row, i) => ctx.fillText(row, -340, -150 + 58 * i));
+      return canvas.toDataURL().split(',')[1]!;
+    }, mode);
+    await page.getByLabel('Add attachment').setInputFiles({
+      name: mode + '.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64'),
+    });
+    await page.getByRole('button', { name: 'Read receipt' }).click();
+    const checks = page.getByLabel('Receipt field checks');
+    await expect(checks).toContainText('Suggested total · 17.50', { timeout: 30000 });
+    await expect(checks).toContainText('Receipt date · 2026-05-02');
+    await expect(page.getByLabel('Amount', { exact: true })).not.toHaveValue('17.50');
+  });
+}

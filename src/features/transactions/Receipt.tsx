@@ -2,7 +2,7 @@ import { scoredReading, fieldChecks, type LineScore, type Reading } from '@/doma
 import { softFocus } from '@/domain/receiptFocus';
 import { straighten } from '@/domain/receiptPerspective';
 import { ReceiptCamera } from './ReceiptCamera';
-import { needsPriceRetry, priceCorrection } from '@/domain/receiptRetry';
+import { confirmedTotalRetry, needsPriceRetry, priceCorrection } from '@/domain/receiptRetry';
 import { checkBill, displayAmount } from '@/domain/receiptBill';
 import { enhanceReceipt, improveReading } from '@/domain/receiptImage';
 import { joinReceipt, merchantAlternative, receiptDraft } from '@/domain/receiptScan';
@@ -242,6 +242,8 @@ export function Receipt({
       const engine = async () => worker ??= await startWorker();
       try {
         const photoScores: LineScore[] = [];
+        let revisedTotal = false;
+        let revisedPrice = '';
         const parts: string[] = [];
         const retries: string[] = [];
         const blurred: number[] = [];
@@ -260,18 +262,31 @@ export function Receipt({
             const fields = receiptDraft(original.text);
             const unreadableTotal = photos.length === 1 && !fields.amount;
             const brokenDate = !fields.date && /\b\d{4}[-/.]\d{2}/.test(original.text);
-            const initial = unreadableTotal || brokenDate ? { ...original, confidence: 0 } : original;
+            const mismatch = photos.length === 1 && !!fields.amount &&
+              checkBill(original.text, fields.amount).totalMismatch;
+            const initial = unreadableTotal || brokenDate || mismatch ? { ...original, confidence: 0 } : original;
             reading = file ? await improveReading(initial, () => {
               setStatus('Checking perspective and contrast for photo ' + (index + 1) + '…');
               return retryPhoto(file, async canvas => {
                 const result = await (await engine()).recognize(canvas, { rotateAuto: true }, { text: true, tsv: true });
                 const next = receiptDraft(result.data.text);
-                if (original.text && (unreadableTotal || brokenDate)) {
+                if (original.text && fields.amount && next.amount !== fields.amount) {
+                  if (photos.length !== 1 || result.data.confidence < 80 ||
+                      !confirmedTotalRetry(original.text, result.data.text)) return original;
+                }
+                if (original.text && (unreadableTotal || brokenDate || mismatch)) {
                   if (result.data.confidence < 80 || (unreadableTotal && !next.amount)
-                    || (brokenDate && !next.date) || (fields.amount && next.amount !== fields.amount)
+                    || (brokenDate && !next.date)
+                    || (mismatch && checkBill(result.data.text, next.amount).warnings.length > 0)
                     || (fields.date && next.date !== fields.date)) return original;
                 }
-                return scoredReading(result.data);
+                const enhanced = scoredReading(result.data);
+                if (fields.amount && fields.amount !== next.amount) enhanced.revisedTotal = true;
+                if (mismatch && !brokenDate && needsPriceRetry(original.text)) {
+                  const fix = priceCorrection(original.text, enhanced.text);
+                  if (fix) return { ...original, text: fix.corrected, revisedPrice: fix.replacement };
+                }
+                return enhanced;
               });
             }) : original;
             if (reading === initial) reading = original;
@@ -317,6 +332,8 @@ export function Receipt({
             if (file) cache.current.set(file, reading);
           }
           if (reading.confidence < 80) uncertain.push(index + 1);
+          if (reading.revisedPrice) revisedPrice = reading.revisedPrice;
+          if (reading.revisedTotal) revisedTotal = true;
           photoScores.push(...(reading.scores ?? []));
           parts.push(reading.text);
           let alternate = reading.text;
@@ -330,7 +347,8 @@ export function Receipt({
           retries.push(alternate);
         }
         const blurWarning = blurred.length ? 'Possible blur in photo ' + blurred.join(', ') + '. Check small print or retake. ' : '';
-        const warning = blurWarning + (uncertain.length ? 'Low confidence. Check or retake photo(s) ' + uncertain.join(', ') + '. ' : '');
+        const priceWarning = revisedPrice ? 'Check the price from the second scan for ' + revisedPrice + '. ' : '';
+        const warning = priceWarning + (revisedTotal ? 'The two scans read different totals. Check the suggested amount against the receipt. ' : '') + blurWarning + (uncertain.length ? 'Low confidence. Check or retake photo(s) ' + uncertain.join(', ') + '. ' : '');
         const draft = receiptDraft(parts[0]!);
         const checkName = merchantAlternative(draft.merchant);
         if (parts.length === 1 && !warning && !checkName && !checkBill(parts[0]!, draft.amount).rows.length) {

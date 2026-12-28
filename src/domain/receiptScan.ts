@@ -104,16 +104,31 @@ export function receiptDraft(text: string) {
     /^amount paid\b/i,
   ];
   for (const pattern of priorities) {
+    let candidate = '';
+    let damaged = false;
     for (let i = rows.length - 1; i >= 0; i--) {
       const row = rows[i]!.replace(/^[*#= -]+/, '');
       const match = pattern.exec(row);
       if (!match) continue;
       const suffix = row.slice(match[0].length).replace(/^\s*[:=]?\s*/, '');
-      const tail = receiptNumbers(suffix || rows[i + 1] || '');
+      if (/^(?:tax|items?|qty|quantity|discount|savings?|change|paid|cash|gst|vat|points)\b/i.test(suffix)) continue;
+      const currencyOnly = /^(?:[₹$€£]|INR|USD|EUR|GBP|Rs\.?)$/i.test(suffix);
+      const tail = receiptNumbers(currencyOnly ? suffix + ' ' + (rows[i + 1] ?? '') : suffix || rows[i + 1] || '');
       if (!suffix && !/[₹$€£]|[.,]\d{2}\b|INR|USD|EUR|GBP|Rs\b/i.test(tail)) continue;
       const amount = tail.match(/^(?:[₹$€£]|INR|USD|EUR|GBP|Rs\.?)?\s*((?:\d{1,3}(?:,\d{2})*,\d{3}|\d+)(?:\.\d{1,3})?)(?:\s*(?:[₹$€£]|INR|USD|EUR|GBP))?\s*$/i)?.[1];
-      if (amount) return { ...draft, amount };
+      if (amount) {
+        // A duplicate printing is common. Two distinct totals at the same
+        // priority may be separate bills or a digit misread across photos.
+        const key = (value: string) => value.replaceAll(',', '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+        if (candidate && key(candidate) !== key(amount)) return { ...draft, amount: '' };
+        candidate ||= amount;
+      } else if (/^(?:[₹$€£?*\d]|INR|USD|EUR|GBP|Rs\b)/i.test(suffix)) {
+        damaged = true;
+      }
     }
+    if (candidate) return { ...draft, amount: candidate };
+    // A damaged bill total must not fall through to a partial payment.
+    if (damaged) return { ...draft, amount: '' };
   }
   return { ...draft, amount: '' };
 }

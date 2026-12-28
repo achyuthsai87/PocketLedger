@@ -31,3 +31,17 @@ export function priceCorrection(text: string, retry: string) {
     if (!checkBill(corrected, total).warnings.length) return { row, replacement, corrected };
   }
 }
+
+// Never manufacture a total from item prices. Require a second printed
+// reading and the same sequence of item and adjustment amounts in both.
+export function confirmedTotalRetry(first: string, retry: string) {
+  const before = receiptDraft(first);
+  const after = receiptDraft(retry);
+  if (!before.amount || !after.amount || before.amount === after.amount ||
+      (before.date && before.date !== after.date)) return false;
+  const a = checkBill(first, before.amount);
+  const b = checkBill(retry, after.amount);
+  return a.itemCount >= 2 && a.totalMismatch &&
+    !b.warnings.length && a.rows.length === b.rows.length &&
+    a.rows.every((row, i) => row.kind === b.rows[i]?.kind && row.amount === b.rows[i]?.amount);
+}

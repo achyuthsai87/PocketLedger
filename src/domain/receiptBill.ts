@@ -112,5 +112,5 @@ export function checkBill(text: string, printed: string) {
   else if (itemCount && total !== calculated) {
     warnings.push('Difference of ' + displayAmount(Math.abs(total - calculated)) + '. Check for missing or repeated lines.');
   }
-  return { rows, itemCount, calculated, warnings };
+  return { rows, itemCount, calculated, warnings, totalMismatch: total !== undefined && itemCount > 0 && total !== calculated };
 }

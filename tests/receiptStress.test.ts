@@ -26,3 +26,13 @@ it('reconciles 50 pages worth of product codes and catches a dropped row beyond 
   expect(fieldChecks(text, scores, false, draft).date).toBe('Unscored');
   expect(checkBill(text.replace('Item 2500 2.00', ''), draft.amount).warnings.join()).toContain('2.00');
 });
+it.each([
+  ['Grand total 1?.00\nAmount paid 5.00', ''],
+  ['Total 18.00\nTOTAL 19.00', ''],
+  ['Grand Total 1,500.00\nGrand Total 1500.0', '1500.0'],
+  ['Total INR\n250.00\nTotal savings 30.00', '250.00'],
+  ['Grand total €\n1.250,25', '1250.25'],
+  ['Total tax 1.00\nAmount due 11.00', '11.00'],
+])('handles ambiguous totals and split currency labels: %s', (text, expected) => {
+  expect(receiptDraft('Store\n' + text).amount).toBe(expected);
+});

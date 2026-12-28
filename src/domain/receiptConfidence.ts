@@ -1,7 +1,7 @@
 import { merchantAlternative, receiptDraft } from './receiptScan';
 
 export type LineScore = { text: string; score: number };
-export type Reading = { text: string; confidence: number; scores?: LineScore[] };
+export type Reading = { text: string; confidence: number; revisedTotal?: boolean; revisedPrice?: string; scores?: LineScore[] };
 
 // Keep only the weakest word score on each source line, not the OCR geometry.
 export function scoredReading(data: { text: string; confidence: number; tsv?: string | null }): Reading {
