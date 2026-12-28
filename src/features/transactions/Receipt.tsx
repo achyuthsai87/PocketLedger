@@ -1,3 +1,4 @@
+import { enhanceReceipt, improveReading } from '@/domain/receiptImage';
 import { joinReceipt, receiptDraft } from '@/domain/receiptScan';
 import { readCapture } from '@/domain/capture';
 import { Paperclip, Plus } from 'lucide-react';
@@ -29,6 +30,29 @@ async function loadPhoto(file: File): Promise<HTMLImageElement | ImageBitmap> {
     }
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+async function retryPhoto(file: File, recognize: (canvas: HTMLCanvasElement) => Promise<{ text: string; confidence: number }>) {
+  const image = await loadPhoto(file);
+  const canvas = document.createElement('canvas');
+  try {
+    // Bound temporary pixel buffers on phones. The first pass uses the original.
+    const scale = Math.min(1, Math.sqrt(4_000_000 / (image.width * image.height)));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new ReceiptError('Image enhancement unavailable.');
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    enhanceReceipt(pixels.data, canvas.width, canvas.height);
+    ctx.putImageData(pixels, 0, 0);
+    return await recognize(canvas);
+  } finally {
+    canvas.width = canvas.height = 0;
+    if ('close' in image) image.close();
   }
 }
 
@@ -120,7 +144,7 @@ export function Receipt({
   const value = photos[0];
   const [review, setReview] = useState('');
   const [status, setStatus] = useState('');
-  const cache = useRef(new WeakMap<File, string>());
+  const cache = useRef(new WeakMap<File, { text: string; confidence: number }>());
   function update(next: (File | string)[]) {
     setReview('');
     setStatus('');
@@ -148,32 +172,39 @@ export function Receipt({
       });
       try {
         const parts: string[] = [];
+        const uncertain: number[] = [];
         for (const [index, photo] of photos.entries()) {
           setStatus('Reading photo ' + (index + 1) + ' of ' + photos.length + '…');
           const file = typeof photo === 'string' ? undefined : photo;
-          let text = file && cache.current.get(file);
-          if (!text) {
-            try {
-              text = (await worker.recognize(photo)).data.text.trim();
-            } catch {
-              text = '';
-            }
-            if (!text) {
+          let reading = file && cache.current.get(file);
+          if (!reading) {
+            const { data } = await worker.recognize(photo).catch(() => ({ data: { text: '', confidence: 0 } }));
+            const original = { text: data.text.trim(), confidence: data.confidence };
+            reading = file ? await improveReading(original, () => {
+              setStatus('Improving contrast for photo ' + (index + 1) + '…');
+              return retryPhoto(file, async canvas => {
+                const result = await worker.recognize(canvas, { rotateAuto: true });
+                return { text: result.data.text.trim(), confidence: result.data.confidence };
+              });
+            }) : original;
+            if (!reading.text) {
               setStatus('Couldn’t read photo ' + (index + 1) + '. Replace it or try again.');
               return;
             }
-            if (file) cache.current.set(file, text);
+            if (file) cache.current.set(file, reading);
           }
-          parts.push(text);
+          if (reading.confidence < 80) uncertain.push(index + 1);
+          parts.push(reading.text);
         }
-        if (parts.length === 1) {
+        const warning = uncertain.length ? 'Low confidence. Check or retake photo(s) ' + uncertain.join(', ') + '. ' : '';
+        if (parts.length === 1 && !warning) {
           const draft = readCapture(parts[0]!);
           suggest(draft);
           setStatus(draft.amount ? 'Check the suggested fields before saving.' : 'Check the total manually.');
         } else {
           const joined = joinReceipt(parts);
           setReview(joined.text);
-          setStatus(joined.warnings.join(' ') || 'Check the overlapping rows before applying.');
+          setStatus(warning + joined.warnings.join(' ') || 'Check the overlapping rows before applying.');
         }
       } finally {
         await worker.terminate();
