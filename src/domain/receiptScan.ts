@@ -1,3 +1,4 @@
+import { receiptNumbers } from './receiptFormat';
 import { isISODate } from './dates';
 import { readCapture } from './capture';
 
@@ -57,13 +58,12 @@ export function receiptDraft(text: string) {
     !/(?:tax|gst|vat|discount|savings)\s+total\b|sub[\s-]?total|balance|change due/i.test(row));
   const draft = readCapture(text);
   draft.date ??= localDate(text);
-  for (const pattern of [/\b(grand total|total due|amount paid)\b/i, /\btotal\b/i]) {
+  for (const pattern of [/\b(grand\s+total|total due|amount paid|amount due|amount payable|net payable|net total|bill total|total payable)\b/i, /\btotal\b/i]) {
     for (const row of totals) {
       const match = pattern.exec(row);
       if (!match) continue;
-      const tail = row.slice(match.index + match[0].length);
-      if (!/^[: ]*(?:[₹$€£]|INR|USD|EUR|GBP|Rs\.?|\d)/i.test(tail)) continue;
-      const amount = readCapture(row.slice(match.index)).amount;
+      const tail = receiptNumbers(row.slice(match.index + match[0].length));
+      const amount = tail.match(/^\s*[:=]?\s*(?:[₹$€£]|INR|USD|EUR|GBP|Rs\.?)?\s*((?:\d{1,3}(?:,\d{2})*,\d{3}|\d+)(?:\.\d{1,3})?)(?:\s*(?:[₹$€£]|INR|USD|EUR|GBP))?\s*$/i)?.[1];
       if (amount) return { ...draft, amount };
     }
   }
