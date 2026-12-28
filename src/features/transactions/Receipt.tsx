@@ -188,20 +188,51 @@ export function Receipt({
     update(next);
   }
   const [scanning, setScanning] = useState(false);
+  const [language, setLanguage] = useState('eng');
+  async function startWorker() {
+    const { createWorker, OEM } = await import('tesseract.js');
+    const base = new URL('./ocr/', document.baseURI).href;
+    return createWorker(language, OEM.LSTM_ONLY, {
+        workerBlobURL: false,
+        workerPath: base + 'worker.min.js',
+        corePath: base + 'tesseract-core-lstm.wasm.js',
+        langPath: base,
+      });
+  }
+  async function scanPdf(file: File) {
+    setScanning(true);
+    working(true);
+    setStatus('Opening PDF on this device…');
+    let worker: Awaited<ReturnType<typeof startWorker>> | undefined;
+    try {
+      const { readPdf } = await import('./receiptPdf');
+      const result = await readPdf(file, async canvas => {
+        worker ??= await startWorker();
+        const { data } = await worker.recognize(canvas, { rotateAuto: true });
+        return data.text;
+      }, setStatus);
+      setReview(result.text);
+      setRetryText('');
+      setStatus(!result.text ? 'No readable receipt found.' : result.uncertain.length
+        ? 'Check unreadable pages ' + result.uncertain.join(', ') + ' before applying.'
+        : 'Read ' + result.count + ' page(s). Check all lines. The PDF is not attached.');
+    } catch (error) {
+      setStatus(error instanceof Error && error.name === 'PasswordException'
+        ? 'Choose an unlocked copy of the PDF.' : 'Could not read this PDF. Try a different copy or photos.');
+    } finally {
+      working(false);
+      setScanning(false);
+      await worker?.terminate();
+    }
+  }
   async function scan() {
     if (!value || !suggest) return;
     setScanning(true);
     working(true);
     setStatus('Reading receipt on this device…');
     try {
-      const { createWorker, OEM } = await import('tesseract.js');
-      const base = new URL('./ocr/', document.baseURI).href;
-      const worker = await createWorker('eng', OEM.LSTM_ONLY, {
-        workerBlobURL: false,
-        workerPath: base + 'worker.min.js',
-        corePath: base + 'tesseract-core-lstm.wasm.js',
-        langPath: base,
-      });
+      let worker: Awaited<ReturnType<typeof startWorker>> | undefined;
+      const engine = async () => worker ??= await startWorker();
       try {
         const parts: string[] = [];
         const retries: string[] = [];
@@ -216,7 +247,7 @@ export function Receipt({
           }
           let reading = file && cache.current.get(file);
           if (!reading) {
-            const { data } = await worker.recognize(photo).catch(() => ({ data: { text: '', confidence: 0 } }));
+            const { data } = await (await engine()).recognize(photo).catch(() => ({ data: { text: '', confidence: 0 } }));
             const original = { text: data.text.trim(), confidence: data.confidence };
             const fields = receiptDraft(original.text);
             const unreadableTotal = photos.length === 1 && !fields.amount;
@@ -225,7 +256,7 @@ export function Receipt({
             reading = file ? await improveReading(initial, () => {
               setStatus('Checking perspective and contrast for photo ' + (index + 1) + '…');
               return retryPhoto(file, async canvas => {
-                const result = await worker.recognize(canvas, { rotateAuto: true });
+                const result = await (await engine()).recognize(canvas, { rotateAuto: true });
                 const next = receiptDraft(result.data.text);
                 if (original.text && (unreadableTotal || brokenDate)) {
                   if (result.data.confidence < 80 || (unreadableTotal && !next.amount)
@@ -248,7 +279,7 @@ export function Receipt({
           if (file && needsPriceRetry(reading.text)) {
             setStatus('Checking unclear prices in photo ' + (index + 1) + '…');
             alternate = await retryPhoto(file, async canvas => {
-              const { data } = await worker.recognize(canvas, { rotateAuto: true });
+              const { data } = await (await engine()).recognize(canvas, { rotateAuto: true });
               return { text: data.text, confidence: data.confidence };
             }).then(result => result.text.trim() || alternate).catch(() => alternate);
           }
@@ -268,7 +299,7 @@ export function Receipt({
           setStatus(warning + (checkName ? 'Check the merchant spelling. ' : '') + joined.warnings.join(' ') || 'Edit the receipt text to correct any rows before applying.');
         }
       } finally {
-        await worker.terminate();
+        await worker?.terminate();
       }
     } catch {
       setStatus('Scanning unavailable. Enter the receipt manually.');
@@ -289,7 +320,26 @@ export function Receipt({
   const correction = retryText ? priceCorrection(review, retryText) : undefined;
   const busy = scanning || saving || camera;
   return <>
-    {suggest && (camera ? <ReceiptCamera finish={file => {
+    {suggest && <div className="flex flex-wrap items-center gap-2 p-3">
+      <label>Scan language <select className="bg-transparent" disabled={busy || !!review} value={language}
+        onChange={e => {
+          cache.current = new WeakMap();
+          setLanguage(e.target.value);
+        }}>
+        <option value="eng">English</option>
+        <option value="eng+hin">हिन्दी + English</option>
+        <option value="spa+eng">Español + English</option>
+      </select></label>
+      {!value && !review && <label className="btn relative overflow-hidden">Read PDF
+        <input aria-label="Read PDF" type="file" accept=".pdf,application/pdf" disabled={busy}
+          className="absolute inset-0 h-full w-full opacity-0" onChange={e => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void scanPdf(file);
+          }} />
+      </label>}
+    </div>}
+    {suggest && !review && (camera ? <ReceiptCamera finish={file => {
       setCamera(false);
       working(false);
       if (file) read([file]);
@@ -302,7 +352,7 @@ export function Receipt({
       <Paperclip aria-hidden className="size-4" />
       {value ? (suggest ? 'Add photos' : 'Replace attachment') : 'Add attachment'}
       <Plus aria-hidden className="ml-auto size-5" />
-      <input ref={input} multiple={!!suggest} type="file" accept="image/*" disabled={busy}
+      <input ref={input} multiple={!!suggest} type="file" accept="image/*" disabled={busy || (!!review && !value)}
         aria-label={value ? (suggest ? 'Add photos' : 'Replace attachment') : 'Add attachment'}
         className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         onChange={e => {
@@ -311,10 +361,10 @@ export function Receipt({
           if (files.length) void read(files, suggest ? undefined : 0);
         }} />
     </label>
-    {!value && status && <p role="status" className="muted px-4 pb-3 text-sm">{status}</p>}
-    {value && <fieldset className="space-y-2 p-3" disabled={busy}>
+    {!value && !review && status && <p role="status" className="muted px-4 pb-3 text-sm">{status}</p>}
+    {(value || review) && <fieldset className="space-y-2 p-3" disabled={busy}>
       <legend className="sr-only">Receipt</legend>
-      {suggest && <p className="muted text-sm">For angled photos, show all four corners against a dark background. Add photos from top to bottom with two or more lines in common. Only the first photo is saved. Other photos are for scanning only.</p>}
+      {suggest && value && <p className="muted text-sm">For angled photos, show all four corners against a dark background. Add photos from top to bottom with two or more lines in common. Only the first photo is saved. Other photos are for scanning only.</p>}
       {photos.map((photo, i) => (
         <div key={i} className="space-y-2">
           <details>
@@ -340,6 +390,7 @@ export function Receipt({
       ))}
       {suggest && !review && <button type="button" className="btn" onClick={scan}>Read receipt</button>}
       {suggest && review && <>
+        <button type="button" className="btn" onClick={() => { setReview(''); setStatus(''); }}>Close review</button>
         <textarea aria-label="Combined receipt text" className="w-full text-base" rows={8}
           value={review} onChange={e => setReview(e.target.value)} />
         {correction && <button type="button" className="btn" onClick={() => {
@@ -373,7 +424,7 @@ export function Receipt({
         }}>{bill.warnings.length ? 'Use suggestions after checking' : 'Use suggestions'}</button>
       </>}
       <p role="status" className="muted text-sm">{status}</p>
-      <p className="muted text-sm">When you save, the first photo is compressed to 24 KB or less for backups and Sheets sync if enabled.</p>
+      {value && <p className="muted text-sm">When you save, the first photo is compressed to 24 KB or less for backups and Sheets sync if enabled.</p>}
     </fieldset>}
   </>;
 }
