@@ -1,3 +1,4 @@
+import { softFocus } from '@/domain/receiptFocus';
 import { straighten } from '@/domain/receiptPerspective';
 import { ReceiptCamera } from './ReceiptCamera';
 import { needsPriceRetry, priceCorrection } from '@/domain/receiptRetry';
@@ -33,6 +34,23 @@ async function loadPhoto(file: File): Promise<HTMLImageElement | ImageBitmap> {
     }
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+async function checkFocus(file: File) {
+  const image = await loadPhoto(file);
+  const canvas = document.createElement('canvas');
+  try {
+    const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return softFocus(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+  } finally {
+    canvas.width = canvas.height = 0;
+    if ('close' in image) image.close();
   }
 }
 
@@ -156,6 +174,7 @@ export function Receipt({
   const [retryText, setRetryText] = useState('');
   const [review, setReview] = useState('');
   const [status, setStatus] = useState('');
+  const focus = useRef(new WeakMap<File, boolean>());
   const cache = useRef(new WeakMap<File, { text: string; confidence: number }>());
   function update(next: (File | string)[]) {
     setReview('');
@@ -186,10 +205,15 @@ export function Receipt({
       try {
         const parts: string[] = [];
         const retries: string[] = [];
+        const blurred: number[] = [];
         const uncertain: number[] = [];
         for (const [index, photo] of photos.entries()) {
           setStatus('Reading photo ' + (index + 1) + ' of ' + photos.length + '…');
           const file = typeof photo === 'string' ? undefined : photo;
+          if (file) {
+            if (!focus.current.has(file)) focus.current.set(file, await checkFocus(file).catch(() => false));
+            if (focus.current.get(file)) blurred.push(index + 1);
+          }
           let reading = file && cache.current.get(file);
           if (!reading) {
             const { data } = await worker.recognize(photo).catch(() => ({ data: { text: '', confidence: 0 } }));
@@ -213,7 +237,7 @@ export function Receipt({
             }) : original;
             if (reading === initial) reading = original;
             if (!reading.text) {
-              setStatus('Couldn’t read photo ' + (index + 1) + '. Replace it or try again.');
+              setStatus((blurred.includes(index + 1) ? 'Image may be blurry. ' : '') + 'Couldn’t read photo ' + (index + 1) + '. Replace it or try again.');
               return;
             }
             if (file) cache.current.set(file, reading);
@@ -230,7 +254,8 @@ export function Receipt({
           }
           retries.push(alternate);
         }
-        const warning = uncertain.length ? 'Low confidence. Check or retake photo(s) ' + uncertain.join(', ') + '. ' : '';
+        const blurWarning = blurred.length ? 'Possible blur in photo ' + blurred.join(', ') + '. Check small print or retake. ' : '';
+        const warning = blurWarning + (uncertain.length ? 'Low confidence. Check or retake photo(s) ' + uncertain.join(', ') + '. ' : '');
         const draft = receiptDraft(parts[0]!);
         const checkName = merchantAlternative(draft.merchant);
         if (parts.length === 1 && !warning && !checkName && !checkBill(parts[0]!, draft.amount).rows.length) {
@@ -328,7 +353,7 @@ export function Receipt({
           <ul className="max-h-56 overflow-auto py-2 text-sm">
             {bill.rows.map((row, index) => <li key={index} className="flex justify-between gap-3 py-1">
               <span className="min-w-0 break-words">{row.name}
-                {row.unit !== undefined && <> · {row.quantity} × {displayAmount(row.unit)}</>}
+                {row.unit !== undefined && <> · {row.quantity}{row.measure} × {displayAmount(row.unit)}</>}
               </span>
               <span className="tnum">{displayAmount(row.amount)}</span>
             </li>)}
