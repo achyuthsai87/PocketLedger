@@ -174,6 +174,7 @@ export function Receipt({
   const [camera, setCamera] = useState(false);
   const [retryText, setRetryText] = useState('');
   const [scores, setScores] = useState<LineScore[]>([]);
+  const [shown, setShown] = useState(50);
   const [review, setReview] = useState('');
   const [status, setStatus] = useState('');
   const focus = useRef(new WeakMap<File, boolean>());
@@ -202,6 +203,7 @@ export function Receipt({
       });
   }
   async function scanPdf(file: File) {
+    setShown(50);
     setScanning(true);
     working(true);
     setStatus('Opening PDF on this device…');
@@ -232,6 +234,7 @@ export function Receipt({
   }
   async function scan() {
     if (!value || !suggest) return;
+    setShown(50);
     setScanning(true);
     working(true);
     setStatus('Reading receipt on this device…');
@@ -273,6 +276,41 @@ export function Receipt({
               });
             }) : original;
             if (reading === initial) reading = original;
+            // Auto deskew handles small angles only. Try quarter turns
+            // when neither the original nor the enhanced scan found a field.
+            const parsed = receiptDraft(reading.text);
+            if (file && reading.text && !parsed.amount && !parsed.date && reading.confidence < 80) {
+              setStatus('Checking orientation of photo ' + (index + 1) + '…');
+              const source = await loadPhoto(file).catch(() => undefined);
+              if (source) {
+                const canvas = document.createElement('canvas');
+                try {
+                  const scale = Math.min(1, 1800 / Math.max(source.width, source.height));
+                  const w = Math.round(source.width * scale), h = Math.round(source.height * scale);
+                  for (const turn of [2, 1, 3]) {
+                    canvas.width = turn === 2 ? w : h;
+                    canvas.height = turn === 2 ? h : w;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) break;
+                    ctx.translate(canvas.width / 2, canvas.height / 2);
+                    ctx.rotate(turn * Math.PI / 2);
+                    ctx.drawImage(source, -w / 2, -h / 2, w, h);
+                    const result = await (await engine()).recognize(canvas, {}, { text: true, tsv: true });
+                    const candidate = scoredReading(result.data);
+                    const fields = receiptDraft(candidate.text);
+                    if (candidate.confidence >= 80 && (fields.amount || fields.date)) {
+                      reading = candidate;
+                      break;
+                    }
+                  }
+                } catch {
+                  // Keep the prior result for manual review.
+                } finally {
+                  canvas.width = canvas.height = 0;
+                  if ('close' in source) source.close();
+                }
+              }
+            }
             if (!reading.text) {
               setStatus((blurred.includes(index + 1) ? 'Image may be blurry. ' : '') + 'Couldn’t read photo ' + (index + 1) + '. Replace it or try again.');
               return;
@@ -324,7 +362,7 @@ export function Receipt({
   }
   const preview = receiptDraft(review);
   const bill = checkBill(review, preview.amount);
-  const checks = fieldChecks(review, scores, bill.warnings.length > 0);
+  const checks = fieldChecks(review, scores, bill.warnings.length > 0, preview);
   const alternative = merchantAlternative(preview.merchant);
   const correction = retryText ? priceCorrection(review, retryText) : undefined;
   const busy = scanning || saving || camera;
@@ -411,13 +449,16 @@ export function Receipt({
         {!!bill.rows.length && <details open>
           <summary>{bill.itemCount} item lines · Review only</summary>
           <ul className="max-h-56 overflow-auto py-2 text-sm">
-            {bill.rows.map((row, index) => <li key={index} className="flex justify-between gap-3 py-1">
+            {bill.rows.slice(0, shown).map((row, index) => <li key={index} className="flex justify-between gap-3 py-1">
               <span className="min-w-0 break-words">{row.name}
                 {row.unit !== undefined && <> · {row.quantity}{row.measure} × {displayAmount(row.unit)}</>}
               </span>
               <span className="tnum">{displayAmount(row.amount)}</span>
             </li>)}
           </ul>
+          {shown < bill.rows.length && <button type="button" className="btn" onClick={() => setShown(n => n + 50)}>
+            Show more rows ({shown} of {bill.rows.length})
+          </button>}
           <p>Sum including adjustments · {displayAmount(bill.calculated)}</p>
         </details>}
         <div aria-live="polite" className="text-sm">
