@@ -1,7 +1,7 @@
 import {convertMinor} from '@/app/rates';
 import { useTools } from '@/app/deviceTools';
 import { TagPicker } from './TagPicker';
-import { Receipt } from './Receipt';
+import { Receipt, compressReceipt } from './Receipt';
 import { parseTags, tagUsage } from '@/domain/tags';
 import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
@@ -74,7 +74,9 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       notes: init?.notes ?? '',
     };
   });
-  const [compressing, setCompressing] = useState(false);
+  // Keep originals in this sheet only, outside the persisted draft.
+  const [photos, setPhotos] = useState<(File | string)[]>(() => f.receipt ? [f.receipt] : []);
+  const [scanning, setScanning] = useState(false);
   const tags = parseTags(f.tags);
   const suggestions = useMemo(() => tagUsage(state.entries).filter(t=>t.count).map(t=>t.name), [state.entries]);
   const displayDate = entryDate(f, today, editing || dateTouched);
@@ -153,7 +155,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     }
   }, [picker, trigger]);
   const changed = useDirty(f);
-  const dirty = !!restored || changed;
+  const dirty = !!restored || changed || photos[0] !== f.receipt || photos.length > 1;
   const recovery = useEntryDraft(f, dirty, dateTouched, editId, baseUpdatedAt, restored);
   const close = () => { recovery.clear(); onClose(); };
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -220,7 +222,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const paidMinor = amountMinor + (amountOf(f.interest, cur, settings.locale, { optional: true }).minor ?? 0);
 
   async function submit(another = false) {
-    if (compressing || submitting.current) return; // no double submission from repeated taps
+    if (scanning || submitting.current) return; // no double submission from repeated taps
     submitting.current = true;
     recovery.submitting();
     setBusy(true);
@@ -228,6 +230,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     const errs: Record<string, string> = {};
     const db = getDb();
     try {
+      const attachment = photos[0];
+      const receipt = typeof attachment === 'string' || !attachment
+        ? attachment
+        : await compressReceipt(attachment);
       // The ledger clock may still be between ticks just after local midnight.
       const date = entryDate(f, todayIn(settings.timeZone), editing || dateTouched);
       if (iou) {
@@ -247,7 +253,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           await repo.addTransfer(db, {
             fromAccountId: lent ? acc.id : id, toAccountId: lent ? id : acc.id,
             amountMinor: amount.minor!, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle,
-            notes: f.notes || (lent ? 'Money lent' : 'Money borrowed'), receipt: f.receipt, tags,
+            notes: f.notes || (lent ? 'Money lent' : 'Money borrowed'), receipt, tags,
           });
         });
         toast('Loan recorded in People & IOUs');
@@ -273,7 +279,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         const draft: TransferDraft = {
           fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
           feeMinor: fee.minor, interestMinor: interest.minor, extraPrincipalMinor: extraPrincipal.minor, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle, status: f.pending ? 'pending' : 'posted',
-          description: edited?.description, receipt: f.receipt, excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
+          description: edited?.description, receipt, excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
         };
         if (editId) {
           await repo.updateTransfer(db, editId, draft, baseUpdatedAt);
@@ -298,7 +304,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle,
           status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
           description: titleOf && ![f.merchant.trim(), f.payer.trim()].includes(titleOf) ? null : edited?.description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
-          merchant: f.merchant, payer: f.payer, receipt: f.receipt, excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
+          merchant: f.merchant, payer: f.payer, receipt, excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
           direction: f.mode === 'adjustment' ? f.direction : null,
         };
         if (editId) {
@@ -439,8 +445,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   }
 
   return (<>
-    <Sheet open dirty={dirty} busy={busy || compressing} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
-      footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy || compressing} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
+    <Sheet open dirty={dirty} busy={busy || scanning} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
+      footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy || scanning} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
       {picker && <div tabIndex={-1} ref={panel} className="sheet-push outline-none">
         {picker === 'date' ? <>
           <div className="entry-group">
@@ -641,7 +647,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <div className="entry-group entry-notes">
           <div className="entry-editor min-w-0"><textarea id="notes" rows={2} className="block w-full resize-none bg-transparent px-4 py-3 text-base" aria-label="Notes (optional)" placeholder="Notes" value={f.notes} onChange={e=>set('notes',e.target.value)} maxLength={500} /></div>
           {errors.notes && <p role="alert" className="text-sm text-bad">{errors.notes}</p>}
-          <Receipt autoPick={!!init?.showReceipt && !f.receipt} suggest={editing ? undefined : applyReceipt} value={f.receipt} working={setCompressing} change={v => set('receipt', v)} />
+          <Receipt autoPick={!!init?.showReceipt && !photos.length} suggest={editing ? undefined : applyReceipt} photos={photos} saving={busy} working={setScanning} change={setPhotos} />
         </div>
         <button type="button" aria-expanded={details} className="entry-more muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={()=>setDetails(!details)}>
           <SlidersHorizontal className="size-4" aria-hidden /><span>{details ? 'Hide options' : 'More options'}{extra && ' · ' + extra}</span>
@@ -672,7 +678,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         </>}
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
         {!editing && !repeat && details && (f.mode === 'expense' || f.mode === 'income') &&
-          <button type="button" className="btn" disabled={busy || compressing} onClick={() => void submit(true)}>Save and add another</button>}
+          <button type="button" className="btn" disabled={busy || scanning} onClick={() => void submit(true)}>Save and add another</button>}
         <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
     </Sheet>
