@@ -89,7 +89,7 @@ export default defineConfig({
       name:'receipt-reader',
       apply:'build',
       buildStart(){
-        for(const path of ['tesseract.js/dist/worker.min.js','tesseract.js-core/tesseract-core-lstm.wasm.js','@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz']){
+        for(const path of ['tesseract.js/dist/worker.min.js','tesseract.js-core/tesseract-core-lstm.wasm.js',...['eng','hin','spa'].map(lang => `@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`)]){
           this.emitFile({type:'asset',fileName:'ocr/'+path.split('/').at(-1),source:readFileSync('node_modules/'+path)});
         }
       },
