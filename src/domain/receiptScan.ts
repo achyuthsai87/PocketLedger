@@ -1,3 +1,4 @@
+import { isISODate } from './dates';
 import { readCapture } from './capture';
 
 function lines(text: string) {
@@ -31,13 +32,31 @@ export function joinReceipt(parts: string[]) {
   return { text: merged.join('\n'), warnings };
 }
 
+function localDate(text: string) {
+  const match = text.match(/\b(\d{1,2})([./-])(\d{1,2})\2(\d{4})\b/);
+  if (!match) return;
+  const a = match[1]!.padStart(2, '0');
+  const b = match[3]!.padStart(2, '0');
+  const dayFirst = match[4] + '-' + b + '-' + a;
+  const monthFirst = match[4] + '-' + a + '-' + b;
+  if (/₹|\bINR\b/i.test(text)) return isISODate(dayFirst) ? dayFirst : undefined;
+  if (!isISODate(dayFirst)) return isISODate(monthFirst) ? monthFirst : undefined;
+  if (!isISODate(monthFirst) || a === b) return dayFirst;
+}
+
+export function merchantAlternative(name: string) {
+  // Offer an editable correction without silently renaming stores like 0DAY.
+  if (/\b0(?=[A-Za-z]{2,}\b)/.test(name)) return name.replace(/\b0(?=[A-Za-z]{2,}\b)/g, 'O');
+}
+
 export function receiptDraft(text: string) {
   const rows = lines(text);
   // Long receipts can exceed readCapture's input limit. Search from the
   // bottom, preferring explicit final amounts over intermediate totals.
   const totals = rows.slice().reverse().filter(row =>
-    !/sub[\s-]?total|balance|change due/i.test(row));
+    !/(?:tax|gst|vat|discount|savings)\s+total\b|sub[\s-]?total|balance|change due/i.test(row));
   const draft = readCapture(text);
+  draft.date ??= localDate(text);
   for (const pattern of [/\b(grand total|total due|amount paid)\b/i, /\btotal\b/i]) {
     for (const row of totals) {
       const match = pattern.exec(row);
