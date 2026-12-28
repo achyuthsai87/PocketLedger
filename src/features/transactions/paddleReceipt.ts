@@ -52,12 +52,15 @@ async function normalizedImage(input: ReceiptInput): Promise<HTMLCanvasElement> 
   return canvas;
 }
 
-type WorkerReply = { id: number; items?: Item[]; error?: string };
+// Transport protocol from the pinned PaddleOCR.js 0.4.2 SDK worker.
+// Keep the browser entry (and its OpenCV import) out of the finance page.
+type WorkerReply = { kind: string; requestId: number; status: string; payload?: unknown; error?: { message?: string } };
 export async function createPaddleReceiptEngine(): Promise<ReceiptEngine> {
-  const worker = new Worker(new URL('./paddleRuntime.worker.ts', import.meta.url), { type: 'module' });
+  const base = new URL('./paddle-ocr/', document.baseURI);
+  const worker = new Worker(new URL('sdk/receipt-worker.js', base), { type: 'module' });
   let nextId = 0;
   let closed = false;
-  const pending = new Map<number, { resolve: (items: Item[]) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  const pending = new Map<number, { resolve: (payload: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   function close(error = new Error('OCR worker closed.')) {
     if (closed) return;
     closed = true;
@@ -66,35 +69,49 @@ export async function createPaddleReceiptEngine(): Promise<ReceiptEngine> {
     pending.clear();
   }
   worker.onmessage = (event: MessageEvent<WorkerReply>) => {
-    const job = pending.get(event.data.id);
+    const reply = event.data;
+    if (reply.kind !== 'worker-transport-response') return;
+    const job = pending.get(reply.requestId);
     if (!job) return;
-    pending.delete(event.data.id);
+    pending.delete(reply.requestId);
     clearTimeout(job.timer);
-    if (event.data.error) job.reject(new Error(event.data.error));
-    else job.resolve(event.data.items ?? []);
+    if (reply.status === 'success') job.resolve(reply.payload);
+    else job.reject(new Error(reply.error?.message || 'OCR worker request failed.'));
   };
   worker.onerror = event => close(new Error(event.message || 'OCR worker could not load.'));
   worker.onmessageerror = () => close(new Error('OCR worker response could not be decoded.'));
-  function request(type: 'init' | 'predict', image?: ImageData) {
-    return new Promise<Item[]>((resolve, reject) => {
+  function request(type: 'init' | 'predict', payload: unknown, transfer: Transferable[] = []) {
+    return new Promise<unknown>((resolve, reject) => {
       if (closed) { reject(new Error('OCR worker closed.')); return; }
-      const id = ++nextId;
+      const requestId = ++nextId;
       const timer = setTimeout(() => close(new Error('OCR worker timed out.')), 60000);
-      pending.set(id, { resolve, reject, timer });
+      pending.set(requestId, { resolve, reject, timer });
       try {
-        worker.postMessage({ id, type, base: new URL('./paddle-ocr/', document.baseURI).href, image }, image ? [image.data.buffer] : []);
+        worker.postMessage({ kind: 'worker-transport-request', requestId, type, payload }, transfer);
       } catch (error) { close(error instanceof Error ? error : new Error('OCR worker request failed.')); }
     });
   }
-  try { await request('init'); } catch (error) { close(); throw error; }
+  const det = 'PP-OCRv6_small_det';
+  const rec = 'PP-OCRv6_small_rec';
+  try {
+    await request('init', { options: {
+      pipelineConfig: {
+        modelSelection: { textDetectionModelName: det, textRecognitionModelName: rec },
+        assets: { det: { url: new URL(det + '.tar', base).href }, rec: { url: new URL(rec + '.tar', base).href } },
+        runtimeDefaults: {}, textDetectionBatchSize: 1, textRecognitionBatchSize: 2, pipelineBatchSize: 1, warnings: [],
+      },
+      ortOptions: { backend: 'wasm', numThreads: 1, wasmPaths: base.href, disableWasmProxy: true },
+    } });
+  } catch (error) { close(); throw error; }
   return {
     async recognize(input) {
       const canvas = await normalizedImage(input);
+      let bitmap: ImageBitmap | undefined;
       try {
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Receipt pixels unavailable.');
-        return { data: paddleReading(await request('predict', ctx.getImageData(0, 0, canvas.width, canvas.height))) };
-      } finally { canvas.width = canvas.height = 0; }
+        bitmap = await createImageBitmap(canvas);
+        const result = await request('predict', { sources: [{ kind: 'imageBitmap', imageBitmap: bitmap }], params: { textDetLimitSideLen: 1600, textDetLimitType: 'max', textDetBoxThresh: 0.4, textRecScoreThresh: 0 } }, [bitmap]) as { items: Item[] }[];
+        return { data: paddleReading(result[0]?.items ?? []) };
+      } finally { bitmap?.close(); canvas.width = canvas.height = 0; }
     },
     async terminate() { close(); },
   };
