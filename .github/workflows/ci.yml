@@ -24,16 +24,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Resolve draft PaddleOCR lockfile
-        if: github.head_ref == 'feat/paddleocr-receipts'
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci
-      - name: Export resolved lockfile for review
-        if: github.head_ref == 'feat/paddleocr-receipts'
-        run: |
-          echo 'PADDLE_LOCK_BEGIN'
-          git diff -- package-lock.json
-          echo 'PADDLE_LOCK_END'
       - name: Refuse committed financial data
         run: node scripts/check-no-financial-data.mjs
       - run: npm run typecheck
@@ -76,9 +67,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Resolve draft PaddleOCR lockfile
-        if: github.head_ref == 'feat/paddleocr-receipts'
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci
       - uses: actions/cache@v6
         with:

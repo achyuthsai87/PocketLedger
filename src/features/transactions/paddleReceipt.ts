@@ -30,7 +30,7 @@ export function paddleReading(items: readonly Item[]) {
 export type ReceiptInput = File | Blob | string | HTMLCanvasElement;
 export type ReceiptEngine = {
   recognize(input: ReceiptInput, options?: { rotateAuto?: boolean }, output?: { text?: boolean; tsv?: boolean }): Promise<{ data: { text: string; confidence: number; tsv?: string | null } }>;
-  terminate(): Promise<void>;
+  terminate(): Promise<unknown>;
 };
 
 async function normalizedImage(input: ReceiptInput): Promise<HTMLCanvasElement> {
