@@ -20,15 +20,15 @@ export function scoredReading(data: { text: string; confidence: number; tsv?: st
   return { text: data.text.trim(), confidence: data.confidence, scores: [...lines.values()] };
 }
 
-export function fieldChecks(text: string, scores: LineScore[], mismatch: boolean) {
-  const draft = receiptDraft(text);
+export function fieldChecks(text: string, scores: LineScore[], mismatch: boolean, draft = receiptDraft(text)) {
   const remaining = new Set(text.split('\n').map(line => line.trim()));
   const matches = scores.filter(line => remaining.has(line.text));
   const merchant = matches.filter(line => line.text === draft.merchant);
   const amounts = matches.filter(line => /total|paid|payable|due|pagar|कुल|देय/i.test(line.text) &&
     receiptDraft(line.text).amount === draft.amount);
-  const dates = matches.filter(line => /\d{4}/.test(line.text) &&
-    receiptDraft(line.text + (/₹|\bINR\b/i.test(text) ? '\nINR' : '')).date === draft.date);
+  const region = /₹|\bINR\b/i.test(text) ? '\nINR' : '';
+  const dates = matches.filter(line => /\d{4}[-/.]|[-/.]\d{4}/.test(line.text) &&
+    receiptDraft(line.text + region).date === draft.date);
   function label(value: string | undefined, rows: LineScore[], check = false) {
     if (!value) return 'Missing';
     if (check || rows.some(row => row.score < 80)) return 'Check';
