@@ -137,12 +137,13 @@ export default defineConfig({
         importScripts: ['share.js','morning.js', 'reminder-push.js'],
         // Only the app's own files are cached. Financial data lives in
         // IndexedDB and is never stored in, or served from, this cache.
-        globIgnores:['ocr/**','paddle-ocr/**','**/node_modules/**'],
+        // Large OCR code and runtime are fetched only when scanning, not at app installation.
+        globIgnores:['ocr/**','paddle-ocr/**','assets/paddleReceipt-*.js','assets/worker-entry-*.js','assets/ort-wasm-*','**/node_modules/**'],
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ttf,wasm}'],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
         runtimeCaching: [{
-          urlPattern: ({url}) => url.origin === self.location.origin && url.pathname.includes('/paddle-ocr/'),
+          urlPattern: ({url}) => url.origin === self.location.origin && (url.pathname.includes('/paddle-ocr/') || /\/assets\/(?:paddleReceipt-|worker-entry-|ort-wasm-)/.test(url.pathname)),
           handler: 'CacheFirst',
           options: { cacheName: 'paddle-ocr-v6-small-0.4.2', cacheableResponse: { statuses: [200] } },
         }],
