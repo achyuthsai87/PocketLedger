@@ -1,3 +1,4 @@
+import { joinReceipt, receiptDraft } from '@/domain/receiptScan';
 import { readCapture } from '@/domain/capture';
 import { Paperclip, Plus } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -102,7 +103,22 @@ export function Receipt({
       input.current?.click();
     }
   }, []);
-  const [original, setOriginal] = useState<File>();
+  type Photo = { preview: string; file?: File };
+  const [photos, setPhotos] = useState<Photo[]>(value ? [{ preview: value }] : []);
+  const [review, setReview] = useState('');
+  const [status, setStatus] = useState('');
+  const cache = useRef(new WeakMap<File, string>());
+  function update(next: Photo[]) {
+    setPhotos(next);
+    setReview('');
+    setStatus('');
+    change(next[0]?.preview);
+  }
+  function move(index: number, offset: number) {
+    const next = photos.slice();
+    next.splice(index + offset, 0, ...next.splice(index, 1));
+    update(next);
+  }
   const [scanning, setScanning] = useState(false);
   async function scan() {
     if (!value || !suggest) return;
@@ -119,14 +135,33 @@ export function Receipt({
         langPath: base,
       });
       try {
-        const result = await worker.recognize(original ?? value);
-        const draft = readCapture(result.data.text);
-        suggest(draft);
-        setStatus(
-          draft.amount
-            ? 'Check the suggested fields before saving.'
-            : 'Could not identify a total. Check the fields manually.',
-        );
+        const parts: string[] = [];
+        for (const [index, photo] of photos.entries()) {
+          setStatus('Reading photo ' + (index + 1) + ' of ' + photos.length + '…');
+          let text = photo.file && cache.current.get(photo.file);
+          if (!text) {
+            try {
+              text = (await worker.recognize(photo.file ?? photo.preview)).data.text.trim();
+            } catch {
+              text = '';
+            }
+            if (!text) {
+              setStatus('Couldn’t read photo ' + (index + 1) + '. Replace it or try again.');
+              return;
+            }
+            if (photo.file) cache.current.set(photo.file, text);
+          }
+          parts.push(text);
+        }
+        if (parts.length === 1) {
+          const draft = readCapture(parts[0]!);
+          suggest(draft);
+          setStatus(draft.amount ? 'Check the suggested fields before saving.' : 'Check the total manually.');
+        } else {
+          const joined = joinReceipt(parts);
+          setReview(joined.text);
+          setStatus(joined.warnings.join(' ') || 'Check the overlapping rows before applying.');
+        }
       } finally {
         await worker.terminate();
       }
@@ -137,14 +172,16 @@ export function Receipt({
       setScanning(false);
     }
   }
-  const [status, setStatus] = useState('');
-  async function read(file: File) {
+  async function read(files: File[], index?: number) {
     working(true);
     setStatus('Compressing…');
     try {
-      change(await compressReceipt(file));
-      setOriginal(file);
-      setStatus('');
+      const added: Photo[] = [];
+      for (const file of files) added.push({ file, preview: await compressReceipt(file) });
+      const next = photos.slice();
+      if (index === undefined) next.push(...added);
+      else next.splice(index, 1, ...added);
+      update(next);
     } catch (error) {
       setStatus(receiptError(error));
     } finally {
@@ -156,39 +193,57 @@ export function Receipt({
     {/* One image input without capture lets iOS offer Library, Camera and Files directly. */}
     <label className="entry-attach overflow-hidden">
       <Paperclip aria-hidden className="size-4" />
-      {value ? 'Replace attachment' : 'Add attachment'}
+      {value ? (suggest ? 'Add photos' : 'Replace attachment') : 'Add attachment'}
       <Plus aria-hidden className="ml-auto size-5" />
-      <input ref={input} type="file" accept="image/*" disabled={busy}
-        aria-label={value ? 'Replace attachment' : 'Add attachment'}
+      <input ref={input} multiple={!!suggest} type="file" accept="image/*" disabled={busy}
+        aria-label={value ? (suggest ? 'Add photos' : 'Replace attachment') : 'Add attachment'}
         className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         onChange={e => {
-          const file = e.target.files?.[0];
+          const files = Array.from(e.target.files ?? []);
           e.target.value = '';
-          if (file) void read(file);
+          if (files.length) void read(files, suggest ? undefined : 0);
         }} />
     </label>
     {!value && status && <p role="status" className="muted px-4 pb-3 text-sm">{status}</p>}
     {value && <fieldset className="space-y-2 p-3" disabled={busy}>
       <legend className="sr-only">Receipt</legend>
-      <details>
-        <summary>Check photo <span className="muted text-sm">· {Math.ceil((value.length - 23) * 0.00075)} KB</span></summary>
-        <img src={value} alt="Compressed receipt" className="w-full" />
-      </details>
-      <div className="flex flex-wrap gap-2">
-        {value && suggest && (
-          <button type="button" className="btn" onClick={scan}>
-            Read receipt
-          </button>
-        )}
-        {value && (
-          <button type="button" className="btn text-bad" onClick={() => {setOriginal(undefined);setStatus('');change()}}>
-            Remove
-          </button>
-        )}
-      </div>
-      <p role="status" className="muted text-sm">
-        {status || 'Up to 24 KB. Check small print before saving. Included in backups and Sheets sync if enabled.'}
-      </p>
+      {suggest && <p className="muted text-sm">Add photos from top to bottom with two or more lines in common. Only the first photo is saved. Other photos are for scanning only.</p>}
+      {photos.map((photo, i) => (
+        <div key={i} className="space-y-2">
+          <details>
+            <summary>{photos.length === 1 ? 'Check photo' : 'Photo ' + (i + 1)}
+              <span className="muted text-sm"> · {Math.ceil((photo.preview.length - 23) * 0.00075)} KB</span>
+            </summary>
+            <img src={photo.preview} alt="Compressed receipt" className="w-full" />
+          </details>
+          <div className="flex flex-wrap gap-2">
+            {i > 0 && <button type="button" className="btn" onClick={() => move(i, -1)}>Move up</button>}
+            {i + 1 < photos.length && <button type="button" className="btn" onClick={() => move(i, 1)}>Move down</button>}
+            {suggest && <label className="btn relative overflow-hidden">Replace
+              <input type="file" accept="image/*" aria-label={'Replace photo ' + (i + 1)}
+                className="absolute inset-0 h-full w-full opacity-0" onChange={e => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void read([file], i);
+                }} />
+            </label>}
+            <button type="button" className="btn text-bad" onClick={() => update(photos.filter((_, j) => j !== i))}>Remove</button>
+          </div>
+        </div>
+      ))}
+      {suggest && !review && <button type="button" className="btn" onClick={scan}>Read receipt</button>}
+      {suggest && review && <>
+        <textarea aria-label="Combined receipt text" className="w-full text-base" rows={8}
+          value={review} onChange={e => setReview(e.target.value)} />
+        <p>Suggested total · {receiptDraft(review).amount || 'Enter manually'}</p>
+        <button type="button" className="btn" disabled={!review.trim()} onClick={() => {
+          suggest(receiptDraft(review));
+          setReview('');
+          setStatus('Only empty fields were filled. Check the amount, merchant and date before saving.');
+        }}>Use suggestions</button>
+      </>}
+      <p role="status" className="muted text-sm">{status}</p>
+      <p className="muted text-sm">Up to 24 KB. Check small print before saving. Included in backups and Sheets sync if enabled.</p>
     </fieldset>}
   </>;
 }
