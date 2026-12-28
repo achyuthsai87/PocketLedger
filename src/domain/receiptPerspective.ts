@@ -2,7 +2,7 @@ type Point = { x: number; y: number };
 
 // Detect a bright sheet inside a darker frame. Reject partial sheets,
 // tiny regions and outlines without four well-supported straight edges.
-export function straighten(data: Uint8ClampedArray, w: number, h: number) {
+export function paperEdges(data: Uint8ClampedArray, w: number, h: number) {
   const step = Math.max(1, Math.floor(Math.min(w, h) / 400));
   function bright(x: number, y: number) {
     const p = 4 * (y * w + x);
@@ -47,6 +47,13 @@ export function straighten(data: Uint8ClampedArray, w: number, h: number) {
     if (hits < 15) return;
   }
 
+  return { corners: [a, b, c, d] as const, width, height };
+}
+
+export function straighten(data: Uint8ClampedArray, w: number, h: number) {
+  const edges = paperEdges(data, w, h);
+  if (!edges) return;
+  const { corners: [a, b, c, d], width, height } = edges;
   // Project the unit square onto the detected quadrilateral.
   const dx = b.x - c.x, dy = b.y - c.y;
   const ex = d.x - c.x, ey = d.y - c.y;
