@@ -1,11 +1,12 @@
 import { receiptNumbers } from './receiptFormat';
 
 type Row = {
-  kind: 'item' | 'tax' | 'discount';
+  kind: 'item' | 'tax' | 'discount' | 'fee';
   name: string;
   amount: number;
   quantity?: number;
   unit?: number;
+  measure?: string;
 };
 
 // Only compare amounts representable in hundredths. Never fill a missing
@@ -53,6 +54,11 @@ export function checkBill(text: string, printed: string) {
       rows.push({ kind: 'tax', name: label, amount });
       continue;
     }
+    if (/^(?:service charge|delivery fee|packing charge|tip)\b/i.test(label) && !match[2]!.startsWith('-')) {
+      adjustments += amount;
+      rows.push({ kind: 'fee', name: label, amount });
+      continue;
+    }
     if (/^(?:discount|coupon|promo|total discount)\b/i.test(label)) {
       adjustments -= amount;
       rows.push({ kind: 'discount', name: label, amount: -amount });
@@ -64,10 +70,27 @@ export function checkBill(text: string, printed: string) {
       warnings.push('Check the missing line total for ' + label + '.');
       continue;
     }
+    // Normalize quantity-first rows only with explicit multiplication and
+    // price markers. A leading number alone could be a product code.
+    const leading = /^(\d{1,6})\s*[x×]\s+(.+?)\s+@\s*([\d,]+\.\d{2})$/i.exec(label);
+    const weighted = /^(.+?)\s+(\d{1,5}(?:\.\d{1,3})?)\s*(kg|lb|l)\s*[x×@]\s*([\d,]+\.\d{2})$/i.exec(label);
     const detail = /^(.+?)\s+(\d{1,6})\s*[x×@]\s*([\d,]+\.\d{2})$/i.exec(label)
-      ?? (quantityColumns ? /^(.+?)\s+(\d{1,6})\s+([\d,]+\.\d{2})$/.exec(label) : null);
+      ?? (quantityColumns ? /^(.+?)\s+(\d{1,6})\s+([\d,]+\.\d{2})$/.exec(label) : null)
+      ?? (leading ? [label, leading[2], leading[1], leading[3]] : null);
     const row: Row = { kind: 'item', name: detail?.[1] ?? label, amount };
-    if (detail) {
+    if (weighted) {
+      row.name = weighted[1]!;
+      row.measure = weighted[3];
+      const [whole, fraction = ''] = weighted[2]!.split('.');
+      const thousandths = Number(whole + fraction.padEnd(3, '0'));
+      row.quantity = thousandths / 1000;
+      row.unit = cents(weighted[4]!);
+      const product = thousandths * (row.unit ?? 0);
+      if (!thousandths || row.unit === undefined || !Number.isSafeInteger(product)
+        || Math.round(product / 1000) !== amount) {
+        warnings.push('Check weight and price for ' + row.name + '.');
+      }
+    } else if (detail) {
       row.quantity = Number(detail[2]);
       row.unit = cents(detail[3]!);
       if (!row.quantity || row.unit === undefined || row.quantity * row.unit !== amount) {
