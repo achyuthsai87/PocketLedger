@@ -1,5 +1,3 @@
-import { PaddleOCR } from '@paddleocr/paddleocr-js';
-
 type Item = { text: string; score: number; poly: readonly (readonly number[])[] };
 
 // Detection may return labels and prices as separate boxes. Merge only
@@ -54,28 +52,50 @@ async function normalizedImage(input: ReceiptInput): Promise<HTMLCanvasElement> 
   return canvas;
 }
 
+type WorkerReply = { id: number; items?: Item[]; error?: string };
 export async function createPaddleReceiptEngine(): Promise<ReceiptEngine> {
-  const base = new URL('./paddle-ocr/', document.baseURI);
-  const det = 'PP-OCRv6_small_det';
-  const rec = 'PP-OCRv6_small_rec';
-  const ocr = await PaddleOCR.create({
-    textDetectionModelName: det,
-    textRecognitionModelName: rec,
-    textDetectionModelAsset: { url: new URL(det + '.tar', base).href },
-    textRecognitionModelAsset: { url: new URL(rec + '.tar', base).href },
-    worker: true,
-    textDetectionBatchSize: 1,
-    textRecognitionBatchSize: 2,
-    ortOptions: { backend: 'wasm', numThreads: 1, wasmPaths: base.href },
-  });
+  const worker = new Worker(new URL('./paddleRuntime.worker.ts', import.meta.url), { type: 'module' });
+  let nextId = 0;
+  let closed = false;
+  const pending = new Map<number, { resolve: (items: Item[]) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  function close(error = new Error('OCR worker closed.')) {
+    if (closed) return;
+    closed = true;
+    worker.terminate();
+    for (const job of pending.values()) { clearTimeout(job.timer); job.reject(error); }
+    pending.clear();
+  }
+  worker.onmessage = (event: MessageEvent<WorkerReply>) => {
+    const job = pending.get(event.data.id);
+    if (!job) return;
+    pending.delete(event.data.id);
+    clearTimeout(job.timer);
+    if (event.data.error) job.reject(new Error(event.data.error));
+    else job.resolve(event.data.items ?? []);
+  };
+  worker.onerror = event => close(new Error(event.message || 'OCR worker could not load.'));
+  worker.onmessageerror = () => close(new Error('OCR worker response could not be decoded.'));
+  function request(type: 'init' | 'predict', image?: ImageData) {
+    return new Promise<Item[]>((resolve, reject) => {
+      if (closed) { reject(new Error('OCR worker closed.')); return; }
+      const id = ++nextId;
+      const timer = setTimeout(() => close(new Error('OCR worker timed out.')), 60000);
+      pending.set(id, { resolve, reject, timer });
+      try {
+        worker.postMessage({ id, type, base: new URL('./paddle-ocr/', document.baseURI).href, image }, image ? [image.data.buffer] : []);
+      } catch (error) { close(error instanceof Error ? error : new Error('OCR worker request failed.')); }
+    });
+  }
+  try { await request('init'); } catch (error) { close(); throw error; }
   return {
     async recognize(input) {
       const canvas = await normalizedImage(input);
       try {
-        const [result] = await ocr.predict(canvas, { textDetLimitSideLen: 1600, textDetLimitType: 'max', textDetBoxThresh: 0.4, textRecScoreThresh: 0 });
-        return { data: paddleReading(result?.items ?? []) };
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Receipt pixels unavailable.');
+        return { data: paddleReading(await request('predict', ctx.getImageData(0, 0, canvas.width, canvas.height))) };
       } finally { canvas.width = canvas.height = 0; }
     },
-    async terminate() { await ocr.dispose(); },
+    async terminate() { close(); },
   };
 }

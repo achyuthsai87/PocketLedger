@@ -84,6 +84,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // Recharts is split into its own lazily loaded chunk; the app shell stays under this limit.
   build: { chunkSizeWarningLimit: 700 },
+  worker: { format: 'es' },
   plugins: [
     {
       name:'receipt-reader',
@@ -138,12 +139,12 @@ export default defineConfig({
         // Only the app's own files are cached. Financial data lives in
         // IndexedDB and is never stored in, or served from, this cache.
         // Large OCR code and runtime are fetched only when scanning, not at app installation.
-        globIgnores:['ocr/**','paddle-ocr/**','assets/paddleReceipt-*.js','assets/worker-entry-*.js','assets/ort-wasm-*','**/node_modules/**'],
+        globIgnores:['ocr/**','paddle-ocr/**','assets/paddleReceipt-*.js','assets/worker-entry-*.js','assets/paddleRuntime.worker-*.js','assets/ort.bundle.min-*.js','assets/ort-wasm-*','**/node_modules/**'],
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ttf,wasm}'],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
         runtimeCaching: [{
-          urlPattern: ({url}) => url.origin === self.location.origin && (url.pathname.includes('/paddle-ocr/') || /\/assets\/(?:paddleReceipt-|worker-entry-|ort-wasm-)/.test(url.pathname)),
+          urlPattern: ({url}) => url.origin === self.location.origin && (url.pathname.includes('/paddle-ocr/') || /\/assets\/(?:paddleReceipt-|worker-entry-|paddleRuntime\.worker-|ort\.bundle\.min-|ort-wasm-)/.test(url.pathname)),
           handler: 'CacheFirst',
           options: { cacheName: 'paddle-ocr-v6-small-0.4.2', cacheableResponse: { statuses: [200] } },
         }],
