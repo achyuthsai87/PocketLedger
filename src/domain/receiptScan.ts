@@ -6,6 +6,26 @@ function lines(text: string) {
   return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
 }
 
+// Allow a single substituted letter in a long product word. Quantities,
+// prices, punctuation and every other character must still agree.
+function similarItem(a: string, b: string) {
+  if (a.length !== b.length || !/\d[.,]\d{2}$/.test(a)) return false;
+  const words = a.split(' ');
+  const other = b.split(' ');
+  if (words.length !== other.length) return false;
+  let changes = 0;
+  return words.every((word, i) => {
+    const next = other[i]!;
+    if (word === next) return true;
+    if (word.length < 5 || word.length !== next.length ||
+        !/^[a-z]+$/.test(word) || !/^[a-z]+$/.test(next)) return false;
+    for (let j = 0; j < word.length; j++) {
+      if (word[j] !== next[j] && ++changes > 1) return false;
+    }
+    return true;
+  });
+}
+
 // Compare adjacent boundaries only. A single line or repeated identical rows
 // cannot distinguish overlap from another purchase of the same product.
 export function joinReceipt(parts: string[]) {
@@ -18,6 +38,26 @@ export function joinReceipt(parts: string[]) {
     let overlap = Math.min(previous.length, keys.length);
     for (; overlap >= 2; overlap--) {
       const start = previous.length - overlap;
+      if (overlap >= 3) {
+        let mismatch = false;
+        const anchors = new Set<string>();
+        let valid = true;
+        for (let j = 0; j < overlap; j++) {
+          const key = keys[j]!;
+          if (key === previous[start + j]) {
+            if (/\d[.,]\d{2}$/.test(key) && /\p{L}/u.test(key)) anchors.add(key);
+          } else if (!mismatch && similarItem(previous[start + j]!, key)) {
+            mismatch = true;
+          } else {
+            valid = false;
+            break;
+          }
+        }
+        if (valid && mismatch && anchors.size >= 2) {
+          warnings.push('Check photos ' + index + ' and ' + (index + 1) + '. One overlapping item differed in spelling. Kept the first spelling.');
+          break;
+        }
+      }
       if (previous[start] !== keys[0]) continue;
       const prefix = keys.slice(0, overlap);
       if (prefix.every((key, i) => previous[start + i] === key)
