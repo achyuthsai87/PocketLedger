@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { getDb } from '@/data/db';
 import { downloadReceipt, ReceiptPasswordRequired } from '@/data/receiptDrive';
 
-export function DriveReceipt({ reference }: { reference: string }) {
+export function DriveReceipt({ reference, allowExport }: { reference: string; allowExport?: boolean }) {
   const pending = useLiveQuery(() => getDb().meta.get('receipt:' + reference).then(Boolean), [reference]);
   const [pages, setPages] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,7 @@ export function DriveReceipt({ reference }: { reference: string }) {
   }
   return <section className="card mb-3 space-y-2 p-4">
     {pending && <p>Drive upload pending. These compressed photos are stored on this device.</p>}
-    {pending && pages.length > 0 && <ReceiptExport pages={pages} />}
+    {(pending || allowExport) && pages.length > 0 && <ReceiptExport pages={pages} />}
     {needsPassword && <input type="password" aria-label="Original backup password" className="input"
       autoComplete="off" value={password} disabled={busy} onChange={e => setPassword(e.target.value)} />}
     {pages.length ? <button className="btn" type="button" onClick={() => setPages([])}>Close receipt</button>

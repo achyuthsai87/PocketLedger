@@ -616,6 +616,20 @@ function doPost(e) {
       case "changes": return changes_(ss, p);
       case "verify": return verifySheet_(ss);
       case "rotate": return rotate_(p, b.nonce);
+      case "receiptInventory": {
+        needDrive_();
+        if (p.sheetId !== sheetId_() || !p.dataset || p.dataset !== props_().getProperty("datasetId")) {
+          return out_({ok:false, error:"other_dataset"});
+        }
+        const folder = props_().getProperty("receiptFolder");
+        const hashes = [];
+        if (folder) files_(folder).forEach(function(file) {
+          const match = /^receipt-([a-f0-9]{64})\.enc\.json$/.exec(file.name);
+          if (match && file.appProperties && file.appProperties.receipt === "1" &&
+              (!file.sha256Checksum || match[1] === file.sha256Checksum)) hashes.push(match[1]);
+        });
+        return out_({ok:true, hashes:hashes});
+      }
       case "saveReceipt": return saveReceipt_(p);
       case "fetchReceipt": return fetchReceipt_(p);
       case "backup": return backup_(p);
@@ -626,6 +640,7 @@ function doPost(e) {
     }
   } catch (err) {
     const msg = String(err && err.message || "");
+    if (/storageQuotaExceeded|storage quota|drive storage is full/i.test(msg)) return out_({ok:false,error:"Drive storage is full. Free space in Google Drive and retry."});
     if (msg === "drive_missing") return out_({ ok: false, error: "drive_missing" });
     if (msg === "verify_failed") return out_({ ok: false, error: "Google Drive didn’t store the backup correctly. Nothing was replaced; try again." });
     return out_({ ok: false, error: "Server error" });   // no internal details or data in replies or logs

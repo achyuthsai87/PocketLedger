@@ -78,20 +78,67 @@ export async function queueReceipt(db: PocketLedgerDB, item: PendingReceipt) {
   await db.meta.put({ key: queuePrefix + item.sha256, value: item });
 }
 
-export async function flushReceipts(db: PocketLedgerDB, send = fetch) {
+export async function saveWithReceipt<T>(db: PocketLedgerDB, item: PendingReceipt | undefined, write: () => Promise<T>) {
+  if (!item) return write();
+  return db.transaction('rw', [db.meta, db.accounts, db.entries, db.postings, db.categories, db.statements], async () => {
+    await queueReceipt(db, item);
+    return await write();
+  });
+}
+
+const active = new WeakMap<PocketLedgerDB, Promise<void>>();
+
+export function flushReceipts(db: PocketLedgerDB, send = fetch) {
+  const current = active.get(db);
+  if (current) return current;
+  const task = drain(db, send).finally(() => active.delete(db));
+  active.set(db, task);
+  return task;
+}
+
+async function drain(db: PocketLedgerDB, send: typeof fetch) {
   const keys = await db.meta.where('key').startsWith(queuePrefix).primaryKeys();
   if (!keys.length) return;
-  // Saving a queued receipt commits the upload independently of later edits.
   const sheet = (await getSyncState(db)).sheetId;
   const dataset = await getDatasetId(db);
+  const linked = new Set((await db.entries.toArray()).map(e => e.receiptRef));
+  let failure: unknown;
   for (const key of keys) {
-    const row = await db.meta.get(key);
-    if (!row) continue;
-    const item = row.value as PendingReceipt;
-    if (item.sheetId !== sheet || item.dataset !== dataset) continue;
-    await uploadReceipt(db, item, send);
-    await db.meta.delete(key);
+    const item = (await db.meta.get(key))?.value as PendingReceipt | undefined;
+    if (!item || item.sheetId !== sheet || item.dataset !== dataset || !linked.has('drive1:' + item.sha256)) continue;
+    try {
+      if (key !== queuePrefix + item.sha256 || await sha256Hex(item.content) !== item.sha256) {
+        throw new Error('A queued receipt failed its integrity check.');
+      }
+      await tryUpload(db, item, send);
+      await db.meta.delete(key);
+    } catch (error) {
+      failure ??= error;
+      if (error instanceof Error && /Drive storage is full|offline/i.test(error.message)) break;
+    }
   }
+  if (failure) throw failure;
+}
+
+export async function auditReceipts(db: PocketLedgerDB, send = fetch) {
+  const conn = await getConnection(db);
+  const { sheetId } = await getSyncState(db);
+  if (!conn?.key || !sheetId) throw new Error('Connect the original Sheet first.');
+  const { hashes } = await scriptCall<{ hashes: string[] }>(conn, {
+    action: 'receiptInventory', sheetId, dataset: await getDatasetId(db),
+  }, send);
+  if (!Array.isArray(hashes) || hashes.some(h => typeof h !== 'string' || !isReceiptRef('drive1:' + h))) {
+    throw new Error('Invalid receipt inventory.');
+  }
+  const remote = new Set(hashes.map(h => 'drive1:' + h));
+  const linked = new Set((await db.entries.toArray()).map(e => e.receiptRef).filter(isReceiptRef));
+  const queued = (await db.meta.where('key').startsWith(queuePrefix).primaryKeys()).map(k => k.slice('receipt:'.length));
+  return {
+    duplicates: hashes.length - remote.size,
+    unlinked: [...remote].filter(ref => !linked.has(ref)),
+    localOnly: queued.filter(ref => !linked.has(ref)),
+    missing: [...linked].filter(ref => !remote.has(ref) && !queued.includes(ref)),
+  };
 }
 
 export async function downloadReceipt(db: PocketLedgerDB, ref: string, password?: string, send = fetch) {

@@ -1,6 +1,6 @@
 import { useSyncIfAvailable } from '@/app/sync';
 import { ReceiptExport } from './ReceiptExport';
-import { prepareUpload, tryUpload, queueReceipt, type PendingReceipt } from '@/data/receiptDrive';
+import { prepareUpload, saveWithReceipt, type PendingReceipt } from '@/data/receiptDrive';
 import {convertMinor} from '@/app/rates';
 import { useTools } from '@/app/deviceTools';
 import { TagPicker } from './TagPicker';
@@ -83,10 +83,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const canUpload = !!(sync?.hasBackupKey && sync.drive?.enabled && sync.connection?.key && sync.sync?.sheetId);
   const [destination, setDestination] = useState<string>();
   const storage = destination ?? (canUpload ? 'drive' : 'none');
-  const [failedUpload, setFailedUpload] = useState<{ files: typeof photos; pages: string[]; item: PendingReceipt }>();
-  const failed = failedUpload?.files === photos ? failedUpload : undefined;
+  const [exportPages, setExportPages] = useState<string[]>([]);
   const [unlink, setUnlink] = useState(false);
-  const uploaded = useRef<{ files: typeof photos; ref: string; connection: string } | null>(null);
   const [scanning, setScanning] = useState(false);
   const tags = parseTags(f.tags);
   const suggestions = useMemo(() => tagUsage(state.entries).filter(t=>t.count).map(t=>t.name), [state.entries]);
@@ -239,46 +237,24 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     setBusy(true);
     setErrors({});
     let queued: PendingReceipt | undefined;
+    const pages: string[] = [];
     const errs: Record<string, string> = {};
     const db = getDb();
     try {
-      const withReceipt = async <T,>(write: () => Promise<T>) => {
-        const item = queued;
-        if (!item) return write();
-        return db.transaction('rw', [db.meta, db.accounts, db.entries, db.postings, db.categories, db.statements], async () => {
-          await queueReceipt(db, item);
-          return await write();
-        });
-      };
+      const withReceipt = <T,>(write: () => Promise<T>) => saveWithReceipt(db, queued, write);
       const prepareReceipt = async () => {
         const original = photos[0];
         if (typeof original === 'string') return { receipt: original };
         if (!original || storage === 'none') return { receiptRef: unlink ? undefined : edited?.receiptRef };
-        if (storage === 'local') return { receipt: await compressReceipt(original) };
-        if (storage === 'queue' && failed) {
-          queued = failed.item;
-          return { receiptRef: 'drive1:' + failed.item.sha256 };
+        if (storage === 'local') {
+          pages.push(await compressReceipt(original));
+          return { receipt: pages[0] };
         }
-        if (!canUpload || !sync?.connection) throw new Error('Reconnect Drive or choose another storage option.');
-        const connection = sync.connection.url;
-        if (uploaded.current?.files === photos && uploaded.current.connection === connection) {
-          return { receiptRef: uploaded.current.ref };
-        }
+        if (!canUpload) throw new Error('Reconnect Drive or choose another storage option.');
         if (photos.length > 100) throw new Error('Drive receipts support up to 100 photos.');
-        const pages: string[] = failed?.pages ?? [];
-        if (!failed) for (const file of photos) pages.push(typeof file === 'string' ? file : await compressReceipt(file));
-        const item = failed?.item ?? await prepareUpload(db, pages);
-        try {
-          await tryUpload(db, item);
-        } catch (error) {
-          setFailedUpload({ files: photos, pages, item });
-          setDestination('queue');
-          throw new Error('Drive upload failed. Save again to keep compressed photos here for retry. ' +
-            (error instanceof Error ? error.message : ''), { cause: error });
-        }
-        const ref = 'drive1:' + item.sha256;
-        uploaded.current = { files: photos, ref, connection };
-        return { receiptRef: ref };
+        for (const file of photos) pages.push(typeof file === 'string' ? file : await compressReceipt(file));
+        queued = await prepareUpload(db, pages);
+        return { receiptRef: 'drive1:' + queued.sha256 };
       };
       // The ledger clock may still be between ticks just after local midnight.
       const date = entryDate(f, todayIn(settings.timeZone), editing || dateTouched);
@@ -363,12 +339,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         }
         rememberLastUsed(f.mode, { accountId: f.accountId, categoryId: f.categoryId || undefined });
       }
-      if (queued) toast('Compressed receipt saved on this device. Drive upload pending.');
-      if (uploaded.current?.files === photos && storage === 'drive' && sync) {
-        void sync.syncNow().then(result => {
-          if (result.held || result.paused || result.conflicts) toast('Receipt uploaded. Check Backup & sync for pending changes.');
-        }).catch(() => toast('Receipt uploaded. Transaction saved here, sync pending. Keep this device’s data.'));
-      }
+      if (queued) toast('Encrypted receipt saved here. Upload pending. Open the transaction to export compressed photos.');
       if (repeat && !editing && !another && !f.splitOn && !f.pending && (f.mode==='expense'||f.mode==='income')) {
         recovery.clear();
         openSheet({kind:'rule',subscription:repeat==='subscription',seed:{mode:f.mode,amount:f.amount,accountId:f.accountId,merchant:f.merchant||undefined,payer:f.payer,categoryId:f.categoryId,date}});
@@ -378,7 +349,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       } else close();
     } catch (e) {
       recovery.failed();
-      if (e instanceof ValidationError) {
+      if (e instanceof Error && (e.name === 'QuotaExceededError' || /quota exceeded/i.test(e.message))) {
+        setExportPages(pages);
+        setErrors({ form: 'Device storage is full. Nothing was saved. Free space and retry without clearing PocketLedger data.' });
+      } else if (e instanceof ValidationError) {
         for (const [k, v] of Object.entries(e.fields)) {
           const target = FIELD_MAP[k] ?? 'form';
           errs[target] = errs[target] ?? v;
@@ -734,23 +708,20 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           </label>}
           <Receipt focusScanner={!!init?.showReceipt && !photos.length} suggest={editing ? undefined : applyReceipt} photos={photos} saving={busy} working={setScanning} change={next => {
             setPhotos(next);
-            setFailedUpload(undefined);
-            setDestination(next.length ? (storage === 'queue' ? 'drive' : storage) : undefined);
+            setExportPages([]);
+            setDestination(next.length ? storage : undefined);
           }} />
           {photos[0] && typeof photos[0] !== 'string' && <div className="space-y-2 p-3 text-sm">
             <label>Receipt photos
               <select className="input" value={storage} disabled={busy || scanning} onChange={e => setDestination(e.target.value)}>
                 <option value="none">Scan only · discard photos</option>
                 <option value="drive" disabled={!canUpload}>Encrypted Drive · all photos</option>
-                {failed && <option value="queue">Keep compressed photos here until uploaded</option>}
                 <option value="local">Attach first photo to ledger</option>
               </select>
             </label>
-            {failed && <ReceiptExport pages={failed.pages} />}
-            <p className="muted">{storage === 'queue'
-              ? 'Save to keep all compressed pages encrypted in this app. Keep app data until Drive upload finishes.'
-              : storage === 'drive'
-              ? 'Save uploads compressed photos to your connected Google Drive. Only the link goes into the ledger. Keep the backup password.'
+            {exportPages.length > 0 && <ReceiptExport pages={exportPages} />}
+            <p className="muted">{storage === 'drive'
+              ? 'Save keeps compressed pages encrypted here until Drive verifies the upload. Only the link goes into the ledger. Keep the backup password.'
               : storage === 'local' ? 'One compressed image stays on this device and is included in ledger backups and sync.'
               : 'No new photos will be saved. Only the transaction details you confirm are kept.'}</p>
             {!canUpload && <p>For cloud photos, connect Sheets and enable encrypted Drive backups in Backup &amp; sync.</p>}

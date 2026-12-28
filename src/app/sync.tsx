@@ -21,6 +21,7 @@ export type SyncStatus = 'off' | 'setup' | 'secret' | 'paused' | 'synced' | 'pen
 export type BackupStatus = 'off' | 'completed' | 'due' | 'running' | 'waiting' | 'failed';
 
 export interface SyncCtx {
+  receiptError?: string;
   ready: boolean;
   connection: Connection | null;
   sync: SyncState | null;
@@ -175,6 +176,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const autoOn = !!conn?.key && !!st?.sheetId && !st.hold && !st.paused && st.lastErrorCode !== 'unauthorized';
 
   // Keep receipt retries independent so a full Drive cannot block Sheets.
+  const [receiptError, setReceiptError] = useState('');
   const receipts = useLiveQuery(() => db.meta.where('key').startsWith(queuePrefix).count(), [db]);
   useEffect(() => {
     if (!autoOn || !online || !drive?.enabled || !receipts) return;
@@ -183,7 +185,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     let timerId: number;
     const retry = async () => {
       if (document.visibilityState === 'visible') {
-        try { await flushReceipts(db); } catch { /* Keep encrypted pages until verified. */ }
+        try {
+          await flushReceipts(db);
+          if (!stopped) setReceiptError('');
+        } catch (error) {
+          if (!stopped) setReceiptError(error instanceof Error ? error.message : 'Receipt upload failed.');
+        }
       }
       if (!stopped) timerId = window.setTimeout(retry, backoff(++attempt));
     };
@@ -296,7 +303,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     : 'completed';
 
   const value: SyncCtx = {
-    ready: !!info, connection: conn, sync: st, drive, hasBackupKey: !!info?.hasBackupKey, conflicts, pending: conn ? pending : 0, online, syncing, backingUp,
+    receiptError, ready: !!info, connection: conn, sync: st, drive, hasBackupKey: !!info?.hasBackupKey, conflicts, pending: conn ? pending : 0, online, syncing, backingUp,
     syncStatus, backupStatus, syncNow: (o) => doSync({ ...o, manual: true }, true), backupNow: doBackup,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

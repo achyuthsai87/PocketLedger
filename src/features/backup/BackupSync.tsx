@@ -1,4 +1,5 @@
-import { queuePrefix } from '@/data/receiptDrive';
+import { DriveReceipt } from '../transactions/DriveReceipt';
+import { queuePrefix, auditReceipts, flushReceipts } from '@/data/receiptDrive';
 import { ImportCard } from './ImportCard';
 import { dropboxKey } from '@/app/dropboxAuth';
 import { DropboxCard } from './DropboxCard';
@@ -55,6 +56,7 @@ function GoogleSection() {
   return (
     <>
       {s.connection && <Card title="Status"><SyncStatusPanel /></Card>}
+      {s.connection && <ReceiptAudit />}
       <SecretCard />
       <HoldCard />
       <ConflictsCard />
@@ -79,6 +81,7 @@ function BackupIndex() {
   return (
     <Page title="Backup & sync" back="/more">
       <section className="card" aria-label="Status">
+      {!!queued && s.receiptError && <p role="alert">{s.receiptError}</p>}
       {!!queued && <p role="status">Pending receipt uploads on this device – {queued}. Keep app data and open PocketLedger online with sync and Drive enabled until uploads finish.</p>}
         <div className="flex items-center gap-4">
           <span className={`grid size-14 flex-none place-items-center rounded-full ${tone === 'good' ? 'bg-good-t text-good' : tone === 'warn' ? 'bg-warn-t text-warn' : 'bg-chip text-ink2'}`}>
@@ -246,4 +249,38 @@ function HistoryCard() {
       <p className="muted mt-2 text-[13px]">The last 7 days, kept on this device only. Google Drive keeps its own backups longer: see Backups in Google Drive.</p>
     </Card>
   );
+}
+
+
+function ReceiptAudit() {
+  const [report, setReport] = useState<Awaited<ReturnType<typeof auditReceipts>>>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function check(retry: boolean) {
+    setBusy(true);
+    setReport(undefined);
+    setError('');
+    try {
+      if (retry) await flushReceipts(getDb());
+      setReport(await auditReceipts(getDb()));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Cannot check receipt storage.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Card title="Receipt storage">
+    <button type="button" className="btn" disabled={busy} onClick={() => void check(false)}>Check receipt links</button>
+    <button type="button" className="btn" disabled={busy} onClick={() => void check(true)}>Retry uploads</button>
+    {error && <p role="alert">{error}</p>}
+    {report && <>
+      <p>{report.duplicates} extra Drive copies · {report.missing.length} missing receipts · {report.unlinked.length} unlinked Drive files · {report.localOnly.length} unlinked local receipts</p>
+      <p className="muted">Compared with this device, including deleted transactions. Other devices or older backups may still need these files. Nothing is deleted.</p>
+      {report.missing.map(ref => <p key={ref}>Missing file {ref.slice(7, 19)}…</p>)}
+      {[...new Set([...report.localOnly, ...report.unlinked])].map(ref =>
+        <details key={ref}><summary>Unlinked receipt {ref.slice(7, 19)}…</summary>
+          <DriveReceipt reference={ref} allowExport />
+        </details>)}
+    </>}
+  </Card>;
 }

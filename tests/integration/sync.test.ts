@@ -1,4 +1,4 @@
-import { prepareUpload, tryUpload, queueReceipt, queuePrefix, flushReceipts, downloadReceipt, ReceiptPasswordRequired } from "@/data/receiptDrive";
+import { saveWithReceipt, auditReceipts, prepareUpload, tryUpload, queueReceipt, queuePrefix, flushReceipts, downloadReceipt, ReceiptPasswordRequired } from "@/data/receiptDrive";
 import { setBackupPassword, patchDriveState } from "@/data/driveBackup";
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PocketLedgerDB } from '@/data/db';
@@ -460,11 +460,62 @@ describe('compressed Drive receipts', () => {
     const key = queuePrefix + item.sha256;
     expect(JSON.stringify(await a.db.meta.get(key))).not.toContain('data:image');
     expect(await downloadReceipt(a.db, ref, undefined, offline)).toEqual(pages);
-    script.drive.corruptNextUpload = true;
-    await expect(flushReceipts(a.db, script.fetch)).rejects.toThrow();
+    const corrupt: typeof fetch = (...args) => {
+      script.drive.corruptNextUpload = true;
+      return script.fetch(...args);
+    };
+    await expect(flushReceipts(a.db, corrupt)).rejects.toThrow();
     expect(await a.db.meta.get(key)).toBeDefined();
     await flushReceipts(a.db, script.fetch);
     expect(await a.db.meta.get(key)).toBeUndefined();
     expect(await downloadReceipt(a.db, ref, undefined, script.fetch)).toEqual(pages);
+  });
+
+  it('rolls back a failed ledger write and resumes a committed upload after reopening', async () => {
+    const { script, a, item, save } = await setup();
+    await expect(saveWithReceipt(a.db, item, async () => {
+      await save();
+      throw new DOMException('Device full', 'QuotaExceededError');
+    })).rejects.toThrow();
+    expect(await a.db.meta.get(queuePrefix + item.sha256)).toBeUndefined();
+    expect((await a.db.entries.toArray()).some(e => e.receiptRef)).toBe(false);
+    await saveWithReceipt(a.db, item, save);
+    a.db.close();
+    await a.db.open();
+    await Promise.all([flushReceipts(a.db, script.fetch), flushReceipts(a.db, script.fetch)]);
+    expect(script.calls.filter(b => b.action === 'saveReceipt')).toHaveLength(1);
+    expect(await a.db.meta.get(queuePrefix + item.sha256)).toBeUndefined();
+  });
+
+  it('finds duplicate, missing and unlinked files without deleting them', async () => {
+    const { script, a, item, ref, save } = await setup();
+    await queueReceipt(a.db, item);
+    await flushReceipts(a.db, script.fetch);
+    expect(script.drive.live()).toHaveLength(0);
+    expect((await auditReceipts(a.db, script.fetch)).localOnly).toEqual([ref]);
+    await tryUpload(a.db, item, script.fetch);
+    const file = script.drive.live()[0]!;
+    script.drive.files.set('extra', { ...file, id: 'extra' });
+    expect(await auditReceipts(a.db, script.fetch)).toMatchObject({ duplicates: 1, unlinked: [ref] });
+    expect(script.drive.live()).toHaveLength(2);
+    await save();
+    await flushReceipts(a.db, script.fetch);
+    for (const f of script.drive.live()) f.trashed = true;
+    expect((await auditReceipts(a.db, script.fetch)).missing).toEqual([ref]);
+  });
+
+  it('keeps a recoverable copy when Drive is full and retries after space is freed', async () => {
+    const { script, a, item, ref, save } = await setup();
+    await saveWithReceipt(a.db, item, save);
+    const create = vi.spyOn(script.drive.Files, 'create').mockImplementation(() => {
+      throw new Error('storageQuotaExceeded');
+    });
+    await expect(flushReceipts(a.db, script.fetch)).rejects.toThrow('Drive storage is full');
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(await downloadReceipt(a.db, ref, undefined, script.fetch)).toEqual(pages);
+    create.mockRestore();
+    await flushReceipts(a.db, script.fetch);
+    expect(await a.db.meta.get(queuePrefix + item.sha256)).toBeUndefined();
+    expect(script.drive.live()).toHaveLength(1);
   });
 });
