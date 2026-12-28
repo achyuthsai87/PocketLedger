@@ -1,3 +1,5 @@
+import { prepareUpload, tryUpload, queueReceipt, queuePrefix, flushReceipts, downloadReceipt, ReceiptPasswordRequired } from "@/data/receiptDrive";
+import { setBackupPassword, patchDriveState } from "@/data/driveBackup";
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PocketLedgerDB } from '@/data/db';
 import * as repo from '@/data/repo';
@@ -407,5 +409,62 @@ describe('connecting: telling the likely problem apart', () => {
     await expect(startSync((await freshDb()), ok, { fetchImpl: script.fetch })).resolves.toBe('uploaded');
     const wrong = await newConnection(URL, SECRET.replace('K7Q2', 'K7Q3'), 'iPhone');
     await expect(startSync((await freshDb()), wrong, { fetchImpl: script.fetch })).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+});
+
+describe('compressed Drive receipts', () => {
+  const pages = ['data:image/jpeg;base64,/9j/AAAA', 'data:image/jpeg;base64,/9j/BBBB'];
+  const password = 'long-password';
+  async function setup() {
+    const script = loadAppsScript(SECRET);
+    const a = await device('A', script);
+    const { chk } = await withData(a.db);
+    await startSync(a.db, a.conn, a.f);
+    await setBackupPassword(a.db, password, 1000);
+    await patchDriveState(a.db, { enabled: true });
+    const item = await prepareUpload(a.db, pages);
+    const ref = 'drive1:' + item.sha256;
+    const save = () => repo.addEntry(a.db, { type: 'expense', accountId: chk, amountMinor: 500, date: '2026-12-02', categoryId: 'sys-groceries', receiptRef: ref });
+    return { script, a, item, ref, save };
+  }
+
+  it('retries the same encrypted file after a lost reply and recovers on another device', async () => {
+    const { script, a, item, ref, save } = await setup();
+    script.loseReplyWhen(b => b.action === 'saveReceipt');
+    await tryUpload(a.db, item, script.fetch);
+    expect(script.calls.filter(b => b.action === 'saveReceipt')).toHaveLength(2);
+    expect(script.drive.live()).toHaveLength(1);
+    expect(script.drive.live()[0]?.content).not.toContain('data:image');
+    const id = await save();
+    await a.sync();
+    expect(JSON.stringify(await readData(a.db))).not.toContain('data:image');
+    expect(await downloadReceipt(a.db, ref, undefined, script.fetch)).toEqual(pages);
+    const b = await device('B', script);
+    expect(await startSync(b.db, b.conn, b.f)).toBe('confirm-download');
+    await adoptSheet(b.db, b.conn, b.f);
+    expect((await b.db.entries.get(id))?.receiptRef).toBe(ref);
+    await expect(downloadReceipt(b.db, ref, undefined, script.fetch)).rejects.toThrow(ReceiptPasswordRequired);
+    await expect(downloadReceipt(b.db, ref, 'wrong', script.fetch)).rejects.toThrow(ReceiptPasswordRequired);
+    expect(await downloadReceipt(b.db, ref, password, script.fetch)).toEqual(pages);
+    script.drive.live()[0]!.content = 'modified';
+    await expect(downloadReceipt(b.db, ref, password, script.fetch)).rejects.toThrow();
+  });
+
+  it('keeps encrypted pages offline after two failures until a verified upload', async () => {
+    const { script, a, item, ref, save } = await setup();
+    const offline = vi.fn(async () => { throw new TypeError('offline'); });
+    await expect(tryUpload(a.db, item, offline)).rejects.toThrow();
+    expect(offline).toHaveBeenCalledTimes(2);
+    await queueReceipt(a.db, item);
+    await save();
+    const key = queuePrefix + item.sha256;
+    expect(JSON.stringify(await a.db.meta.get(key))).not.toContain('data:image');
+    expect(await downloadReceipt(a.db, ref, undefined, offline)).toEqual(pages);
+    script.drive.corruptNextUpload = true;
+    await expect(flushReceipts(a.db, script.fetch)).rejects.toThrow();
+    expect(await a.db.meta.get(key)).toBeDefined();
+    await flushReceipts(a.db, script.fetch);
+    expect(await a.db.meta.get(key)).toBeUndefined();
+    expect(await downloadReceipt(a.db, ref, undefined, script.fetch)).toEqual(pages);
   });
 });

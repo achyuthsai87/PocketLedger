@@ -1,3 +1,4 @@
+import { queuePrefix } from '@/data/receiptDrive';
 import { ImportCard } from './ImportCard';
 import { dropboxKey } from '@/app/dropboxAuth';
 import { DropboxCard } from './DropboxCard';
@@ -5,7 +6,7 @@ import driveConfig from '@/app/drive-config.json';
 import { DirectDriveCard } from './DirectDriveCard';
 import { SetupGuideCard } from './SetupGuide';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { AlertTriangle, BookCheck, CircleCheck, CircleHelp, CloudOff, Download, History, Lock, RotateCcw, Sheet, ShieldCheck, Upload } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -65,31 +66,33 @@ function GoogleSection() {
 }
 
 function BackupIndex() {
+  const queued = useLiveQuery(() => getDb().meta.where('key').startsWith(queuePrefix).count(), []);
   const s = useSync();
   const fmt = useFmt();
   const L = useLedger();
   const newest = useLastCopy();
   const problem = !!s.connection && ['failed', 'secret', 'setup', 'conflict', 'attention'].includes(s.syncStatus);
   const books = useMemo(() => checkBooks(L.fullState), [L.fullState]);
-  const tone = problem ? 'warn' : newest ? 'good' : 'neutral';
+  const tone = problem || queued || s.pending ? 'warn' : newest ? 'good' : 'neutral';
   const row = (id: SectionId, icon: ReactNode, sub: ReactNode) =>
     <ListLink to={`/backup?section=${id}`} icon={icon} label={SECTION_TITLE[id]} sub={sub} />;
   return (
     <Page title="Backup & sync" back="/more">
       <section className="card" aria-label="Status">
+      {!!queued && <p role="status">Pending receipt uploads on this device – {queued}. Keep app data and open PocketLedger online with sync and Drive enabled until uploads finish.</p>}
         <div className="flex items-center gap-4">
           <span className={`grid size-14 flex-none place-items-center rounded-full ${tone === 'good' ? 'bg-good-t text-good' : tone === 'warn' ? 'bg-warn-t text-warn' : 'bg-chip text-ink2'}`}>
             {tone === 'good' ? <CircleCheck className="size-7" aria-hidden /> : tone === 'warn' ? <AlertTriangle className="size-7" aria-hidden /> : <CloudOff className="size-7" aria-hidden />}
           </span>
           <div className="min-w-0">
-            <h2 className="text-[20px] font-semibold leading-tight">{problem ? 'Sync needs you' : newest ? 'Backed up' : 'Only on this device'}</h2>
+            <h2 className="text-[20px] font-semibold leading-tight">{problem ? 'Sync needs you' : queued || s.pending ? 'Changes pending' : newest ? 'Last backup recorded' : 'Only on this device'}</h2>
             <p className="muted mt-0.5 text-[15px]">{newest ? `Last copy ${fmt.time(newest.at)} · ${newest.what}` : 'No backup or sync recorded on this device yet.'}</p>
           </div>
         </div>
         {s.connection && <div className="mt-4 border-t border-line pt-3"><SyncStatusPanel /></div>}
       </section>
       {!newest && <Card>
-        <p className="mb-2 text-sm">Start with an encrypted file. It includes receipt photos. Keep the password separately.</p>
+        <p className="mb-2 text-sm">Encrypted exports include local attachments and links to Drive receipts. Keep the password separately.</p>
         <ListLink to="/backup?section=export" icon={<Download className="size-5" aria-hidden />} label="Make your first backup" sub="No cloud setup required" />
       </Card>}
       <SecretCard />
@@ -197,12 +200,25 @@ function SafetyCopyCard() {
 }
 
 function WhereCard() {
+  const [usage, setUsage] = useState('');
+  useEffect(() => {
+    let active = true;
+    if (navigator.storage?.estimate) void navigator.storage.estimate().then(({ usage, quota }) => {
+      if (!active || usage === undefined || !quota) return;
+      const mb = (n: number) => (n / 1048576).toFixed(1);
+      setUsage(mb(usage) + ' MB used of ' + mb(quota) + ' MB estimated browser quota.' +
+        (usage >= quota * 0.8 ? ' Space is running low. Verify a backup before clearing anything.' : ''));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const [persist, setPersist] = useState<string | null>(null);
   return (
     <Card title="Where your data is">
       <p className="muted text-sm">Your records live in this browser’s database on this device, and every change is saved here first, even offline. The Google Sheet (if connected) is a readable copy; Drive holds encrypted daily backups. Browsers can clear website storage, so keep at least one of these on.</p>
+      {usage && <p className="mt-2 text-sm">{usage}</p>}
+      <p className="muted mt-2 text-sm">Drive receipts are separate encrypted files. After restoring, reconnect the original Sheet and use the backup password from when each receipt was saved.</p>
       <button type="button" className="btn mt-3" onClick={async () => setPersist(await requestPersistentStorage())}>Ask the browser to keep data</button>
-      {persist && <p className="muted mt-2 text-[13px]">{persist === 'granted' ? 'The browser agreed to keep this data unless you remove it.' : persist === 'denied' ? 'The browser didn’t grant persistent storage. Keep backups on.' : 'This browser doesn’t support persistent storage requests.'}</p>}
+      {persist && <p className="muted mt-2 text-[13px]">{persist === 'granted' ? 'Persistent storage granted. Keep backups in case this device or its data is lost.' : persist === 'denied' ? 'The browser didn’t grant persistent storage. Keep backups on.' : 'This browser doesn’t support persistent storage requests.'}</p>}
     </Card>
   );
 }

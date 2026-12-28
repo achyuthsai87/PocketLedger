@@ -1,3 +1,4 @@
+import { DriveReceipt } from './DriveReceipt';
 import { TemplateButton } from '../home/Dashboard';
 import { useDeleteEntry } from './useDeleteEntry';
 import { Check, CheckCircle2, Copy, Pencil, Trash2, Undo2 } from 'lucide-react';
@@ -146,6 +147,7 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
       )}
       {quick.copy && <TemplateButton id={entry.id} />}
+      {entry.receiptRef && <DriveReceipt key={entry.receiptRef} reference={entry.receiptRef} />}
       {entry.receipt && <details className="card mb-3 p-4"><summary>View receipt</summary><img className="mt-2 w-full" src={entry.receipt} alt="Receipt" /></details>}
       {entry.excludeBudget && <p>Excluded from budgets</p>}
       <dl className="divide-y divide-line rounded-[20px] bg-card">

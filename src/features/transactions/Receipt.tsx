@@ -425,7 +425,7 @@ export function Receipt({
     {!value && !review && status && <p role="status" className="muted px-4 pb-3 text-sm">{status}</p>}
     {(value || review) && <fieldset className="space-y-2 p-3" disabled={busy}>
       <legend className="sr-only">Receipt</legend>
-      {suggest && value && <p className="muted text-sm">For angled photos, show all four corners against a dark background. Add photos from top to bottom with two or more lines in common. Only the first photo is saved. Other photos are for scanning only.</p>}
+      {suggest && value && <p className="muted text-sm">For angled photos, show all four corners against a dark background. Add photos from top to bottom with two or more lines in common.</p>}
       {photos.map((photo, i) => (
         <div key={i} className="space-y-2">
           <details>
@@ -497,7 +497,6 @@ export function Receipt({
         }}>{bill.warnings.length ? 'Use suggestions after checking' : 'Use suggestions'}</button>
       </>}
       <p role="status" className="muted text-sm">{status}</p>
-      {value && <p className="muted text-sm">When you save, the first photo is compressed to 24 KB or less for backups and Sheets sync if enabled.</p>}
     </fieldset>}
   </>;
 }

@@ -4,6 +4,7 @@ import { getDb, type SyncConflictRow } from '@/data/db';
 import { connectionIssue, getConnection, isOffline, ScriptError, type Connection } from '@/data/google';
 import { backupDue, nextBackupAt, driveBackupNow, getBackupKey, getDriveState, type DriveBackupResult, type DriveState } from '@/data/driveBackup';
 import { getSyncState, pendingCount, recordSyncFailure, syncNow as runSync, type SyncOptions, type SyncResult, type SyncState } from '@/data/sync';
+import { flushReceipts, queuePrefix } from '@/data/receiptDrive';
 import { useLedger } from './ledger';
 
 /**
@@ -172,6 +173,23 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   // Automatic sync: connected with a key, set up, not paused and not waiting for a decision.
   // (After the script refused this device's key, it waits for the secret instead of retrying.)
   const autoOn = !!conn?.key && !!st?.sheetId && !st.hold && !st.paused && st.lastErrorCode !== 'unauthorized';
+
+  // Keep receipt retries independent so a full Drive cannot block Sheets.
+  const receipts = useLiveQuery(() => db.meta.where('key').startsWith(queuePrefix).count(), [db]);
+  useEffect(() => {
+    if (!autoOn || !online || !drive?.enabled || !receipts) return;
+    let stopped = false;
+    let attempt = 0;
+    let timerId: number;
+    const retry = async () => {
+      if (document.visibilityState === 'visible') {
+        try { await flushReceipts(db); } catch { /* Keep encrypted pages until verified. */ }
+      }
+      if (!stopped) timerId = window.setTimeout(retry, backoff(++attempt));
+    };
+    timerId = window.setTimeout(retry, 2000);
+    return () => { stopped = true; window.clearTimeout(timerId); };
+  }, [db, autoOn, online, drive?.enabled, receipts]);
 
   // Count what is waiting whenever the data changes, and sync ~12 s after the last change.
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { isReceiptPage, isReceiptRef } from './receiptRef';
 import { validTags } from './tags';
 import { isClockTime, isISODate, type ISODate } from './dates';
 import { accountLine, assertBalanced, balanceProblem, categoryLines, linesByEntry, transferParts } from './journal';
@@ -186,6 +187,7 @@ export interface EntryDraft {
   description?: string | null;
   notes?: string | null;
   receipt?: string;
+  receiptRef?: string;
   excludeBudget?: boolean;
   assignedBudget?: string;
   tags?: string[];
@@ -245,7 +247,7 @@ export function validateEntry(d: EntryDraft, ctx: Ctx, opts: { editingId?: strin
   checkText(e, 'transactionTitle', d.transactionTitle, 120);
   checkText(e, 'description', d.description, 120);
   checkText(e, 'notes', d.notes, 500);
-  if (d.receipt !== undefined && !validReceipt(d.receipt)) e.form = 'Invalid receipt photo.';
+  if (!validReceipt(d.receipt, d.receiptRef)) e.form = 'Invalid receipt photo.';
   if (!validTags(d.tags)) e.tags = 'Use up to 12 tags, each at most 40 characters.';
 
   const category = d.categoryId ? ctx.categories.get(d.categoryId) : undefined;
@@ -354,6 +356,7 @@ export function buildEntry(d: EntryDraft, ctx: Ctx, meta: BuildMeta & { id?: str
     payer: d.type === 'income' ? clean(d.payer, 80) : null,
     notes: clean(d.notes, 500),
     ...(d.receipt ? { receipt: d.receipt } : {}),
+    ...(d.receiptRef ? { receiptRef: d.receiptRef } : {}),
     ...(d.excludeBudget ? { excludeBudget: true } : d.assignedBudget ? { assignedBudget: d.assignedBudget } : {}),
     ...(d.tags?.length ? { tags: d.tags } : {}),
     refundOfId: d.type === 'refund' ? d.refundOfId ?? null : null,
@@ -388,7 +391,7 @@ export function entryDraftFromEntry(entry: JournalEntry, lines: readonly Posting
     payer: entry.payer ?? null,
     description: entry.description ?? null,
     notes: entry.notes ?? null,
-    receipt: entry.receipt, excludeBudget: entry.excludeBudget, assignedBudget: entry.assignedBudget, tags: entry.tags,
+    receipt: entry.receipt, receiptRef: entry.receiptRef, excludeBudget: entry.excludeBudget, assignedBudget: entry.assignedBudget, tags: entry.tags,
     refundOfId: entry.refundOfId ?? null,
     direction: entry.kind === 'adjustment' ? (acct.amountMinor > 0 ? 'in' : 'out') : null,
     statementId: entry.statementId ?? null,
@@ -418,6 +421,7 @@ export interface TransferDraft {
   description?: string | null;
   notes?: string | null;
   receipt?: string;
+  receiptRef?: string;
   excludeBudget?: boolean;
   assignedBudget?: string;
   tags?: string[];
@@ -466,7 +470,7 @@ export function validateTransfer(d: TransferDraft, ctx: Ctx, opts: { editingId?:
   checkText(e, 'transactionTitle', d.transactionTitle, 120);
   checkText(e, 'description', d.description, 120);
   checkText(e, 'notes', d.notes, 500);
-  if (d.receipt !== undefined && !validReceipt(d.receipt)) e.form = 'Invalid receipt photo.';
+  if (!validReceipt(d.receipt, d.receiptRef)) e.form = 'Invalid receipt photo.';
   if (!validTags(d.tags)) e.tags = 'Use up to 12 tags, each at most 40 characters.';
   return e;
 }
@@ -527,6 +531,7 @@ export function buildTransfer(d: TransferDraft, ctx: Ctx, meta: BuildMeta & { ex
     payer: null,
     notes: clean(d.notes, 500),
     ...(d.receipt ? { receipt: d.receipt } : {}),
+    ...(d.receiptRef ? { receiptRef: d.receiptRef } : {}),
     ...(d.excludeBudget ? { excludeBudget: true } : d.assignedBudget ? { assignedBudget: d.assignedBudget } : {}),
     ...(d.tags?.length ? { tags: d.tags } : {}),
     refundOfId: null,
@@ -561,7 +566,7 @@ export function transferDraftFromEntry(entry: JournalEntry, lines: readonly Post
     status: entry.status === 'pending' ? 'pending' : 'posted',
     description: entry.description ?? null,
     notes: entry.notes ?? null,
-    receipt: entry.receipt, excludeBudget: entry.excludeBudget, assignedBudget: entry.assignedBudget, tags: entry.tags,
+    receipt: entry.receipt, receiptRef: entry.receiptRef, excludeBudget: entry.excludeBudget, assignedBudget: entry.assignedBudget, tags: entry.tags,
     statementId: entry.statementId ?? null,
   };
 }
@@ -685,7 +690,7 @@ export function checkLedgerIntegrity(state: LedgerState): string[] {
 
   const openings = new Map<string, number>();
   for (const e of state.entries) {
-    if (e.receipt !== undefined && !validReceipt(e.receipt)) say(`entry ${e.id}: invalid receipt`);
+    if (!validReceipt(e.receipt, e.receiptRef)) say(`entry ${e.id}: invalid receipt`);
     if (!validTags(e.tags)) say(`entry ${e.id}: invalid tags`);
     if (!KINDS.includes(e.kind)) { say(`entry ${e.id}: unknown kind`); continue; }
     if (!STATUSES.includes(e.status)) say(`entry ${e.id}: unknown status`);
@@ -767,6 +772,7 @@ export function validateRestore(ids: readonly string[], state: LedgerState): str
   return mine[0] ?? null;
 }
 
-function validReceipt(value: unknown) {
-  return typeof value === 'string' && value.length <= 32023 && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value);
+function validReceipt(photo: unknown, ref: unknown) {
+  if (ref !== undefined) return photo === undefined && isReceiptRef(ref);
+  return photo === undefined || isReceiptPage(photo);
 }

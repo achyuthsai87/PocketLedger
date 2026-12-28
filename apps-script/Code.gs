@@ -478,6 +478,58 @@ function createVerified_(folder, name, content, sha, appProperties) {
 
 function trash_(id) { Drive.Files.update({ trashed: true }, id, null, { fields: "id" }); }
 
+/* Receipt files are independent of daily backup retention. No delete action. */
+function findReceipt_(folder, sha) {
+  const name = "receipt-" + sha + ".enc.json";
+  const files = Drive.Files.list({q:"'" + folder + "' in parents and trashed = false and name = '" + name + "'",
+    fields:"files(id,name,size,sha256Checksum,appProperties)"}).files || [];
+  return files.find(function(f) { return f.name === name && f.appProperties && f.appProperties.receipt === "1" &&
+    (!f.sha256Checksum || f.sha256Checksum === sha); });
+}
+
+function saveReceipt_(b) {
+  needDrive_();
+  if (b.sheetId !== sheetId_() || !b.dataset || b.dataset !== props_().getProperty("datasetId")) {
+    return out_({ok:false, error:"other_dataset"});
+  }
+  const content = b.content;
+  if (typeof content !== "string" || content.length > 5000000 || sha256Hex_(content) !== b.sha256) return bad_();
+  const envelope = JSON.parse(content);
+  if (envelope.version !== 1 || !envelope.iv || !envelope.salt || !envelope.data) return bad_();
+  let folder = props_().getProperty("receiptFolder");
+  if (!folder) {
+    const created = Drive.Files.create({name:"PocketLedger receipts", mimeType:"application/vnd.google-apps.folder"}, null, {fields:"id"});
+    folder = created.id;
+    props_().setProperty("receiptFolder", folder);
+  }
+  const file = findReceipt_(folder, b.sha256) || createVerified_(folder, "receipt-" + b.sha256 + ".enc.json", content, b.sha256, {receipt:"1"});
+  if (file.sha256Checksum !== b.sha256) {
+    const copy = receiptContent_(file.id);
+    if (sha256Hex_(copy) !== b.sha256) throw new Error("verify_failed");
+  }
+  return out_({ok:true, id:file.id, sha256:b.sha256});
+}
+
+function receiptContent_(id) {
+  const res = UrlFetchApp.fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?alt=media",
+    {headers:{Authorization:"Bearer " + ScriptApp.getOAuthToken()}, muteHttpExceptions:true});
+  if (res.getResponseCode() !== 200) throw new Error("receipt_unavailable");
+  return res.getContentText("UTF-8");
+}
+
+function fetchReceipt_(b) {
+  needDrive_();
+  const folder = props_().getProperty("receiptFolder");
+  if (!folder || !/^[a-f0-9]{64}$/.test(b.sha256)) return bad_();
+  const file = findReceipt_(folder, b.sha256);
+  if (!file || Number(file.size) > 5000000) {
+    return out_({ok:false, error:"Receipt unavailable in this Drive folder."});
+  }
+  const content = receiptContent_(file.id);
+  if (sha256Hex_(content) !== b.sha256) return out_({ok:false,error:"The stored receipt failed verification."});
+  return out_({ok:true, content:content});
+}
+
 function backup_(b) {
   needDrive_();
   const date = String(b.date), content = b.content, sha = String(b.sha256 || "").toLowerCase(), m = b.meta || {};
@@ -564,6 +616,8 @@ function doPost(e) {
       case "changes": return changes_(ss, p);
       case "verify": return verifySheet_(ss);
       case "rotate": return rotate_(p, b.nonce);
+      case "saveReceipt": return saveReceipt_(p);
+      case "fetchReceipt": return fetchReceipt_(p);
       case "backup": return backup_(p);
       case "backups": return backups_();
       case "fetchBackup": return fetchBackup_(p);

@@ -282,3 +282,15 @@ The old secret stops working as soon as the new version is deployed, because the
 - **Your device's clock must be right** (within 5 minutes). On iPhone, keep **Settings › General › Date & Time › Set Automatically** on.
 - **Google Apps Script has daily quotas.** Personal use is far below them.
 - **Renaming an account or category resends the rows that show its name.** For a heavily used account that can be hundreds of rows. They go in batches.
+
+## Receipt photos and recovery
+
+Replace Code.gs with this version and update the existing web app deployment to a new version. Keep the same URL, Script Properties and connected Sheet. Enable the Drive service and encrypted Drive backups. Keep your password somewhere safe. Changing it does not re-encrypt older files.
+
+With Sheets and encrypted Drive backups configured, Save compresses the reviewed photos to JPEG (up to 24 KB per page), encrypts them together and verifies the upload. The separate **PocketLedger receipts** folder is outside daily backup rotation. The ledger, Sheet and backups store a reference. Keep that folder and the original script. Unlinking, replacing or deleting a transaction does not remove remote files. An interrupted save can also leave a file in Drive.
+
+If the upload and one retry fail, tap Save again to keep the compressed pages encrypted in the app. It retries while open and online with sync and Drive enabled. Check **Backup & sync** before clearing browser data. Other devices can receive a link before the photos arrive. Pending photos are only on the original device and can be lost if its browser storage is cleared. Use the share button and choose Save Images where available, or download the compressed JPEGs separately. These personal copies are outside the app and remain after sync.
+
+Without cloud setup the default is scan only. Attaching the first photo to the ledger is optional and includes that JPEG in local data, sync and backups. Existing attachments stay as they are.
+
+After device loss, reconnect to the same Sheet and download the ledger or restore a backup. Open a transaction and use the original backup password to unlock its Drive receipt.

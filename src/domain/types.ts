@@ -131,6 +131,7 @@ type EntryStatus = 'posted' | 'pending' | 'void';
 
 export interface JournalEntry {
   receipt?: string;
+  receiptRef?: string;
   excludeBudget?: boolean;
   assignedBudget?: string;
   tags?: string[];

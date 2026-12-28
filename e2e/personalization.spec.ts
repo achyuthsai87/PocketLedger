@@ -46,6 +46,9 @@ test('Home preferences persist and receipt photos are compressed before saving',
   const buffer = Buffer.from(source,'base64');
   expect(buffer.length).toBeGreaterThan(24000);
   await attachment.setInputFiles({name:'receipt.png',mimeType:'image/png',buffer});
+  const storage = dialog.getByRole('combobox', { name: 'Receipt photos' });
+  await expect(storage).toHaveValue('none');
+  await storage.selectOption('local');
   await dialog.getByText(/Check photo/).click();
   await expect(dialog.getByAltText('Receipt preview')).toHaveAttribute('src', /^blob:/);
   await button(/^Save expense/).click();

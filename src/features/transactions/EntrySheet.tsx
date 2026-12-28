@@ -1,3 +1,6 @@
+import { useSyncIfAvailable } from '@/app/sync';
+import { ReceiptExport } from './ReceiptExport';
+import { prepareUpload, tryUpload, queueReceipt, type PendingReceipt } from '@/data/receiptDrive';
 import {convertMinor} from '@/app/rates';
 import { useTools } from '@/app/deviceTools';
 import { TagPicker } from './TagPicker';
@@ -76,6 +79,14 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   });
   // Keep originals in this sheet only, outside the persisted draft.
   const [photos, setPhotos] = useState<(File | string)[]>(() => init?.sharedPhoto ? [init.sharedPhoto] : f.receipt ? [f.receipt] : []);
+  const sync = useSyncIfAvailable();
+  const canUpload = !!(sync?.hasBackupKey && sync.drive?.enabled && sync.connection?.key && sync.sync?.sheetId);
+  const [destination, setDestination] = useState<string>();
+  const storage = destination ?? (canUpload ? 'drive' : 'none');
+  const [failedUpload, setFailedUpload] = useState<{ files: typeof photos; pages: string[]; item: PendingReceipt }>();
+  const failed = failedUpload?.files === photos ? failedUpload : undefined;
+  const [unlink, setUnlink] = useState(false);
+  const uploaded = useRef<{ files: typeof photos; ref: string; connection: string } | null>(null);
   const [scanning, setScanning] = useState(false);
   const tags = parseTags(f.tags);
   const suggestions = useMemo(() => tagUsage(state.entries).filter(t=>t.count).map(t=>t.name), [state.entries]);
@@ -155,7 +166,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     }
   }, [picker, trigger]);
   const changed = useDirty(f);
-  const dirty = !!restored || changed || photos[0] !== f.receipt || photos.length > 1;
+  const dirty = unlink || !!restored || changed || photos[0] !== f.receipt || photos.length > 1;
   const recovery = useEntryDraft(f, dirty, dateTouched, editId, baseUpdatedAt, restored);
   const close = () => { recovery.clear(); onClose(); };
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -227,13 +238,48 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     recovery.submitting();
     setBusy(true);
     setErrors({});
+    let queued: PendingReceipt | undefined;
     const errs: Record<string, string> = {};
     const db = getDb();
     try {
-      const attachment = photos[0];
-      const receipt = typeof attachment === 'string' || !attachment
-        ? attachment
-        : await compressReceipt(attachment);
+      const withReceipt = async <T,>(write: () => Promise<T>) => {
+        const item = queued;
+        if (!item) return write();
+        return db.transaction('rw', [db.meta, db.accounts, db.entries, db.postings, db.categories, db.statements], async () => {
+          await queueReceipt(db, item);
+          return await write();
+        });
+      };
+      const prepareReceipt = async () => {
+        const original = photos[0];
+        if (typeof original === 'string') return { receipt: original };
+        if (!original || storage === 'none') return { receiptRef: unlink ? undefined : edited?.receiptRef };
+        if (storage === 'local') return { receipt: await compressReceipt(original) };
+        if (storage === 'queue' && failed) {
+          queued = failed.item;
+          return { receiptRef: 'drive1:' + failed.item.sha256 };
+        }
+        if (!canUpload || !sync?.connection) throw new Error('Reconnect Drive or choose another storage option.');
+        const connection = sync.connection.url;
+        if (uploaded.current?.files === photos && uploaded.current.connection === connection) {
+          return { receiptRef: uploaded.current.ref };
+        }
+        if (photos.length > 100) throw new Error('Drive receipts support up to 100 photos.');
+        const pages: string[] = failed?.pages ?? [];
+        if (!failed) for (const file of photos) pages.push(typeof file === 'string' ? file : await compressReceipt(file));
+        const item = failed?.item ?? await prepareUpload(db, pages);
+        try {
+          await tryUpload(db, item);
+        } catch (error) {
+          setFailedUpload({ files: photos, pages, item });
+          setDestination('queue');
+          throw new Error('Drive upload failed. Save again to keep compressed photos here for retry. ' +
+            (error instanceof Error ? error.message : ''), { cause: error });
+        }
+        const ref = 'drive1:' + item.sha256;
+        uploaded.current = { files: photos, ref, connection };
+        return { receiptRef: ref };
+      };
       // The ledger clock may still be between ticks just after local midnight.
       const date = entryDate(f, todayIn(settings.timeZone), editing || dateTouched);
       if (iou) {
@@ -243,9 +289,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         if (f.due && f.due < date) throw Error('The due date must be on or after the loan date.');
         const amount = amountOf(f.amount, cur, settings.locale);
         if (amount.error || !amount.minor) throw Error(amount.error || 'Enter a positive amount.');
+        const attachment = await prepareReceipt();
         const lent = iou === 'lent';
         // Create the IOU and its first posting together so a failed transfer leaves no account behind.
-        await db.transaction('rw', [db.accounts, db.entries, db.postings, db.categories, db.statements], async () => {
+        await withReceipt(() => db.transaction('rw', [db.accounts, db.entries, db.postings, db.categories, db.statements], async () => {
           const id = await repo.createAccount(db, {
             name: person, accountType: lent ? 'other_asset' : 'other_debt',
             currencyCode: cur, openingBalanceMinor: 0, openingDate: date,
@@ -253,9 +300,9 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           await repo.addTransfer(db, {
             fromAccountId: lent ? acc.id : id, toAccountId: lent ? id : acc.id,
             amountMinor: amount.minor!, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle,
-            notes: f.notes || (lent ? 'Money lent' : 'Money borrowed'), receipt, tags,
+            notes: f.notes || (lent ? 'Money lent' : 'Money borrowed'), ...attachment, tags,
           });
-        });
+        }));
         toast('Loan recorded in People & IOUs');
       } else if (f.mode === 'transfer') {
         const from = accountsById.get(f.accountId);
@@ -279,13 +326,13 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         const draft: TransferDraft = {
           fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
           feeMinor: fee.minor, interestMinor: interest.minor, extraPrincipalMinor: extraPrincipal.minor, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle, status: f.pending ? 'pending' : 'posted',
-          description: edited?.description, receipt, excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
+          description: edited?.description, ...await prepareReceipt(), excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
         };
         if (editId) {
-          await repo.updateTransfer(db, editId, draft, baseUpdatedAt);
+          await withReceipt(() => repo.updateTransfer(db, editId, draft, baseUpdatedAt));
           toast('Changes saved');
         } else {
-          const id = await repo.addTransfer(db, draft);
+          const id = await withReceipt(() => repo.addTransfer(db, draft));
           toast(to && ACCOUNT_TYPES[to.accountType].liability ? 'Payment recorded' : 'Transfer saved', { action: { label: 'Undo', run: async () => { await repo.deleteEntry(db, id); } } });
         }
         rememberLastUsed('transfer', { accountId: f.accountId, toAccountId: f.toAccountId });
@@ -304,17 +351,23 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle,
           status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
           description: titleOf && ![f.merchant.trim(), f.payer.trim()].includes(titleOf) ? null : edited?.description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
-          merchant: f.merchant, payer: f.payer, receipt, excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
+          merchant: f.merchant, payer: f.payer, ...await prepareReceipt(), excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
           direction: f.mode === 'adjustment' ? f.direction : null,
         };
         if (editId) {
-          await repo.updateEntry(db, editId, draft, baseUpdatedAt);
+          await withReceipt(() => repo.updateEntry(db, editId, draft, baseUpdatedAt));
           toast('Changes saved');
         } else {
-          const id = await repo.addEntry(db, draft);
+          const id = await withReceipt(() => repo.addEntry(db, draft));
           toast(`${TITLES[f.mode]} saved`, { action: { label: 'Undo', run: async () => { await repo.deleteEntry(db, id); } } });
         }
         rememberLastUsed(f.mode, { accountId: f.accountId, categoryId: f.categoryId || undefined });
+      }
+      if (queued) toast('Compressed receipt saved on this device. Drive upload pending.');
+      if (uploaded.current?.files === photos && storage === 'drive' && sync) {
+        void sync.syncNow().then(result => {
+          if (result.held || result.paused || result.conflicts) toast('Receipt uploaded. Check Backup & sync for pending changes.');
+        }).catch(() => toast('Receipt uploaded. Transaction saved here, sync pending. Keep this device’s data.'));
       }
       if (repeat && !editing && !another && !f.splitOn && !f.pending && (f.mode==='expense'||f.mode==='income')) {
         recovery.clear();
@@ -676,7 +729,33 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         </div></>}
         </>}
         <div className="entry-group entry-scanner">
-          <Receipt focusScanner={!!init?.showReceipt && !photos.length} suggest={editing ? undefined : applyReceipt} photos={photos} saving={busy} working={setScanning} change={setPhotos} />
+          {edited?.receiptRef && <label className="block p-3 text-sm">
+            <input type="checkbox" checked={unlink} disabled={busy} onChange={e => setUnlink(e.target.checked)} /> Unlink existing Drive receipt on save. The encrypted file stays in Drive.
+          </label>}
+          <Receipt focusScanner={!!init?.showReceipt && !photos.length} suggest={editing ? undefined : applyReceipt} photos={photos} saving={busy} working={setScanning} change={next => {
+            setPhotos(next);
+            setFailedUpload(undefined);
+            setDestination(next.length ? (storage === 'queue' ? 'drive' : storage) : undefined);
+          }} />
+          {photos[0] && typeof photos[0] !== 'string' && <div className="space-y-2 p-3 text-sm">
+            <label>Receipt photos
+              <select className="input" value={storage} disabled={busy || scanning} onChange={e => setDestination(e.target.value)}>
+                <option value="none">Scan only · discard photos</option>
+                <option value="drive" disabled={!canUpload}>Encrypted Drive · all photos</option>
+                {failed && <option value="queue">Keep compressed photos here until uploaded</option>}
+                <option value="local">Attach first photo to ledger</option>
+              </select>
+            </label>
+            {failed && <ReceiptExport pages={failed.pages} />}
+            <p className="muted">{storage === 'queue'
+              ? 'Save to keep all compressed pages encrypted in this app. Keep app data until Drive upload finishes.'
+              : storage === 'drive'
+              ? 'Save uploads compressed photos to your connected Google Drive. Only the link goes into the ledger. Keep the backup password.'
+              : storage === 'local' ? 'One compressed image stays on this device and is included in ledger backups and sync.'
+              : 'No new photos will be saved. Only the transaction details you confirm are kept.'}</p>
+            {!canUpload && <p>For cloud photos, connect Sheets and enable encrypted Drive backups in Backup &amp; sync.</p>}
+            {edited?.receiptRef && storage !== 'none' && <p>Saving replaces the old receipt link. The previous file stays in Drive.</p>}
+          </div>}
         </div>
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
         {!editing && !repeat && details && (f.mode === 'expense' || f.mode === 'income') &&

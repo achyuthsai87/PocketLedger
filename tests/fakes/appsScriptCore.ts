@@ -106,9 +106,9 @@ export class FakeDrive {
       return { ...f };
     },
     list: (opt: { q: string }) => {
-      const m = /^'([^']+)' in parents and trashed = false$/.exec(opt.q);
+      const m = /^'([^']+)' in parents and trashed = false(?: and name = '([^']+)')?$/.exec(opt.q);
       if (!m) throw new Error('unsupported query');
-      return { files: [...this.files.values()].filter((f) => f.parents.includes(m[1] as string) && !f.trashed).map((f) => ({ ...f })) };
+      return { files: [...this.files.values()].filter((f) => f.parents.includes(m[1] as string) && !f.trashed && (!m[2] || f.name === m[2])).map((f) => ({ ...f })) };
     },
     update: (res: { trashed?: boolean }, id: string) => {
       const f = this.files.get(id);
