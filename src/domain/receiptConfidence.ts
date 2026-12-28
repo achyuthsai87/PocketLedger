@@ -1,0 +1,42 @@
+import { merchantAlternative, receiptDraft } from './receiptScan';
+
+export type LineScore = { text: string; score: number };
+export type Reading = { text: string; confidence: number; scores?: LineScore[] };
+
+// Keep only the weakest word score on each source line, not the OCR geometry.
+export function scoredReading(data: { text: string; confidence: number; tsv?: string | null }): Reading {
+  const lines = new Map<string, LineScore>();
+  for (const row of data.tsv?.split('\n') ?? []) {
+    const cells = row.split('\t');
+    if (cells[0] !== '5' || !cells[11]?.trim()) continue;
+    const score = Number(cells[10]);
+    if (!Number.isFinite(score) || score < 0 || score > 100) continue;
+    const key = cells.slice(1, 5).join(':');
+    const line = lines.get(key) ?? { text: '', score: 100 };
+    line.text = (line.text + ' ' + cells[11]).trim();
+    line.score = Math.min(line.score, score);
+    lines.set(key, line);
+  }
+  return { text: data.text.trim(), confidence: data.confidence, scores: [...lines.values()] };
+}
+
+export function fieldChecks(text: string, scores: LineScore[], mismatch: boolean) {
+  const draft = receiptDraft(text);
+  const remaining = new Set(text.split('\n').map(line => line.trim()));
+  const matches = scores.filter(line => remaining.has(line.text));
+  const merchant = matches.filter(line => line.text === draft.merchant);
+  const amounts = matches.filter(line => /total|paid|payable|due|pagar|कुल|देय/i.test(line.text) &&
+    receiptDraft(line.text).amount === draft.amount);
+  const dates = matches.filter(line => /\d{4}/.test(line.text) &&
+    receiptDraft(line.text + (/₹|\bINR\b/i.test(text) ? '\nINR' : '')).date === draft.date);
+  function label(value: string | undefined, rows: LineScore[], check = false) {
+    if (!value) return 'Missing';
+    if (check || rows.some(row => row.score < 80)) return 'Check';
+    return rows.length ? 'Clear OCR' : 'Unscored';
+  }
+  return {
+    merchant: label(draft.merchant, merchant, !!merchantAlternative(draft.merchant)),
+    date: label(draft.date, dates),
+    amount: label(draft.amount, amounts, mismatch),
+  };
+}
