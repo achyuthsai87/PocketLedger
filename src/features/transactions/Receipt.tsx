@@ -82,17 +82,31 @@ export async function compressReceipt(file: File) {
   }
 }
 
+function PhotoPreview({ photo }: { photo: File | string }) {
+  const image = useRef<HTMLImageElement>(null);
+  useLayoutEffect(() => {
+    const url = typeof photo === 'string' ? photo : URL.createObjectURL(photo);
+    if (image.current) image.current.src = url;
+    return () => {
+      if (typeof photo !== 'string') URL.revokeObjectURL(url);
+    };
+  }, [photo]);
+  return <img ref={image} loading="lazy" alt="Receipt preview" className="w-full" />;
+}
+
 export function Receipt({
   autoPick,
-  value,
+  photos,
+  saving,
   change,
   working,
   suggest,
 }: {
   autoPick: boolean;
   suggest?: (draft: ReturnType<typeof readCapture>) => void;
-  value?: string;
-  change: (value?: string) => void;
+  photos: (File | string)[];
+  saving: boolean;
+  change: (photos: (File | string)[]) => void;
   working: (busy: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -103,16 +117,14 @@ export function Receipt({
       input.current?.click();
     }
   }, []);
-  type Photo = { preview: string; file?: File };
-  const [photos, setPhotos] = useState<Photo[]>(value ? [{ preview: value }] : []);
+  const value = photos[0];
   const [review, setReview] = useState('');
   const [status, setStatus] = useState('');
   const cache = useRef(new WeakMap<File, string>());
-  function update(next: Photo[]) {
-    setPhotos(next);
+  function update(next: (File | string)[]) {
     setReview('');
     setStatus('');
-    change(next[0]?.preview);
+    change(next);
   }
   function move(index: number, offset: number) {
     const next = photos.slice();
@@ -138,10 +150,11 @@ export function Receipt({
         const parts: string[] = [];
         for (const [index, photo] of photos.entries()) {
           setStatus('Reading photo ' + (index + 1) + ' of ' + photos.length + '…');
-          let text = photo.file && cache.current.get(photo.file);
+          const file = typeof photo === 'string' ? undefined : photo;
+          let text = file && cache.current.get(file);
           if (!text) {
             try {
-              text = (await worker.recognize(photo.file ?? photo.preview)).data.text.trim();
+              text = (await worker.recognize(photo)).data.text.trim();
             } catch {
               text = '';
             }
@@ -149,7 +162,7 @@ export function Receipt({
               setStatus('Couldn’t read photo ' + (index + 1) + '. Replace it or try again.');
               return;
             }
-            if (photo.file) cache.current.set(photo.file, text);
+            if (file) cache.current.set(file, text);
           }
           parts.push(text);
         }
@@ -172,23 +185,13 @@ export function Receipt({
       setScanning(false);
     }
   }
-  async function read(files: File[], index?: number) {
-    working(true);
-    setStatus('Compressing…');
-    try {
-      const added: Photo[] = [];
-      for (const file of files) added.push({ file, preview: await compressReceipt(file) });
-      const next = photos.slice();
-      if (index === undefined) next.push(...added);
-      else next.splice(index, 1, ...added);
-      update(next);
-    } catch (error) {
-      setStatus(receiptError(error));
-    } finally {
-      working(false);
-    }
+  function read(files: File[], index?: number) {
+    const next = photos.slice();
+    if (index === undefined) next.push(...files);
+    else next.splice(index, 1, ...files);
+    update(next);
   }
-  const busy = scanning || status === 'Compressing…';
+  const busy = scanning || saving;
   return <>
     {/* One image input without capture lets iOS offer Library, Camera and Files directly. */}
     <label className="entry-attach overflow-hidden">
@@ -212,9 +215,9 @@ export function Receipt({
         <div key={i} className="space-y-2">
           <details>
             <summary>{photos.length === 1 ? 'Check photo' : 'Photo ' + (i + 1)}
-              <span className="muted text-sm"> · {Math.ceil((photo.preview.length - 23) * 0.00075)} KB</span>
+              <span className="muted text-sm"> · {typeof photo === 'string' ? 'Saved copy' : 'Original'}</span>
             </summary>
-            <img src={photo.preview} alt="Compressed receipt" className="w-full" />
+            <PhotoPreview photo={photo} />
           </details>
           <div className="flex flex-wrap gap-2">
             {i > 0 && <button type="button" className="btn" onClick={() => move(i, -1)}>Move up</button>}
@@ -243,7 +246,7 @@ export function Receipt({
         }}>Use suggestions</button>
       </>}
       <p role="status" className="muted text-sm">{status}</p>
-      <p className="muted text-sm">Up to 24 KB. Check small print before saving. Included in backups and Sheets sync if enabled.</p>
+      <p className="muted text-sm">When you save, the first photo is compressed to 24 KB or less for backups and Sheets sync if enabled.</p>
     </fieldset>}
   </>;
 }
