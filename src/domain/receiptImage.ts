@@ -1,3 +1,4 @@
+import type { Reading } from './receiptConfidence';
 // Work on a temporary RGBA canvas. Estimate paper brightness separately
 // in each tile so a shadow at one end doesn't hide ink at the other.
 export function enhanceReceipt(data: Uint8ClampedArray, width: number, height: number) {
@@ -45,7 +46,6 @@ export function enhanceReceipt(data: Uint8ClampedArray, width: number, height: n
   }
 }
 
-type Reading = { text: string; confidence: number };
 
 export async function improveReading(original: Reading, retry: () => Promise<Reading>) {
   if (original.text.trim() && original.confidence >= 80) return original;
