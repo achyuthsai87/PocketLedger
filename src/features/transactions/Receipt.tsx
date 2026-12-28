@@ -1,6 +1,5 @@
 import { enhanceReceipt, improveReading } from '@/domain/receiptImage';
-import { joinReceipt, receiptDraft } from '@/domain/receiptScan';
-import { readCapture } from '@/domain/capture';
+import { joinReceipt, merchantAlternative, receiptDraft } from '@/domain/receiptScan';
 import { Paperclip, Plus } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
@@ -127,7 +126,7 @@ export function Receipt({
   suggest,
 }: {
   autoPick: boolean;
-  suggest?: (draft: ReturnType<typeof readCapture>) => void;
+  suggest?: (draft: ReturnType<typeof receiptDraft>) => void;
   photos: (File | string)[];
   saving: boolean;
   change: (photos: (File | string)[]) => void;
@@ -197,14 +196,15 @@ export function Receipt({
           parts.push(reading.text);
         }
         const warning = uncertain.length ? 'Low confidence. Check or retake photo(s) ' + uncertain.join(', ') + '. ' : '';
-        if (parts.length === 1 && !warning) {
-          const draft = readCapture(parts[0]!);
+        const draft = receiptDraft(parts[0]!);
+        const checkName = merchantAlternative(draft.merchant);
+        if (parts.length === 1 && !warning && !checkName) {
           suggest(draft);
           setStatus(draft.amount ? 'Check the suggested fields before saving.' : 'Check the total manually.');
         } else {
           const joined = joinReceipt(parts);
           setReview(joined.text);
-          setStatus(warning + joined.warnings.join(' ') || 'Check the overlapping rows before applying.');
+          setStatus(warning + (checkName ? 'Check the merchant spelling. ' : '') + joined.warnings.join(' ') || 'Check the overlapping rows before applying.');
         }
       } finally {
         await worker.terminate();
@@ -222,6 +222,8 @@ export function Receipt({
     else next.splice(index, 1, ...files);
     update(next);
   }
+  const preview = receiptDraft(review);
+  const alternative = merchantAlternative(preview.merchant);
   const busy = scanning || saving;
   return <>
     {/* One image input without capture lets iOS offer Library, Camera and Files directly. */}
@@ -269,9 +271,12 @@ export function Receipt({
       {suggest && review && <>
         <textarea aria-label="Combined receipt text" className="w-full text-base" rows={8}
           value={review} onChange={e => setReview(e.target.value)} />
-        <p>Suggested total · {receiptDraft(review).amount || 'Enter manually'}</p>
+        {alternative && <button type="button" className="btn" onClick={() =>
+          setReview(review.replace(preview.merchant, () => alternative))}>Change {preview.merchant} to {alternative}</button>}
+        <p>Receipt date · {preview.date || 'Check manually'}</p>
+        <p>Suggested total · {preview.amount || 'Enter manually'}</p>
         <button type="button" className="btn" disabled={!review.trim()} onClick={() => {
-          suggest(receiptDraft(review));
+          suggest(preview);
           setReview('');
           setStatus('Only empty fields were filled. Check the amount, merchant and date before saving.');
         }}>Use suggestions</button>
