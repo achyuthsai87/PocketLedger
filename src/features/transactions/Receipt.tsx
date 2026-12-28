@@ -135,7 +135,7 @@ export async function compressReceipt(file: File) {
   }
 }
 
-function PhotoPreview({ photo }: { photo: File | string }) {
+export function PhotoPreview({ photo, shared }: { photo: File | string; shared?: boolean }) {
   const image = useRef<HTMLImageElement>(null);
   useLayoutEffect(() => {
     const url = typeof photo === 'string' ? photo : URL.createObjectURL(photo);
@@ -144,18 +144,18 @@ function PhotoPreview({ photo }: { photo: File | string }) {
       if (typeof photo !== 'string') URL.revokeObjectURL(url);
     };
   }, [photo]);
-  return <img ref={image} loading="lazy" alt="Receipt preview" className="w-full" />;
+  return <img ref={image} loading="lazy" alt={shared ? 'Shared receipt' : 'Receipt preview'} className={shared ? 'max-h-32' : 'w-full'} />;
 }
 
 export function Receipt({
-  autoPick,
+  focusScanner,
   photos,
   saving,
   change,
   working,
   suggest,
 }: {
-  autoPick: boolean;
+  focusScanner: boolean;
   suggest?: (draft: ReturnType<typeof receiptDraft>) => void;
   photos: (File | string)[];
   saving: boolean;
@@ -163,12 +163,11 @@ export function Receipt({
   working: (busy: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const pickOnMount = useRef(autoPick);
+  const focusOnMount = useRef(focusScanner);
   useLayoutEffect(() => {
-    if (pickOnMount.current) {
-      pickOnMount.current = false;
-      input.current?.click();
-    }
+    if (!focusOnMount.current) return;
+    const frame = requestAnimationFrame(() => input.current?.scrollIntoView({ block: 'center' }));
+    return () => cancelAnimationFrame(frame);
   }, []);
   const value = photos[0];
   const [camera, setCamera] = useState(false);
@@ -354,7 +353,22 @@ export function Receipt({
       setScanning(false);
     }
   }
-  function read(files: File[], index?: number) {
+  async function read(files: File[], index?: number) {
+    // Validate replacements before discarding a working photo or edited OCR.
+    if (index !== undefined && files[0]) {
+      working(true);
+      setScanning(true);
+      try {
+        const image = await loadPhoto(files[0]);
+        if ('close' in image) image.close();
+      } catch (error) {
+        setStatus(receiptError(error));
+        return;
+      } finally {
+        setScanning(false);
+        working(false);
+      }
+    }
     const next = photos.slice();
     if (index === undefined) next.push(...files);
     else next.splice(index, 1, ...files);
@@ -389,7 +403,7 @@ export function Receipt({
     {suggest && !review && (camera ? <ReceiptCamera finish={file => {
       setCamera(false);
       working(false);
-      if (file) read([file]);
+      if (file) void read([file]);
     }} /> : <button type="button" className="btn" disabled={busy} onClick={() => {
       working(true);
       setCamera(true);

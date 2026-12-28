@@ -1,4 +1,4 @@
-import { compressReceipt, receiptError } from '../transactions/Receipt';
+import { PhotoPreview } from '../transactions/Receipt';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useLedger } from '@/app/ledger';
@@ -38,24 +38,19 @@ export function Capture() {
   const [params] = useSearchParams();
   const { openSheet } = useUI();
   const [text, setText] = useState((params.get('text') ?? '').slice(0, 8000));
-  const [photo, setPhoto] = useState('');
+  const [photo, setPhoto] = useState<File>();
   const [status, setStatus] = useState('');
   const share = params.get('share');
   useEffect(() => {
     if (!share) return;
     const channel = new MessageChannel();
-    channel.port1.onmessage = async (e) => {
+    channel.port1.onmessage = (e) => {
       if (!e.data?.image && !e.data?.text) {
         setStatus('Share expired or too large. Choose a photo below.');
         return;
       }
       setText(e.data.text);
-      if (e.data.image)
-        try {
-          setPhoto(await compressReceipt(e.data.image));
-        } catch (error) {
-          setStatus(receiptError(error));
-        }
+      if (e.data.image instanceof File) setPhoto(e.data.image);
     };
     const timer = setTimeout(
       () => navigator.serviceWorker?.controller?.postMessage({ receiptToken: share }, [channel.port2]),
@@ -71,7 +66,7 @@ export function Capture() {
     <Page title="Quick capture" back="/tools">
       <Card title="Review a purchase">
         {status && <p role="status">{status}</p>}
-        {photo && <img className="max-h-32" alt="Shared receipt" src={photo} />}
+        {photo && <PhotoPreview photo={photo} shared />}
         <label>
           Paste receipt text or a payment notification
           <textarea className="input" maxLength={8000} value={text} onChange={(e) => setText(e.target.value)} />
@@ -86,7 +81,7 @@ export function Capture() {
               kind: 'entry',
               init: {
                 mode: 'expense',
-                receipt: photo || undefined,
+                sharedPhoto: photo,
                 showReceipt: !!photo,
                 ...suggestion,
                 merchant: (params.get('merchant') || suggestion.merchant).slice(0, 80),

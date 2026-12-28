@@ -135,11 +135,11 @@ test('File attaches a receipt image to the open transaction', async ({page}) => 
   await chooser.setFiles({
     name:'receipt.png', mimeType:'image/png', buffer:Buffer.from(png,'base64'),
   });
-  await expect(page.getByLabel('Replace attachment')).toBeVisible();
-  await expect(page.getByAltText('Compressed receipt')).toHaveAttribute('src',/^data:image\/jpeg;base64,/);
+  await expect(page.getByLabel('Add photos')).toBeVisible();
+  await expect(page.getByAltText('Receipt preview')).toHaveAttribute('src', /^blob:/);
 });
 
-test('detailed camera photos fit the receipt limit and invalid replacements keep the original', async ({page}) => {
+test('detailed camera photos stay uncompressed and invalid replacements keep the original', async ({page}) => {
   await exploreSample(page);
   await openAdd(page);
   const photo = await page.evaluate(() => {
@@ -157,11 +157,13 @@ test('detailed camera photos fit the receipt limit and invalid replacements keep
     return canvas.toDataURL('image/jpeg',0.9).split(',')[1]!;
   });
   await page.getByLabel('Add attachment').setInputFiles({name:'camera.jpg',mimeType:'image/jpeg',buffer:Buffer.from(photo,'base64')});
-  const preview = page.getByAltText('Compressed receipt');
+  const preview = page.getByAltText('Receipt preview');
   await expect(preview).toBeAttached({timeout:10000});
   const saved = (await preview.getAttribute('src'))!;
-  expect(Buffer.from(saved.split(',')[1]!,'base64').length).toBeLessThanOrEqual(24000);
-  await page.getByLabel('Replace attachment').setInputFiles({name:'bad.jpg',mimeType:'image/jpeg',buffer:Buffer.from('broken')});
+  expect(saved).toMatch(/^blob:/);
+  await page.getByText('Check photo', { exact: false }).click();
+  await expect.poll(() => preview.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(1200);
+  await page.getByLabel('Replace photo 1').setInputFiles({name:'bad.jpg',mimeType:'image/jpeg',buffer:Buffer.from('broken')});
   await expect(page.getByText(/couldn’t open this image/i)).toBeVisible();
   await expect(preview).toHaveAttribute('src',saved);
 });

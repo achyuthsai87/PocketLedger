@@ -47,9 +47,7 @@ test('Home preferences persist and receipt photos are compressed before saving',
   expect(buffer.length).toBeGreaterThan(24000);
   await attachment.setInputFiles({name:'receipt.png',mimeType:'image/png',buffer});
   await dialog.getByText(/Check photo/).click();
-  const jpeg = await dialog.getByAltText('Compressed receipt').getAttribute('src');
-  expect(jpeg).toMatch(/^data:image\/jpeg;base64,/);
-  expect(Buffer.from(jpeg!.split(',')[1]!,'base64').length).toBeLessThanOrEqual(24000);
+  await expect(dialog.getByAltText('Receipt preview')).toHaveAttribute('src', /^blob:/);
   await button(/^Save expense/).click();
   await closed(page);
   await page.reload();
@@ -60,7 +58,10 @@ test('Home preferences persist and receipt photos are compressed before saving',
   await row.click();
   await expect(dialog.getByText('Time',{exact:true})).toBeVisible();
   await dialog.getByText('View receipt').click();
-  await expect(dialog.getByAltText('Receipt',{exact:true})).toHaveAttribute('src',jpeg!);
+  const saved = dialog.getByAltText('Receipt', {exact:true});
+  await expect(saved).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  const jpeg = await saved.getAttribute('src');
+  expect(Buffer.from(jpeg!.split(',')[1]!,'base64').length).toBeLessThanOrEqual(24000);
   await button(/^Edit$/).click();
   await expect(dialog.getByLabel('Title',{exact:true})).toHaveValue('Phone case');
   await expect(dialog.getByLabel('Merchant (optional)')).toHaveValue('Receipt test');

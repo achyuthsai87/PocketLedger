@@ -75,7 +75,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     };
   });
   // Keep originals in this sheet only, outside the persisted draft.
-  const [photos, setPhotos] = useState<(File | string)[]>(() => f.receipt ? [f.receipt] : []);
+  const [photos, setPhotos] = useState<(File | string)[]>(() => init?.sharedPhoto ? [init.sharedPhoto] : f.receipt ? [f.receipt] : []);
   const [scanning, setScanning] = useState(false);
   const tags = parseTags(f.tags);
   const suggestions = useMemo(() => tagUsage(state.entries).filter(t=>t.count).map(t=>t.name), [state.entries]);
@@ -647,7 +647,6 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <div className="entry-group entry-notes">
           <div className="entry-editor min-w-0"><textarea id="notes" rows={2} className="block w-full resize-none bg-transparent px-4 py-3 text-base" aria-label="Notes (optional)" placeholder="Notes" value={f.notes} onChange={e=>set('notes',e.target.value)} maxLength={500} /></div>
           {errors.notes && <p role="alert" className="text-sm text-bad">{errors.notes}</p>}
-          <Receipt autoPick={!!init?.showReceipt && !photos.length} suggest={editing ? undefined : applyReceipt} photos={photos} saving={busy} working={setScanning} change={setPhotos} />
         </div>
         <button type="button" aria-expanded={details} className="entry-more muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={()=>setDetails(!details)}>
           <SlidersHorizontal className="size-4" aria-hidden /><span>{details ? 'Hide options' : 'More options'}{extra && ' · ' + extra}</span>
@@ -676,6 +675,9 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {!showSchedule && f.mode !== 'adjustment' && <Switch label="Pending" hint="Not yet cleared by the bank. Left out of balances and reports until posted." checked={f.pending} onChange={(v) => set('pending', v)} />}
         </div></>}
         </>}
+        <div className="entry-group entry-scanner">
+          <Receipt focusScanner={!!init?.showReceipt && !photos.length} suggest={editing ? undefined : applyReceipt} photos={photos} saving={busy} working={setScanning} change={setPhotos} />
+        </div>
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
         {!editing && !repeat && details && (f.mode === 'expense' || f.mode === 'income') &&
           <button type="button" className="btn" disabled={busy || scanning} onClick={() => void submit(true)}>Save and add another</button>}

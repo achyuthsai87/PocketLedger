@@ -8,6 +8,7 @@ export type EntryMode = 'expense' | 'income' | 'transfer' | 'refund' | 'adjustme
 
 export interface EntryFormInit {
   showReceipt?: boolean;
+  sharedPhoto?: File;
   transactionTitle?: string;
   date?: string;
   receipt?: string;

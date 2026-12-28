@@ -101,3 +101,35 @@ test('configure tabs and review a merchant suggestion', async ({ page }) => {
   await page.getByRole('button', { name: /Use Sample Savings.*Merchant rule/ }).click();
   await expect(page.getByRole('button', { name: /Paid from Sample Savings/ })).toBeVisible();
 });
+
+test('shared receipt stays full resolution through review', async ({ page }) => {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+  });
+  await page.goto('/share.js');
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2200;
+    canvas.height = 600;
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(value => resolve(value!)));
+    const files = new DataTransfer();
+    files.items.add(new File([blob], 'shared.png', { type: 'image/png' }));
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.enctype = 'multipart/form-data';
+    form.action = './share-receipt';
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.name = 'image';
+    input.files = files.files;
+    form.append(input);
+    document.body.append(form);
+    form.submit();
+  });
+  await expect(page.getByAltText('Shared receipt')).toHaveAttribute('src', /^blob:/);
+  await page.getByRole('button', { name: 'Review expense' }).click();
+  await page.getByText('Check photo', { exact: false }).click();
+  const preview = page.getByAltText('Receipt preview');
+  await expect.poll(() => preview.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(2200);
+});
