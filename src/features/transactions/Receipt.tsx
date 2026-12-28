@@ -1,3 +1,4 @@
+import { checkBill, displayAmount } from '@/domain/receiptBill';
 import { enhanceReceipt, improveReading } from '@/domain/receiptImage';
 import { joinReceipt, merchantAlternative, receiptDraft } from '@/domain/receiptScan';
 import { Paperclip, Plus } from 'lucide-react';
@@ -198,13 +199,13 @@ export function Receipt({
         const warning = uncertain.length ? 'Low confidence. Check or retake photo(s) ' + uncertain.join(', ') + '. ' : '';
         const draft = receiptDraft(parts[0]!);
         const checkName = merchantAlternative(draft.merchant);
-        if (parts.length === 1 && !warning && !checkName) {
+        if (parts.length === 1 && !warning && !checkName && !checkBill(parts[0]!, draft.amount).rows.length) {
           suggest(draft);
           setStatus(draft.amount ? 'Check the suggested fields before saving.' : 'Check the total manually.');
         } else {
           const joined = joinReceipt(parts);
           setReview(joined.text);
-          setStatus(warning + (checkName ? 'Check the merchant spelling. ' : '') + joined.warnings.join(' ') || 'Check the overlapping rows before applying.');
+          setStatus(warning + (checkName ? 'Check the merchant spelling. ' : '') + joined.warnings.join(' ') || 'Edit the receipt text to correct any rows before applying.');
         }
       } finally {
         await worker.terminate();
@@ -223,6 +224,7 @@ export function Receipt({
     update(next);
   }
   const preview = receiptDraft(review);
+  const bill = checkBill(review, preview.amount);
   const alternative = merchantAlternative(preview.merchant);
   const busy = scanning || saving;
   return <>
@@ -273,13 +275,29 @@ export function Receipt({
           value={review} onChange={e => setReview(e.target.value)} />
         {alternative && <button type="button" className="btn" onClick={() =>
           setReview(review.replace(preview.merchant, () => alternative))}>Change {preview.merchant} to {alternative}</button>}
+        {!!bill.rows.length && <details open>
+          <summary>{bill.itemCount} item lines · Review only</summary>
+          <ul className="max-h-56 overflow-auto py-2 text-sm">
+            {bill.rows.map((row, index) => <li key={index} className="flex justify-between gap-3 py-1">
+              <span className="min-w-0 break-words">{row.name}
+                {row.unit !== undefined && <> · {row.quantity} × {displayAmount(row.unit)}</>}
+              </span>
+              <span className="tnum">{displayAmount(row.amount)}</span>
+            </li>)}
+          </ul>
+          <p>Sum including adjustments · {displayAmount(bill.calculated)}</p>
+        </details>}
+        <div aria-live="polite" className="text-sm">
+          {bill.warnings.length ? bill.warnings.map((message, i) =>
+            <p key={i} className="text-bad">{message}</p>) : <p>Recognized lines add up to the printed total.</p>}
+        </div>
         <p>Receipt date · {preview.date || 'Check manually'}</p>
         <p>Suggested total · {preview.amount || 'Enter manually'}</p>
         <button type="button" className="btn" disabled={!review.trim()} onClick={() => {
           suggest(preview);
           setReview('');
           setStatus('Only empty fields were filled. Check the amount, merchant and date before saving.');
-        }}>Use suggestions</button>
+        }}>{bill.warnings.length ? 'Use suggestions after checking' : 'Use suggestions'}</button>
       </>}
       <p role="status" className="muted text-sm">{status}</p>
       <p className="muted text-sm">When you save, the first photo is compressed to 24 KB or less for backups and Sheets sync if enabled.</p>
