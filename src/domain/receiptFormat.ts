@@ -5,3 +5,14 @@ export function receiptNumbers(line: string) {
     (_, prefix: string, whole: string, fraction: string) =>
       prefix + whole.replaceAll('.', '') + '.' + fraction);
 }
+
+export function receiptLabels(text: string) {
+  return text.replace(/[०-९]/g, digit => String(digit.charCodeAt(0) - 0x966))
+    .replace(/^(?:total a pagar|importe total|कुल राशि|कुल योग|देय राशि)(?=[:\s])/gim, 'Grand Total')
+    .replace(/^कुल(?=[:\s])/gm, 'Total')
+    .replace(/^(?:उप योग|उपकुल)(?=[:\s])/gm, 'Subtotal')
+    .replace(/^(?:descuento|छूट)(?=[:\s])/gim, 'Discount')
+    .replace(/^(?:iva|impuesto|कर)(?=[:\s])/gim, 'Tax')
+    .replace(/^(?:efectivo|नकद)(?=[:\s])/gim, 'Cash')
+    .replace(/^(?:cambio|vuelto)(?=[:\s])/gim, 'Change');
+}
