@@ -19,6 +19,7 @@
     "predev": "npm run prepare:ocr"
   },
   "dependencies": {
+    "@techstark/opencv-js": "4.11.0-release.1",
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/hin": "1.0.0",
     "@tesseract.js-data/spa": "1.0.0",

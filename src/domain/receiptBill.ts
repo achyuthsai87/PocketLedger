@@ -29,6 +29,7 @@ export function checkBill(text: string, printed: string) {
   let items = 0;
   let adjustments = 0;
   let itemCount = 0;
+  let feesBeforeSubtotal = 0;
   let quantityColumns = false;
   for (const raw of text.split('\n')) {
     const line = receiptNumbers(receiptLabels(raw.trim())).replace(/(?:₹|\$|€|£|\b(?:INR|USD|EUR|GBP|Rs)\b\.?)\s*/gi, '');
@@ -54,8 +55,11 @@ export function checkBill(text: string, printed: string) {
       rows.push({ kind: 'tax', name: label, amount });
       continue;
     }
-    if (/^(?:service charge|delivery fee|packing charge|tip)\b/i.test(label) && !match[2]!.startsWith('-')) {
+    // OCR can merge the "re" in "tendered" into an "m".
+    if (/^amount\s+tende\p{L}{1,4}$/iu.test(label)) continue;
+    if (/^(?:\d+\s+)?(?:service charge|(?:[A-Z]{2} )?(?:retail )?delivery (?:fee|charge)|packing charge|tip)\b/i.test(label) && !match[2]!.startsWith('-')) {
       adjustments += amount;
+      if (subtotal === undefined) feesBeforeSubtotal += amount;
       rows.push({ kind: 'fee', name: label, amount });
       continue;
     }
@@ -104,8 +108,9 @@ export function checkBill(text: string, printed: string) {
   const calculated = items + adjustments;
   const total = cents(printed);
   if (!itemCount) warnings.push('No item prices recognized. Check the printed amount.');
-  if (subtotal !== undefined && subtotal !== items && subtotal !== items + rows.reduce(
-    (sum, row) => row.kind === 'discount' ? sum + row.amount : sum, 0)) {
+  const discounts = rows.reduce((sum, row) => row.kind === 'discount' ? sum + row.amount : sum, 0);
+  if (subtotal !== undefined && ![items, items + discounts, items + feesBeforeSubtotal,
+    items + feesBeforeSubtotal + discounts].includes(subtotal)) {
     warnings.push('The item sum differs from the subtotal.');
   }
   if (total === undefined) warnings.push('No comparable final total. Check the receipt manually.');

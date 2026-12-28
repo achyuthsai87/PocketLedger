@@ -35,3 +35,11 @@ it('does not treat a unit price as the extended amount', () => {
   expect(bill.itemCount).toBe(0);
   expect(bill.warnings.join()).toContain('missing line total');
 });
+
+it('counts delivery fees in a printed subtotal and excludes a garbled tender line', () => {
+  const text = ['Lunch 12.00', 'Drink 3.00', '1 Delivery Charge 2.00',
+    '1 CO Retail Delivery Fee 0.25', 'Sub Total 17.25', 'Tax 1 1.10',
+    'Total 18.35', 'Amount Tendemed 18.35', 'Balance Due 0.00'].join('\n');
+  expect(checkBill(text, '18.35')).toMatchObject({itemCount:2, calculated:1835, warnings:[]});
+  expect(checkBill(text.replace('Drink 3.00','Drink 4.00'), '18.35').totalMismatch).toBe(true);
+});

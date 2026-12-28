@@ -1,4 +1,4 @@
-import { merchantAlternative, receiptDraft } from './receiptScan';
+import { cleanMerchant, merchantAlternative, receiptDraft } from './receiptScan';
 
 export type LineScore = { text: string; score: number };
 export type Reading = { text: string; confidence: number; revisedTotal?: boolean; revisedPrice?: string; scores?: LineScore[] };
@@ -23,7 +23,7 @@ export function scoredReading(data: { text: string; confidence: number; tsv?: st
 export function fieldChecks(text: string, scores: LineScore[], mismatch: boolean, draft = receiptDraft(text)) {
   const remaining = new Set(text.split('\n').map(line => line.trim()));
   const matches = scores.filter(line => remaining.has(line.text));
-  const merchant = matches.filter(line => line.text === draft.merchant);
+  const merchant = matches.filter(line => cleanMerchant(line.text) === draft.merchant);
   const amounts = matches.filter(line => /total|paid|payable|due|pagar|कुल|देय/i.test(line.text) &&
     receiptDraft(line.text).amount === draft.amount);
   const region = /₹|\bINR\b/i.test(text) ? '\nINR' : '';
@@ -39,4 +39,16 @@ export function fieldChecks(text: string, scores: LineScore[], mismatch: boolean
     date: label(draft.date, dates),
     amount: label(draft.amount, amounts, mismatch),
   };
+}
+// Paddle scores apply to text regions. Select the whole source line rather
+// than attributing a weak score to a particular digit.
+export function uncertainPrices(review: string, scores: LineScore[]) {
+  const weak = new Set(scores.filter(row => row.score < 80).map(row => row.text));
+  let offset = 0;
+  return review.split('\n').flatMap((line, index) => {
+    const start = offset;
+    offset += line.length + 1;
+    if (!weak.has(line.trim()) || !/\d[.,]\d{2}\b|[₹$€£]\s*\d/.test(line)) return [];
+    return [{ line, number: index + 1, start, end: start + line.length }];
+  });
 }

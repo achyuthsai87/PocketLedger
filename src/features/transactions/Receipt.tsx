@@ -1,10 +1,10 @@
-import { scoredReading, fieldChecks, type LineScore, type Reading } from '@/domain/receiptConfidence';
+import { uncertainPrices, scoredReading, fieldChecks, type LineScore, type Reading } from '@/domain/receiptConfidence';
 import { softFocus } from '@/domain/receiptFocus';
-import { straighten } from '@/domain/receiptPerspective';
+import { enhanceCanvas } from './receiptContrast';
 import { ReceiptCamera } from './ReceiptCamera';
 import { confirmedTotalRetry, needsPriceRetry, priceCorrection } from '@/domain/receiptRetry';
 import { checkBill, displayAmount } from '@/domain/receiptBill';
-import { enhanceReceipt, improveReading } from '@/domain/receiptImage';
+import { improveReading } from '@/domain/receiptImage';
 import { joinReceipt, merchantAlternative, receiptDraft } from '@/domain/receiptScan';
 import { Paperclip, Plus } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -68,16 +68,7 @@ async function retryPhoto(file: File, recognize: (canvas: HTMLCanvasElement) => 
     ctx.fillStyle = 'white';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    let pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const flat = straighten(pixels.data, pixels.width, pixels.height);
-    if (flat) {
-      canvas.width = flat.width;
-      canvas.height = flat.height;
-      pixels = ctx.createImageData(flat.width, flat.height);
-      pixels.data.set(flat.pixels);
-    }
-    enhanceReceipt(pixels.data, canvas.width, canvas.height);
-    ctx.putImageData(pixels, 0, 0);
+    await enhanceCanvas(canvas);
     return await recognize(canvas);
   } finally {
     canvas.width = canvas.height = 0;
@@ -174,6 +165,7 @@ export function Receipt({
   const [retryText, setRetryText] = useState('');
   const [scores, setScores] = useState<LineScore[]>([]);
   const [shown, setShown] = useState(50);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [review, setReview] = useState('');
   const [status, setStatus] = useState('');
   const focus = useRef(new WeakMap<File, boolean>());
@@ -218,8 +210,20 @@ export function Receipt({
       const { readPdf } = await import('./receiptPdf');
       const result = await readPdf(file, async canvas => {
         worker ??= await startWorker();
-        const { data } = await worker.recognize(canvas, { rotateAuto: true }, { text: true, tsv: true });
-        pdfScores.push(...(scoredReading(data).scores ?? []));
+        const reader = worker;
+        const scan = async () => scoredReading((await reader.recognize(canvas,
+          { rotateAuto: true }, { text: true, tsv: true })).data);
+        const first = await scan();
+        const data = await improveReading(first, async () => {
+          await enhanceCanvas(canvas);
+          const retry = await scan();
+          const before = receiptDraft(first.text);
+          const after = receiptDraft(retry.text);
+          if ((before.amount && before.amount !== after.amount) ||
+              (before.date && before.date !== after.date)) return first;
+          return retry;
+        });
+        pdfScores.push(...(data.scores ?? []));
         return data.text;
       }, setStatus);
       setScores(pdfScores);
@@ -403,6 +407,7 @@ export function Receipt({
   }
   const preview = receiptDraft(review);
   const bill = checkBill(review, preview.amount);
+  const uncertainLines = uncertainPrices(review, scores);
   const checks = fieldChecks(review, scores, bill.warnings.length > 0, preview);
   const alternative = merchantAlternative(preview.merchant);
   const correction = retryText ? priceCorrection(review, retryText) : undefined;
@@ -479,7 +484,18 @@ export function Receipt({
       {suggest && !review && <button type="button" className="btn" onClick={scan}>Read receipt</button>}
       {suggest && review && <>
         <button type="button" className="btn" onClick={() => { setReview(''); setStatus(''); }}>Close review</button>
-        <textarea aria-label="Combined receipt text" className="w-full text-base" rows={8}
+        {!!uncertainLines.length && <details open>
+          <summary>Check prices on {uncertainLines.length} low-confidence {uncertainLines.length === 1 ? 'line' : 'lines'}</summary>
+          <div className="max-h-40 overflow-auto">
+            {uncertainLines.map(({ line, number, start, end }) =>
+              <button type="button" key={number} className="block w-full break-words py-2 text-left text-sm text-bad"
+                onClick={() => {
+                  editor.current?.focus();
+                  editor.current?.setSelectionRange(start, end);
+                }}>Edit line {number} · {line}</button>)}
+          </div>
+        </details>}
+        <textarea ref={editor} aria-label="Combined receipt text" className="w-full text-base" rows={8}
           value={review} onChange={e => setReview(e.target.value)} />
         {correction && <button type="button" className="btn" onClick={() => {
           setReview(correction.corrected);
