@@ -1,3 +1,5 @@
+import { ReceiptCamera } from './ReceiptCamera';
+import { needsPriceRetry, priceCorrection } from '@/domain/receiptRetry';
 import { checkBill, displayAmount } from '@/domain/receiptBill';
 import { enhanceReceipt, improveReading } from '@/domain/receiptImage';
 import { joinReceipt, merchantAlternative, receiptDraft } from '@/domain/receiptScan';
@@ -142,12 +144,15 @@ export function Receipt({
     }
   }, []);
   const value = photos[0];
+  const [camera, setCamera] = useState(false);
+  const [retryText, setRetryText] = useState('');
   const [review, setReview] = useState('');
   const [status, setStatus] = useState('');
   const cache = useRef(new WeakMap<File, { text: string; confidence: number }>());
   function update(next: (File | string)[]) {
     setReview('');
     setStatus('');
+    setRetryText('');
     change(next);
   }
   function move(index: number, offset: number) {
@@ -172,6 +177,7 @@ export function Receipt({
       });
       try {
         const parts: string[] = [];
+        const retries: string[] = [];
         const uncertain: number[] = [];
         for (const [index, photo] of photos.entries()) {
           setStatus('Reading photo ' + (index + 1) + ' of ' + photos.length + '…');
@@ -195,6 +201,15 @@ export function Receipt({
           }
           if (reading.confidence < 80) uncertain.push(index + 1);
           parts.push(reading.text);
+          let alternate = reading.text;
+          if (file && needsPriceRetry(reading.text)) {
+            setStatus('Checking unclear prices in photo ' + (index + 1) + '…');
+            alternate = await retryPhoto(file, async canvas => {
+              const { data } = await worker.recognize(canvas, { rotateAuto: true });
+              return { text: data.text, confidence: data.confidence };
+            }).then(result => result.text.trim() || alternate).catch(() => alternate);
+          }
+          retries.push(alternate);
         }
         const warning = uncertain.length ? 'Low confidence. Check or retake photo(s) ' + uncertain.join(', ') + '. ' : '';
         const draft = receiptDraft(parts[0]!);
@@ -204,6 +219,7 @@ export function Receipt({
           setStatus(draft.amount ? 'Check the suggested fields before saving.' : 'Check the total manually.');
         } else {
           const joined = joinReceipt(parts);
+          setRetryText(retries.some((row, i) => row !== parts[i]) ? joinReceipt(retries).text : '');
           setReview(joined.text);
           setStatus(warning + (checkName ? 'Check the merchant spelling. ' : '') + joined.warnings.join(' ') || 'Edit the receipt text to correct any rows before applying.');
         }
@@ -226,8 +242,17 @@ export function Receipt({
   const preview = receiptDraft(review);
   const bill = checkBill(review, preview.amount);
   const alternative = merchantAlternative(preview.merchant);
-  const busy = scanning || saving;
+  const correction = retryText ? priceCorrection(review, retryText) : undefined;
+  const busy = scanning || saving || camera;
   return <>
+    {suggest && (camera ? <ReceiptCamera finish={file => {
+      setCamera(false);
+      working(false);
+      if (file) read([file]);
+    }} /> : <button type="button" className="btn" disabled={busy} onClick={() => {
+      working(true);
+      setCamera(true);
+    }}>{value ? 'Photograph next section' : 'Open camera'}</button>)}
     {/* One image input without capture lets iOS offer Library, Camera and Files directly. */}
     <label className="entry-attach overflow-hidden">
       <Paperclip aria-hidden className="size-4" />
@@ -273,6 +298,10 @@ export function Receipt({
       {suggest && review && <>
         <textarea aria-label="Combined receipt text" className="w-full text-base" rows={8}
           value={review} onChange={e => setReview(e.target.value)} />
+        {correction && <button type="button" className="btn" onClick={() => {
+          setReview(correction.corrected);
+          setRetryText('');
+        }}>Use second scan · {correction.row} → {correction.replacement}</button>}
         {alternative && <button type="button" className="btn" onClick={() =>
           setReview(review.replace(preview.merchant, () => alternative))}>Change {preview.merchant} to {alternative}</button>}
         {!!bill.rows.length && <details open>
