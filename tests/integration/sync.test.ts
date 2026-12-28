@@ -1,5 +1,7 @@
-import { saveWithReceipt, auditReceipts, prepareUpload, tryUpload, queueReceipt, queuePrefix, flushReceipts, downloadReceipt, ReceiptPasswordRequired } from "@/data/receiptDrive";
-import { setBackupPassword, patchDriveState } from "@/data/driveBackup";
+import { restoreWithSafetyCopy } from '@/data/safety';
+import { recoverDiscarded } from '@/data/sync';
+import { receiptRecoveryFile, restoreReceiptFile, saveWithReceipt, auditReceipts, prepareUpload, tryUpload, queueReceipt, queuePrefix, flushReceipts, downloadReceipt, ReceiptPasswordRequired } from "@/data/receiptDrive";
+import { driveBackupNow, listDriveBackups, downloadDriveBackup, openDriveBackup, setBackupPassword, patchDriveState } from "@/data/driveBackup";
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PocketLedgerDB } from '@/data/db';
 import * as repo from '@/data/repo';
@@ -420,12 +422,12 @@ describe('compressed Drive receipts', () => {
     const a = await device('A', script);
     const { chk } = await withData(a.db);
     await startSync(a.db, a.conn, a.f);
-    await setBackupPassword(a.db, password, 1000);
+    await setBackupPassword(a.db, password, 100_000);
     await patchDriveState(a.db, { enabled: true });
     const item = await prepareUpload(a.db, pages);
     const ref = 'drive1:' + item.sha256;
     const save = () => repo.addEntry(a.db, { type: 'expense', accountId: chk, amountMinor: 500, date: '2026-12-02', categoryId: 'sys-groceries', receiptRef: ref });
-    return { script, a, item, ref, save };
+    return { script, a, item, ref, save, chk };
   }
 
   it('retries the same encrypted file after a lost reply and recovers on another device', async () => {
@@ -517,5 +519,89 @@ describe('compressed Drive receipts', () => {
     await flushReceipts(a.db, script.fetch);
     expect(await a.db.meta.get(queuePrefix + item.sha256)).toBeUndefined();
     expect(script.drive.live()).toHaveLength(1);
+  });
+  it('restores synced photos from a Drive backup after all browser data is erased', async () => {
+    const { script, a, item, ref, save } = await setup();
+    const id = await saveWithReceipt(a.db, item, save);
+    await flushReceipts(a.db, script.fetch);
+    await a.sync();
+    await driveBackupNow(a.db, a.conn, { ...a.f, today: '2026-12-13' });
+    await a.db.delete();
+    const b = await device('Replacement', script);
+    const list = await listDriveBackups(b.conn, script.fetch);
+    const { text } = await downloadDriveBackup(b.conn, list.files[0]!.id, script.fetch);
+    const check = await openDriveBackup(b.db, text, password);
+    if (!check.ok) throw new Error(check.errors.join(' '));
+    await restoreWithSafetyCopy(b.db, check.backup, 'Replacement device');
+    expect((await b.db.entries.get(id))?.receiptRef).toBe(ref);
+    expect(await downloadReceipt(b.db, ref, password, script.fetch)).toEqual(pages);
+  });
+
+  it('repairs a link synced before upload using only the matching encrypted file', async () => {
+    const { script, a, item, ref, save } = await setup();
+    await saveWithReceipt(a.db, item, save);
+    await a.sync();
+    const file = await receiptRecoveryFile(a.db, ref);
+    const reader = new FileReader();
+    const content = await new Promise<string>((resolve, reject) => {
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsText(file);
+    });
+    expect(content).not.toContain('data:image');
+    await a.db.delete();
+    const b = await device('Replacement', script);
+    expect(await startSync(b.db, b.conn, b.f)).toBe('confirm-download');
+    await adoptSheet(b.db, b.conn, b.f);
+    expect((await auditReceipts(b.db, script.fetch)).missing).toEqual([ref]);
+    await expect(restoreReceiptFile(b.db, ref, content + 'x', password)).rejects.toThrow(/match/);
+    await expect(restoreReceiptFile(b.db, ref, content, 'bad')).rejects.toThrow(ReceiptPasswordRequired);
+    expect(await b.db.meta.get(queuePrefix + item.sha256)).toBeUndefined();
+    await restoreReceiptFile(b.db, ref, content, password);
+    expect(await downloadReceipt(b.db, ref, password, script.fetch)).toEqual(pages);
+    await setBackupPassword(b.db, 'new password here', 100_000);
+    await patchDriveState(b.db, { enabled: true });
+    await flushReceipts(b.db, script.fetch);
+    expect((await auditReceipts(b.db, script.fetch)).missing).toEqual([]);
+    expect(await downloadReceipt(b.db, ref, password, script.fetch)).toEqual(pages);
+    expect(script.drive.live()).toHaveLength(1);
+  });
+
+  it('preserves both receipts across conflicting edits and restoring the discarded version', async () => {
+    const { script, a, item, save, chk } = await setup();
+    const id = await saveWithReceipt(a.db, item, save);
+    await flushReceipts(a.db, script.fetch);
+    await a.sync();
+    const b = await device('B', script);
+    await startSync(b.db, b.conn, b.f);
+    await adoptSheet(b.db, b.conn, b.f);
+    await setBackupPassword(b.db, password, 100_000);
+    await patchDriveState(b.db, { enabled: true });
+    async function edit(db: PocketLedgerDB, images: string[]) {
+      const next = await prepareUpload(db, images);
+      const receiptRef = 'drive1:' + next.sha256;
+      await saveWithReceipt(db, next, () => repo.updateEntry(db, id, {
+        type: 'expense', accountId: chk, amountMinor: 500, date: '2026-12-02', categoryId: 'sys-groceries', receiptRef,
+      }));
+      return receiptRef;
+    }
+    const left = await edit(a.db, pages.slice(0, 1));
+    const right = await edit(b.db, pages.slice(1));
+    await flushReceipts(a.db, script.fetch);
+    await a.sync();
+    expect((await b.sync()).conflicts).toBe(1);
+    const conflict = (await b.db.syncConflicts.toArray())[0]!;
+    await takeRemoteVersion(b.db, conflict.key);
+    expect((await b.db.entries.get(id))?.receiptRef).toBe(left);
+    expect(await downloadReceipt(b.db, left, password, script.fetch)).toEqual(pages.slice(0, 1));
+    const history = (await b.db.syncHistory.toArray()).find(row => row.recovery?.id === id)!;
+    expect(history.recovery?.discardedJson).toContain(right);
+    await recoverDiscarded(b.db, history.id);
+    expect((await b.db.entries.get(id))?.receiptRef).toBe(right);
+    await flushReceipts(b.db, script.fetch);
+    await b.sync();
+    await a.sync();
+    expect((await a.db.entries.get(id))?.receiptRef).toBe(right);
+    expect(await downloadReceipt(a.db, right, password, script.fetch)).toEqual(pages.slice(1));
   });
 });

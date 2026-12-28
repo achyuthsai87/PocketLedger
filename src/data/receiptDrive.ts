@@ -156,3 +156,34 @@ export async function downloadReceipt(db: PocketLedgerDB, ref: string, password?
   }
   return open(content, await getBackupKey(db), password);
 }
+
+// Keep the original ciphertext intact so a replacement device can verify the
+// transaction's existing digest without changing the ledger or the password.
+export async function receiptRecoveryFile(db: PocketLedgerDB, ref: string) {
+  if (!isReceiptRef(ref)) throw new Error('Invalid receipt link.');
+  const item = (await db.meta.get('receipt:' + ref))?.value as PendingReceipt | undefined;
+  if (!item || 'drive1:' + await sha256Hex(item.content) !== ref) {
+    throw new Error('No verified local copy remains. Check receipt links in Backup & sync.');
+  }
+  return new File([item.content], 'receipt-' + ref.slice(7) + '.enc.json', { type: 'application/json' });
+}
+
+export async function restoreReceiptFile(db: PocketLedgerDB, ref: string, content: string, password: string) {
+  if (!isReceiptRef(ref) || content.length > 5_000_000 || 'drive1:' + await sha256Hex(content) !== ref) {
+    throw new Error('This file does not match the missing receipt. Choose the original encrypted file.');
+  }
+  await open(content, await getBackupKey(db), password);
+  const dataset = await getDatasetId(db);
+  await db.transaction('rw', [db.meta, db.entries], async () => {
+    const state = await getSyncState(db);
+    if (!state.sheetId || state.hold || state.sheetDatasetId !== dataset || await getDatasetId(db) !== dataset) {
+      throw new Error('Finish reconnecting the original Sheet before restoring photos.');
+    }
+    if (!await db.entries.filter(e => e.receiptRef === ref).first()) {
+      throw new Error('This receipt is no longer linked. Check receipt links again.');
+    }
+    const existing = (await db.meta.get('receipt:' + ref))?.value as PendingReceipt | undefined;
+    if (existing && existing.content !== content) throw new Error('A different local copy exists. Nothing was replaced.');
+    await queueReceipt(db, { content, sheetId: state.sheetId, dataset, sha256: ref.slice(7) });
+  });
+}

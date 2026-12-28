@@ -1,3 +1,4 @@
+import { ReceiptVersion } from './ReceiptRecovery';
 import { ShowMore } from './SyncLog';
 import { useAction } from '@/app/useAction';
 import { Fragment, useState, type ReactNode } from 'react';
@@ -484,8 +485,8 @@ export function ConflictsCard() {
           <li key={c.key} className="rounded-2xl border border-line p-3">
             <p className="text-[13px] font-semibold">{c.tab.replace(/s$/, '')}</p>
             <div className="mt-2 grid gap-2 text-sm">
-              <div className="rounded-xl bg-chip p-2"><span className="muted block text-[12px]">On this device</span>{describeRecord(c.tab, c.localJson)}</div>
-              <div className="rounded-xl bg-chip p-2"><span className="muted block text-[12px]">In the sheet{c.remote.updated ? ` · ${fmt.time(c.remote.updated)}` : ''}</span>{c.remote.damaged ? 'Damaged in the sheet (can’t be used)' : describeRecord(c.tab, c.remote.del ? null : c.remote.json)}</div>
+              <div className="rounded-xl bg-chip p-2"><span className="muted block text-[12px]">On this device</span>{describeRecord(c.tab, c.localJson)}<ReceiptVersion json={c.localJson} /></div>
+              <div className="rounded-xl bg-chip p-2"><span className="muted block text-[12px]">In the sheet{c.remote.updated ? ` · ${fmt.time(c.remote.updated)}` : ''}</span>{c.remote.damaged ? 'Damaged in the sheet (can’t be used)' : describeRecord(c.tab, c.remote.del ? null : c.remote.json)}{!c.remote.damaged && !c.remote.del && <ReceiptVersion json={c.remote.json} />}</div>
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" className="btn" disabled={!!busy} onClick={() => void act(c.key, () => keepLocalVersion(db, c.key), 'Kept this device’s version')}>Keep this device’s</button>

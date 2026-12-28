@@ -2,7 +2,7 @@ import { ReceiptExport } from './ReceiptExport';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { getDb } from '@/data/db';
-import { downloadReceipt, ReceiptPasswordRequired } from '@/data/receiptDrive';
+import { downloadReceipt, receiptRecoveryFile, ReceiptPasswordRequired } from '@/data/receiptDrive';
 
 export function DriveReceipt({ reference, allowExport }: { reference: string; allowExport?: boolean }) {
   const pending = useLiveQuery(() => getDb().meta.get('receipt:' + reference).then(Boolean), [reference]);
@@ -11,6 +11,24 @@ export function DriveReceipt({ reference, allowExport }: { reference: string; al
   const [needsPassword, setNeedsPassword] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  async function saveCopy() {
+    setBusy(true);
+    setError('');
+    try {
+      const file = await receiptRecoveryFile(getDb(), reference);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file);
+      link.download = file.name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save recovery file.');
+    } finally {
+      setBusy(false);
+    }
+  }
   async function load() {
     setBusy(true);
     setError('');
@@ -27,6 +45,7 @@ export function DriveReceipt({ reference, allowExport }: { reference: string; al
   }
   return <section className="card mb-3 space-y-2 p-4">
     {pending && <p>Drive upload pending. These compressed photos are stored on this device.</p>}
+    {pending && <button className="btn" type="button" disabled={busy} onClick={() => void saveCopy()}>Save encrypted recovery file</button>}
     {(pending || allowExport) && pages.length > 0 && <ReceiptExport pages={pages} />}
     {needsPassword && <input type="password" aria-label="Original backup password" className="input"
       autoComplete="off" value={password} disabled={busy} onChange={e => setPassword(e.target.value)} />}

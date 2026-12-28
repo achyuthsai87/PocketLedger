@@ -1,3 +1,4 @@
+import { MissingReceipt } from './ReceiptRecovery';
 import { DriveReceipt } from '../transactions/DriveReceipt';
 import { queuePrefix, auditReceipts, flushReceipts } from '@/data/receiptDrive';
 import { ImportCard } from './ImportCard';
@@ -253,11 +254,13 @@ function HistoryCard() {
 
 
 function ReceiptAudit() {
+  const [restored, setRestored] = useState(false);
   const [report, setReport] = useState<Awaited<ReturnType<typeof auditReceipts>>>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function check(retry: boolean) {
     setBusy(true);
+    setRestored(false);
     setReport(undefined);
     setError('');
     try {
@@ -273,10 +276,14 @@ function ReceiptAudit() {
     <button type="button" className="btn" disabled={busy} onClick={() => void check(false)}>Check receipt links</button>
     <button type="button" className="btn" disabled={busy} onClick={() => void check(true)}>Retry uploads</button>
     {error && <p role="alert">{error}</p>}
+    {restored && <p role="status">Receipt restored here. Enable Drive backups and sync to upload it. Check links again after upload.</p>}
     {report && <>
       <p>{report.duplicates} extra Drive copies · {report.missing.length} missing receipts · {report.unlinked.length} unlinked Drive files · {report.localOnly.length} unlinked local receipts</p>
       <p className="muted">Compared with this device, including deleted transactions. Other devices or older backups may still need these files. Nothing is deleted.</p>
-      {report.missing.map(ref => <p key={ref}>Missing file {ref.slice(7, 19)}…</p>)}
+      {report.missing.map(ref => <MissingReceipt key={ref} reference={ref} onRestored={() => {
+        setRestored(true);
+        setReport(current => current && { ...current, missing: current.missing.filter(value => value !== ref) });
+      }} />)}
       {[...new Set([...report.localOnly, ...report.unlinked])].map(ref =>
         <details key={ref}><summary>Unlinked receipt {ref.slice(7, 19)}…</summary>
           <DriveReceipt reference={ref} allowExport />

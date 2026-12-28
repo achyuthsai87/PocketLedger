@@ -1,3 +1,4 @@
+import { ReceiptVersion } from './ReceiptRecovery';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { History, Undo2 } from 'lucide-react';
@@ -80,6 +81,7 @@ export function RecoveryCard() {
         {rows.map((r) => (
           <li key={r.id} className="flex flex-col gap-1 py-2">
             <span className="muted text-[13px]">{fmt.time(r.at)} · {r.recovery?.kept === 'device' ? 'You kept this device’s version' : 'You used the sheet’s version'}</span>
+            <ReceiptVersion json={r.recovery?.discardedJson ?? null} />
             <span>Other version: {describeRecord(r.recovery?.tab ?? '', r.recovery?.discardedJson ?? null)}</span>
             <button type="button" className="btn self-start" disabled={!!busy} onClick={() => void bringBack(r)}><Undo2 className="size-4" aria-hidden />Bring it back</button>
           </li>

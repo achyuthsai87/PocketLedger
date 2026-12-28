@@ -297,3 +297,10 @@ After device loss, reconnect to the same Sheet and download the ledger or restor
 
 
 Under Backup & sync, open the Google section and choose **Check receipt links** to compare this device with the connected Drive folder. The check counts extra copies of the same encrypted file. Separate scans are independent. Unlinked local pages stay on this device for review. Unlinked files may belong to other devices or backups. You can open and export them without deleting anything. Use **Retry uploads** after freeing Drive space. Update Code.gs and redeploy the existing web app to enable inventory checks.
+
+### Replacing a phone or restoring browser data
+
+1. Before changing devices, check pending uploads and sync the ledger. For any pending receipt, open the transaction and choose **Save encrypted recovery file**. Copy the .enc.json file off the phone. Keep the original backup password separately. JPEG exports are for viewing and cannot repair a link.
+2. On the new device, connect the original Sheet and confirm the download, or restore a verified encrypted backup and reconnect the Sheet. Finish any sync decisions. Open **Backup & sync**, then the Google section and **Check receipt links**.
+3. For a missing receipt, match the displayed identifier with the start of the identifier in the filename. Choose the encrypted file, enter the original password and select **Restore receipt**. Enable sync and encrypted Drive backups, then check links again. An encrypted file alone cannot recover a missing transaction. If the only copy was pending on a device that was erased, the link cannot recreate the photos.
+4. For conflicting transactions, expand the receipt under each version before choosing. The discarded version is available in the resolving device’s sync history while its recovery copy is retained. Export pending photos before clearing that device.
