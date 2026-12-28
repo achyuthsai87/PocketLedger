@@ -191,7 +191,13 @@ export function Receipt({
   }
   const [scanning, setScanning] = useState(false);
   const [language, setLanguage] = useState('eng');
-  async function startWorker() {
+  async function startWorker(): Promise<import('./paddleReceipt').ReceiptEngine> {
+    if (language !== 'hin') {
+      setStatus('Preparing PaddleOCR on this device…');
+      const { createPaddleReceiptEngine } = await import('./paddleReceipt');
+      return createPaddleReceiptEngine();
+    }
+    // Hindi retains the existing engine until a compatible model is validated.
     const { createWorker, OEM } = await import('tesseract.js');
     const base = new URL('./ocr/', document.baseURI).href;
     return createWorker(language, OEM.LSTM_ONLY, {
@@ -257,7 +263,7 @@ export function Receipt({
           }
           let reading = file && cache.current.get(file);
           if (!reading) {
-            const { data } = await (await engine()).recognize(photo, {}, { text: true, tsv: true }).catch(() => ({ data: { text: '', confidence: 0 } }));
+            const { data } = await (await engine()).recognize(photo, {}, { text: true, tsv: true });
             const original = scoredReading(data);
             const fields = receiptDraft(original.text);
             const unreadableTotal = photos.length === 1 && !fields.amount;
@@ -365,7 +371,7 @@ export function Receipt({
         await worker?.terminate();
       }
     } catch {
-      setStatus('Scanning unavailable. Enter the receipt manually.');
+      setStatus('Receipt reader failed to start or process the image. Try again online, or enter the receipt manually.');
     } finally {
       working(false);
       setScanning(false);
