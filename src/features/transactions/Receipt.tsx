@@ -1,3 +1,4 @@
+import { scoredReading, fieldChecks, type LineScore, type Reading } from '@/domain/receiptConfidence';
 import { softFocus } from '@/domain/receiptFocus';
 import { straighten } from '@/domain/receiptPerspective';
 import { ReceiptCamera } from './ReceiptCamera';
@@ -54,7 +55,7 @@ async function checkFocus(file: File) {
   }
 }
 
-async function retryPhoto(file: File, recognize: (canvas: HTMLCanvasElement) => Promise<{ text: string; confidence: number }>) {
+async function retryPhoto(file: File, recognize: (canvas: HTMLCanvasElement) => Promise<Reading>) {
   const image = await loadPhoto(file);
   const canvas = document.createElement('canvas');
   try {
@@ -172,10 +173,11 @@ export function Receipt({
   const value = photos[0];
   const [camera, setCamera] = useState(false);
   const [retryText, setRetryText] = useState('');
+  const [scores, setScores] = useState<LineScore[]>([]);
   const [review, setReview] = useState('');
   const [status, setStatus] = useState('');
   const focus = useRef(new WeakMap<File, boolean>());
-  const cache = useRef(new WeakMap<File, { text: string; confidence: number }>());
+  const cache = useRef(new WeakMap<File, Reading>());
   function update(next: (File | string)[]) {
     setReview('');
     setStatus('');
@@ -205,12 +207,15 @@ export function Receipt({
     setStatus('Opening PDF on this device…');
     let worker: Awaited<ReturnType<typeof startWorker>> | undefined;
     try {
+      const pdfScores: LineScore[] = [];
       const { readPdf } = await import('./receiptPdf');
       const result = await readPdf(file, async canvas => {
         worker ??= await startWorker();
-        const { data } = await worker.recognize(canvas, { rotateAuto: true });
+        const { data } = await worker.recognize(canvas, { rotateAuto: true }, { text: true, tsv: true });
+        pdfScores.push(...(scoredReading(data).scores ?? []));
         return data.text;
       }, setStatus);
+      setScores(pdfScores);
       setReview(result.text);
       setRetryText('');
       setStatus(!result.text ? 'No readable receipt found.' : result.uncertain.length
@@ -234,6 +239,7 @@ export function Receipt({
       let worker: Awaited<ReturnType<typeof startWorker>> | undefined;
       const engine = async () => worker ??= await startWorker();
       try {
+        const photoScores: LineScore[] = [];
         const parts: string[] = [];
         const retries: string[] = [];
         const blurred: number[] = [];
@@ -247,8 +253,8 @@ export function Receipt({
           }
           let reading = file && cache.current.get(file);
           if (!reading) {
-            const { data } = await (await engine()).recognize(photo).catch(() => ({ data: { text: '', confidence: 0 } }));
-            const original = { text: data.text.trim(), confidence: data.confidence };
+            const { data } = await (await engine()).recognize(photo, {}, { text: true, tsv: true }).catch(() => ({ data: { text: '', confidence: 0 } }));
+            const original = scoredReading(data);
             const fields = receiptDraft(original.text);
             const unreadableTotal = photos.length === 1 && !fields.amount;
             const brokenDate = !fields.date && /\b\d{4}[-/.]\d{2}/.test(original.text);
@@ -256,14 +262,14 @@ export function Receipt({
             reading = file ? await improveReading(initial, () => {
               setStatus('Checking perspective and contrast for photo ' + (index + 1) + '…');
               return retryPhoto(file, async canvas => {
-                const result = await (await engine()).recognize(canvas, { rotateAuto: true });
+                const result = await (await engine()).recognize(canvas, { rotateAuto: true }, { text: true, tsv: true });
                 const next = receiptDraft(result.data.text);
                 if (original.text && (unreadableTotal || brokenDate)) {
                   if (result.data.confidence < 80 || (unreadableTotal && !next.amount)
                     || (brokenDate && !next.date) || (fields.amount && next.amount !== fields.amount)
                     || (fields.date && next.date !== fields.date)) return original;
                 }
-                return { text: result.data.text.trim(), confidence: result.data.confidence };
+                return scoredReading(result.data);
               });
             }) : original;
             if (reading === initial) reading = original;
@@ -274,6 +280,7 @@ export function Receipt({
             if (file) cache.current.set(file, reading);
           }
           if (reading.confidence < 80) uncertain.push(index + 1);
+          photoScores.push(...(reading.scores ?? []));
           parts.push(reading.text);
           let alternate = reading.text;
           if (file && needsPriceRetry(reading.text)) {
@@ -295,6 +302,7 @@ export function Receipt({
         } else {
           const joined = joinReceipt(parts);
           setRetryText(retries.some((row, i) => row !== parts[i]) ? joinReceipt(retries).text : '');
+          setScores(photoScores);
           setReview(joined.text);
           setStatus(warning + (checkName ? 'Check the merchant spelling. ' : '') + joined.warnings.join(' ') || 'Edit the receipt text to correct any rows before applying.');
         }
@@ -316,6 +324,7 @@ export function Receipt({
   }
   const preview = receiptDraft(review);
   const bill = checkBill(review, preview.amount);
+  const checks = fieldChecks(review, scores, bill.warnings.length > 0);
   const alternative = merchantAlternative(preview.merchant);
   const correction = retryText ? priceCorrection(review, retryText) : undefined;
   const busy = scanning || saving || camera;
@@ -415,8 +424,17 @@ export function Receipt({
           {bill.warnings.length ? bill.warnings.map((message, i) =>
             <p key={i} className="text-bad">{message}</p>) : <p>Recognized lines add up to the printed total.</p>}
         </div>
-        <p>Receipt date · {preview.date || 'Check manually'}</p>
-        <p>Suggested total · {preview.amount || 'Enter manually'}</p>
+        <dl className="space-y-1 text-sm" aria-label="Receipt field checks">
+          {[
+            ['Merchant', preview.merchant, checks.merchant],
+            ['Receipt date', preview.date, checks.date],
+            ['Suggested total', preview.amount, checks.amount],
+          ].map(([name, field, check]) => <div key={name} className="flex justify-between gap-2">
+            <dt className="min-w-0 break-words">{name} · {field || 'Enter manually'}</dt>
+            <dd className={check === 'Check' || check === 'Missing' ? 'text-bad' : 'muted'}>{check}</dd>
+          </div>)}
+        </dl>
+        <p className="muted text-sm">Clear OCR means the words were readable. Confirm the values. Edited or digital text may be unscored.</p>
         <button type="button" className="btn" disabled={!review.trim()} onClick={() => {
           suggest(preview);
           setReview('');
