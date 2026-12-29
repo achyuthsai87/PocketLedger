@@ -1,3 +1,4 @@
+import { BudgetPace } from './BudgetPace';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { PiggyBank, Plus } from 'lucide-react';
@@ -84,6 +85,7 @@ export function Budgets() {
       ) : (
         <>
           {totals && <BudgetHero totals={totals} month={fmt.date(monthRows[0]?.period.start ?? L.today, 'monthName')} risky={risky.map(name)} />}
+          <BudgetPace rows={[...needs,...fine].filter(p=>p.budget.currencyCode===L.base)} name={name}/>
           {needs.length > 0 && (
             <>
               <SectionTitle title="Needs attention" aside={<span className="muted text-[13px]">Riskiest first</span>} />

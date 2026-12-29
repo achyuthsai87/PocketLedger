@@ -1,3 +1,4 @@
+import { Selection } from './Selection';
 import { AmountInput } from '@/components/AmountInput';
 import { ActivityTools } from './ActivityTools';
 import { CurrencySwitch } from '@/components/CurrencyTracking';
@@ -59,6 +60,7 @@ export function Activity() {
   const [q, setQ] = useSessionState<string>('activity.q', '');
   const [type, setType] = useSessionState<TypeFilter>('activity.type', 'all', TYPE_OPTIONS.map(o => o.value));
   const fmt = useFmt();
+  const [selecting,setSelecting]=useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [customDates, setCustomDates] = useState(false);
   const [savedAccountId, setAccountId] = useSessionState<string>('activity.accountId', '');
@@ -125,7 +127,8 @@ export function Activity() {
 
   return (
     <Page title="Activity" avatar action={<CurrencySwitch />}>
-      <ActivityTools items={calendarItems} select={date => {
+      {selecting && <Selection items={items} onClose={()=>setSelecting(false)}/>}
+      <ActivityTools onSelect={items.length ? ()=>setSelecting(true) : undefined} items={calendarItems} select={date => {
         clear(); setType('all'); setQ(''); setFrom(date); setTo(date);
       }} />
       <label className="relative block">

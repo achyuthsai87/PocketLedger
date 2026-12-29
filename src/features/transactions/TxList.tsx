@@ -30,6 +30,7 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
   const { openSheet, toast } = useUI();
   const L = useLedger();
   const together = L.settings.tracking?.mode === 'together';
+  const party=(item.entry.merchant||item.entry.payer)?.trim();
   const id = item.entry.id;
   const remove = useDeleteEntry();
   const { trigger, menu } = useContextMenu(() => {
@@ -54,7 +55,9 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
     <button type="button" aria-haspopup="dialog" {...trigger}
       onClick={() => openSheet({ kind: 'tx', id })}
       className="select-none [-webkit-touch-callout:none] flex min-h-[74px] w-full items-center gap-2.5 px-[var(--card-pad)] py-2.5 text-left active:bg-chip lg:hover:bg-chip [&+&]:before:absolute [&+&]:before:inset-x-[var(--card-pad)] [&+&]:before:top-0 [&+&]:before:border-t [&+&]:before:border-line relative">
-      <TxIcon kind={item.kind} pending={item.pending} category={categoryLook(L, item)} />
+      {party && !item.pending ? <span aria-hidden className="merchant-stamp" style={{color:'hsl('+[...party.toLowerCase()].reduce((v,c)=>(31*v+c.charCodeAt(0))%360,0)+' 58% '+(document.documentElement.dataset.theme==='dark'?'76%':'34%')+')'}}>
+        {party.split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase()}
+      </span> : <TxIcon kind={item.kind} pending={item.pending} category={categoryLook(L, item)} />}
       <span className="tx-copy flex min-w-0 flex-1 flex-col">
         <span className={`line-clamp-2 [overflow-wrap:anywhere] [font:var(--type-row)] ${item.pending ? 'text-ink2' : ''}`}>{item.title}</span>
         <span className="muted line-clamp-2 [overflow-wrap:anywhere] text-[13px]">

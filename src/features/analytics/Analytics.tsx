@@ -1,3 +1,4 @@
+import { SpendingAtlas } from './SpendingAtlas';
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { rememberView, useAnalyticsView, useSessionState } from '@/app/sessionState';
 import { Link, useNavigate } from 'react-router';
@@ -75,6 +76,7 @@ export function Analytics() {
           </button>)}
       </div>
       {view === 'worth' || view === 'trends' ? <>
+        {view === "trends" && <SpendingAtlas key={base} currency={base}/>}
         <LongView currency={base} focus={view === 'worth' ? 'worth' : 'flow'} />
         {view === 'worth' ? <InvestmentsCard currency={base} /> : <SavingsRateCard currency={base} />}
       </> : view === 'spending' ? <>

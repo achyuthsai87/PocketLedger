@@ -7,7 +7,7 @@ import { RuleSheet } from '../recurring/RuleSheet';
 import { SubscriptionsCard } from '../recurring/SubscriptionsCard';
 import type { ActivityItem } from '../transactions/items';
 
-export function ActivityTools({ items, select }: { items: ActivityItem[]; select: (date:string) => void }) {
+export function ActivityTools({ items, select, onSelect }: {onSelect?:()=>void; items: ActivityItem[]; select: (date:string) => void }) {
   const L = useLedger();
   const [panel,setPanel] = useState('');
   const [editing,setEditing] = useState('');
@@ -18,10 +18,11 @@ export function ActivityTools({ items, select }: { items: ActivityItem[]; select
   const counts = new Map<string,number>();
   if (panel === 'Calendar') for (const i of items) counts.set(i.date,(counts.get(i.date) ?? 0)+1);
   return <>
-    <div className="flex flex-wrap gap-2">
+    <div className="activity-tools flex flex-wrap gap-1">
       <button className="chip" onClick={() => setPanel('Calendar')}>Calendar</button>
       <Link className="chip" to="/recurring">Scheduled</Link>
       <button className="chip" onClick={() => setPanel('Subscriptions')}>Subscriptions</button>
+      {onSelect && <button className="chip" onClick={onSelect}>Select</button>}
     </div>
     {panel === 'Calendar' && <Sheet open title="Calendar" onClose={() => setPanel('')}>
       <div className="flex items-center justify-between">

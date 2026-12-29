@@ -1,3 +1,6 @@
+import { motion } from 'motion/react';
+import { LocalSignals } from './LocalSignals';
+import { BalanceLens } from './BalanceLens';
 import { categoryTotals } from '@/domain/reports';
 import { CategoryDonut } from '@/components/CategoryDonut';
 import { DueLoans } from '../accounts/People';
@@ -93,6 +96,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
   const byDay = useMemo(() => spendingByDay(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
   const items = useMemo(() => buildItems(L).filter(i => L.settings.tracking?.mode !== 'separate' || i.currency === base), [L, base]);
   const r = useSafeToSpend();
+  const [lens,setLens] = useSessionState<string>('home.lens','Spending');
   const [pie,setPie] = useSessionState<boolean>('home.pie',false);
   const categories = useMemo(() => pie ? categoryTotals(L.state, {...periodContaining('month', L.today, L.prefs), end:L.today}, base, 'expense').map(({categoryId,amountMinor}) => ({
     id:categoryId, amountMinor, name:L.categoriesById.get(categoryId)?.name ?? 'Uncategorized',
@@ -154,6 +158,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
             <AccountBalances items={items} />
           </section>
           <SampleBanner />
+          {!hidden && <LocalSignals/>}
         </>} items={items} days={byDay.current} cards={{
           'Safe to spend': <SafeToSpendCard r={r} />,
           'Income and spending': <>
@@ -176,6 +181,11 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
 
           </>,
           'Spending overview': <section className="spending-stage">
+            <div className="lens-tabs" role="group" aria-label="Financial overview">
+              {['Spending','Net worth','Cash flow'].map(label=><button key={label} aria-pressed={lens===label} onClick={()=>setLens(label)}>
+                {lens===label && <motion.i aria-hidden layoutId="overview-tab" transition={{type:'spring',stiffness:440,damping:36}}/>}{label}</button>)}
+            </div>
+            {lens !== 'Spending' ? <BalanceLens key={lens+base} flow={lens==='Cash flow'}/> : <>
             <Link to="/analytics" onClick={() => openMonthly('spending')} className="inline-flex min-h-11 items-center gap-1"><strong>Spending overview</strong><ChevronRight className="size-4 text-accent" aria-hidden /></Link>
             <div className="float-right">
               <button className="min-h-11 text-sm font-semibold text-accent" onClick={() => setPie(!pie)}>{pie ? 'Daily trend' : 'Category pie'}</button>
@@ -185,6 +195,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
               <strong className={change > 0 ? 'text-warn' : 'text-good'}>{fmt.money(change, base, { signDisplay: 'exceptZero' })}</strong>
               {' '}vs {fmt.date(lastStart.start, 'short')}–{fmt.date(lastStart.end, 'day')}
             </p>}
+          </>}
           </section>,
           Payday: <>
         {L.settings.payday === undefined && r.status !== 'none' && (

@@ -613,3 +613,35 @@
 .ledger-dock svg {width:19px;flex-shrink:0}
 .ledger-dock > button:first-child {background:var(--ink);color:var(--bg)}
 @media(max-width:370px){.ledger-dock > button {flex-direction:column;padding:8px;font-size:13px}}
+
+/* Shared chart controls and markers */
+.lens-tabs {display:flex;gap:3px;padding:4px;border-radius:18px;background:color-mix(in srgb,var(--ink2) 10%,transparent)}
+.lens-tabs button {position:relative;isolation:isolate;flex:1;min-height:40px;border-radius:14px;font-size:14px;font-weight:600;color:var(--ink2)}
+.lens-tabs button[aria-pressed=true] {color:var(--ink)}
+.lens-tabs i,.lens-tabs button[aria-pressed=true]:not(:has(i)) {background:var(--card);box-shadow:0 1px 5px var(--card-rim)}
+.lens-tabs i {position:absolute;inset:0;z-index:-1;border-radius:inherit}
+.home-page .cash-hero {padding:12px 16px;border-radius:19px}
+.home-page .cash-hero [role=meter] {height:4px;margin-top:7px}
+.spending-stage .trend-plot {height:clamp(104px,32vw,190px);margin-top:12px}
+.finance-bars {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin:12px 0}
+.finance-bars button {padding:5px 0;border-radius:11px;min-width:0;font-size:12px;color:var(--ink2)}
+.finance-bars button[aria-pressed=true] {background:var(--accent-t);color:var(--ink);font-weight:700}
+.finance-bars button:not([aria-pressed=true]) i {opacity:.65}
+.finance-bars span {height:138px;display:flex;margin:4px auto 8px;position:relative}
+.stack {flex-direction:column-reverse;width:60%;border-radius:6px;overflow:hidden}
+.stack i:last-child {border-radius:6px 6px 0 0}
+.stack i+i {border-bottom:1px solid var(--card)}
+.paired-bars {background:linear-gradient(var(--line),var(--line)) no-repeat center bottom / 100% 1px}
+.paired-bars i {position:absolute;left:17%;width:31%;border-radius:4px;background:var(--good)}
+.paired-bars i+i {left:52%;background:var(--focus)}
+.day-grid {display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:4px;margin-top:12px;font-size:13px}
+.day-grid button {min-height:39px;border-radius:10px;font-weight:600}
+.merchant-stamp {display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:14px;background:color-mix(in srgb,currentColor 11%,var(--card));font-size:15px;font-weight:700}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-motion=reduce]) :is(.spend-explorer,.day-grid,.purchase-breakdown[open],.trend-plot svg) {animation:ledger-reveal .24s ease-out}
+  :root:not([data-motion=reduce]) .finance-bars i {animation:bar-rise .38s cubic-bezier(.2,.85,.32,1);transform-origin:bottom;transition:opacity .18s}
+  :root:not([data-motion=reduce]) :is(.ledger-dock,.day-grid,.finance-bars) button {transition:transform .26s cubic-bezier(.22,1.6,.35,1),background-color .2s}
+  :root:not([data-motion=reduce]) :is(.ledger-dock,.day-grid,.finance-bars) button:active {transform:scale(.94)}
+}
+@keyframes bar-rise {from{transform:scaleY(.05);opacity:0}}
+.activity-tools .chip {flex:1 0 auto;padding-inline:6px;font-size:13px;min-height:44px}

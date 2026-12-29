@@ -9,7 +9,7 @@ test('Home fits three balances and orders the monthly overview before bills and 
   await expect(cards.nth(2)).toBeVisible();
   expect(await row.evaluate(el => el.children[2]!.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1)).toBe(true);
   const main = page.locator('#main');
-  await expect(main).toContainText(/Spending overview.*Accounts.*Safe to spend.*Recent transactions.*Income.*Expenses.*Monthly budgets.*Upcoming bills.*Customize Home/s);
+  await expect(main).toContainText(/Spending overview.*Safe to spend.*Accounts.*Recent transactions.*Income.*Expenses.*Monthly budgets.*Upcoming bills.*Customize Home/s);
   await expect(main.locator('[data-sparkline]')).toBeVisible();
   await page.getByRole('button', {name:'Customize Home'}).click();
   await page.getByRole('checkbox',{name:'Spending overview'}).uncheck();

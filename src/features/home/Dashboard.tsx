@@ -196,8 +196,8 @@ export function Dashboard({cards,items,days,accounts}: {accounts:ReactNode;cards
   }
   return <>
     <div className={'flex flex-col '+(compact ? 'gap-3' : 'gap-[var(--section-gap)]')}>
-      {!visible.length && accounts}
-      {visible.map((id,index) => <Fragment key={id}>{collapsed.includes(id)?<details className="space-y-3"><summary className="cursor-pointer font-semibold">{labels.get(id)}</summary>{nodes.get(id)}</details>:nodes.get(id)}{index === 0 && accounts}</Fragment>)}
+      {visible.length === 0 && accounts}
+      {visible.map((id,index) => <Fragment key={id}>{collapsed.includes(id)?<details className="space-y-3"><summary className="cursor-pointer font-semibold">{labels.get(id)}</summary>{nodes.get(id)}</details>:nodes.get(id)}{index === (visible[0] === 'Spending overview' && visible[1] === 'Safe to spend' ? 1 : 0) && accounts}</Fragment>)}
     </div>
     <button className="btn w-full" onClick={() => setEditing(true)}>Customize Home</button>
     {editing && <Sheet open title="Customize Home" onClose={save} footer={<button className="btn btn-primary w-full" onClick={save}>Done</button>}>
