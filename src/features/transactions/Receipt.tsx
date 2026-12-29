@@ -153,7 +153,7 @@ export function Receipt({ photos, saving, change, working }: {
 }) {
   const [status, setStatus] = useState('');
   const value = photos[0];
-  const replace = value && photos.length === 1;
+  const replace = typeof value === 'string';
   function move(index: number, offset: number) {
     const next = photos.slice();
     next.splice(index + offset, 0, ...next.splice(index, 1));
