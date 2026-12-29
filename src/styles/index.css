@@ -581,10 +581,6 @@
 .money-story button[aria-expanded=true] .expand-icon {transform:rotate(180deg)}
 .purchase-breakdown {background:var(--field);padding:3px 14px;margin-bottom:10px;border-radius:14px}
 .purchase-breakdown button + button {border-top:1px solid var(--line)}
-.quick-grid button {border-radius:20px; padding:14px;gap:10px;justify-content:space-between;font-size:16px}
-.quick-grid button > svg {width:32px;height:32px;padding:6px;background:var(--choice-fill);border-radius:11px}
-.quick-grid button[data-scan=true] {background:linear-gradient(130deg,#292845,#554591)}
-.quick-grid button[data-scan=true] svg {background:#ffffff20;color:white}
 .trend-switch {display:flex; padding:3px;background:var(--field);border-radius:16px}
 .trend-switch button {min-height:40px; min-width:54px;border-radius:13px;font-size:14px;font-weight:600;color:var(--ink2)}
 .trend-switch [aria-pressed=true] {background:var(--card);color:var(--ink);box-shadow:0 1px 4px var(--card-rim)}
@@ -594,10 +590,10 @@
 .trend-plot input {cursor:ew-resize;position:absolute;inset:0 -8px;width:calc(100% + 16px);height:100%;margin:0;opacity:0;touch-action:pan-y}
 .trend-plot:has(:focus-visible) {outline:2px solid currentColor;outline-offset:6px;border-radius:6px}
 @media (prefers-reduced-motion:no-preference) {
-  :root:not([data-motion=reduce]) :is(.cash-pair a,.account-strip a,.quick-grid button,.trend-switch button,.expand-icon,.cash-hero button + div > svg) {
+  :root:not([data-motion=reduce]) :is(.cash-pair a,.account-strip a,.trend-switch button,.expand-icon,.cash-hero button + div > svg) {
     transition:transform .2s cubic-bezier(.2,.8,.3,1),background-color .16s ease;
   }
-  :root:not([data-motion=reduce]) :is(.cash-pair a,.account-strip a,.quick-grid button,.trend-switch button):active {transform:scale(.967)}
+  :root:not([data-motion=reduce]) :is(.cash-pair a,.account-strip a,.trend-switch button):active {transform:scale(.967)}
   :root:not([data-motion=reduce]) :is(.purchase-breakdown,#sts-working) {animation:ledger-reveal .22s ease-out}
   :root:not([data-motion=reduce]) :is(.cash-hero [role=meter],.home-page [role=progressbar]) > div {transition:width .38s ease}
 }
@@ -668,3 +664,24 @@
 .merchant-editor {padding-block:8px;font-size:14px}
 .merchant-editor summary {padding:6px 0;cursor:pointer;overflow-wrap:anywhere}
 .merchant-editor button {min-height:44px;min-width:44px;font-size:20px}
+
+[data-add] {touch-action:none;user-select:none;-webkit-touch-callout:none}
+.quick-layer,.quick-shade {position:fixed;inset:0}
+.quick-layer {z-index:65;background:rgb(12 11 31 / 52%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.quick-shade {touch-action:none}
+.quick-shade[data-tracking=true] {background:rgb(12 11 31 / 12%)}
+.quick-popup {position:absolute;outline:none}
+.quick-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:5px;overflow:auto;overscroll-behavior:contain}
+.quick-list button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-height:101px;padding:12px 3px;border-radius:24px;background:var(--card);box-shadow:inset 0 0 0 1px var(--card-rim),0 2px 5px #080a241a;font-size:15px;font-weight:600;letter-spacing:-.015em}
+.quick-list svg {width:40px;height:40px;padding:8px;border-radius:50%;color:var(--focus);background:color-mix(in srgb,currentColor 13%,transparent)}
+.quick-list [data-shortcut=income] svg {color:var(--good)}
+.quick-list [data-shortcut=expense] svg {color:var(--warn)}
+.quick-list [data-shortcut=transfer] svg {color:#347bcc}
+.quick-list button:is(:focus-visible,:active,[data-highlight=true]) {background:var(--btn);color:var(--btn-ink);scale:1.035}
+.quick-list button:is(:focus-visible,:active,[data-highlight=true]) svg {color:white;background:#ffffff30}
+.quick-close {position:absolute;width:52px;height:52px;border-radius:50%;display:grid;place-items:center}
+@media(hover:hover){.quick-list button:hover {box-shadow:inset 0 0 0 2px var(--focus)}}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-motion=reduce]) .quick-shade {transition:background-color .16s}
+  :root:not([data-motion=reduce]) .quick-list button {transition:background-color .12s,scale .12s}
+}
