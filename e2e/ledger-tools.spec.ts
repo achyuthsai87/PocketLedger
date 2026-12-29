@@ -53,9 +53,9 @@ test('receipt capture extracts a total on device', async ({ page }) => {
     return canvas.toDataURL().split(',')[1]!;
   });
   await page
-    .getByLabel('Add attachment')
+    .getByLabel('Choose photos')
     .setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') });
-  await page.getByRole('button', { name: 'Read receipt' }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 45000 });
   await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('42.50', { timeout: 25000 });
 });
 

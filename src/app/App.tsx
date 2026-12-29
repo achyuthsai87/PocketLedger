@@ -5,6 +5,7 @@ import { Tools, Capture } from '@/features/settings/Tools';
 import { Investments } from '@/features/analytics/InvestmentsCard';
 import { RuleSheet } from '@/features/recurring/RuleSheet';
 import { GoalSheet } from '@/features/budget/GoalSheet';
+import { ReceiptScanner } from '@/features/transactions/Receipt';
 import { QuickActions } from '@/features/transactions/QuickActions';
 import { useTools } from './deviceTools';
 import { useTabOrder } from './tabOrder';
@@ -129,6 +130,7 @@ function SheetHost() {
     switch (shown.kind) {
       case 'goal': return <GoalSheet key={key} id={shown.id} onClose={closeSheet} />;
       case 'rule': return <RuleSheet subscription={shown.subscription} seed={shown.seed} key={key} onClose={closeSheet} />;
+      case 'scan': return sheet ? <ReceiptScanner key={key} initial={shown.camera} /> : null;
       case 'quick': return <QuickActions onClose={closeSheet} />;
       case 'entry': return <EntrySheet key={key} restored={shown.restored} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
       case 'tx': return <TxDetail key={key} id={shown.id} onClose={closeSheet} />;

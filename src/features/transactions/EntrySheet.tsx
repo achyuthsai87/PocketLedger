@@ -63,10 +63,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     const only = active.length === 1 ? active[0]?.id : '';
     const source = okAcc(init?.accountId) || (mode==='expense' ? okAcc(tools.primary) : '') || okAcc(last.accountId) || only || '';
     return {
-      ...emptyForm(init?.date ?? today), mode, receipt:init?.receipt, transactionTime:clockTimeIn(settings.timeZone),
+      ...emptyForm(init?.date ?? today), mode, receipt:init?.receipt, transactionTime:init?.transactionTime ?? clockTimeIn(settings.timeZone),
       accountId: mode === 'transfer' && source === init?.toAccountId ? '' : source,
       toAccountId: okAcc(init?.toAccountId) || (mode === 'transfer' ? okAcc(last.toAccountId) : ''),
-      categoryId: okCat(init?.categoryId) || okCat(last.categoryId),
+      categoryId: okCat(init?.categoryId) || (init?.receiptPhotos ? '' : okCat(last.categoryId)),
       refundOfId: init?.refundOfId ?? '',
       statementId: init?.statementId ?? '',
       amount: init?.amount ?? '',
@@ -78,24 +78,24 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     };
   });
   // Keep originals in this sheet only, outside the persisted draft.
-  const [photos, setPhotos] = useState<(File | string)[]>(() => init?.sharedPhoto ? [init.sharedPhoto] : f.receipt ? [f.receipt] : []);
+  const [photos, setPhotos] = useState<(File | string)[]>(() => init?.receiptPhotos ? init.receiptPhotos : init?.sharedPhoto ? [init.sharedPhoto] : f.receipt ? [f.receipt] : []);
   const sync = useSyncIfAvailable();
   const canUpload = !!(sync?.hasBackupKey && sync.drive?.enabled && sync.connection?.key && sync.sync?.sheetId);
   const [destination, setDestination] = useState<string>();
   const storage = destination ?? (canUpload ? 'drive' : 'none');
   const [exportPages, setExportPages] = useState<string[]>([]);
+  const [checkingPhoto, setCheckingPhoto] = useState(false);
   const [unlink, setUnlink] = useState(false);
-  const [scanning, setScanning] = useState(false);
   const tags = parseTags(f.tags);
   const suggestions = useMemo(() => tagUsage(state.entries).filter(t=>t.count).map(t=>t.name), [state.entries]);
   const displayDate = entryDate(f, today, editing || dateTouched);
   const [picker, setPicker] = useState<Picker | null>(null);
-  const [guiding, setGuiding] = useState(!editing && !restored && !init?.amount && !init?.receipt && !init?.showReceipt &&
+  const [guiding, setGuiding] = useState(!editing && !restored && !init?.amount && !init?.receipt && !init?.receiptPhotos && !init?.sharedPhoto &&
     (f.mode === 'expense' || f.mode === 'income'));
   const calculator = useContext(KeypadPreference);
   const [askingTitle, setAskingTitle] = useState(guiding && !f.transactionTitle);
   const focusName = useRef(false);
-  const [details, setDetails] = useState(false);
+  const [details, setDetails] = useState(!!init?.receiptPhotos);
   // A new account made from the picker opens over this sheet and comes back selected.
   const [newPart, setNewPart] = useState<number | null>(null);
   const [addingAccount, setAddingAccount] = useState(false);
@@ -231,7 +231,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const paidMinor = amountMinor + (amountOf(f.interest, cur, settings.locale, { optional: true }).minor ?? 0);
 
   async function submit(another = false) {
-    if (scanning || submitting.current) return; // no double submission from repeated taps
+    if (checkingPhoto || submitting.current) return; // no double submission from repeated taps
     submitting.current = true;
     recovery.submitting();
     setBusy(true);
@@ -446,15 +446,6 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     {(errors.date || errors.transactionTime) && <p role="alert" className="text-sm text-bad">{errors.date || errors.transactionTime}</p>}
   </>;
   const extra = [f.pending && 'Pending', f.splitOn && 'Split', tags.length > 0 && tags.length + ' tags', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
-  function applyReceipt(suggestion: ReturnType<typeof import('@/domain/capture').readCapture>) {
-    const date = !dateTouched ? suggestion.date : undefined;
-    if (date) setDateTouched(true);
-    setF(p => ({
-      ...p, amount: p.amount || suggestion.amount, date: date ?? p.date,
-      merchant: p.mode === 'expense' ? (p.merchant || suggestion.merchant) : p.merchant,
-    }));
-  }
-
   // Mount the guided amount pad only after the title step is complete.
   if (askingTitle && guiding && calculator) {
     const next = () => setAskingTitle(false);
@@ -472,8 +463,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   }
 
   return (<>
-    <Sheet open dirty={dirty} busy={busy || scanning} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
-      footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy || scanning} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
+    <Sheet open dirty={dirty} busy={busy || checkingPhoto} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
+      footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy || checkingPhoto} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
       {picker && <div tabIndex={-1} ref={panel} className="sheet-push outline-none">
         {picker === 'date' ? <>
           <div className="entry-group">
@@ -515,7 +506,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             <MoneyField big guided={guiding ? {
               cancel: () => { setGuiding(false); },
               next: value => { if ((amountOf(value, cur, settings.locale).minor ?? 0) > 0) advance('amount'); },
-            } : undefined} autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing && !(guiding && askingTitle)} />
+            } : undefined} autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing && !init?.receiptPhotos && !(guiding && askingTitle)} />
             {canCategorize && (selectedCategory
               ? <CategoryTile compact selected c={selectedCategory} pick={()=>openPicker('categoryId')} />
               : <button type="button" className="entry-choice" onClick={()=>openPicker('categoryId')}>Choose category<ChevronRight aria-hidden className="size-4" /></button>)}
@@ -706,14 +697,14 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {edited?.receiptRef && <label className="block p-3 text-sm">
             <input type="checkbox" checked={unlink} disabled={busy} onChange={e => setUnlink(e.target.checked)} /> Unlink existing Drive receipt on save. The encrypted file stays in Drive.
           </label>}
-          <Receipt focusScanner={!!init?.showReceipt && !photos.length} suggest={editing ? undefined : applyReceipt} photos={photos} saving={busy} working={setScanning} change={next => {
+          <Receipt photos={photos} saving={busy || checkingPhoto} working={setCheckingPhoto} change={next => {
             setPhotos(next);
             setExportPages([]);
             setDestination(next.length ? storage : undefined);
           }} />
           {photos[0] && typeof photos[0] !== 'string' && <div className="space-y-2 p-3 text-sm">
             <label>Receipt photos
-              <select className="input" value={storage} disabled={busy || scanning} onChange={e => setDestination(e.target.value)}>
+              <select className="input" value={storage} disabled={busy} onChange={e => setDestination(e.target.value)}>
                 <option value="none">Scan only · discard photos</option>
                 <option value="drive" disabled={!canUpload}>Encrypted Drive · all photos</option>
                 <option value="local">Attach first photo to ledger</option>
@@ -730,7 +721,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         </div>
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
         {!editing && !repeat && details && (f.mode === 'expense' || f.mode === 'income') &&
-          <button type="button" className="btn" disabled={busy || scanning} onClick={() => void submit(true)}>Save and add another</button>}
+          <button type="button" className="btn" disabled={busy} onClick={() => void submit(true)}>Save and add another</button>}
         <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
     </Sheet>

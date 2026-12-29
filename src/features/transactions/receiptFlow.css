@@ -1,0 +1,69 @@
+button[data-scan=true], .review-total, .scan-review footer button:last-child {
+  background:linear-gradient(160deg,#352a47,#4c3d63);
+  color:white;
+}
+button[data-scan=true] svg { color:#d6c8ff }
+.scan-flow {
+  position:fixed; inset:0; z-index:1000; isolation:isolate;
+  display:grid; place-items:center; overflow:hidden;
+  color:white; background:#121016; outline:none;
+  --bottom:max(16px,env(safe-area-inset-bottom));
+  --top:max(16px,env(safe-area-inset-top));
+}
+.scan-flow button,.scan-flow summary,.scan-native,.scan-sources label {
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  min-width:44px; min-height:44px; font-weight:600; cursor:pointer;
+}
+.scan-flow button:disabled {opacity:.5}
+.scan-flow>video,.scan-flow>img {position:absolute; inset:0; width:100%; height:100%; object-fit:contain}
+.scan-flow>img {opacity:.72}
+.scan-guide {
+  position:absolute; inset:calc(var(--top) + 68px) max(8%, (100vw - 500px)/2) calc(var(--bottom) + 148px);
+  --corner:linear-gradient(#b9a1ff,#b9a1ff);
+  background:
+    var(--corner) top left, var(--corner) top right,var(--corner) bottom left,var(--corner) bottom right,
+    var(--corner) top left, var(--corner) top right,var(--corner) bottom left,var(--corner) bottom right;
+  background-size:36px 4px,36px 4px,36px 4px,36px 4px,4px 36px,4px 36px,4px 36px,4px 36px;
+  background-repeat:no-repeat;
+}
+.scan-line {height:3px; background:#c6adff; box-shadow:0 0 16px #b9a1ff; position:relative; top:50%}
+@keyframes scan-pass {from {top:2%} to {top:98%}}
+@media(prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduce]) .scan-line {animation:scan-pass 2.5s ease-in-out infinite alternate}
+}
+.scan-hint,.scan-native,.scan-sources,.scan-failure button {
+  border-radius:32px; background:#28242ee8; padding:8px 18px; font-size:14px;
+}
+.scan-hint {max-width:92%; text-align:center; position:absolute; top:calc(var(--top) + 14px)}
+.scan-flow label {position:relative; overflow:hidden}
+.scan-flow input[type=file] {position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer}
+.scan-controls {position:absolute; bottom:0; width:100%; display:grid; justify-items:center; gap:8px; padding:14px 16px var(--bottom); text-align:center; background:linear-gradient(transparent,#121016 70%)}
+.scan-sources {display:flex; gap:20px; padding-block:0}
+.scan-sources select {background:#28242e; color:white}
+.scan-buttons {display:flex; width:min(100%,360px); align-items:center; justify-content:space-between; height:80px; position:relative}
+.scan-buttons button {background:#302b39; border-radius:50%}
+.scan-buttons .shutter {background:white; width:70px; height:70px; position:absolute; left:50%; transform:translateX(-50%); border:4px solid #121016; outline:3px solid #b9a1ff}
+.scan-failure {display:grid; gap:16px; padding:24px; max-width:400px}
+.scan-review {width:100%; height:100%; min-height:0; overflow:auto; overscroll-behavior:contain; background:#f5f4f8; color:#211d29; color-scheme:light; padding:var(--top) max(16px, (100vw - 520px)/2) 0; display:flex; flex-direction:column; gap:12px}
+.scan-review>* {flex:none}
+.scan-review header,.review-row,.scan-review footer {display:flex; align-items:center; justify-content:space-between; gap:12px}
+.scan-flow h2 {font-size:22px; font-weight:700; letter-spacing:-.5px}
+.scan-review section,.review-items {border-radius:20px; background:white; padding:0 16px}
+.scan-review .review-total {background:linear-gradient(160deg,#352a47,#4c3d63); padding:16px 20px; font-size:14px}
+.review-row {min-height:62px; padding:10px 0; overflow-wrap:anywhere}
+.review-row>div {flex:1; min-width:0}
+.review-row+.review-row,.review-items .review-row {border-top:1px solid #ebe9ef}
+.review-total .review-row {padding-top:0}
+.review-total strong {font-size:clamp(30px,10vw,44px); line-height:1.3; letter-spacing:-1px}
+.review-label {display:flex; align-items:center; gap:10px; font-size:14px}
+.review-label svg {color:#1d6b45}
+.review-total .review-label svg {color:#a5f0cc}
+.review-label span,.review-items span {background:#fff2d9; color:#804800; padding:2px 8px; border-radius:16px; font-size:12px; font-weight:600}
+.review-warning {color:#804800; font-size:14px}
+.scan-review input {display:block; min-width:0; width:100%; color:#211d29; background:#f5f4f8; border-radius:10px; font-size:16px; padding:10px; margin-top:6px}
+.scan-review summary,.scan-review>button {color:#604486; min-height:48px}
+.scan-review .review-items summary {justify-content:space-between; min-height:58px; color:inherit}
+.scan-review summary::-webkit-details-marker {display:none}
+.scan-review footer {position:sticky; bottom:0; margin-top:auto; padding:12px 0 var(--bottom); background:#f5f4f8}
+.scan-review footer button {background:#e6dff2; border-radius:32px; min-height:52px; flex:1}
+.scan-review footer button:last-child {flex:2}
