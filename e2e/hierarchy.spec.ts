@@ -33,7 +33,7 @@ test('More, Planning and Activity expose finance tools on a phone', async ({page
   await expect(page.getByRole('switch',{name:/This is a subscription/})).toBeChecked();
 });
 
-test('holding Add opens shortcuts while a tap still creates an entry', async ({page}) => {
+test('holding Add opens shortcuts and a tap allows manual entry', async ({page}) => {
   const add = page.getByRole('button',{name:'Add a transaction'});
   await add.click({delay:650});
   const quick = page.getByRole('dialog',{name:'Quick actions'});

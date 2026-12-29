@@ -1,3 +1,4 @@
+import { quickFeedback } from './haptics';
 import { useFormViewport } from './formViewport';
 import { useDailyRates } from './rates';
 import { People } from '@/features/accounts/People';
@@ -170,40 +171,21 @@ function AddButton({ className = '' }: { className?: string }) {
   const { state, settings, base } = useLedger();
   const path = useLocation().pathname;
   const account = state.accounts.find(a => !a.isArchived && path === '/accounts/' + a.id && (settings.tracking?.mode !== 'separate' || a.currencyCode === base));
-  const timer = useRef<number | undefined>(undefined);
-  const held = useRef(false);
-  const activePointer = useRef<number | undefined>(undefined);
-  const cancel = () => { window.clearTimeout(timer.current); activePointer.current = undefined; };
-  useEffect(() => cancel, []);
-  const quick = (button: HTMLButtonElement, pointer?:number) => {
-    cancel();
-    held.current = true;
+  const quick = (button: HTMLButtonElement, pointer?:{id:number;x:number;y:number}) => {
     const rect = button.getBoundingClientRect();
-    navigator.vibrate?.(12);
-    openSheet({ kind: 'quick', anchor: { x: rect.left + rect.width/2, y: rect.top + rect.height/2, pointer } });
+    openSheet({kind:'quick', anchor:{x:rect.left+rect.width/2,y:rect.top+rect.height/2,pointer,accountId:account?.id}});
   };
   return (
     <button data-add type="button" className={`glass-tint grid place-items-center rounded-full transition-transform active:scale-95 ${className}`}
-      aria-description="Hold for quick actions or press Shift+Enter" aria-haspopup="dialog"
-      onPointerDown={e => {
-        held.current = false;
+      aria-label="Add a transaction" aria-description="Tap for quick actions or slide to choose" aria-haspopup="dialog"
+      onPointerDown={e=>{
         if (!e.isPrimary || e.button !== 0) return;
-        const button = e.currentTarget;
-        cancel();
-        activePointer.current = e.pointerId;
-        timer.current = window.setTimeout(()=>quick(button,e.pointerId), 500);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        quickFeedback('open');
+        quick(e.currentTarget,{id:e.pointerId,x:e.clientX,y:e.clientY});
       }}
-      onPointerCancel={cancel} onPointerUp={cancel} onPointerLeave={cancel}
-      onPointerMove={e => {
-        const rect = e.currentTarget.getBoundingClientRect();
-        if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) cancel();
-      }}
-      onContextMenu={e => { e.preventDefault(); if (!held.current) quick(e.currentTarget, activePointer.current); }}
-      onKeyDown={e => {
-        if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); quick(e.currentTarget); }
-        else held.current = false;
-      }}
-      onClick={() => !held.current && openSheet(state.accounts.some(a => !a.isArchived && (settings.tracking?.mode !== 'separate' || a.currencyCode === base)) ? { kind: 'entry', init: account ? {accountId:account.id} : undefined } : { kind: 'account' })} aria-label="Add a transaction">
+      onContextMenu={e=>e.preventDefault()}
+      onClick={e=>{if(e.detail===0) quick(e.currentTarget)}}>
       <Plus className="size-7" aria-hidden />
     </button>
   );

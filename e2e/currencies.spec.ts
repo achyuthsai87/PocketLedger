@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addAccount, entry } from './helpers';
+import { addAccount, entry, openAdd } from './helpers';
 
 test('personal setup starts blank and separate views survive reload without mixing cash', async ({ page }) => {
   await page.goto('/');
@@ -79,7 +79,7 @@ test('a currency without its own sign shows its code clear of the amount', async
   await opening.fill('1500');
   await sheet.getByRole('button', { name: 'Add account' }).click();
   await expect(sheet).toBeHidden();
-  await page.locator('.dock [data-add]').click();
+  await openAdd(page);
   const entry = page.getByRole('dialog');
   await entry.getByLabel('Amount', { exact: true }).fill('1234567.89');
   const sign = (await entry.locator('[data-money-sign]').first().boundingBox())!;

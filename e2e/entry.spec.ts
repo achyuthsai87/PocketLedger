@@ -268,6 +268,7 @@ test('new expense advances from title to amount, category, account and merchant 
   await page.setViewportSize({width:390,height:844});
   await exploreSample(page);
   await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
   const prompt = page.getByRole('dialog',{name:'Enter Title'});
   const title = prompt.getByLabel('Title',{exact:true});
   await expect(title).toBeFocused();
@@ -297,6 +298,7 @@ test('new expense advances from title to amount, category, account and merchant 
 test('blank title can advance with Enter without saving', async ({page})=>{
   await exploreSample(page);
   await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
   await page.getByRole('dialog',{name:'Enter Title'}).getByLabel('Title',{exact:true}).press('Enter');
   await page.getByRole('dialog',{name:'Enter Amount'}).getByRole('button',{name:'Cancel'}).click();
   await expect(page.getByLabel('Title',{exact:true})).toHaveValue('');
@@ -305,6 +307,7 @@ test('blank title can advance with Enter without saving', async ({page})=>{
 test('ledger suggestions fill a draft and leave saving to the user', async ({page}) => {
   await exploreSample(page);
   await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
   const group = page.getByRole('group',{name:'From your ledger'});
   const choice = group.getByRole('button').first();
   const name = await choice.locator('strong').innerText();
