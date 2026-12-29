@@ -41,6 +41,10 @@ test('touch drag to scan requests the camera once',async({page,browserName})=>{
   await exploreSample(page);
   await page.evaluate(()=>{
     let calls=0;
+    Object.defineProperty(navigator,'vibrate',{value:(ms:number)=>{
+      document.documentElement.dataset.pulses=(document.documentElement.dataset.pulses??'')+ms+',';
+      return true;
+    }});
     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:()=>{
       document.documentElement.dataset.calls=String(++calls);
       return Promise.resolve(null);
@@ -59,6 +63,7 @@ test('touch drag to scan requests the camera once',async({page,browserName})=>{
   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await expect(page.getByLabel('Choose photos')).toBeAttached();
   await expect(page.locator('html')).toHaveAttribute('data-calls','1');
+  await expect(page.locator('html')).toHaveAttribute('data-pulses','10,8,16,');
 });
 
 test('the fan follows direction beyond the circles and returning to the center cancels',async({page})=>{
@@ -78,4 +83,24 @@ test('the fan follows direction beyond the circles and returning to the center c
   await page.mouse.move(x,y);
   await page.mouse.up();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('switch fallback leaves no controls behind and blocked feedback cannot prevent entry',async({page})=>{
+  await exploreSample(page);
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'vibrate',{value:undefined,configurable:true});
+    Object.defineProperty(navigator,'maxTouchPoints',{value:1});
+    if(!('switch' in HTMLInputElement.prototype))
+      Object.defineProperty(HTMLInputElement.prototype,'switch',{value:false});
+    document.addEventListener('change',event=>{
+      if(event.target instanceof HTMLInputElement && event.target.hasAttribute('switch'))
+        document.documentElement.dataset.switched='yes';
+    });
+  });
+  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-switched','yes');
+  await expect(page.locator('body > label input[switch]')).toHaveCount(0);
+  await page.evaluate(()=>{Object.defineProperty(navigator,'vibrate',{value:()=>{throw new Error('blocked')}})});
+  await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
+  await expect(page.getByRole('dialog',{name:'Enter Title'})).toBeVisible();
 });

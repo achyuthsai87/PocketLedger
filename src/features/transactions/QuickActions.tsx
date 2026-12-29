@@ -1,3 +1,4 @@
+import { quickFeedback } from '@/app/haptics';
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -47,6 +48,7 @@ export function QuickActions({anchor,onClose}:{anchor?:Anchor;onClose:()=>void})
   const selected=options.find(([mode])=>mode===highlight);
 
   function choose(mode:Mode) {
+    quickFeedback('choose');
     if(mode==='scan') return openSheet({kind:'scan',camera:requestCamera()});
     if(!state.accounts.some(a=>!a.isArchived && (settings.tracking?.mode!=='separate'||a.currencyCode===base)))
       return openSheet({kind:'account'});
@@ -74,7 +76,7 @@ export function QuickActions({anchor,onClose}:{anchor?:Anchor;onClose:()=>void})
     function move(e:PointerEvent){
       if(e.pointerId!==id) return;
       const next=track(e);
-      if(next && next!==last) navigator.vibrate?.(8);
+      if(next && next!==last) quickFeedback('move');
       last=next;
       setHighlight(next);
     }

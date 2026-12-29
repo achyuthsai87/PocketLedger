@@ -1,3 +1,4 @@
+import { quickFeedback } from './haptics';
 import { useFormViewport } from './formViewport';
 import { useDailyRates } from './rates';
 import { People } from '@/features/accounts/People';
@@ -180,6 +181,7 @@ function AddButton({ className = '' }: { className?: string }) {
       onPointerDown={e=>{
         if (!e.isPrimary || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
+        quickFeedback('open');
         quick(e.currentTarget,{id:e.pointerId,x:e.clientX,y:e.clientY});
       }}
       onContextMenu={e=>e.preventDefault()}
