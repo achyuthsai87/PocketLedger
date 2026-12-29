@@ -191,7 +191,7 @@ export function Activity() {
       </Sheet>
       {/* One line each at every size: side by side, amounts in lakhs or crores ran into each other. */}
       {summaries.map(totals => (
-        <dl key={totals.currency} className="hero tnum -mt-2 !rounded-[22px] !px-5 !py-2" aria-label={q.trim() ? `Totals for “${q.trim()}”` : 'Totals for these entries'}>
+        <dl key={totals.currency} className="activity-summary hero tnum -mt-2 !rounded-[22px] !px-5 !py-2" aria-label={q.trim() ? `Totals for “${q.trim()}”` : 'Totals for these entries'}>
           {([['Spent', totals.spentMinor, ''], ['Money in', totals.inMinor, 'text-good'], ['Moved', totals.movedMinor, '']] as const).map(([label, v, cls]) => (
             <div key={label} className="relative z-[1] flex min-h-11 flex-wrap items-center justify-between gap-x-3 border-line [&+&]:border-t">
               <dt className="text-[15px] text-hero-muted">{together ? totals.currency + ' · ' : ''}{label}</dt>

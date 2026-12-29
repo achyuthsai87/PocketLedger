@@ -71,3 +71,25 @@ test('touch drag scrolls the card list without dismissing the sheet', async ({pa
   await expect(dialog.locator('[data-lifted]')).toHaveCount(0);
   await expect(dialog.locator('[data-sort-row]').first()).toHaveAttribute('data-sort-row','Safe to spend');
 });
+
+test('Home spending supports keyboard exploration, switching series and privacy', async ({page})=>{
+  await page.setViewportSize({width:375,height:812});
+  await exploreSample(page);
+  const plot = page.locator('[data-sparkline]');
+  await expect(plot).toBeVisible();
+  const slider = plot.getByRole('slider');
+  if (await slider.count()) {
+    const latest = await slider.getAttribute('aria-valuetext');
+    await slider.press('Home');
+    expect(await slider.inputValue()).toBe('0');
+    await expect(slider).not.toHaveAttribute('aria-valuetext',latest!);
+    await plot.getByRole('button',{name:'Today'}).click();
+    await expect(slider).toHaveAttribute('aria-valuetext',latest!);
+  }
+  await plot.getByRole('button',{name:'Daily'}).click();
+  await expect(plot.getByRole('button',{name:'Daily'})).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button',{name:'Hide Home amounts'}).click();
+  await expect(plot.locator('svg,input')).toHaveCount(0);
+  await page.getByRole('button',{name:'Show Home amounts'}).click();
+  await expect(plot.locator('svg')).toBeVisible();
+});

@@ -1,29 +1,72 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
+import { useLedger } from '@/app/ledger';
+import { addDays } from '@/domain/dates';
 import type { SpendingByDay } from '@/domain/monthStory';
 
-/** Daily net expenses through today. Refunds can take a day below the baseline. */
-export function SpendSparkline({ s }: { s: SpendingByDay }) {
+function daily(values: number[]) {
+  return values.map((value, i) => value - (values[i-1] ?? 0));
+}
+
+/** Compare like-for-like days. Keep the native range input for keyboard,
+ * touch and assistive technology, with the SVG as its visual track. */
+export function SpendSparkline({ s, start, previousStart }: {
+  s: SpendingByDay; start: string; previousStart: string;
+}) {
   const id = useId();
-  const daily = s.current.map((total, i) => total - (s.current[i - 1] ?? 0));
-  const low = Math.min(0, ...daily);
-  const high = Math.max(0, ...daily);
-  const y = (value: number) => 76 - 70 * (value - low) / (high - low || 1);
-  const points = daily.map((value, i) => [daily.length === 1 ? 150 : i * 300 / (daily.length - 1), y(value)] as const);
-  const last = points.at(-1);
-  if (!last) return null;
-  const path = points.map(([x, v], i) => (i ? 'L' : 'M') + x + ',' + v).join(' ');
-  return <div className="relative h-24" aria-hidden data-sparkline>
-    <svg viewBox="0 0 300 82" preserveAspectRatio="none" className="h-full w-full overflow-visible text-accent">
-      <defs><linearGradient id={id} x2="0" y2="1">
-        <stop stopColor="currentColor" stopOpacity=".24" />
-        <stop offset="1" stopColor="currentColor" stopOpacity=".02" />
-      </linearGradient></defs>
-      <path d={`M0,${y(0)}H300`} stroke="var(--line)" />
-      {daily.length > 1 && <>
-        <path d={`${path} L300,${y(0)} H0 Z`} fill={`url(#${id})`} />
-        <path d={path} fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      </>}
-    </svg>
-    <span className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent" style={{left:last[0]/3+'%',top:last[1]*100/82+'%'}} />
+  const { fmt, base } = useLedger();
+  const [running, setRunning] = useState(true);
+  const [selection, select] = useState<number>();
+  const money = (n:number) => fmt.money(n,base);
+  const current = running ? s.current : daily(s.current);
+  const previous = (running ? s.previous : daily(s.previous)).slice(0,current.length);
+  const last = current.length - 1;
+  if (last < 0) return null;
+  if (money(0) === '••••') return <p className="muted py-4 text-sm">Show amounts to explore spending.</p>;
+  const index = Math.min(selection ?? last,last);
+  const date = fmt.date(addDays(start,index),'short');
+  const prior = previous[index];
+  const priorDate = fmt.date(addDays(previousStart,index),'short');
+  const value = money(current[index]!);
+  const low = Math.min(0,...current,...previous);
+  const high = Math.max(0,...current,...previous);
+  const x = (i:number) => last ? i * 300 / last : 150;
+  const y = (n:number) => 100 - 92 * (n-low)/(high-low || 1);
+  const path = (points:number[]) => points.map((n,i) => (i ? 'L' : 'M') + x(i) + ',' + y(n)).join(' ');
+  const point = x(index);
+  return <div data-sparkline className="spend-explorer">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0">
+        <p className="muted text-sm">{running ? 'Through' : 'On'} {date}</p>
+        <strong className="tnum break-words text-2xl tracking-tight">{value}</strong>
+      </div>
+      <div className="trend-switch">
+        <button aria-pressed={running} onClick={() => setRunning(true)}>Total</button>
+        <button aria-pressed={!running} onClick={() => setRunning(false)}>Daily</button>
+      </div>
+    </div>
+    <div className="trend-plot">
+      <svg viewBox="0 0 300 108" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id={id} x2="0" y2="1">
+          <stop stopColor="currentColor" stopOpacity=".26"/>
+          <stop offset="1" stopColor="currentColor" stopOpacity=".01"/>
+        </linearGradient></defs>
+        {[8,54,100].map(h => <path key={h} d={'M0 '+h+'H300'} stroke="var(--line)" strokeDasharray="2 4"/>)}
+        <path d={'M0 '+y(0)+'H300'} stroke="var(--line)"/>
+        {previous.length > 1 && <path d={path(previous)} fill="none" stroke="var(--ink2)" strokeDasharray="4 4" strokeWidth="1.5"/>}
+        {last > 0 && <>
+          <path d={path(current)+' L300 '+y(0)+' H0 Z'} fill={'url(#'+id+')'}/>
+          <path d={path(current)} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+        </>}
+        <path d={'M'+point+' 4V104'} stroke="currentColor" opacity=".45"/>
+      </svg>
+      <span style={{left:point/3+'%',top:y(current[index]!)*100/108+'%'}}/>
+      {last > 0 && <input aria-label="Explore spending by day" aria-valuetext={date+' '+value+(prior === undefined ? '' : ', '+priorDate+' '+money(prior))}
+        type="range" min={0} max={last} value={index} onChange={e=>select(e.currentTarget.valueAsNumber)}/>}
+    </div>
+    <div className="flex items-center justify-between gap-2 text-sm">
+      <span className="muted">{prior !== undefined ? <><span aria-hidden>┄ </span>{priorDate} · {money(prior)}</> : 'No comparison available'}</span>
+      {index !== last ? <button className="min-h-11 font-semibold text-accent" onClick={()=>select(undefined)}>Today</button> :
+        last > 0 && <span className="muted flex min-h-11 items-center">Slide to explore</span>}
+    </div>
   </div>;
 }

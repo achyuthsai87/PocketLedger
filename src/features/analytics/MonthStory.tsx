@@ -1,3 +1,5 @@
+import { expenseCharges } from '@/domain/purchases';
+import { useUI } from '@/app/ui';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -20,7 +22,7 @@ type Budgets = { total: number; over: number; near: number } | null;
 /** A small heading over a story card: eyebrow, then the sentence it proves. Every Analytics card uses it. */
 export function Story({ eyebrow, title, aside, children }: { eyebrow: string; title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
   return (
-    <section className="card">
+    <section className="card money-story">
       <div className="flex items-start justify-between gap-3">
         <p className="muted text-[13px] font-semibold">{eyebrow}</p>
         {aside}
@@ -213,6 +215,11 @@ export function RegularsCard({ report }: { report: Report }) {
   const cur = report.summary.currency;
   const current = report.current;
   const rows = useMemo(() => regulars(L.state, cur, current), [L.state, cur, current]);
+  const [expanded, setExpanded] = useState('');
+  const { openSheet } = useUI();
+  const purchases = useMemo(() => expanded ? expenseCharges(L.state, cur, current.end)
+    .filter(c => c.date >= current.start && c.merchant.toLocaleLowerCase() === expanded.toLocaleLowerCase())
+    .sort((a,b) => b.date.localeCompare(a.date)) : [], [expanded, L.state, cur, current]);
   const top = rows[0];
   if (!top) return null;
   const ongoing = report.current.end >= L.today;
@@ -220,13 +227,26 @@ export function RegularsCard({ report }: { report: Report }) {
     <Story eyebrow="Your regulars" title={`${top.count} visits to ${top.merchant}${ongoing ? ' so far' : ''}, about ${fmt.money(top.averageMinor, cur)} each.`}>
       <ul className="mt-3 divide-y divide-line">
         {rows.map((r) => (
-          <li key={r.merchant} className="flex min-h-[58px] items-center gap-3">
+          <li key={r.merchant}>
+            <button type="button" aria-expanded={expanded === r.merchant}
+              onClick={() => setExpanded(expanded === r.merchant ? '' : r.merchant)}
+              className="flex w-full min-h-[64px] items-center gap-3 text-left">
             <span aria-hidden className="grid size-10 flex-none place-items-center rounded-full bg-accent-t text-[15px] font-bold text-ink2">{r.merchant.slice(0, 1).toLocaleUpperCase()}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold">{r.merchant}</span>
               <span className="muted block text-[13px]">{r.count} visits · {fmt.money(r.averageMinor, cur)} each</span>
             </span>
             <span className="tnum font-semibold">{fmt.money(r.totalMinor, cur)}</span>
+            <ChevronDown aria-hidden size={16} className="expand-icon shrink-0"/>
+            </button>
+            {expanded === r.merchant && <div className="purchase-breakdown">
+              {purchases.map(c => <button type="button" key={c.entryId}
+                className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-2 text-sm"
+                onClick={() => openSheet({kind:'tx',id:c.entryId})}>
+                <span>{fmt.date(c.date,'short')}</span>
+                <strong className="tnum">{fmt.money(c.netMinor,cur)}{c.netMinor !== c.amountMinor && ' after refund'} ›</strong>
+              </button>)}
+            </div>}
           </li>
         ))}
       </ul>

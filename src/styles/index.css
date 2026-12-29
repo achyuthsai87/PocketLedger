@@ -526,3 +526,80 @@
   box-shadow: 0 8px 24px #16102524, 0 0 0 1px var(--focus);
 }
 .home-sort-row[data-lifted] [data-reorder-handle] { color: var(--focus); cursor: grabbing; }
+
+/* Shared visual hierarchy for ledger screens. */
+:root {
+  --section-gap: 18px;
+  --radius-card: 21px;
+  --bg: #f4f5f9;
+  --ink: #191b2e;
+  --ink2: #616578;
+  --line: #e5e6ee;
+  --card-rim: #22274a13;
+  --type-row: 500 16px/1.35 var(--font-sans);
+}
+:root[data-theme=dark] {
+  --bg: #0e1017;
+  --card: #191c26;
+  --field: #222635;
+  --ink: #f6f7ff;
+  --ink2: #b0b5c9;
+  --line: #303443;
+  --chip: #282d3b;
+  --card-rim: #ffffff0d;
+}
+.page-title {letter-spacing:-.035em}
+.card, .hero {box-shadow:0 1px 2px #161e3705,0 0 0 1px var(--card-rim)}
+.hero-amount {letter-spacing:-.04em}
+.home-page .cash-hero {
+  --ink:#fff; --ink2:#d4d5ed; --chip:#ffffff24; --line:#ffffff38; --card:#27264b;
+  --focus:#c1b7ff; --hero-track:#ffffff29; --good:#87ebce; --warn:#ffda97; --bad:#ffacb3;
+  color:var(--ink); padding:18px 20px 20px; border-radius:24px;
+  background:radial-gradient(ellipse at 105% 0%,#7560d08c,transparent 66%),linear-gradient(120deg,#20203e,#393461);
+}
+.cash-hero [role=meter] {height:7px;margin-top:16px}
+.cash-hero [role=meter] > div {background:linear-gradient(90deg,#97e7dc,#b2f6ce)}
+.cash-hero .hero-chip {background:#11132761; color:white}
+.cash-hero .hero-chip.bad::before {background:#ff949b}
+.cash-hero .hero-chip.warn::before {background:#ffcd83}
+.cash-hero :focus-visible {outline-color:white}
+.account-strip > a {border-radius:18px; border-color:var(--card-rim); padding-inline:clamp(8px,2.5vw,16px)}
+.account-heading {margin-bottom:3px;font-weight:600}
+.account-heading svg {width:27px;height:27px;padding:5px;border-radius:9px;background:color-mix(in srgb,currentColor 11%,transparent)}
+.account-strip strong {letter-spacing:-.035em}
+.account-strip svg[role=img] {margin-top:6px}
+.sample-notice {margin-block:-6px; padding-block:0; background:none; font-size:14px;color:var(--ink2)}
+.sample-notice button {background:none;box-shadow:none;color:var(--focus);min-height:44px}
+.cash-pair > a > span:first-child::before, .activity-summary dt::before {
+  content:"";display:inline-block;vertical-align:middle;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--expense)
+}
+.cash-pair > a:first-child > span:first-child::before,.activity-summary > div:nth-child(2) dt::before {background:var(--income)}
+.activity-summary > div:nth-child(3) dt::before {background:var(--ink2)}
+.tx-copy > span:first-child {font-weight:600;letter-spacing:-.015em}
+.tx-value {font-weight:600;letter-spacing:-.02em}
+.money-story h2 {letter-spacing:-.025em}
+.money-story button[aria-expanded=true] .expand-icon {transform:rotate(180deg)}
+.purchase-breakdown {background:var(--field);padding:3px 14px;margin-bottom:10px;border-radius:14px}
+.purchase-breakdown button + button {border-top:1px solid var(--line)}
+.quick-grid button {border-radius:20px; padding:14px;gap:10px;justify-content:space-between;font-size:16px}
+.quick-grid button > svg {width:32px;height:32px;padding:6px;background:var(--choice-fill);border-radius:11px}
+.quick-grid button[data-scan=true] {background:linear-gradient(130deg,#292845,#554591)}
+.quick-grid button[data-scan=true] svg {background:#ffffff20;color:white}
+.trend-switch {display:flex; padding:3px;background:var(--field);border-radius:16px}
+.trend-switch button {min-height:40px; min-width:54px;border-radius:13px;font-size:14px;font-weight:600;color:var(--ink2)}
+.trend-switch [aria-pressed=true] {background:var(--card);color:var(--ink);box-shadow:0 1px 4px var(--card-rim)}
+.trend-plot {position:relative;height:clamp(116px,33vw,174px);margin:8px 7px;color:var(--focus)}
+.trend-plot svg {width:100%;height:100%;overflow:visible}
+.trend-plot span {position:absolute;translate:-50% -50%;width:13px;height:13px;background:currentColor;border:2px solid var(--card);border-radius:50%;box-shadow:0 0 0 5px color-mix(in srgb,currentColor 16%,transparent)}
+.trend-plot input {cursor:ew-resize;position:absolute;inset:0 -8px;width:calc(100% + 16px);height:100%;margin:0;opacity:0;touch-action:pan-y}
+.trend-plot:has(:focus-visible) {outline:2px solid currentColor;outline-offset:6px;border-radius:6px}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduce]) :is(.cash-pair a,.account-strip a,.quick-grid button,.trend-switch button,.expand-icon,.cash-hero button + div > svg) {
+    transition:transform .2s cubic-bezier(.2,.8,.3,1),background-color .16s ease;
+  }
+  :root:not([data-motion=reduce]) :is(.cash-pair a,.account-strip a,.quick-grid button,.trend-switch button):active {transform:scale(.967)}
+  :root:not([data-motion=reduce]) :is(.purchase-breakdown,#sts-working) {animation:ledger-reveal .22s ease-out}
+  :root:not([data-motion=reduce]) :is(.cash-hero [role=meter],.home-page [role=progressbar]) > div {transition:width .38s ease}
+}
+@keyframes ledger-reveal {from {opacity:0;transform:translateY(-5px)}}
+.account-strip .line-clamp-2 {min-height:2lh}

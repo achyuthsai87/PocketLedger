@@ -42,7 +42,7 @@ export function SampleBanner() {
   if (!sampleActive) return null;
   const legacy = plans.budgets.some(b => !b.isSample && b.notes === SAMPLE_NOTE) || plans.goals.some(g => !g.isSample && g.description === SAMPLE_NOTE);
   return (
-    <div className="flex items-center gap-3 rounded-[var(--radius-card)] bg-warn-t px-4 py-2 text-[15px]">
+    <div className="sample-notice flex items-center gap-3 rounded-[var(--radius-card)] bg-warn-t px-4 py-2 text-[15px]">
       <FlaskConical className="mt-0.5 size-5 flex-none text-warn" aria-hidden />
       <p className="flex-1 font-medium">Sample data<span className="hidden sm:inline"> · example accounts and entries</span></p>
       <button type="button" className="btn tap-44 min-h-9 px-3 text-sm" disabled={action.busy} onClick={() => void action.run(async () => {
@@ -147,7 +147,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
         <Dashboard items={items} days={byDay.current} cards={{
           'Safe to spend': <SafeToSpendCard r={r} />,
           'Income and spending': <>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="cash-pair grid grid-cols-2 gap-3">
           <Link to="/analytics" onClick={() => openMonthly('overview')} className="month-total card flex min-w-0 flex-col p-4 active:opacity-80">
             <span className="text-[15px] font-semibold">Income</span>
             <HeroAmount text={fmt.money(o.month.income, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px]" />
@@ -171,7 +171,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
               <span className="muted text-sm"> {fmt.date(month.start,'short')} – {fmt.date(L.today,'short')}</span>
               <button className="min-h-11 text-sm font-semibold text-accent" onClick={() => setPie(!pie)}>{pie ? 'Daily trend' : 'Category pie'}</button>
             </div>
-            {pie ? (categories.length ? <CategoryDonut compact rows={categories} currency={base} /> : <p className="muted text-sm">No category spending this month.</p>) : <SpendSparkline s={byDay} />}
+            {pie ? (categories.length ? <CategoryDonut compact rows={categories} currency={base} /> : <p className="muted text-sm">No category spending this month.</p>) : <SpendSparkline key={month.start+base} s={byDay} start={month.start} previousStart={prev.start} />}
             {change !== null && <p className="muted text-sm">
               <strong className={change > 0 ? 'text-warn' : 'text-good'}>{fmt.money(change, base, { signDisplay: 'exceptZero' })}</strong>
               {' '}vs {fmt.date(lastStart.start, 'short')}–{fmt.date(lastStart.end, 'day')}

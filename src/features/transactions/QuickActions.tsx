@@ -35,7 +35,7 @@ export function QuickActions({ onClose }: { onClose: () => void }) {
   }
 
   return <Sheet open onClose={onClose} title={pick ?? 'Quick actions'}>
-    {!pick ? <div className="grid grid-cols-2 gap-3">
+    {!pick ? <div className="quick-grid grid grid-cols-2 gap-3">
       {options.map(([label, Icon]) => <button key={label} data-scan={label === "Scan receipt"} className="flex min-h-24 flex-col items-start gap-2 rounded-2xl bg-card p-3 text-left font-semibold" onClick={() => choose(label)}>
         <Icon aria-hidden className="size-5 text-accent" />{label}
       </button>)}

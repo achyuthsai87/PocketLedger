@@ -84,14 +84,14 @@ export function AccountBalances({ items }: { items: ActivityItem[] }) {
         const label = debt ? (balance != null && balance > 0 ? 'In credit' : 'Owed') : 'Balance';
         return (
           <AccountOptions key={a.id} account={a} accounts={accounts}>
-            <span className="flex items-center justify-between text-xs">
+            <span className="account-heading flex items-center justify-between text-xs">
               {card?.logo ? (
                 <img src={card.logo} alt="" className="size-5 rounded" />
               ) : (
                 card?.icon || (
                   <Icon
                     aria-hidden
-                    style={{ color: card?.color }}
+                    style={{ color: card?.color || (debt ? "var(--warn)" : a.accountType === "savings" ? "var(--good)" : "var(--focus)") }}
                     className={
                       'size-4 ' + (debt ? 'text-warn' : a.accountType === 'savings' ? 'text-good' : 'text-accent')
                     }
@@ -124,9 +124,9 @@ export function AccountBalances({ items }: { items: ActivityItem[] }) {
                 role="img"
                 viewBox="0 0 91 15"
                 className="mt-1 h-4 w-full text-accent"
-                style={{ color: card?.color }}
+                style={{ color: card?.color || (debt ? "var(--warn)" : a.accountType === "savings" ? "var(--good)" : "var(--focus)") }}
               >
-                <polyline
+                <polyline strokeLinejoin="round" strokeLinecap="round"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="1.6"

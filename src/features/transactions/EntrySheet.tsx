@@ -449,6 +449,11 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   // Mount the guided amount pad only after the title step is complete.
   if (askingTitle && guiding && calculator) {
     const next = () => setAskingTitle(false);
+    const query = f.transactionTitle?.trim().toLowerCase();
+    const income = f.mode === 'income';
+    const suggestions = (income ? payers : merchants).filter(({name, count}) =>
+      name.length <= 80 && (query ? name.toLowerCase().includes(query) : count >= 2)
+    ).slice(0, 3);
     return <Sheet open title="Enter Title" onClose={() => setGuiding(false)}
       footer={<button type="button" className="btn btn-primary w-full" onClick={next}>Enter Amount</button>}>
       <form onSubmit={e => { e.preventDefault(); next(); }}>
@@ -459,6 +464,24 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           <Type aria-hidden className="size-5 text-ink2" />
         </label>
       </form>
+      {!f.merchant && !f.payer && suggestions.length > 0 &&
+        <div role="group" aria-label="From your ledger" className="mt-3 px-2">
+          <p className="text-sm text-ink2">From your ledger</p>
+          {suggestions.map(({name, categoryId}) => {
+            const saved = income ? undefined : tools.rules?.find(r => r.merchant.toLowerCase() === name.toLowerCase());
+            const category = cats.find(c => !c.isArchived && c.id === (init?.categoryId || saved?.category || categoryId));
+            return <button type="button" key={name}
+              className="flex min-h-12 w-full items-center justify-between gap-3 text-left"
+              onClick={() => {
+                setF(p => ({ ...p, transactionTitle: name, [income ? 'payer' : 'merchant']: name,
+                  categoryId: category?.id ?? p.categoryId }));
+                next();
+              }}>
+              <strong className="truncate">{name}</strong>
+              <span className="truncate text-sm text-ink2">{category?.name}</span>
+            </button>;
+          })}
+        </div>}
     </Sheet>;
   }
 

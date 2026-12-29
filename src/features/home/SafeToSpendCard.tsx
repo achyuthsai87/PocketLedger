@@ -87,7 +87,7 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
   const line = summary(r, inMonth, m, r.payday ? 'payday' : endShort, r.latePayday ? fmt.date(r.latePayday, 'short') : null);
   const amount = short || cushion ? `−${m(r.shortfallMinor)}` : m(r.restOfMonthMinor);
   return (
-    <section className={`hero !px-4 !py-3 ${short ? 'short' : ''}`} aria-labelledby="sts-title">
+    <section className={`hero cash-hero ${short ? 'short' : ''}`} aria-labelledby="sts-title">
       <div className="relative z-[1]">
         <button type="button" aria-expanded={open} aria-controls="sts-working" aria-label="How it’s calculated" onClick={() => setOpen(v => !v)} className="absolute inset-0 z-10 w-full rounded-xl" style={open ? {height:44} : undefined} />
         <div className="flex items-center justify-between gap-2">
@@ -99,7 +99,7 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
             : unknown ? <span className="hero-chip warn">Amount missing</span>
               : <span className="hero-chip good">On track</span>}
         </div>
-        <HeroAmount text={amount} currency={r.currency} className="text-ink [--hero-size:30px] [--cents-size:18px]" />
+        <HeroAmount text={amount} currency={r.currency} className="text-ink [--hero-size:40px] [--cents-size:23px] my-2" />
         <p className="text-sm text-ink">
           {short
             ? <>Planned payments before {until} are more than your checking and cash.</>
