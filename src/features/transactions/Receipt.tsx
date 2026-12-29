@@ -1,10 +1,10 @@
-import { scoredReading, fieldChecks, type LineScore, type Reading } from '@/domain/receiptConfidence';
+import { uncertainPrices, scoredReading, fieldChecks, type LineScore, type Reading } from '@/domain/receiptConfidence';
 import { softFocus } from '@/domain/receiptFocus';
-import { straighten } from '@/domain/receiptPerspective';
+import { enhanceCanvas } from './receiptContrast';
 import { ReceiptCamera } from './ReceiptCamera';
 import { confirmedTotalRetry, needsPriceRetry, priceCorrection } from '@/domain/receiptRetry';
 import { checkBill, displayAmount } from '@/domain/receiptBill';
-import { enhanceReceipt, improveReading } from '@/domain/receiptImage';
+import { improveReading } from '@/domain/receiptImage';
 import { joinReceipt, merchantAlternative, receiptDraft } from '@/domain/receiptScan';
 import { Paperclip, Plus } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -68,16 +68,7 @@ async function retryPhoto(file: File, recognize: (canvas: HTMLCanvasElement) => 
     ctx.fillStyle = 'white';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    let pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const flat = straighten(pixels.data, pixels.width, pixels.height);
-    if (flat) {
-      canvas.width = flat.width;
-      canvas.height = flat.height;
-      pixels = ctx.createImageData(flat.width, flat.height);
-      pixels.data.set(flat.pixels);
-    }
-    enhanceReceipt(pixels.data, canvas.width, canvas.height);
-    ctx.putImageData(pixels, 0, 0);
+    await enhanceCanvas(canvas);
     return await recognize(canvas);
   } finally {
     canvas.width = canvas.height = 0;
@@ -174,6 +165,7 @@ export function Receipt({
   const [retryText, setRetryText] = useState('');
   const [scores, setScores] = useState<LineScore[]>([]);
   const [shown, setShown] = useState(50);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [review, setReview] = useState('');
   const [status, setStatus] = useState('');
   const focus = useRef(new WeakMap<File, boolean>());
@@ -191,7 +183,13 @@ export function Receipt({
   }
   const [scanning, setScanning] = useState(false);
   const [language, setLanguage] = useState('eng');
-  async function startWorker() {
+  async function startWorker(): Promise<import('./paddleReceipt').ReceiptEngine> {
+    if (language !== 'hin') {
+      setStatus('Preparing PaddleOCR on this device…');
+      const { createPaddleReceiptEngine } = await import('./paddleReceipt');
+      return createPaddleReceiptEngine();
+    }
+    // Hindi retains the existing engine until a compatible model is validated.
     const { createWorker, OEM } = await import('tesseract.js');
     const base = new URL('./ocr/', document.baseURI).href;
     return createWorker(language, OEM.LSTM_ONLY, {
@@ -212,8 +210,20 @@ export function Receipt({
       const { readPdf } = await import('./receiptPdf');
       const result = await readPdf(file, async canvas => {
         worker ??= await startWorker();
-        const { data } = await worker.recognize(canvas, { rotateAuto: true }, { text: true, tsv: true });
-        pdfScores.push(...(scoredReading(data).scores ?? []));
+        const reader = worker;
+        const scan = async (detectStrip: boolean) => scoredReading((await reader.recognize(canvas,
+          language === 'hin' ? { rotateAuto: true } : { detectStrip }, { text: true, tsv: true })).data);
+        const first = await scan(true);
+        const data = await improveReading(first, async () => {
+          await enhanceCanvas(canvas);
+          const retry = await scan(false);
+          const before = receiptDraft(first.text);
+          const after = receiptDraft(retry.text);
+          if ((before.amount && before.amount !== after.amount) ||
+              (before.date && before.date !== after.date)) return first;
+          return retry;
+        });
+        pdfScores.push(...(data.scores ?? []));
         return data.text;
       }, setStatus);
       setScores(pdfScores);
@@ -257,7 +267,7 @@ export function Receipt({
           }
           let reading = file && cache.current.get(file);
           if (!reading) {
-            const { data } = await (await engine()).recognize(photo, {}, { text: true, tsv: true }).catch(() => ({ data: { text: '', confidence: 0 } }));
+            const { data } = await (await engine()).recognize(photo, language === 'hin' ? {} : { detectStrip: true }, { text: true, tsv: true });
             const original = scoredReading(data);
             const fields = receiptDraft(original.text);
             const unreadableTotal = photos.length === 1 && !fields.amount;
@@ -364,8 +374,11 @@ export function Receipt({
       } finally {
         await worker?.terminate();
       }
-    } catch {
-      setStatus('Scanning unavailable. Enter the receipt manually.');
+    } catch (error) {
+      // Runtime diagnostics only; never log recognized receipt text or images.
+      const detail = error instanceof Error ? error.message : String(error);
+      console.warn('Receipt OCR runtime failure:', detail);
+      setStatus('Receipt reader failed to start or process the image. Try again online, or enter the receipt manually.');
     } finally {
       working(false);
       setScanning(false);
@@ -394,6 +407,7 @@ export function Receipt({
   }
   const preview = receiptDraft(review);
   const bill = checkBill(review, preview.amount);
+  const uncertainLines = uncertainPrices(review, scores);
   const checks = fieldChecks(review, scores, bill.warnings.length > 0, preview);
   const alternative = merchantAlternative(preview.merchant);
   const correction = retryText ? priceCorrection(review, retryText) : undefined;
@@ -470,7 +484,20 @@ export function Receipt({
       {suggest && !review && <button type="button" className="btn" onClick={scan}>Read receipt</button>}
       {suggest && review && <>
         <button type="button" className="btn" onClick={() => { setReview(''); setStatus(''); }}>Close review</button>
-        <textarea aria-label="Combined receipt text" className="w-full text-base" rows={8}
+        {!!uncertainLines.length && <details open>
+          <summary>Check prices on {uncertainLines.length} low-confidence {uncertainLines.length === 1 ? 'line' : 'lines'}</summary>
+          <div className="max-h-40 overflow-auto">
+            {uncertainLines.map(({ line, number, start, end, price }) =>
+              <button type="button" key={number} className="block w-full break-words py-2 text-left text-sm text-bad"
+                onClick={() => {
+                  editor.current?.focus();
+                  editor.current?.setSelectionRange(start, end);
+                }}>{price ? 'Edit price on line' : 'Edit line'} {number} · {price
+                  ? <>{line.trimEnd().slice(0, -price.length)}<strong className="underline">{price}</strong></>
+                  : line}</button>)}
+          </div>
+        </details>}
+        <textarea ref={editor} aria-label="Combined receipt text" className="w-full text-base" rows={8}
           value={review} onChange={e => setReview(e.target.value)} />
         {correction && <button type="button" className="btn" onClick={() => {
           setReview(correction.corrected);

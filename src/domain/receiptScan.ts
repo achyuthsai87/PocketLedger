@@ -90,10 +90,16 @@ export function merchantAlternative(name: string) {
   if (/\b0(?=[A-Za-z]{2,}\b)/.test(name)) return name.replace(/\b0(?=[A-Za-z]{2,}\b)/g, 'O');
 }
 
+export function cleanMerchant(header: string) {
+  return header.replace(/^#\d+\s+(?=\p{L})/u, '')
+    .replace(/\s+\(\d{3}\)\s*\d{3}[- ]\d{4}$/, '');
+}
+
 export function receiptDraft(text: string) {
   text = receiptLabels(text);
   const rows = lines(text);
   const draft = readCapture(text);
+  draft.merchant = cleanMerchant(draft.merchant);
   draft.date ??= localDate(text);
   // Prefer the bill over money already tendered or a remaining balance.
   // A bare label may be followed by a standalone amount on the next row.

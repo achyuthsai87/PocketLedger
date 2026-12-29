@@ -35,3 +35,27 @@ it('does not treat a unit price as the extended amount', () => {
   expect(bill.itemCount).toBe(0);
   expect(bill.warnings.join()).toContain('missing line total');
 });
+
+it('counts delivery fees in a printed subtotal and excludes a garbled tender line', () => {
+  const text = ['Lunch 12.00', 'Drink 3.00', '1 Delivery Charge 2.00',
+    '1 CO Retail Delivery Fee 0.25', 'Sub Total 17.25', 'Tax 1 1.10',
+    'Total 18.35', 'Amount Tendemed 18.35', 'Balance Due 0.00'].join('\n');
+  expect(checkBill(text, '18.35')).toMatchObject({itemCount:2, calculated:1835, warnings:[]});
+  expect(checkBill(text.replace('Drink 3.00','Drink 4.00'), '18.35').totalMismatch).toBe(true);
+});
+
+it('uses a unique summary to separate a single quantity from product size', () => {
+  const items = '112" Pie $7.00\n1 2-Liter Soda $3.00\nTotal $10.00';
+  const summary = 'SUMMARY\n1-12" Pie\n1-2-Liter Soda\nTOTAL ITEMS: 2\n';
+  const bill = checkBill(summary + items, '10.00');
+  expect(bill.rows.map(row => row.name)).toEqual(['12" Pie', '2-Liter Soda']);
+  expect(bill.calculated).toBe(1000);
+  expect(checkBill(items,'10.00').rows[0]?.name).toBe('112" Pie');
+  expect(checkBill(summary.replace('SUMMARY', 'SUMMARY\n1-12" Pie') + items,'10.00').rows[0]?.name).toBe('112" Pie');
+});
+
+it('handles divider lines around summaries and punctuation on delivery charges', () => {
+  const bill = checkBill("---- SUMMARY ----\n1-2-Liter Soda\nTOTAL ITEMS: 1\n1 2-Liter Soda $4.00\n1 Delivery' Charge $1.75\nTotal $5.75", '5.75');
+  expect(bill.rows).toMatchObject([{name:'2-Liter Soda',kind:'item'},{amount:175,kind:'fee'}]);
+  expect(bill.warnings).toEqual([]);
+});

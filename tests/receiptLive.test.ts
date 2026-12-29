@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { fieldChecks, scoredReading } from '../src/domain/receiptConfidence';
+import { fieldChecks, scoredReading, uncertainPrices } from '../src/domain/receiptConfidence';
 import { inspectFrame } from '../src/domain/receiptLive';
 
 it('distinguishes dark, washed-out and framed previews', () => {
@@ -18,7 +18,9 @@ it('uses the lowest word score on a line even when the overall score is high', (
   const tsv = ['Total', '7.50'].map((word, i) =>
     [5, 1, 1, 1, 1, i + 1, 0, 0, 1, 1, i ? 60 : 92, word].join('\t')).join('\n');
   const reading = scoredReading({ text, confidence: 96, tsv });
-  expect(reading.scores).toEqual([{ text: 'Total 7.50', score: 60 }]);
+  expect(reading.scores).toEqual([{ text: 'Total 7.50', score: 60, weakPrice: '7.50' }]);
+  const [target] = uncertainPrices('Shop\nTotal 7.50', reading.scores!);
+  expect('Shop\nTotal 7.50'.slice(target!.start, target!.end)).toBe('7.50');
   expect(fieldChecks(text, reading.scores!, false).amount).toBe('Check');
 });
 

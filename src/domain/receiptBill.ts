@@ -9,6 +9,23 @@ type Row = {
   measure?: string;
 };
 
+// A summary such as "1-12 inch pie" can disambiguate a printed
+// quantity fused to the size. Only normalize display names, never prices.
+function summaryNames(text: string) {
+  const names = new Map<string, string | undefined>();
+  const block = /^[-= ]*summary[-= :]*\r?\n([\s\S]*?)^total items?\b/im.exec(text)?.[1];
+  if (!block) return names;
+  for (const line of block.split('\n')) {
+    const match = /^1\s*[-×]\s*(\d+\D.+)$/u.exec(line.trim());
+    if (!match || !/\p{L}/u.test(match[1]!) || /[₹$€£]/.test(line)) continue;
+    const name = match[1]!;
+    for (const key of ['1' + name, '1 ' + name]) {
+      names.set(key, names.has(key) ? undefined : name);
+    }
+  }
+  return names;
+}
+
 // Only compare amounts representable in hundredths. Never fill a missing
 // total from a sum: OCR can drop entire rows.
 function cents(value: string) {
@@ -24,11 +41,13 @@ export function displayAmount(n: number) {
 
 export function checkBill(text: string, printed: string) {
   const rows: Row[] = [];
+  const names = summaryNames(text);
   const warnings: string[] = [];
   let subtotal: number | undefined;
   let items = 0;
   let adjustments = 0;
   let itemCount = 0;
+  let feesBeforeSubtotal = 0;
   let quantityColumns = false;
   for (const raw of text.split('\n')) {
     const line = receiptNumbers(receiptLabels(raw.trim())).replace(/(?:₹|\$|€|£|\b(?:INR|USD|EUR|GBP|Rs)\b\.?)\s*/gi, '');
@@ -54,8 +73,11 @@ export function checkBill(text: string, printed: string) {
       rows.push({ kind: 'tax', name: label, amount });
       continue;
     }
-    if (/^(?:service charge|delivery fee|packing charge|tip)\b/i.test(label) && !match[2]!.startsWith('-')) {
+    // OCR can merge the "re" in "tendered" into an "m".
+    if (/^amount\s+tende\p{L}{1,4}$/iu.test(label)) continue;
+    if (/^(?:\d+\s+)?(?:service charge|(?:[A-Z]{2} )?(?:retail )?delivery['’]? (?:fee|charge)|packing charge|tip)\b/i.test(label) && !match[2]!.startsWith('-')) {
       adjustments += amount;
+      if (subtotal === undefined) feesBeforeSubtotal += amount;
       rows.push({ kind: 'fee', name: label, amount });
       continue;
     }
@@ -77,7 +99,7 @@ export function checkBill(text: string, printed: string) {
     const detail = /^(.+?)\s+(\d{1,6})\s*[x×@]\s*([\d,]+\.\d{2})$/i.exec(label)
       ?? (quantityColumns ? /^(.+?)\s+(\d{1,6})\s+([\d,]+\.\d{2})$/.exec(label) : null)
       ?? (leading ? [label, leading[2], leading[1], leading[3]] : null);
-    const row: Row = { kind: 'item', name: detail?.[1] ?? label, amount };
+    const row: Row = { kind: 'item', name: detail?.[1] ?? names.get(label) ?? label, amount };
     if (weighted) {
       row.name = weighted[1]!;
       row.measure = weighted[3];
@@ -104,8 +126,9 @@ export function checkBill(text: string, printed: string) {
   const calculated = items + adjustments;
   const total = cents(printed);
   if (!itemCount) warnings.push('No item prices recognized. Check the printed amount.');
-  if (subtotal !== undefined && subtotal !== items && subtotal !== items + rows.reduce(
-    (sum, row) => row.kind === 'discount' ? sum + row.amount : sum, 0)) {
+  const discounts = rows.reduce((sum, row) => row.kind === 'discount' ? sum + row.amount : sum, 0);
+  if (subtotal !== undefined && ![items, items + discounts, items + feesBeforeSubtotal,
+    items + feesBeforeSubtotal + discounts].includes(subtotal)) {
     warnings.push('The item sum differs from the subtotal.');
   }
   if (total === undefined) warnings.push('No comparable final total. Check the receipt manually.');

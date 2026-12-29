@@ -3,6 +3,16 @@ import { jsPDF } from 'jspdf';
 import { exploreSample } from './helpers';
 
 test.beforeEach(async ({ page }) => {
+  page.on('console', message => {
+    if (message.text().includes('Receipt OCR runtime failure:') || message.type() === 'error') console.log('[receipt browser]', message.text());
+  });
+  page.on('pageerror', error => console.log('[receipt page error]', error.message));
+  page.on('requestfailed', request => {
+    if (/paddle-ocr|worker-entry|ort-wasm/.test(request.url())) console.log('[receipt resource]', request.url(), request.failure()?.errorText);
+  });
+  page.on('response', response => {
+    if (response.status() >= 400 && /paddle-ocr|worker-entry|ort-wasm/.test(response.url())) console.log('[receipt HTTP]', response.status(), response.url());
+  });
   await page.setViewportSize({ width: 375, height: 812 });
   await exploreSample(page);
   await page.goto('/#/capture');

@@ -9,7 +9,9 @@ export async function readPdf(
   recognize: (canvas: HTMLCanvasElement) => Promise<string>,
   progress: (status: string) => void,
 ) {
-  const task = getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  // Render via the main canvas path. WebKit can otherwise return an empty
+  // scan for large image-only PDFs even when page.render resolves.
+  const task = getDocument({ isOffscreenCanvasSupported: false, isImageDecoderSupported: false, data: new Uint8Array(await file.arrayBuffer()) });
   const pages: string[] = [];
   const uncertain: number[] = [];
   try {

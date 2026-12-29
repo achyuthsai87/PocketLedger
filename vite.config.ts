@@ -35,7 +35,7 @@ function contentSecurityPolicy(): Plugin {
           .map((m) => `'sha256-${createHash('sha256').update(m[1] ?? '').digest('base64')}'`);
         const policy = [
           "default-src 'self'",
-          `script-src 'self' ${google ? 'https://accounts.google.com/gsi/client ' : ''}${hashes.join(' ')}`,
+          `script-src 'self' 'wasm-unsafe-eval' ${google ? 'https://accounts.google.com/gsi/client ' : ''}${hashes.join(' ')}`,
           ...(google ? ['frame-src https://accounts.google.com/gsi/'] : []),
           // Animations and layout set style attributes at runtime.
           `style-src 'self' 'unsafe-inline'${google ? ' https://accounts.google.com/gsi/style' : ''}`,
@@ -84,6 +84,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // Recharts is split into its own lazily loaded chunk; the app shell stays under this limit.
   build: { chunkSizeWarningLimit: 700 },
+  worker: { format: 'es' },
   plugins: [
     {
       name:'receipt-reader',
@@ -137,11 +138,16 @@ export default defineConfig({
         importScripts: ['share.js','morning.js', 'reminder-push.js'],
         // Only the app's own files are cached. Financial data lives in
         // IndexedDB and is never stored in, or served from, this cache.
-        globIgnores:['ocr/**','**/node_modules/**'],
+        // Large OCR code and runtime are fetched only when scanning, not at app installation.
+        globIgnores:['ocr/**','paddle-ocr/**','assets/opencv-*.js','assets/paddleReceipt-*.js','assets/worker-entry-*.js','assets/paddleRuntime.worker-*.js','assets/ort.bundle.min-*.js','assets/ort-wasm-*','**/node_modules/**'],
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ttf,wasm}'],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
-        runtimeCaching: [],
+        runtimeCaching: [{
+          urlPattern: ({url}) => url.origin === self.location.origin && (url.pathname.includes('/paddle-ocr/') || /\/assets\/(?:opencv-|paddleReceipt-|worker-entry-|paddleRuntime\.worker-|ort\.bundle\.min-|ort-wasm-)/.test(url.pathname)),
+          handler: 'CacheFirst',
+          options: { cacheName: 'paddle-ocr-v6-small-0.4.2', cacheableResponse: { statuses: [200] } },
+        }],
       },
     }),
   ],

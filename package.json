@@ -1,7 +1,7 @@
 {
   "name": "pocketledger",
   "private": true,
-  "version": "0.55.0",
+  "version": "0.56.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,9 +13,13 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "verify": "npm run check:data && npm run typecheck && npm run lint && npm run test && npm run build",
-    "check:data": "node scripts/check-no-financial-data.mjs"
+    "check:data": "node scripts/check-no-financial-data.mjs",
+    "prepare:ocr": "node scripts/prepare-paddleocr.mjs",
+    "prebuild": "npm run prepare:ocr",
+    "predev": "npm run prepare:ocr"
   },
   "dependencies": {
+    "@techstark/opencv-js": "4.11.0-release.1",
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/hin": "1.0.0",
     "@tesseract.js-data/spa": "1.0.0",
@@ -32,7 +36,8 @@
     "react-router": "8.5.4",
     "recharts": "3.11.3",
     "sql.js": "1.17.0",
-    "tesseract.js": "6.0.1"
+    "tesseract.js": "6.0.1",
+    "@paddleocr/paddleocr-js": "0.4.2"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
