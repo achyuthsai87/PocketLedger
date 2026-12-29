@@ -109,3 +109,41 @@ test('unavailable camera offers native capture and failed scans allow manual ent
   await expect(page.getByLabel('Amount',{exact:true})).toBeVisible();
   await expect(page.getByText('Read receipt')).toHaveCount(0);
 });
+
+test('small pharmacy receipt over another document can be cropped and rescanned', async ({page}) => {
+  test.setTimeout(180000);
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1368;
+    canvas.height = 1824;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#eeeae0';
+    ctx.fillRect(0,0,1368,1824);
+    ctx.fillStyle = '#222';
+    ctx.font = 'bold 45px Arial';
+    ['LABEL', 'DOB 2000-01-01', 'PHARMACY', 'REFILLS', 'PRICE $7.71', 'SAVINGS $55.00'].forEach((s,i)=>ctx.fillText(s,20,150+i*290));
+    ctx.translate(365,185);
+    ctx.rotate(-.05);
+    ctx.fillStyle = '#fffdf5';
+    ctx.fillRect(0,0,650,680);
+    ctx.fillStyle = '#655e54';
+    ctx.font = '29px monospace';
+    const lines = ['KING SOOPERS','RX PHARMACY NP      9.99 Q','RX PHARMACY NP      7.71 Q','TAX                 0.00','**** BALANCE       17.70','CASH               20.00','CHANGE              2.30','NUMBER OF ITEMS SOLD = 2','12/10/26 07:58pm','www.kingsoopers.com'];
+    lines.forEach((s,i)=>ctx.fillText(s,46,84+i*56));
+    return canvas.toDataURL().split(',')[1]!;
+  });
+  await page.getByLabel('Choose photos').setInputFiles({name:'small.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
+  await page.getByRole('button',{name:'Crop and rescan'}).click({timeout:80000});
+  const box = (await page.getByAltText('Original photo').boundingBox())!;
+  await page.mouse.move(box.x+box.width*.25,box.y+box.height*.07);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width*.78,box.y+box.height*.49,{steps:6});
+  await page.mouse.up();
+  await page.getByRole('button',{name:'Scan selection'}).click();
+  await expect(page.getByRole('heading',{name:'Check your receipt'})).toBeVisible({timeout:75000});
+  await expect(page.getByText('King Soopers', {exact:true})).toBeVisible();
+  await expect(page.getByText(/tax 0.00 match the total/)).toBeVisible();
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByLabel('Amount',{exact:true})).toHaveValue('17.70');
+  await expect(page.getByLabel('Notes (optional)')).not.toHaveValue(/Savings|DOB|PRICE/i);
+});

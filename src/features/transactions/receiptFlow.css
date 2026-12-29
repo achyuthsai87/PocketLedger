@@ -67,3 +67,9 @@ button[data-scan=true] svg { color:#d6c8ff }
 .scan-review footer {position:sticky; bottom:0; margin-top:auto; padding:12px 0 var(--bottom); background:#f5f4f8}
 .scan-review footer button {background:#e6dff2; border-radius:32px; min-height:52px; flex:1}
 .scan-review footer button:last-child {flex:2}
+.scan-crop {display:grid; justify-items:center; gap:12px; width:min(100%,560px); max-height:100%; overflow:auto; text-align:center; padding:var(--top) 16px var(--bottom)}
+.crop-image {position:relative; overflow:hidden; touch-action:none; user-select:none; cursor:crosshair; max-width:100%}
+.crop-image img {display:block; max-height:58dvh; pointer-events:none}
+.crop-image div {position:absolute; border:2px solid #b9a1ff; box-shadow:0 0 0 100vmax #12101699; pointer-events:none}
+.scan-crop button {background:#4c3d63; border-radius:32px; padding:8px 18px}
+.scan-flow:has(.scan-crop) > :not(.scan-crop) {display:none}

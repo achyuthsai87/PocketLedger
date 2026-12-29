@@ -1,3 +1,4 @@
+import { saleText } from '@/domain/receiptSale';
 import { useState, type ReactNode } from 'react';
 import { Check, Pencil, X, ChevronDown, Image } from 'lucide-react';
 import { useUI } from '@/app/ui';
@@ -23,9 +24,9 @@ function minor(value: string) {
   return Number.isSafeInteger(amount) ? amount : NaN;
 }
 
-export function ReceiptReview({ text, scores, warning, retake, append, proceed, children }: {
+export function ReceiptReview({ text, scores, warning, crop, retake, append, proceed, children }: {
   text: string; scores: LineScore[]; warning: string;
-  retake: () => void; append?: () => void; proceed: (fields: EntryFormInit) => void; children: ReactNode;
+  crop: ReactNode; retake: () => void; append?: () => void; proceed: (fields: EntryFormInit) => void; children: ReactNode;
 }) {
   const { closeSheet } = useUI();
   const [draft] = useState(() => receiptDraft(text));
@@ -33,7 +34,7 @@ export function ReceiptReview({ text, scores, warning, retake, append, proceed, 
   const [checks] = useState(() => fieldChecks(text, scores, !!bill.warnings.length, draft));
   const [merchant, setMerchant] = useState(draft.merchant);
   const [date, setDate] = useState<string>(draft.date ?? '');
-  const [originalTime] = useState(() => printedTime(text));
+  const [originalTime] = useState(() => printedTime(saleText(text)));
   const [time, setTime] = useState(originalTime);
   const [amount, setAmount] = useState(draft.amount.replaceAll(',', ''));
   const [rows, setRows] = useState(() => bill.rows.map(row => ({
@@ -110,6 +111,7 @@ export function ReceiptReview({ text, scores, warning, retake, append, proceed, 
     {notes.length > 500 && <p className="review-warning">Only the first lines fit in Notes (500 characters).</p>}
     {append && <>
       <details><summary><Image size={18}/>View receipt</summary>{children}</details>
+      {crop}
       <button onClick={append}>Scan next section</button>
     </>}
     <footer><button onClick={retake}>Retake</button>
