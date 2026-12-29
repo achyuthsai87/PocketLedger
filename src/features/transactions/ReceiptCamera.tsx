@@ -1,46 +1,67 @@
 import { inspectFrame } from '@/domain/receiptLive';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { X, Zap, Camera } from 'lucide-react';
 
-export function ReceiptCamera({ finish }: { finish: (file?: File) => void }) {
+type Props = {
+  request: Promise<MediaStream | null>;
+  close: () => void;
+  capture: (files: File[]) => void;
+  pdf: (file: File) => void;
+  language: string;
+  setLanguage: (value: string) => void;
+};
+
+function stop(stream: MediaStream | null) {
+  stream?.getTracks().forEach(track => track.stop());
+}
+
+export function ReceiptCamera({ request, close, capture, pdf, language, setLanguage }: Props) {
   const video = useRef<HTMLVideoElement>(null);
-  const [error, setError] = useState('');
+  const owner = useRef<Props['request'] | null>(null);
+  const [error, setError] = useState(false);
   const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let closed = false;
-    let stream: MediaStream | undefined;
-    function stop() {
-      closed = true;
-      stream?.getTracks().forEach(track => track.stop());
+  const [torch, setTorch] = useState<MediaStreamTrack>();
+  const [lit, setLit] = useState(false);
+  useLayoutEffect(() => {
+    owner.current = request;
+    let disposed = false;
+    let interrupted = false;
+    let stream: MediaStream | null = null;
+    function unavailable() {
+      if (disposed) return;
+      interrupted = true;
+      disposed = true;
+      stop(stream);
+      setReady(false);
+      setTorch(undefined);
+      setError(true);
     }
-    function hide() {
-      if (document.hidden) {
-        stop();
-        setReady(false);
-        setError('Camera paused. Close and reopen to continue.');
-      }
-    }
-    async function start() {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } },
-        });
-        if (closed || !video.current) return stop();
-        video.current.srcObject = stream;
-        await video.current.play();
-        if (!closed) setReady(true);
-      } catch {
-        if (!closed) setError('Camera unavailable. Check permissions or select a photo.');
-        stop();
-      }
-    }
+    function hide() { if (document.hidden) unavailable(); }
     document.addEventListener('visibilitychange', hide);
-    void start();
+    void request.then(async result => {
+      if (disposed) {
+        // Strict Mode may have mounted a second listener on this same request.
+        if (owner.current !== request || interrupted) stop(result);
+        return;
+      }
+      stream = result;
+      if (!stream || !video.current || document.hidden) return unavailable();
+      const track = stream.getVideoTracks()[0];
+      track?.addEventListener('ended', unavailable, { once: true });
+      video.current.srcObject = stream;
+      await video.current.play();
+      if (disposed) return;
+      setReady(true);
+      if ((track?.getCapabilities?.() as MediaTrackCapabilities & { torch?: boolean })?.torch) setTorch(track);
+    }).catch(unavailable);
     return () => {
+      disposed = true;
+      owner.current = null;
       document.removeEventListener('visibilitychange', hide);
-      stop();
+      stream?.getVideoTracks()[0]?.removeEventListener('ended', unavailable);
+      stop(stream);
     };
-  }, []);
+  }, [request]);
 
   const [frame, setFrame] = useState<ReturnType<typeof inspectFrame>>();
   useEffect(() => {
@@ -74,35 +95,60 @@ export function ReceiptCamera({ finish }: { finish: (file?: File) => void }) {
     };
   }, [ready]);
 
-  function capture() {
+  function shutter() {
     const source = video.current;
-    if (!source?.videoWidth) return;
+    if (!source || !ready) return;
     setReady(false);
+    setTorch(undefined);
     const canvas = document.createElement('canvas');
     canvas.width = source.videoWidth;
     canvas.height = source.videoHeight;
-    const context = canvas.getContext('2d');
-    if (!context) return setError('Unable to capture this frame.');
-    context.drawImage(source, 0, 0);
-    canvas.toBlob(blob => {
-      canvas.width = canvas.height = 0;
-      if (!video.current) return;
-      if (!blob) return setError('Could not capture the photo. Try again.');
-      finish(new File([blob], 'receipt.png', { type: 'image/png' }));
-    }, 'image/png');
+    try {
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error();
+      context.drawImage(source, 0, 0);
+      canvas.toBlob(blob => {
+        if (!owner.current) return;
+        if (blob) capture([new File([blob], 'receipt.png', { type: 'image/png' })]);
+        else setError(true);
+      }, 'image/png');
+    } catch {
+      setError(true);
+    } finally {
+      stop(source.srcObject as MediaStream | null);
+    }
   }
-
-  return <div className="space-y-2 p-3">
-    <div className="relative">
-      <video ref={video} playsInline muted className="block w-full rounded-xl bg-black" />
-      {ready && frame?.points && <svg aria-hidden className="pointer-events-none absolute inset-0 h-full w-full"
-        viewBox="0 0 100 100" preserveAspectRatio="none">
-        <polygon points={frame.points} fill="none" stroke="#34d399" strokeWidth="3" vectorEffect="non-scaling-stroke" />
-      </svg>}
-      {ready && !frame?.points && <div aria-hidden className="absolute inset-[6%] rounded-lg border-2 border-dashed border-white" />}
+  return <>
+    {!error && <><video ref={video} muted playsInline autoPlay /><div className="scan-guide"/></>}
+    <div className="scan-hint">{error ? 'Camera unavailable' : frame?.hint ?? 'Fit the receipt inside the frame'}</div>
+    {error && <label className="scan-native"><Camera/> Take photo
+      <input aria-label="Take photo" type="file" accept="image/*" capture="environment" onChange={e => {
+        if (e.target.files?.[0]) capture([e.target.files[0]]);
+      }}/>
+    </label>}
+    <div className="scan-controls">
+      <div className="scan-sources">
+        <label>Photos<input aria-label="Choose photos" type="file" multiple accept="image/*" onChange={e => {
+          if (e.target.files?.length) capture(Array.from(e.target.files));
+        }}/></label>
+        <label>PDF<input aria-label="Read PDF" type="file" accept="application/pdf" onChange={e => {
+          if (e.target.files?.[0]) pdf(e.target.files[0]);
+        }}/></label>
+        <select aria-label="Scan language" value={language} onChange={e => setLanguage(e.target.value)}>
+          <option value="eng">English</option><option value="eng+hin">हिन्दी + English</option>
+          <option value="spa+eng">Español + English</option>
+        </select>
+      </div>
+      <div className="scan-buttons">
+        <button aria-label="Close" onClick={close}><X/></button>
+        {!error && <button className="shutter" aria-label="Capture receipt" disabled={!ready} onClick={shutter}/>}
+        {torch && <button aria-label="Flash" aria-pressed={lit} onClick={async () => {
+          try {
+            await torch.applyConstraints({ advanced: [{ torch: !lit } as MediaTrackConstraintSet] });
+            setLit(!lit);
+          } catch { setTorch(undefined); }
+        }}><Zap fill={lit ? 'currentColor' : 'none'}/></button>}
+      </div>
     </div>
-    <p className="text-sm" role="status">{error || frame?.hint || 'Keep the receipt flat. Include two lines from the previous photo.'}</p>
-    <button type="button" className="btn btn-primary" disabled={!ready} onClick={capture}>Take photo</button>
-    <button type="button" className="btn" onClick={() => finish()}>Close camera</button>
-  </div>;
+  </>;
 }

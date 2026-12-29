@@ -1,3 +1,4 @@
+import { requestCamera } from '@/features/transactions/receiptStream';
 import { cashForecast } from '@/domain/cashForecast';
 import { useSafeToSpendInput } from '@/app/useSafeToSpend';
 import { Fragment, useMemo, useEffect, useState, type ReactNode } from 'react';
@@ -62,7 +63,7 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
     return () => window.removeEventListener(key,refresh);
   },[]);
   const [compact,setCompact] = useState(() => readDashboard().includes('compact'));
-  const actions = ['expense','income','transfer','accounts','recurring','backup'] as const;
+  const actions = ['expense','income','transfer','accounts','recurring','backup','Scan receipt'] as const;
   const [drag,setDrag] = useState('');
   const [focus,setFocus] = useState<{title:string; rows:ActivityItem[]}>();
   const [ranges,setRanges] = useState<Record<string,string>>({});
@@ -115,6 +116,7 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
     else toast('This entry can no longer be copied');
   }}>{i.title} <strong>{money(i.amountMinor)}</strong></button>)}</Card>);
   nodes.set('Quick actions',<div className="grid grid-cols-3 gap-2">
+    {!order.includes('skip:Scan receipt') && <button data-scan="true" className="btn col-span-3" onClick={() => openSheet({kind:'scan',camera:requestCamera()})}>Scan receipt</button>}
     {(['expense','income','transfer'] as const).filter(x => !order.includes('skip:'+x)).map(mode => <button className="btn capitalize" key={mode} onClick={() => openSheet({kind:'entry',init:{mode}})}>{mode}</button>)}
     {(['accounts','recurring','backup'] as const).filter(x => !order.includes('skip:'+x)).map(x =>
       <Link className="btn capitalize" key={x} to={'/'+x}>{x === 'recurring' ? 'Bills' : x}</Link>)}

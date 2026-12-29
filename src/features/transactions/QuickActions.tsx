@@ -1,3 +1,4 @@
+import { requestCamera } from '@/features/transactions/receiptStream';
 import { useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Camera, CalendarClock, CreditCard, Target, Copy } from 'lucide-react';
 import { useLedger } from '@/app/ledger';
@@ -9,7 +10,7 @@ import { entryActions } from './entryActions';
 
 const options = [
   ['Expense', ArrowUpRight], ['Income', ArrowDownLeft], ['Transfer', ArrowLeftRight],
-  ['Receipt', Camera], ['Recurring payment', CalendarClock], ['Credit card payment', CreditCard],
+  ['Scan receipt', Camera], ['Recurring payment', CalendarClock], ['Credit card payment', CreditCard],
   ['Goal contribution', Target], ['Templates', Copy],
 ] as const;
 
@@ -24,18 +25,18 @@ export function QuickActions({ onClose }: { onClose: () => void }) {
   const templates = pick === 'Templates' ? buildItems(L).filter(i => i.currency === L.base && saved.has('tx:' + i.entry.id)) : [];
 
   function choose(action: typeof options[number][0]) {
+    if (action === 'Scan receipt') return openSheet({ kind: 'scan', camera: requestCamera() });
     if (action === 'Goal contribution' || action === 'Templates' || action === 'Credit card payment') return setPick(action);
     if (!active.length) return openSheet({ kind: 'account' });
     if (action === 'Recurring payment') return openSheet({ kind: 'rule' });
     openSheet({ kind: 'entry', init: {
       mode: action === 'Income' ? 'income' : action === 'Transfer' ? 'transfer' : 'expense',
-      showReceipt: action === 'Receipt',
     } });
   }
 
   return <Sheet open onClose={onClose} title={pick ?? 'Quick actions'}>
-    {!pick ? <div className="grid grid-cols-2 gap-2">
-      {options.map(([label, Icon]) => <button key={label} className="flex min-h-20 flex-col items-start gap-2 rounded-2xl bg-card p-3 text-left font-semibold" onClick={() => choose(label)}>
+    {!pick ? <div className="grid grid-cols-2 gap-3">
+      {options.map(([label, Icon]) => <button key={label} data-scan={label === "Scan receipt"} className="flex min-h-24 flex-col items-start gap-2 rounded-2xl bg-card p-3 text-left font-semibold" onClick={() => choose(label)}>
         <Icon aria-hidden className="size-5 text-accent" />{label}
       </button>)}
     </div> : <div className="grid gap-2">

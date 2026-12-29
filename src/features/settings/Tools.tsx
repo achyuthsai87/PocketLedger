@@ -1,3 +1,4 @@
+import { requestCamera } from '@/features/transactions/receiptStream';
 import { PhotoPreview } from '../transactions/Receipt';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -82,7 +83,6 @@ export function Capture() {
               init: {
                 mode: 'expense',
                 sharedPhoto: photo,
-                showReceipt: !!photo,
                 ...suggestion,
                 merchant: (params.get('merchant') || suggestion.merchant).slice(0, 80),
                 amount: (params.get('amount') || suggestion.amount).slice(0, 24),
@@ -94,7 +94,7 @@ export function Capture() {
         </button>
         <button
           className="btn"
-          onClick={() => openSheet({ kind: 'entry', init: { mode: 'expense', showReceipt: true } })}
+          onClick={() => openSheet({ kind: 'scan', camera: requestCamera() })}
         >
           Scan receipt
         </button>

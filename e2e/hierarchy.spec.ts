@@ -31,9 +31,45 @@ test('holding Add opens shortcuts while a tap still creates an entry', async ({p
   const add = page.getByRole('button',{name:'Add a transaction'});
   await add.click({delay:650});
   const quick = page.getByRole('dialog',{name:'Quick actions'});
-  await quick.getByRole('button',{name:'Receipt'}).click();
-  await expect(page.getByLabel('Add attachment')).toBeAttached();
-  await page.getByRole('button',{name:'Cancel'}).click();
+  await quick.getByRole('button',{name:'Scan receipt'}).click();
+  await expect(page.getByLabel('Choose photos')).toBeAttached();
+  await page.getByRole('button',{name:'Close',exact:true}).click();
   await openAdd(page);
   await expect(page.getByRole('button',{name:/More options/})).toBeVisible();
+});
+
+test('Quick actions requests the rear camera on tap and releases it on close and capture', async ({page, browserName}) => {
+  test.skip(browserName !== 'chromium', 'Uses Chromium canvas stream for a simulated camera');
+  await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext('2d')!;
+    const root = document.documentElement.dataset;
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value: (options: MediaStreamConstraints) => {
+      root.camera = JSON.stringify(options.video);
+      const stream = canvas.captureStream(10);
+      const track = stream.getVideoTracks()[0]!;
+      const timer = setInterval(() => context.fillRect(0,0,640,480), 100);
+      const stop = track.stop.bind(track);
+      root.stopped = 'no';
+      track.stop = () => { clearInterval(timer); stop(); root.stopped = 'yes'; };
+      return Promise.resolve(stream);
+    }});
+  });
+  for (const action of ['Close', 'Capture receipt']) {
+    await page.getByRole('button',{name:'Add a transaction'}).click({delay:650});
+    await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Scan receipt'}).click();
+    await expect(page.locator('html')).toHaveAttribute('data-camera', /environment/);
+    await expect(page.getByRole('button',{name:'Capture receipt'})).toBeEnabled();
+    await expect(page.getByRole('button',{name:'Flash'})).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('data-stopped','no');
+    await page.getByRole('button',{name:action,exact:true}).click();
+    await expect(page.locator('html')).toHaveAttribute('data-stopped','yes');
+    if (action !== 'Close') {
+      await expect(page.getByText('Reading receipt',{exact:true})).toBeVisible();
+      await page.getByRole('button',{name:'Cancel',exact:true}).click();
+    }
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
 });

@@ -1,12 +1,19 @@
-import { uncertainPrices, scoredReading, fieldChecks, type LineScore, type Reading } from '@/domain/receiptConfidence';
+import { createPortal } from 'react-dom';
+import { useUI } from '@/app/ui';
+import { useModalLayer } from '@/app/modalLayer';
+import { useBackDismiss } from '@/app/backDismiss';
+import { requestCamera } from './receiptStream';
+import { ReceiptReview } from './ReceiptReview';
+import './receiptFlow.css';
+import { scoredReading, type LineScore, type Reading } from '@/domain/receiptConfidence';
 import { softFocus } from '@/domain/receiptFocus';
 import { enhanceCanvas } from './receiptContrast';
 import { ReceiptCamera } from './ReceiptCamera';
 import { confirmedTotalRetry, needsPriceRetry, priceCorrection } from '@/domain/receiptRetry';
-import { checkBill, displayAmount } from '@/domain/receiptBill';
+import { checkBill } from '@/domain/receiptBill';
 import { improveReading } from '@/domain/receiptImage';
-import { joinReceipt, merchantAlternative, receiptDraft } from '@/domain/receiptScan';
-import { Paperclip, Plus } from 'lucide-react';
+import { joinReceipt, receiptDraft } from '@/domain/receiptScan';
+import { Paperclip, Plus, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 const maxBytes = 24_000;
@@ -138,58 +145,127 @@ export function PhotoPreview({ photo, shared }: { photo: File | string; shared?:
   return <img ref={image} loading="lazy" alt={shared ? 'Shared receipt' : 'Receipt preview'} className={shared ? 'max-h-32' : 'w-full'} />;
 }
 
-export function Receipt({
-  focusScanner,
-  photos,
-  saving,
-  change,
-  working,
-  suggest,
-}: {
-  focusScanner: boolean;
-  suggest?: (draft: ReturnType<typeof receiptDraft>) => void;
+export function Receipt({ photos, saving, change, working }: {
+  working: (busy: boolean) => void;
   photos: (File | string)[];
   saving: boolean;
   change: (photos: (File | string)[]) => void;
-  working: (busy: boolean) => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
-  const focusOnMount = useRef(focusScanner);
-  useLayoutEffect(() => {
-    if (!focusOnMount.current) return;
-    const frame = requestAnimationFrame(() => input.current?.scrollIntoView({ block: 'center' }));
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  const [status, setStatus] = useState('');
   const value = photos[0];
-  const [camera, setCamera] = useState(false);
-  const [retryText, setRetryText] = useState('');
+  const replace = value && photos.length === 1;
+  function move(index: number, offset: number) {
+    const next = photos.slice();
+    next.splice(index + offset, 0, ...next.splice(index, 1));
+    change(next);
+  }
+  async function read(files: File[], index?: number) {
+    // Validate replacements before discarding a working photo.
+    if (index !== undefined && files[0]) {
+      working(true);
+      try {
+        const image = await loadPhoto(files[0]);
+        if ('close' in image) image.close();
+      } catch (error) {
+        setStatus(receiptError(error));
+        return;
+      } finally {
+        working(false);
+      }
+    }
+    const next = photos.slice();
+    if (index === undefined) next.push(...files);
+    else next.splice(index, 1, ...files);
+    setStatus('');
+    change(next);
+  }
+  return <>
+    <label className="entry-attach overflow-hidden">
+      <Paperclip aria-hidden className="size-4" />
+      {value ? (replace ? 'Replace attachment' : 'Add photos') : 'Add attachment'}
+      <Plus aria-hidden className="ml-auto size-5" />
+      <input multiple={!replace} type="file" accept="image/*" disabled={saving}
+        aria-label={value ? (replace ? 'Replace attachment' : 'Add photos') : 'Add attachment'}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        onChange={e => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          if (files.length) void read(files, replace ? 0 : undefined);
+        }} />
+    </label>
+    {status && <p role="status" className="muted px-4 pb-3 text-sm">{status}</p>}
+    {value && <fieldset className="space-y-2 p-3" disabled={saving}>
+      <legend className="sr-only">Receipt</legend>
+      {photos.map((photo, i) => (
+        <div key={i} className="space-y-2">
+          <details>
+            <summary>{photos.length === 1 ? 'Check photo' : 'Photo ' + (i + 1)}
+              <span className="muted text-sm"> · {typeof photo === 'string' ? 'Saved copy' : 'Original'}</span>
+            </summary>
+            <PhotoPreview photo={photo} />
+          </details>
+          <div className="flex flex-wrap gap-2">
+            {i > 0 && <button type="button" className="btn" onClick={() => move(i, -1)}>Move up</button>}
+            {i + 1 < photos.length && <button type="button" className="btn" onClick={() => move(i, 1)}>Move down</button>}
+            <label className="btn relative overflow-hidden">Replace
+              <input type="file" accept="image/*" aria-label={'Replace photo ' + (i + 1)}
+                className="absolute inset-0 h-full w-full opacity-0" onChange={e => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void read([file], i);
+                }} />
+            </label>
+            <button type="button" className="btn text-bad" onClick={() => change(photos.filter((_, j) => j !== i))}>Remove</button>
+          </div>
+        </div>
+      ))}
+    </fieldset>}
+  </>;
+}
+
+export function ReceiptScanner({ initial }: { initial: ReturnType<typeof requestCamera> }) {
+  const { closeSheet, openSheet } = useUI();
+  const ref = useRef<HTMLDivElement>(null);
+  useModalLayer(ref, true, closeSheet);
+  useBackDismiss(true, closeSheet);
+  const [camera, setCamera] = useState<typeof initial | null>(initial);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [page, setPage] = useState(0);
   const [scores, setScores] = useState<LineScore[]>([]);
-  const [shown, setShown] = useState(50);
-  const editor = useRef<HTMLTextAreaElement>(null);
   const [review, setReview] = useState('');
   const [status, setStatus] = useState('');
   const focus = useRef(new WeakMap<File, boolean>());
   const cache = useRef(new WeakMap<File, Reading>());
-  function update(next: (File | string)[]) {
-    setReview('');
-    setStatus('');
-    setRetryText('');
-    change(next);
-  }
-  function move(index: number, offset: number) {
-    const next = photos.slice();
-    next.splice(index + offset, 0, ...next.splice(index, 1));
-    update(next);
-  }
   const [scanning, setScanning] = useState(false);
   const [language, setLanguage] = useState('eng');
-  async function startWorker(): Promise<import('./paddleReceipt').ReceiptEngine> {
-    if (language !== 'hin') {
-      setStatus('Preparing PaddleOCR on this device…');
+
+  const active = useRef<import('./paddleReceipt').ReceiptEngine | undefined>(undefined);
+  useLayoutEffect(() => () => {
+    void active.current?.terminate();
+    active.current = undefined;
+  }, []);
+  async function startWorker() {
+    if (!ref.current) throw new Error('Closed');
+    const worker = await createReader();
+    if (!ref.current) {
+      await worker.terminate();
+      throw new Error('Closed');
+    }
+    active.current = worker;
+    return worker;
+  }
+  async function release() {
+    const worker = active.current;
+    active.current = undefined;
+    await worker?.terminate();
+  }
+  async function createReader(): Promise<import('./paddleReceipt').ReceiptEngine> {
+    if (language === 'eng') {
+      setStatus('Preparing scanner…');
       const { createPaddleReceiptEngine } = await import('./paddleReceipt');
       return createPaddleReceiptEngine();
     }
-    // Hindi retains the existing engine until a compatible model is validated.
+    // Bilingual scans retain the existing engine until a compatible model is validated.
     const { createWorker, OEM } = await import('tesseract.js');
     const base = new URL('./ocr/', document.baseURI).href;
     return createWorker(language, OEM.LSTM_ONLY, {
@@ -200,9 +276,9 @@ export function Receipt({
       });
   }
   async function scanPdf(file: File) {
-    setShown(50);
+    setCamera(null);
+    setPhotos([]);
     setScanning(true);
-    working(true);
     setStatus('Opening PDF on this device…');
     let worker: Awaited<ReturnType<typeof startWorker>> | undefined;
     try {
@@ -210,9 +286,10 @@ export function Receipt({
       const { readPdf } = await import('./receiptPdf');
       const result = await readPdf(file, async canvas => {
         worker ??= await startWorker();
+        setStatus('Reading PDF page…');
         const reader = worker;
         const scan = async (detectStrip: boolean) => scoredReading((await reader.recognize(canvas,
-          language === 'hin' ? { rotateAuto: true } : { detectStrip }, { text: true, tsv: true })).data);
+          language !== 'eng' ? { rotateAuto: true } : { detectStrip }, { text: true, tsv: true })).data);
         const first = await scan(true);
         const data = await improveReading(first, async () => {
           await enhanceCanvas(canvas);
@@ -228,24 +305,20 @@ export function Receipt({
       }, setStatus);
       setScores(pdfScores);
       setReview(result.text);
-      setRetryText('');
-      setStatus(!result.text ? 'No readable receipt found.' : result.uncertain.length
-        ? 'Check unreadable pages ' + result.uncertain.join(', ') + ' before applying.'
-        : 'Read ' + result.count + ' page(s). Check all lines. The PDF is not attached.');
+      setStatus(result.uncertain.length ? 'Check pages ' + result.uncertain.join(', ') + '. Some text was unreadable.' : '');
     } catch (error) {
       setStatus(error instanceof Error && error.name === 'PasswordException'
         ? 'Choose an unlocked copy of the PDF.' : 'Could not read this PDF. Try a different copy or photos.');
     } finally {
-      working(false);
       setScanning(false);
-      await worker?.terminate();
+      await release();
     }
   }
-  async function scan() {
-    if (!value || !suggest) return;
-    setShown(50);
+  async function scan(photos: File[]) {
+    setCamera(null);
+    setPhotos(photos);
+    setPage(0);
     setScanning(true);
-    working(true);
     setStatus('Reading receipt on this device…');
     try {
       let worker: Awaited<ReturnType<typeof startWorker>> | undefined;
@@ -259,15 +332,18 @@ export function Receipt({
         const blurred: number[] = [];
         const uncertain: number[] = [];
         for (const [index, photo] of photos.entries()) {
-          setStatus('Reading photo ' + (index + 1) + ' of ' + photos.length + '…');
-          const file = typeof photo === 'string' ? undefined : photo;
-          if (file) {
-            if (!focus.current.has(file)) focus.current.set(file, await checkFocus(file).catch(() => false));
-            if (focus.current.get(file)) blurred.push(index + 1);
-          }
-          let reading = file && cache.current.get(file);
+          if (!ref.current) return;
+          setPage(index);
+          const progress = 'Reading photo ' + (index + 1) + ' of ' + photos.length + '…';
+          setStatus(progress);
+          const file = photo;
+          if (!focus.current.has(file)) focus.current.set(file, await checkFocus(file).catch(() => false));
+          if (focus.current.get(file)) blurred.push(index + 1);
+          let reading = cache.current.get(file);
           if (!reading) {
-            const { data } = await (await engine()).recognize(photo, language === 'hin' ? {} : { detectStrip: true }, { text: true, tsv: true });
+            const reader = await engine();
+            setStatus(progress);
+            const { data } = await reader.recognize(photo, language !== 'eng' ? {} : { detectStrip: true }, { text: true, tsv: true });
             const original = scoredReading(data);
             const fields = receiptDraft(original.text);
             const unreadableTotal = photos.length === 1 && !fields.amount;
@@ -275,7 +351,7 @@ export function Receipt({
             const mismatch = photos.length === 1 && !!fields.amount &&
               checkBill(original.text, fields.amount).totalMismatch;
             const initial = unreadableTotal || brokenDate || mismatch ? { ...original, confidence: 0 } : original;
-            reading = file ? await improveReading(initial, () => {
+            reading = await improveReading(initial, () => {
               setStatus('Checking perspective and contrast for photo ' + (index + 1) + '…');
               return retryPhoto(file, async canvas => {
                 const result = await (await engine()).recognize(canvas, { rotateAuto: true }, { text: true, tsv: true });
@@ -298,12 +374,12 @@ export function Receipt({
                 }
                 return enhanced;
               });
-            }) : original;
+            });
             if (reading === initial) reading = original;
             // Auto deskew handles small angles only. Try quarter turns
             // when neither the original nor the enhanced scan found a field.
             const parsed = receiptDraft(reading.text);
-            if (file && reading.text && !parsed.amount && !parsed.date && reading.confidence < 80) {
+            if (reading.text && !parsed.amount && !parsed.date && reading.confidence < 80) {
               setStatus('Checking orientation of photo ' + (index + 1) + '…');
               const source = await loadPhoto(file).catch(() => undefined);
               if (source) {
@@ -339,7 +415,7 @@ export function Receipt({
               setStatus((blurred.includes(index + 1) ? 'Image may be blurry. ' : '') + 'Couldn’t read photo ' + (index + 1) + '. Replace it or try again.');
               return;
             }
-            if (file) cache.current.set(file, reading);
+            cache.current.set(file, reading);
           }
           if (reading.confidence < 80) uncertain.push(index + 1);
           if (reading.revisedPrice) revisedPrice = reading.revisedPrice;
@@ -347,7 +423,7 @@ export function Receipt({
           photoScores.push(...(reading.scores ?? []));
           parts.push(reading.text);
           let alternate = reading.text;
-          if (file && needsPriceRetry(reading.text)) {
+          if (needsPriceRetry(reading.text)) {
             setStatus('Checking unclear prices in photo ' + (index + 1) + '…');
             alternate = await retryPhoto(file, async canvas => {
               const { data } = await (await engine()).recognize(canvas, { rotateAuto: true });
@@ -359,189 +435,60 @@ export function Receipt({
         const blurWarning = blurred.length ? 'Possible blur in photo ' + blurred.join(', ') + '. Check small print or retake. ' : '';
         const priceWarning = revisedPrice ? 'Check the price from the second scan for ' + revisedPrice + '. ' : '';
         const warning = priceWarning + (revisedTotal ? 'The two scans read different totals. Check the suggested amount against the receipt. ' : '') + blurWarning + (uncertain.length ? 'Low confidence. Check or retake photo(s) ' + uncertain.join(', ') + '. ' : '');
-        const draft = receiptDraft(parts[0]!);
-        const checkName = merchantAlternative(draft.merchant);
-        if (parts.length === 1 && !warning && !checkName && !checkBill(parts[0]!, draft.amount).rows.length) {
-          suggest(draft);
-          setStatus(draft.amount ? 'Check the suggested fields before saving.' : 'Check the total manually.');
-        } else {
-          const joined = joinReceipt(parts);
-          setRetryText(retries.some((row, i) => row !== parts[i]) ? joinReceipt(retries).text : '');
-          setScores(photoScores);
-          setReview(joined.text);
-          setStatus(warning + (checkName ? 'Check the merchant spelling. ' : '') + joined.warnings.join(' ') || 'Edit the receipt text to correct any rows before applying.');
-        }
+        const joined = joinReceipt(parts);
+        const correction = retries.some((row, i) => row !== parts[i])
+          ? priceCorrection(joined.text, joinReceipt(retries).text) : undefined;
+        setScores(photoScores);
+        setReview(correction?.corrected ?? joined.text);
+        setStatus(warning + (correction ? 'Check the revised price for ' + correction.replacement + '. ' : '') + joined.warnings.join(' '));
       } finally {
-        await worker?.terminate();
+        await release();
       }
     } catch (error) {
+      if (!ref.current) return;
       // Runtime diagnostics only; never log recognized receipt text or images.
       const detail = error instanceof Error ? error.message : String(error);
       console.warn('Receipt OCR runtime failure:', detail);
-      setStatus('Receipt reader failed to start or process the image. Try again online, or enter the receipt manually.');
+      setStatus('Try another photo or enter the expense manually.');
     } finally {
-      working(false);
       setScanning(false);
     }
   }
-  async function read(files: File[], index?: number) {
-    // Validate replacements before discarding a working photo or edited OCR.
-    if (index !== undefined && files[0]) {
-      working(true);
-      setScanning(true);
-      try {
-        const image = await loadPhoto(files[0]);
-        if ('close' in image) image.close();
-      } catch (error) {
-        setStatus(receiptError(error));
-        return;
-      } finally {
-        setScanning(false);
-        working(false);
-      }
-    }
-    const next = photos.slice();
-    if (index === undefined) next.push(...files);
-    else next.splice(index, 1, ...files);
-    update(next);
+
+  function retake(append = false) {
+    setCamera(requestCamera());
+    if (!append) setPhotos([]);
+    setReview('');
+    setStatus('');
   }
-  const preview = receiptDraft(review);
-  const bill = checkBill(review, preview.amount);
-  const uncertainLines = uncertainPrices(review, scores);
-  const checks = fieldChecks(review, scores, bill.warnings.length > 0, preview);
-  const alternative = merchantAlternative(preview.merchant);
-  const correction = retryText ? priceCorrection(review, retryText) : undefined;
-  const busy = scanning || saving || camera;
-  return <>
-    {suggest && <div className="flex flex-wrap items-center gap-2 p-3">
-      <label>Scan language <select className="bg-transparent" disabled={busy || !!review} value={language}
-        onChange={e => {
-          cache.current = new WeakMap();
-          setLanguage(e.target.value);
-        }}>
-        <option value="eng">English</option>
-        <option value="eng+hin">हिन्दी + English</option>
-        <option value="spa+eng">Español + English</option>
-      </select></label>
-      {!value && !review && <label className="btn relative overflow-hidden">Read PDF
-        <input aria-label="Read PDF" type="file" accept=".pdf,application/pdf" disabled={busy}
-          className="absolute inset-0 h-full w-full opacity-0" onChange={e => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) void scanPdf(file);
-          }} />
-      </label>}
-    </div>}
-    {suggest && !review && (camera ? <ReceiptCamera finish={file => {
-      setCamera(false);
-      working(false);
-      if (file) void read([file]);
-    }} /> : <button type="button" className="btn" disabled={busy} onClick={() => {
-      working(true);
-      setCamera(true);
-    }}>{value ? 'Photograph next section' : 'Open camera'}</button>)}
-    {/* One image input without capture lets iOS offer Library, Camera and Files directly. */}
-    <label className="entry-attach overflow-hidden">
-      <Paperclip aria-hidden className="size-4" />
-      {value ? (suggest ? 'Add photos' : 'Replace attachment') : 'Add attachment'}
-      <Plus aria-hidden className="ml-auto size-5" />
-      <input ref={input} multiple={!!suggest} type="file" accept="image/*" disabled={busy || (!!review && !value)}
-        aria-label={value ? (suggest ? 'Add photos' : 'Replace attachment') : 'Add attachment'}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-        onChange={e => {
-          const files = Array.from(e.target.files ?? []);
-          e.target.value = '';
-          if (files.length) void read(files, suggest ? undefined : 0);
-        }} />
-    </label>
-    {!value && !review && status && <p role="status" className="muted px-4 pb-3 text-sm">{status}</p>}
-    {(value || review) && <fieldset className="space-y-2 p-3" disabled={busy}>
-      <legend className="sr-only">Receipt</legend>
-      {suggest && value && <p className="muted text-sm">For angled photos, show all four corners against a dark background. Add photos from top to bottom with two or more lines in common.</p>}
-      {photos.map((photo, i) => (
-        <div key={i} className="space-y-2">
-          <details>
-            <summary>{photos.length === 1 ? 'Check photo' : 'Photo ' + (i + 1)}
-              <span className="muted text-sm"> · {typeof photo === 'string' ? 'Saved copy' : 'Original'}</span>
-            </summary>
-            <PhotoPreview photo={photo} />
-          </details>
-          <div className="flex flex-wrap gap-2">
-            {i > 0 && <button type="button" className="btn" onClick={() => move(i, -1)}>Move up</button>}
-            {i + 1 < photos.length && <button type="button" className="btn" onClick={() => move(i, 1)}>Move down</button>}
-            {suggest && <label className="btn relative overflow-hidden">Replace
-              <input type="file" accept="image/*" aria-label={'Replace photo ' + (i + 1)}
-                className="absolute inset-0 h-full w-full opacity-0" onChange={e => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) void read([file], i);
-                }} />
-            </label>}
-            <button type="button" className="btn text-bad" onClick={() => update(photos.filter((_, j) => j !== i))}>Remove</button>
-          </div>
+  const draft = receiptDraft(review);
+  const usable = review && (draft.amount || draft.date || checkBill(review, draft.amount).itemCount);
+  return createPortal(<div data-overlay="">
+    <div ref={ref} role="dialog" aria-modal="true" aria-label="Scan receipt" tabIndex={-1} className="scan-flow">
+      {camera ? <ReceiptCamera request={camera} close={closeSheet} language={language}
+        setLanguage={value => { cache.current = new WeakMap(); setLanguage(value); }}
+        capture={files => void scan([...photos, ...files])} pdf={scanPdf}/> :
+      scanning ? <>
+        {photos[page] && <PhotoPreview photo={photos[page]} />}
+        <div className="scan-guide"><div className="scan-line"/></div>
+        <div className="scan-hint">Reading receipt</div>
+        <div className="scan-controls" role="status">
+          <p>{photos.length ? '✓ Photo ready' : '✓ PDF selected'}</p>
+          <strong>{status}</strong>
+          <button onClick={closeSheet}>Cancel</button>
         </div>
-      ))}
-      {suggest && !review && <button type="button" className="btn" onClick={scan}>Read receipt</button>}
-      {suggest && review && <>
-        <button type="button" className="btn" onClick={() => { setReview(''); setStatus(''); }}>Close review</button>
-        {!!uncertainLines.length && <details open>
-          <summary>Check prices on {uncertainLines.length} low-confidence {uncertainLines.length === 1 ? 'line' : 'lines'}</summary>
-          <div className="max-h-40 overflow-auto">
-            {uncertainLines.map(({ line, number, start, end, price }) =>
-              <button type="button" key={number} className="block w-full break-words py-2 text-left text-sm text-bad"
-                onClick={() => {
-                  editor.current?.focus();
-                  editor.current?.setSelectionRange(start, end);
-                }}>{price ? 'Edit price on line' : 'Edit line'} {number} · {price
-                  ? <>{line.trimEnd().slice(0, -price.length)}<strong className="underline">{price}</strong></>
-                  : line}</button>)}
-          </div>
-        </details>}
-        <textarea ref={editor} aria-label="Combined receipt text" className="w-full text-base" rows={8}
-          value={review} onChange={e => setReview(e.target.value)} />
-        {correction && <button type="button" className="btn" onClick={() => {
-          setReview(correction.corrected);
-          setRetryText('');
-        }}>Use second scan · {correction.row} → {correction.replacement}</button>}
-        {alternative && <button type="button" className="btn" onClick={() =>
-          setReview(review.replace(preview.merchant, () => alternative))}>Change {preview.merchant} to {alternative}</button>}
-        {!!bill.rows.length && <details open>
-          <summary>{bill.itemCount} item lines · Review only</summary>
-          <ul className="max-h-56 overflow-auto py-2 text-sm">
-            {bill.rows.slice(0, shown).map((row, index) => <li key={index} className="flex justify-between gap-3 py-1">
-              <span className="min-w-0 break-words">{row.name}
-                {row.unit !== undefined && <> · {row.quantity}{row.measure} × {displayAmount(row.unit)}</>}
-              </span>
-              <span className="tnum">{displayAmount(row.amount)}</span>
-            </li>)}
-          </ul>
-          {shown < bill.rows.length && <button type="button" className="btn" onClick={() => setShown(n => n + 50)}>
-            Show more rows ({shown} of {bill.rows.length})
-          </button>}
-          <p>Sum including adjustments · {displayAmount(bill.calculated)}</p>
-        </details>}
-        <div aria-live="polite" className="text-sm">
-          {bill.warnings.length ? bill.warnings.map((message, i) =>
-            <p key={i} className="text-bad">{message}</p>) : <p>Recognized lines add up to the printed total.</p>}
-        </div>
-        <dl className="space-y-1 text-sm" aria-label="Receipt field checks">
-          {[
-            ['Merchant', preview.merchant, checks.merchant],
-            ['Receipt date', preview.date, checks.date],
-            ['Suggested total', preview.amount, checks.amount],
-          ].map(([name, field, check]) => <div key={name} className="flex justify-between gap-2">
-            <dt className="min-w-0 break-words">{name} · {field || 'Enter manually'}</dt>
-            <dd className={check === 'Check' || check === 'Missing' ? 'text-bad' : 'muted'}>{check}</dd>
-          </div>)}
-        </dl>
-        <p className="muted text-sm">Clear OCR means the words were readable. Confirm the values. Edited or digital text may be unscored.</p>
-        <button type="button" className="btn" disabled={!review.trim()} onClick={() => {
-          suggest(preview);
-          setReview('');
-          setStatus('Only empty fields were filled. Check the amount, merchant and date before saving.');
-        }}>{bill.warnings.length ? 'Use suggestions after checking' : 'Use suggestions'}</button>
-      </>}
-      <p role="status" className="muted text-sm">{status}</p>
-    </fieldset>}
-  </>;
+      </> : usable ? <ReceiptReview text={review} scores={scores} warning={status}
+        retake={() => retake()} append={photos.length ? () => retake(true) : undefined}
+        proceed={fields => openSheet({kind:'entry', init:{mode:'expense', receiptPhotos:photos, ...fields}})}>
+        {photos.map((photo, i) => <PhotoPreview key={i} photo={photo}/>)}
+      </ReceiptReview> : <div className="scan-failure">
+        <button aria-label="Close" onClick={closeSheet}><X/></button>
+        <h2>Couldn’t read the receipt</h2>
+        <p role="alert">{status || 'Try a closer photo in even light.'}</p>
+        {photos.length > 0 && <button onClick={() => retake(true)}>Add next section</button>}
+        <button onClick={() => retake()}>Retake</button>
+        <button onClick={() => openSheet({kind:'entry',init:{mode:'expense',receiptPhotos:photos}})}>Enter manually</button>
+      </div>}
+    </div>
+  </div>, document.body);
 }
