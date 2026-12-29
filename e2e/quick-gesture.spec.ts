@@ -13,6 +13,8 @@ test('hold and slide opens the highlighted action on release',async({page})=>{
   const income=menu.getByRole('button',{name:'Income'});
   await income.hover();
   await expect(income).toHaveAttribute('data-highlight','true');
+  await expect(income.locator("i")).toHaveCSS("background-color","rgb(33, 152, 90)");
+  await expect(income.locator("i")).toHaveCSS("transform",/matrix\(1\.22,/);
   await page.mouse.up();
   await expect(page.getByRole('dialog',{name:'Enter Title'})).toBeVisible();
   await page.getByRole('button',{name:'Cancel'}).click();
@@ -25,10 +27,11 @@ test('reduced motion and keyboard shortcuts preserve dismissal', async({page})=>
   const add=page.getByRole('button',{name:'Add a transaction'});
   await add.press('Shift+Enter');
   const menu=page.getByRole('dialog',{name:'Quick actions'});
-  await expect(menu.locator('.quick-list')).toHaveCSS('transform','none');
+  await expect(menu.locator('[data-shortcut]').first()).toHaveCSS('transform',/matrix\(1, 0, 0, 1, -122, -?52\)/);
   await menu.getByRole('button',{name:'Cancel'}).click();
   await expect(menu).toHaveCount(0);
   await add.click();
+  await menu.getByRole('button',{name:'Expense'}).click();
   await expect(page.getByRole('dialog',{name:'Enter Title'})).toBeVisible();
 });
 
@@ -49,12 +52,30 @@ test('touch drag to scan requests the camera once',async({page,browserName})=>{
   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:box.y+box.height/2}]});
   const scan=page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Scan receipt'});
   await expect(scan).toBeVisible();
-  await expect(scan).toHaveCSS('opacity','1');
-  await expect(page.locator('.quick-list')).toHaveCSS('transform','none');
+  await expect(scan).toHaveCSS('transform',/122, -52/);
   const target=(await scan.boundingBox())!;
   await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:target.x+target.width/2,y:target.y+target.height/2}]});
   await expect(scan).toHaveAttribute('data-highlight','true');
   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await expect(page.getByLabel('Choose photos')).toBeAttached();
   await expect(page.locator('html')).toHaveAttribute('data-calls','1');
+});
+
+test('the fan follows direction beyond the circles and returning to the center cancels',async({page})=>{
+  await page.setViewportSize({width:320,height:700});
+  await exploreSample(page);
+  const add=page.getByRole('button',{name:'Add a transaction'});
+  const box=(await add.boundingBox())!;
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  const menu=page.getByRole('dialog',{name:'Quick actions'});
+  await expect(menu.getByText('Slide to choose')).toBeVisible();
+  await expect(menu.getByRole('button',{name:'Scan receipt'})).toBeInViewport({ratio:1});
+  await page.mouse.move(x+90,y-215);
+  await expect(menu.getByRole('button',{name:'Transfer'})).toHaveAttribute('data-highlight','true');
+  await expect(menu.getByText('Release to open')).toBeVisible();
+  await page.mouse.move(x,y);
+  await page.mouse.up();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

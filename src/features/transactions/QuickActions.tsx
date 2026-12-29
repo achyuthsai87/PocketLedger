@@ -7,14 +7,14 @@ import { useUI, type SheetSpec } from '@/app/ui';
 import { SheetOpen } from '@/app/sheetOpen';
 import { useModalLayer } from '@/app/modalLayer';
 import { useBackDismiss } from '@/app/backDismiss';
-import { usePullDown } from '@/components/usePullDown';
+
 import { requestCamera } from './receiptStream';
 
 const options = [
-  ['expense', 'Expense', ArrowUpRight],
-  ['income', 'Income', ArrowDownLeft],
-  ['transfer', 'Transfer', ArrowLeftRight],
-  ['scan', 'Scan receipt', ScanLine],
+  ['expense', 'Expense', ArrowUpRight,-122,52],
+  ['income', 'Income', ArrowDownLeft,-50,128],
+  ['transfer', 'Transfer', ArrowLeftRight,50,128],
+  ['scan', 'Scan receipt', ScanLine,122,52],
 ] as const;
 type Mode = typeof options[number][0];
 type Anchor = Extract<SheetSpec,{kind:'quick'}>['anchor'];
@@ -26,7 +26,7 @@ export function QuickActions({anchor,onClose}:{anchor?:Anchor;onClose:()=>void})
   const systemReduce=useReducedMotion();
   const reduce=settings.reducedMotion==='reduce'||systemReduce;
   const panel=useRef<HTMLDivElement>(null);
-  const body=usePullDown(panel,open,onClose);
+
   useModalLayer(panel,open,onClose);
   useBackDismiss(open,onClose);
   const [highlight,setHighlight]=useState('');
@@ -36,44 +36,55 @@ export function QuickActions({anchor,onClose}:{anchor?:Anchor;onClose:()=>void})
     window.addEventListener('resize',update);
     return ()=>window.removeEventListener('resize',update);
   },[]);
-  const x=Math.max(32,Math.min(size.w-32,anchor?.x??size.w/2));
-  const y=Math.max(32,Math.min(size.h-32,anchor?.y??size.h-48));
-  const above=y>=size.h/2;
-  const width=Math.min(288,size.w-32);
-  const left=Math.max(16,Math.min(size.w-width-16,x-width/2));
-  const room=(above?y:size.h-y)-52;
-  const position=above?{bottom:size.h-y+38}:{top:y+38};
+  // Mirror the fan below toolbar buttons and keep its outer labels on screen.
+  const above=(anchor?.y??size.h)>=size.h/2;
+  const scale=Math.min(1,(size.w-96)/244);
+  const margin=122*scale+48;
+  const x=Math.max(margin,Math.min(size.w-margin,anchor?.x??size.w/2));
+  const y=Math.max(38,Math.min(size.h-38,anchor?.y??size.h-52));
+  const direction=above?-1:1;
+  const [restart,setRestart]=useState<{id:number;x:number;y:number}>();
+  const selected=options.find(([mode])=>mode===highlight);
 
   function choose(mode:Mode) {
     if(mode==='scan') return openSheet({kind:'scan',camera:requestCamera()});
     if(!state.accounts.some(a=>!a.isArchived && (settings.tracking?.mode!=='separate'||a.currencyCode===base)))
       return openSheet({kind:'account'});
-    openSheet({kind:'entry',init:{mode}});
+    openSheet({kind:'entry',init:{mode,accountId:anchor?.accountId}});
   }
 
-  // The original button becomes inert while the modal is up. Follow that
-  // pointer at window level and hit-test the visible rows, even under capture.
+  // Track the original pointer even after the modal makes the dock inert.
   useLayoutEffect(()=>{
-    const pointer=anchor?.pointer;
-    if(!open||pointer===undefined) return;
-    let moved=false;
-    const hit=(e:PointerEvent)=>{
-      const el=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLButtonElement>('[data-shortcut]');
-      return el && panel.current?.contains(el)?el:undefined;
-    };
+    const pointer=restart??anchor?.pointer;
+    if(!open || !pointer) return;
+    const {id,x:startX,y:startY}=pointer;
+    const origin=restart?{x,y}:anchor??pointer;
+    let moved=false, last='';
+    function track(e:PointerEvent){
+      if(Math.hypot(e.clientX-startX,e.clientY-startY)>10) moved=true;
+      if(!moved) return '';
+      const dx=e.clientX-origin.x, dy=(e.clientY-origin.y)*direction;
+      const distance=Math.hypot(dx,dy);
+      if(distance<50 || dy < -25) return '';
+      const angle=Math.atan2(dy,dx)*180/Math.PI;
+      const target=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-shortcut]');
+      if(target && panel.current?.contains(target)) return target.dataset.shortcut!;
+      return angle>135||angle< -90?'expense':angle>90?'income':angle>45?'transfer':'scan';
+    }
     function move(e:PointerEvent){
-      if(e.pointerId!==pointer) return;
-      if(Math.hypot(e.clientX-x,e.clientY-y)>32) moved=true;
-      setHighlight(hit(e)?.dataset.shortcut??'');
+      if(e.pointerId!==id) return;
+      const next=track(e);
+      if(next && next!==last) navigator.vibrate?.(8);
+      last=next;
+      setHighlight(next);
     }
     function finish(e:PointerEvent){
-      if(e.pointerId!==pointer) return;
+      if(e.pointerId!==id) return;
       cleanup();
-      setHighlight('');
-      if(e.type==='pointercancel') return;
-      const target=hit(e);
-      if(target) target.click();
-      else if(moved && Math.hypot(e.clientX-x,e.clientY-y)>32) onClose();
+      if(e.type==='pointercancel') return onClose();
+      const target=track(e);
+      if(target) panel.current?.querySelector<HTMLButtonElement>('[data-shortcut="'+target+'"]')?.click();
+      else if(moved || restart) onClose();
     }
     function cleanup(){
       window.removeEventListener('pointermove',move,true);
@@ -84,31 +95,36 @@ export function QuickActions({anchor,onClose}:{anchor?:Anchor;onClose:()=>void})
     window.addEventListener('pointerup',finish,true);
     window.addEventListener('pointercancel',finish,true);
     return cleanup;
-  },[anchor,open,onClose,x,y]);
+  },[anchor,open,onClose,direction,restart,x,y]);
 
-  const instant={duration:0};
-  const spring={type:'spring' as const,stiffness:470,damping:34,mass:.85};
+  const spring=reduce?{duration:0}:{duration:.38,ease:[.3,1.45,.5,1] as const};
   return createPortal(<AnimatePresence>
     {open && <motion.div data-overlay className="quick-layer" initial={{opacity:0}} animate={{opacity:1}}
-      exit={{opacity:0}} transition={reduce?instant:{duration:.16}}>
-      <div className="quick-shade" data-tracking={!!highlight} onClick={onClose}/>
+      exit={{opacity:0}} transition={{duration:reduce?0:.2}} onContextMenu={e=>e.preventDefault()}>
+      <div className="quick-shade" onClick={onClose}/>
       <div ref={panel} role="dialog" aria-label="Quick actions" aria-modal="true" tabIndex={-1}
-        className="quick-popup" style={{...position,width,left}}>
-        <motion.div ref={body} className="quick-list" style={{maxHeight:room,transformOrigin:(x-left)+'px '+(above?'calc(100% + 38px)':'-38px')}}
-          initial={reduce?false:{scale:.35,opacity:0}} animate={{scale:1,opacity:1}}
-          exit={{scale:reduce?1:.85,opacity:0}} transition={reduce?instant:spring}>
-          {options.map(([mode,label,Icon],i)=><motion.button type="button" key={mode}
-            data-shortcut={mode} data-highlight={highlight===mode}
-            initial={reduce?false:{opacity:0,y:above?10:-10}} animate={{opacity:1,y:0}}
-            transition={reduce?instant:{duration:.15,delay:.03*(above?3-i:i)}}
-            onClick={()=>choose(mode)}>
-            <Icon aria-hidden/>{label}
-          </motion.button>)}
-        </motion.div>
-        <motion.button type="button" aria-label="Cancel" className="quick-close glass-tint"
-          style={{left:x-left-26,...(above?{top:'calc(100% + 12px)'}:{bottom:'calc(100% + 12px)'})}}
-          initial={reduce?false:{rotate:0}} animate={{rotate:45}} exit={{rotate:reduce?45:0}}
-          transition={reduce?instant:spring} onClick={onClose}><Plus aria-hidden size={28}/></motion.button>
+        className="quick-popup" style={{left:x,top:y}}>
+        {Math.abs(above?y:size.h-y)>260 && <div className="quick-hint" aria-live="polite" style={above?{bottom:188}:{top:202}}>
+          <b>{selected?.[1]??'Quick actions'}</b>
+          <span>{selected?'Release to open':'Slide to choose'}</span>
+        </div>}
+        {options.map(([mode,label,Icon,dx,dy])=><motion.button type="button" key={mode}
+          data-shortcut={mode} data-highlight={highlight===mode}
+          initial={reduce?false:{scale:.3,x:0,y:0}} animate={{scale:1,x:dx*scale,y:dy*direction}}
+          exit={reduce?{opacity:0}:{scale:.3,x:0,y:0}} transition={spring}
+          onClick={()=>choose(mode)}>
+          <i><Icon aria-hidden size={26}/></i><span>{label}</span>
+        </motion.button>)}
+        <button type="button" aria-label="Cancel" className="quick-close" onClick={e=>{if(e.detail===0) onClose()}}
+          onPointerDown={e=>{
+            if(!e.isPrimary || e.button!==0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setRestart({id:e.pointerId,x:e.clientX,y:e.clientY});
+          }}>
+          <motion.span initial={reduce?false:{rotate:0}} animate={{rotate:45}} exit={{rotate:reduce?45:0}} transition={spring}>
+            <Plus aria-hidden size={28}/>
+          </motion.span>
+        </button>
       </div>
     </motion.div>}
   </AnimatePresence>,document.body);
