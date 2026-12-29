@@ -53,3 +53,9 @@ it('uses a unique summary to separate a single quantity from product size', () =
   expect(checkBill(items,'10.00').rows[0]?.name).toBe('112" Pie');
   expect(checkBill(summary.replace('SUMMARY', 'SUMMARY\n1-12" Pie') + items,'10.00').rows[0]?.name).toBe('112" Pie');
 });
+
+it('handles divider lines around summaries and punctuation on delivery charges', () => {
+  const bill = checkBill("---- SUMMARY ----\n1-2-Liter Soda\nTOTAL ITEMS: 1\n1 2-Liter Soda $4.00\n1 Delivery' Charge $1.75\nTotal $5.75", '5.75');
+  expect(bill.rows).toMatchObject([{name:'2-Liter Soda',kind:'item'},{amount:175,kind:'fee'}]);
+  expect(bill.warnings).toEqual([]);
+});

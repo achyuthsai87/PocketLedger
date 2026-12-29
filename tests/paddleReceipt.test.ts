@@ -40,3 +40,27 @@ it('selects uncertain price lines and drops them after editing', () => {
   expect(uncertainPrices(text,scores)).toEqual([{line:'Roll 2.00',number:2,start:5,end:14}]);
   expect(uncertainPrices(text.replace('Roll','Bun'),scores)).toEqual([]);
 });
+
+it('pairs shifted fee, tax and payment columns without reusing a price', () => {
+  const result = paddleReading([
+    box('Delivery Charge', 10, 10), box('Retail Delivery Fee', 10, 23),
+    box('$3.00', 200, 22), box('$0.20', 200, 35),
+    box('Subtotal', 10, 49), box('Tax', 10, 62), box('Total', 10, 86),
+    box('$13.20', 195, 60), box('$1.15', 200, 73, .63), box('$14.35', 195, 95),
+    box('PAYMENTS', 85, 120),
+    box('Amount Tendered', 10, 152), box('Balance Due', 10, 165),
+    box('$14.35', 200, 140), box('$0.00', 200, 153),
+  ]);
+  expect(result.text.split('\n')).toEqual([
+    'Delivery Charge $3.00', 'Retail Delivery Fee $0.20', 'Subtotal $13.20',
+    'Tax $1.15', 'Total $14.35', 'PAYMENTS', 'Amount Tendered $14.35', 'Balance Due $0.00',
+  ]);
+  expect(result.tsv).toContain('4\t2\t0\t0\t0\t0\t63\t$1.15');
+});
+
+it('keeps incomplete columns and separate sections independent', () => {
+  expect(paddleReading([
+    box('Subtotal', 5, 12), box('Tax', 5, 26), box('$2.00', 200, 26),
+    box('PAYMENTS', 80, 44), box('$16.00', 200, 59),
+  ]).text).toBe('Subtotal\nTax $2.00\nPAYMENTS\n$16.00');
+});

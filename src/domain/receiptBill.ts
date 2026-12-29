@@ -13,7 +13,7 @@ type Row = {
 // quantity fused to the size. Only normalize display names, never prices.
 function summaryNames(text: string) {
   const names = new Map<string, string | undefined>();
-  const block = /^summary[ :]*\r?\n([\s\S]*?)^total items?\b/im.exec(text)?.[1];
+  const block = /^[-= ]*summary[-= :]*\r?\n([\s\S]*?)^total items?\b/im.exec(text)?.[1];
   if (!block) return names;
   for (const line of block.split('\n')) {
     const match = /^1\s*[-×]\s*(\d+\D.+)$/u.exec(line.trim());
@@ -75,7 +75,7 @@ export function checkBill(text: string, printed: string) {
     }
     // OCR can merge the "re" in "tendered" into an "m".
     if (/^amount\s+tende\p{L}{1,4}$/iu.test(label)) continue;
-    if (/^(?:\d+\s+)?(?:service charge|(?:[A-Z]{2} )?(?:retail )?delivery (?:fee|charge)|packing charge|tip)\b/i.test(label) && !match[2]!.startsWith('-')) {
+    if (/^(?:\d+\s+)?(?:service charge|(?:[A-Z]{2} )?(?:retail )?delivery['’]? (?:fee|charge)|packing charge|tip)\b/i.test(label) && !match[2]!.startsWith('-')) {
       adjustments += amount;
       if (subtotal === undefined) feesBeforeSubtotal += amount;
       rows.push({ kind: 'fee', name: label, amount });

@@ -1,8 +1,8 @@
+import { columnPairs } from '@/domain/receiptColumns';
 import { stripBounds } from '@/domain/receiptStrip';
 type Item = { text: string; score: number; poly: readonly (readonly number[])[] };
 
-// Detection may return labels and prices as separate boxes. Merge only
-// vertically overlapping boxes, left to right; never synthesize a number.
+// Preserve recognized strings and scores when grouping labels and prices.
 export function paddleReading(items: readonly Item[]) {
   const detected = items.filter(item => item.text.trim() && item.poly.length > 0);
   // Project each local baseline to a common column. A creased receipt
@@ -13,18 +13,26 @@ export function paddleReading(items: readonly Item[]) {
   }, 0) / (detected.length || 1);
   const boxes = detected.map(item => {
     const xs = item.poly.map(point => point[0] ?? 0);
+    const rawY = item.poly.map(point => point[1] ?? 0);
     const [a,b,c,d] = item.poly;
     const slope = a && b && c && d && item.poly.length === 4
       ? (b[1]! - a[1]! + c[1]! - d[1]!) / (b[0]! - a[0]! + c[0]! - d[0]!) : 0;
     const tilt = Math.abs(slope) < 0.35 ? slope : 0;
     const ys = item.poly.map(point => (point[1] ?? 0) - ((point[0] ?? 0) - mid) * tilt);
     return { text: item.text.trim().replace(/\s+/g, ' '), score: Math.max(0, Math.min(100, item.score * 100)),
-      left: Math.min(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+      left: Math.min(...xs), right: Math.max(...xs), centerY: (Math.min(...rawY) + Math.max(...rawY)) / 2,
+      top: Math.min(...ys), bottom: Math.max(...ys) };
   }).sort((a, b) => (a.top + a.bottom) - (b.top + b.bottom) || a.left - b.left);
+  const pairs = columnPairs(boxes);
+  const reserved = new Set(pairs.values());
   const rows: (typeof boxes)[] = [];
   for (const box of boxes) {
+    if (reserved.has(box)) continue;
+    const price = pairs.get(box);
+    if (price) { rows.push([box, price]); continue; }
     const row = rows.find(parts => {
       const first = parts[0]!;
+      if (pairs.has(first)) return false;
       const overlap = Math.min(first.bottom, box.bottom) - Math.max(first.top, box.top);
       return overlap > 0.55 * Math.min(first.bottom - first.top, box.bottom - box.top);
     });
