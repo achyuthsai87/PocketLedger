@@ -40,7 +40,7 @@ function persist(ids: string[]) {
 export function TemplateButton({ id }: {id:string}) {
   const [selected,setSelected] = useState(() => readDashboard().includes('tx:'+id));
   const {toast} = useUI();
-  return <button type="button" className="btn w-full" onClick={() => {
+  return <button type="button" aria-pressed={selected} onClick={() => {
     const next = readDashboard().filter(x => x !== 'tx:'+id);
     if (!selected) {
       if (!next.includes('Templates')) next.push('Templates');
@@ -50,7 +50,7 @@ export function TemplateButton({ id }: {id:string}) {
     window.dispatchEvent(new Event(key));
     setSelected(!selected);
     toast(selected ? 'Template removed' : 'Added to Home templates');
-  }}>{selected ? 'Remove from templates' : 'Use as Home template'}</button>;
+  }}>{selected ? 'Remove from templates' : 'Use as Home template'}<span aria-hidden>{selected?'−':'＋'}</span></button>;
 }
 
 export function Dashboard({cards,items,days,accounts}: {accounts:ReactNode;cards:Record<string,ReactNode>;items:ActivityItem[];days:number[]}) {

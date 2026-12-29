@@ -59,7 +59,7 @@ test('Home preferences persist and receipt photos are compressed before saving',
   await expect(row).toBeVisible();
   await expect(row).not.toContainText(/(18|6):16/);
   await row.click();
-  await expect(dialog.getByText('Time',{exact:true})).toBeVisible();
+  await expect(dialog.locator('dt').filter({hasText:/^Date$/}).locator('+ dd')).toHaveText(/(18|6):16/);
   await dialog.getByText('View receipt').click();
   const saved = dialog.getByAltText('Receipt', {exact:true});
   await expect(saved).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
