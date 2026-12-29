@@ -603,3 +603,13 @@
 }
 @keyframes ledger-reveal {from {opacity:0;transform:translateY(-5px)}}
 .account-strip .line-clamp-2 {min-height:2lh}
+.spending-stage {min-width:0;padding:0 4px}
+.spending-stage > a {font-size:18px;letter-spacing:-.03em}
+.spend-explorer {clear:both;padding-top:8px}
+.spend-explorer strong {font-size:clamp(32px,10vw,48px);line-height:1.15;letter-spacing:-.055em}
+.spending-stage .trend-plot {height:clamp(140px,40vw,235px);margin-top:18px}
+.ledger-dock {display:grid;grid-template-columns:1.35fr 1.1fr 1fr;gap:8px}
+.ledger-dock > button {display:flex;align-items:center;justify-content:center;gap:6px;min-height:52px;background:var(--card);border-radius:18px;font-size:14px;font-weight:600}
+.ledger-dock svg {width:19px;flex-shrink:0}
+.ledger-dock > button:first-child {background:var(--ink);color:var(--bg)}
+@media(max-width:370px){.ledger-dock > button {flex-direction:column;padding:8px;font-size:13px}}

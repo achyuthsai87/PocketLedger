@@ -7,8 +7,9 @@ import { Dashboard } from './Dashboard';
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { DateTile } from '@/components/DateTile';
 import { useAction } from '@/app/useAction';
-import { Eye, EyeOff, CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
+import { ScanLine, ArrowLeftRight, LayoutGrid, Eye, EyeOff, CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
 import { Link } from 'react-router';
+import { requestCamera } from '../transactions/receiptStream';
 import { useMemo } from 'react';
 import { rememberView, useSessionState } from '@/app/sessionState';
 import { MaskAmounts, useFmt, useLedger } from '@/app/ledger';
@@ -141,10 +142,19 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
     <div className="home-page page-enter mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
       {header}
       <div className="flex flex-col gap-[var(--section-gap)]">
-        <AccountBalances items={items} />
         <SyncNotice /><DueLoans /><Shortcuts />
-        <SampleBanner />
-        <Dashboard items={items} days={byDay.current} cards={{
+        <Dashboard accounts={<>
+          <nav aria-label="Ledger shortcuts" className="ledger-dock">
+            <button onClick={() => openSheet({kind:'scan',camera:requestCamera()})}><ScanLine aria-hidden/>Scan receipt</button>
+            <button onClick={() => openSheet({kind:'entry',init:{mode:'transfer'}})}><ArrowLeftRight aria-hidden/>Transfer</button>
+            <button onClick={() => openSheet({kind:'quick'})}><LayoutGrid aria-hidden/>More</button>
+          </nav>
+          <section>
+            <Link className="flex min-h-11 items-center justify-between font-bold" to="/accounts">Accounts <ChevronRight aria-hidden size={18}/></Link>
+            <AccountBalances items={items} />
+          </section>
+          <SampleBanner />
+        </>} items={items} days={byDay.current} cards={{
           'Safe to spend': <SafeToSpendCard r={r} />,
           'Income and spending': <>
         <div className="cash-pair grid grid-cols-2 gap-3">
@@ -165,13 +175,12 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
         ))}
 
           </>,
-          'Spending overview': <section className="card space-y-2 p-4">
-            <Link to="/analytics" onClick={() => openMonthly('spending')} className="flex items-center justify-between"><strong>Spending overview</strong><ChevronRight className="size-4 text-accent" aria-hidden /></Link>
-            <div className="flex items-center justify-between gap-2">
-              <span className="muted text-sm"> {fmt.date(month.start,'short')} – {fmt.date(L.today,'short')}</span>
+          'Spending overview': <section className="spending-stage">
+            <Link to="/analytics" onClick={() => openMonthly('spending')} className="inline-flex min-h-11 items-center gap-1"><strong>Spending overview</strong><ChevronRight className="size-4 text-accent" aria-hidden /></Link>
+            <div className="float-right">
               <button className="min-h-11 text-sm font-semibold text-accent" onClick={() => setPie(!pie)}>{pie ? 'Daily trend' : 'Category pie'}</button>
             </div>
-            {pie ? (categories.length ? <CategoryDonut compact rows={categories} currency={base} /> : <p className="muted text-sm">No category spending this month.</p>) : <SpendSparkline key={month.start+base} s={byDay} start={month.start} previousStart={prev.start} />}
+            {pie ? (categories.length ? <CategoryDonut compact rows={categories} currency={base} /> : <p className="muted text-sm">No category spending this month.</p>) : <SpendSparkline items={items} key={month.start+base} s={byDay} start={month.start} previousStart={prev.start} />}
             {change !== null && <p className="muted text-sm">
               <strong className={change > 0 ? 'text-warn' : 'text-good'}>{fmt.money(change, base, { signDisplay: 'exceptZero' })}</strong>
               {' '}vs {fmt.date(lastStart.start, 'short')}–{fmt.date(lastStart.end, 'day')}

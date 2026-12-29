@@ -1,4 +1,8 @@
 import { useId, useState } from 'react';
+import { Sheet } from '@/components/ui';
+import { TxList } from '../transactions/TxList';
+import type { ActivityItem } from '../transactions/items';
+import { isCounted } from '@/domain/journal';
 import { useLedger } from '@/app/ledger';
 import { addDays } from '@/domain/dates';
 import type { SpendingByDay } from '@/domain/monthStory';
@@ -9,10 +13,11 @@ function daily(values: number[]) {
 
 /** Compare like-for-like days. Keep the native range input for keyboard,
  * touch and assistive technology, with the SVG as its visual track. */
-export function SpendSparkline({ s, start, previousStart }: {
-  s: SpendingByDay; start: string; previousStart: string;
+export function SpendSparkline({ items, s, start, previousStart }: {
+  items: ActivityItem[]; s: SpendingByDay; start: string; previousStart: string;
 }) {
   const id = useId();
+  const [review, setReview] = useState(false);
   const { fmt, base } = useLedger();
   const [running, setRunning] = useState(true);
   const [selection, select] = useState<number>();
@@ -23,7 +28,9 @@ export function SpendSparkline({ s, start, previousStart }: {
   if (last < 0) return null;
   if (money(0) === '••••') return <p className="muted py-4 text-sm">Show amounts to explore spending.</p>;
   const index = Math.min(selection ?? last,last);
-  const date = fmt.date(addDays(start,index),'short');
+  const day = addDays(start,index);
+  const date = fmt.date(day,'short');
+  const entries = review ? items.filter(i => i.date === day && i.currency === base && isCounted(i.entry)) : [];
   const prior = previous[index];
   const priorDate = fmt.date(addDays(previousStart,index),'short');
   const value = money(current[index]!);
@@ -64,9 +71,13 @@ export function SpendSparkline({ s, start, previousStart }: {
         type="range" min={0} max={last} value={index} onChange={e=>select(e.currentTarget.valueAsNumber)}/>}
     </div>
     <div className="flex items-center justify-between gap-2 text-sm">
+      <button className="min-h-11 text-accent font-semibold" aria-label={'View activity for '+date} onClick={()=>setReview(true)}>{date} activity ›</button>
+      {review && <Sheet open title={date+' activity'} onClose={()=>setReview(false)}>
+        {entries.length ? <TxList items={entries}/> : <p>No activity on {date}.</p>}
+      </Sheet>}
       <span className="muted">{prior !== undefined ? <><span aria-hidden>┄ </span>{priorDate} · {money(prior)}</> : 'No comparison available'}</span>
       {index !== last ? <button className="min-h-11 font-semibold text-accent" onClick={()=>select(undefined)}>Today</button> :
-        last > 0 && <span className="muted flex min-h-11 items-center">Slide to explore</span>}
+        last > 0 && <span className="muted flex min-h-11 items-center">Slide</span>}
     </div>
   </div>;
 }

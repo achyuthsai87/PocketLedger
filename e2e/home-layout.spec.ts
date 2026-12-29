@@ -9,7 +9,7 @@ test('Home fits three balances and orders the monthly overview before bills and 
   await expect(cards.nth(2)).toBeVisible();
   expect(await row.evaluate(el => el.children[2]!.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1)).toBe(true);
   const main = page.locator('#main');
-  await expect(main).toContainText(/Safe to spend.*Income.*Expenses.*Monthly budgets.*Spending overview.*Upcoming bills.*Recent transactions.*Customize Home/s);
+  await expect(main).toContainText(/Spending overview.*Accounts.*Safe to spend.*Recent transactions.*Income.*Expenses.*Monthly budgets.*Upcoming bills.*Customize Home/s);
   await expect(main.locator('[data-sparkline]')).toBeVisible();
   await page.getByRole('button', {name:'Customize Home'}).click();
   await page.getByRole('checkbox',{name:'Spending overview'}).uncheck();
@@ -36,19 +36,19 @@ test('Home cards preview a move, cancel safely and keep the chosen order', async
   await expect(rows.nth(1)).not.toHaveCSS('transform','none');
   await page.keyboard.press('Escape');
   await page.mouse.up();
-  await expect(rows.first()).toHaveAttribute('data-sort-row','Safe to spend');
+  await expect(rows.first()).toHaveAttribute('data-sort-row','Spending overview');
   await expect(dialog).toBeVisible();
   await page.mouse.move(x,y);
   await page.mouse.down();
   await page.mouse.move(x,y+68,{steps:6});
   await page.mouse.up();
-  await expect(rows.nth(1)).toHaveAttribute('data-sort-row','Safe to spend');
+  await expect(rows.nth(1)).toHaveAttribute('data-sort-row','Spending overview');
   await dialog.getByRole('button',{name:'Done',exact:true}).click();
   await page.reload();
   await page.getByRole('button',{name:'Customize Home'}).click();
-  await expect(rows.nth(1)).toHaveAttribute('data-sort-row','Safe to spend');
-  await dialog.getByRole('button',{name:'Move up Safe to spend'}).click();
-  await expect(rows.first()).toHaveAttribute('data-sort-row','Safe to spend');
+  await expect(rows.nth(1)).toHaveAttribute('data-sort-row','Spending overview');
+  await dialog.getByRole('button',{name:'Move up Spending overview'}).click();
+  await expect(rows.first()).toHaveAttribute('data-sort-row','Spending overview');
 });
 
 test('touch drag scrolls the card list without dismissing the sheet', async ({page,browserName}) => {
@@ -69,7 +69,7 @@ test('touch drag scrolls the card list without dismissing the sheet', async ({pa
   await session.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('[data-lifted]')).toHaveCount(0);
-  await expect(dialog.locator('[data-sort-row]').first()).toHaveAttribute('data-sort-row','Safe to spend');
+  await expect(dialog.locator('[data-sort-row]').first()).toHaveAttribute('data-sort-row','Spending overview');
 });
 
 test('Home spending supports keyboard exploration, switching series and privacy', async ({page})=>{
@@ -92,4 +92,17 @@ test('Home spending supports keyboard exploration, switching series and privacy'
   await expect(plot.locator('svg,input')).toHaveCount(0);
   await page.getByRole('button',{name:'Show Home amounts'}).click();
   await expect(plot.locator('svg')).toBeVisible();
+});
+
+test('Home opens the selected day and keeps shortcuts in reach', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await exploreSample(page);
+  const dock = page.getByRole('navigation',{name:'Ledger shortcuts'});
+  await expect(dock.getByRole('button',{name:'Scan receipt'})).toBeInViewport();
+  const slider = page.getByRole('slider',{name:'Explore spending by day'});
+  if (await slider.count()) await slider.press('Home');
+  const activity = page.getByRole('button',{name:/View activity for/});
+  const title = await activity.innerText();
+  await activity.click();
+  await expect(page.getByRole('dialog',{name:title.replace(' ›','')})).toBeVisible();
 });

@@ -17,7 +17,7 @@ import { entryActions } from '../transactions/entryActions';
 import type { ActivityItem } from '../transactions/items';
 import { TxList } from '../transactions/TxList';
 
-const defaults = ['Safe to spend','Income and spending','Monthly budgets','Spending overview','Upcoming bills','Recent','Needs attention','Templates'];
+const defaults = ['Spending overview','Safe to spend','Recent','Income and spending','Monthly budgets','Upcoming bills','Needs attention','Templates'];
 import { Explore } from '../analytics/Explore';
 import { useTools, updateTools } from '@/app/deviceTools';
 const reports=['Custom report 1','Custom report 2'];
@@ -53,7 +53,7 @@ export function TemplateButton({ id }: {id:string}) {
   }}>{selected ? 'Remove from templates' : 'Use as Home template'}</button>;
 }
 
-export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;items:ActivityItem[];days:number[]}) {
+export function Dashboard({cards,items,days,accounts}: {accounts:ReactNode;cards:Record<string,ReactNode>;items:ActivityItem[];days:number[]}) {
   const L = useLedger();
   const {openSheet, toast} = useUI();
   const fmt = useFmt();
@@ -196,7 +196,8 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
   }
   return <>
     <div className={'flex flex-col '+(compact ? 'gap-3' : 'gap-[var(--section-gap)]')}>
-      {visible.map(id => <Fragment key={id}>{collapsed.includes(id)?<details className="space-y-3"><summary className="cursor-pointer font-semibold">{labels.get(id)}</summary>{nodes.get(id)}</details>:nodes.get(id)}</Fragment>)}
+      {!visible.length && accounts}
+      {visible.map((id,index) => <Fragment key={id}>{collapsed.includes(id)?<details className="space-y-3"><summary className="cursor-pointer font-semibold">{labels.get(id)}</summary>{nodes.get(id)}</details>:nodes.get(id)}{index === 0 && accounts}</Fragment>)}
     </div>
     <button className="btn w-full" onClick={() => setEditing(true)}>Customize Home</button>
     {editing && <Sheet open title="Customize Home" onClose={save} footer={<button className="btn btn-primary w-full" onClick={save}>Done</button>}>
