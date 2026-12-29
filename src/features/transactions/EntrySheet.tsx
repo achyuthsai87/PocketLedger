@@ -662,6 +662,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {errors.statementId && <p className="text-bad text-sm" role="alert">{errors.statementId}</p>}
           </div>
         </>}
+        <div className="entry-notes-tools">
         <div className="entry-group entry-notes">
           <div className="entry-editor min-w-0"><textarea id="notes" rows={2} className="block w-full resize-none bg-transparent px-4 py-3 text-base" aria-label="Notes (optional)" placeholder="Notes" value={f.notes} onChange={e=>set('notes',e.target.value)} maxLength={500} /></div>
           {errors.notes && <p role="alert" className="text-sm text-bad">{errors.notes}</p>}
@@ -669,6 +670,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <button type="button" aria-expanded={details} className="entry-more muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={()=>setDetails(!details)}>
           <SlidersHorizontal className="size-4" aria-hidden /><span>{details ? 'Hide options' : 'More options'}{extra && ' · ' + extra}</span>
         </button>
+        </div>
         {details && <>
           <TagPicker selected={tags} suggestions={suggestions} error={errors.tags}
             onChange={values => set('tags', values.join(', '))} />

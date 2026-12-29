@@ -1,6 +1,6 @@
 import { inspectFrame } from '@/domain/receiptLive';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { X, Zap, Camera } from 'lucide-react';
+import { X, Zap, Camera, Images, FileText, ScanLine } from 'lucide-react';
 
 type Props = {
   request: Promise<MediaStream | null>;
@@ -118,30 +118,38 @@ export function ReceiptCamera({ request, close, capture, pdf, language, setLangu
       stop(source.srcObject as MediaStream | null);
     }
   }
-  return <>
-    {!error && <><video ref={video} muted playsInline autoPlay /><div className="scan-guide"/></>}
-    <div className="scan-hint">{error ? 'Camera unavailable' : frame?.hint ?? 'Fit the receipt inside the frame'}</div>
-    {error && <label className="scan-native"><Camera/> Take photo
-      <input aria-label="Take photo" type="file" accept="image/*" capture="environment" onChange={e => {
-        if (e.target.files?.[0]) capture([e.target.files[0]]);
-      }}/>
-    </label>}
-    <div className="scan-controls">
-      <div className="scan-sources">
-        <label>Photos<input aria-label="Choose photos" type="file" multiple accept="image/*" onChange={e => {
+  const sources = <div className="scan-sources">
+        <label>{error && <Images size={20}/>}Photos<input aria-label="Choose photos" type="file" multiple accept="image/*" onChange={e => {
           if (e.target.files?.length) capture(Array.from(e.target.files));
         }}/></label>
-        <label>PDF<input aria-label="Read PDF" type="file" accept="application/pdf" onChange={e => {
+        <label>{error && <FileText size={20}/>}PDF<input aria-label="Read PDF" type="file" accept="application/pdf" onChange={e => {
           if (e.target.files?.[0]) pdf(e.target.files[0]);
         }}/></label>
         <select aria-label="Scan language" value={language} onChange={e => setLanguage(e.target.value)}>
           <option value="eng">English</option><option value="eng+hin">हिन्दी + English</option>
           <option value="spa+eng">Español + English</option>
         </select>
-      </div>
+      </div>;
+  if (error) return <div className="scan-fallback">
+    <button aria-label="Close" onClick={close}><X/></button>
+    <ScanLine size={48} aria-hidden/>
+    <h2>Scan a receipt</h2>
+    <p>Live camera unavailable. Take a photo with your device or choose a saved receipt.</p>
+    <label className="scan-native"><Camera size={20}/> Take photo
+      <input aria-label="Take photo" type="file" accept="image/*" capture="environment" onChange={e => {
+        if (e.target.files?.[0]) capture([e.target.files[0]]);
+      }}/>
+    </label>
+    {sources}
+  </div>;
+  return <>
+    <video ref={video} muted playsInline autoPlay /><div className="scan-guide"/>
+    <div className="scan-hint">{frame?.hint ?? 'Fit the receipt inside the frame'}</div>
+    <div className="scan-controls">
+      {sources}
       <div className="scan-buttons">
         <button aria-label="Close" onClick={close}><X/></button>
-        {!error && <button className="shutter" aria-label="Capture receipt" disabled={!ready} onClick={shutter}/>}
+        <button className="shutter" aria-label="Capture receipt" disabled={!ready} onClick={shutter}/>
         {torch && <button aria-label="Flash" aria-pressed={lit} onClick={async () => {
           try {
             await torch.applyConstraints({ advanced: [{ torch: !lit } as MediaTrackConstraintSet] });

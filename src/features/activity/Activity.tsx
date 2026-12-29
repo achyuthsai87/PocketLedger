@@ -131,7 +131,7 @@ export function Activity() {
       <label className="relative block">
         <span className="sr-only">Search transactions</span>
         <Search className="pointer-events-none absolute left-5 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
-        <input type="search" className="input min-h-12 rounded-full border-transparent pl-12 text-base" placeholder="Search merchant, amount, tag or note" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" className="input min-h-12 rounded-full border-transparent pl-12 text-base" placeholder="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
       <div className="-mt-3 flex items-center gap-2 pb-1">
         <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 [scrollbar-width:none]" role="radiogroup" aria-label="Type">

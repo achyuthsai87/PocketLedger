@@ -518,3 +518,11 @@
   .account-strip > a { padding-block: 8px; gap: 2px; }
   .home-page .month-total { padding-block: 10px; }
 }
+
+.home-sort-row { position: relative; background: var(--bg); }
+.home-sort-row [data-reorder-handle] { user-select: none; -webkit-touch-callout: none; }
+.home-sort-row[data-lifted] {
+  z-index: 1; background: var(--card); border-radius: 16px;
+  box-shadow: 0 8px 24px #16102524, 0 0 0 1px var(--focus);
+}
+.home-sort-row[data-lifted] [data-reorder-handle] { color: var(--focus); cursor: grabbing; }

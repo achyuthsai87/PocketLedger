@@ -18,3 +18,56 @@ test('Home fits three balances and orders the monthly overview before bills and 
   await expect(row).toBeVisible();
   await expect(main.locator('[data-sparkline]')).toHaveCount(0);
 });
+
+test('Home cards preview a move, cancel safely and keep the chosen order', async ({page}) => {
+  await page.setViewportSize({width:375,height:790});
+  await exploreSample(page);
+  await page.getByRole('button',{name:'Customize Home'}).click();
+  const dialog = page.getByRole('dialog',{name:'Customize Home'});
+  await expect(dialog).toHaveCSS('transform','none');
+  const rows = dialog.locator('[data-sort-row]');
+  const grip = rows.first().locator('[data-reorder-handle]');
+  const box = (await grip.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await expect(rows.first()).toHaveAttribute('data-lifted','');
+  await page.mouse.move(x,y+65,{steps:5});
+  await expect(rows.nth(1)).not.toHaveCSS('transform','none');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(rows.first()).toHaveAttribute('data-sort-row','Safe to spend');
+  await expect(dialog).toBeVisible();
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x,y+68,{steps:6});
+  await page.mouse.up();
+  await expect(rows.nth(1)).toHaveAttribute('data-sort-row','Safe to spend');
+  await dialog.getByRole('button',{name:'Done',exact:true}).click();
+  await page.reload();
+  await page.getByRole('button',{name:'Customize Home'}).click();
+  await expect(rows.nth(1)).toHaveAttribute('data-sort-row','Safe to spend');
+  await dialog.getByRole('button',{name:'Move up Safe to spend'}).click();
+  await expect(rows.first()).toHaveAttribute('data-sort-row','Safe to spend');
+});
+
+test('touch drag scrolls the card list without dismissing the sheet', async ({page,browserName}) => {
+  test.skip(browserName !== 'chromium', 'Uses Chromium touch injection');
+  await page.setViewportSize({width:375,height:560});
+  await exploreSample(page);
+  await page.getByRole('button',{name:'Customize Home'}).click();
+  const dialog = page.getByRole('dialog',{name:'Customize Home'});
+  await expect(dialog).toHaveCSS('transform','none');
+  const body = dialog.locator('[data-sheet-body]');
+  const list = (await body.boundingBox())!;
+  const handle = (await dialog.locator('[data-reorder-handle]').first().boundingBox())!;
+  const session = await page.context().newCDPSession(page);
+  const x = handle.x+20;
+  await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:handle.y+20}]});
+  await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:list.y+list.height-8}]});
+  await expect.poll(() => body.evaluate(el=>el.scrollTop)).toBeGreaterThan(40);
+  await session.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-lifted]')).toHaveCount(0);
+  await expect(dialog.locator('[data-sort-row]').first()).toHaveAttribute('data-sort-row','Safe to spend');
+});
