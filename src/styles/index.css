@@ -667,7 +667,7 @@
 
 [data-add] {touch-action:none;user-select:none;-webkit-touch-callout:none}
 .quick-layer,.quick-shade {position:fixed;inset:0}
-.quick-layer {z-index:65;background:rgba(18,13,42,.62);touch-action:none;user-select:none;-webkit-touch-callout:none}
+.quick-layer {outline:none;z-index:65;background:rgba(18,13,42,.62);touch-action:none;user-select:none;-webkit-touch-callout:none}
 .quick-popup {position:absolute;outline:none;color:white}
 .quick-hint {position:absolute;width:244px;left:-122px;text-align:center;pointer-events:none}
 .quick-hint b {display:block;font-size:24px;line-height:1.25;margin-bottom:4px}

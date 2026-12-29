@@ -101,10 +101,10 @@ export function QuickActions({anchor,onClose}:{anchor?:Anchor;onClose:()=>void})
 
   const spring=reduce?{duration:0}:{duration:.38,ease:[.3,1.45,.5,1] as const};
   return createPortal(<AnimatePresence>
-    {open && <motion.div data-overlay className="quick-layer" initial={{opacity:0}} animate={{opacity:1}}
+    {open && <motion.div data-overlay className="quick-layer" ref={panel} role="dialog" aria-label="Quick actions" aria-modal="true" tabIndex={-1} initial={{opacity:0}} animate={{opacity:1}}
       exit={{opacity:0}} transition={{duration:reduce?0:.2}} onContextMenu={e=>e.preventDefault()}>
       <div className="quick-shade" onClick={onClose}/>
-      <div ref={panel} role="dialog" aria-label="Quick actions" aria-modal="true" tabIndex={-1}
+      <div
         className="quick-popup" style={{left:x,top:y}}>
         {Math.abs(above?y:size.h-y)>260 && <div className="quick-hint" aria-live="polite" style={above?{bottom:188}:{top:202}}>
           <b>{selected?.[1]??'Quick actions'}</b>
