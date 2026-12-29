@@ -1,3 +1,4 @@
+import { stripBounds } from '@/domain/receiptStrip';
 type Item = { text: string; score: number; poly: readonly (readonly number[])[] };
 
 // Detection may return labels and prices as separate boxes. Merge only
@@ -38,11 +39,11 @@ export function paddleReading(items: readonly Item[]) {
 
 export type ReceiptInput = File | Blob | string | HTMLCanvasElement;
 export type ReceiptEngine = {
-  recognize(input: ReceiptInput, options?: { rotateAuto?: boolean }, output?: { text?: boolean; tsv?: boolean }): Promise<{ data: { text: string; confidence: number; tsv?: string | null } }>;
+  recognize(input: ReceiptInput, options?: { rotateAuto?: boolean; detectStrip?: boolean }, output?: { text?: boolean; tsv?: boolean }): Promise<{ data: { text: string; confidence: number; tsv?: string | null } }>;
   terminate(): Promise<unknown>;
 };
 
-async function normalizedImage(input: ReceiptInput): Promise<HTMLCanvasElement> {
+async function normalizedImage(input: ReceiptInput, detectStrip = false): Promise<HTMLCanvasElement> {
   const image = input instanceof HTMLCanvasElement ? input : await new Promise<HTMLImageElement>((resolve, reject) => {
     const url = typeof input === 'string' ? input : URL.createObjectURL(input);
     const el = new Image();
@@ -51,15 +52,26 @@ async function normalizedImage(input: ReceiptInput): Promise<HTMLCanvasElement> 
     el.onerror = () => { cleanup(); reject(new Error('Receipt image could not be decoded.')); };
     el.src = url;
   });
-  const scale = Math.min(1, 2400 / Math.max(image.width, image.height), Math.sqrt(4_000_000 / (image.width * image.height)));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Receipt image preparation unavailable.');
+  let left = 0, width = image.width;
+  if (detectStrip && image.height >= image.width && image.width >= 400 && image.height <= image.width * 4) {
+    canvas.width = 400;
+    canvas.height = Math.round(400 * image.height / image.width);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const crop = stripBounds(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+    if (crop) {
+      left = Math.floor(crop.start * image.width);
+      width = Math.ceil(crop.width * image.width);
+    }
+  }
+  const scale = Math.min(1, 2400 / Math.max(width, image.height), Math.sqrt(4_000_000 / (width * image.height)));
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
   ctx.fillStyle = 'white';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, left, 0, width, image.height, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
 
@@ -115,11 +127,12 @@ export async function createPaddleReceiptEngine(): Promise<ReceiptEngine> {
     } });
   } catch (error) { close(); throw error; }
   return {
-    async recognize(input) {
-      const canvas = await normalizedImage(input);
+    async recognize(input, options) {
+      const canvas = await normalizedImage(input, options?.detectStrip);
       let bitmap: ImageBitmap | undefined;
       try {
         bitmap = await createImageBitmap(canvas);
+        canvas.width = canvas.height = 0;
         const result = await request('predict', { sources: [{ kind: 'imageBitmap', imageBitmap: bitmap }], params: { textDetLimitSideLen: 1600, textDetLimitType: 'max', textDetBoxThresh: 0.4, textRecScoreThresh: 0 } }, [bitmap]) as { items: Item[] }[];
         return { data: paddleReading(result[0]?.items ?? []) };
       } finally { bitmap?.close(); canvas.width = canvas.height = 0; }

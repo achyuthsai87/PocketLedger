@@ -43,3 +43,13 @@ it('counts delivery fees in a printed subtotal and excludes a garbled tender lin
   expect(checkBill(text, '18.35')).toMatchObject({itemCount:2, calculated:1835, warnings:[]});
   expect(checkBill(text.replace('Drink 3.00','Drink 4.00'), '18.35').totalMismatch).toBe(true);
 });
+
+it('uses a unique summary to separate a single quantity from product size', () => {
+  const items = '112" Pie $7.00\n1 2-Liter Soda $3.00\nTotal $10.00';
+  const summary = 'SUMMARY\n1-12" Pie\n1-2-Liter Soda\nTOTAL ITEMS: 2\n';
+  const bill = checkBill(summary + items, '10.00');
+  expect(bill.rows.map(row => row.name)).toEqual(['12" Pie', '2-Liter Soda']);
+  expect(bill.calculated).toBe(1000);
+  expect(checkBill(items,'10.00').rows[0]?.name).toBe('112" Pie');
+  expect(checkBill(summary.replace('SUMMARY', 'SUMMARY\n1-12" Pie') + items,'10.00').rows[0]?.name).toBe('112" Pie');
+});

@@ -10,6 +10,11 @@ self.onmessage = async ({ data: { library, pixels } }) => {
     const ink = new cv.Mat();
     try {
       cv.cvtColor(source, gray, cv.COLOR_RGBA2GRAY);
+      // Estimate the local paper shade across folds. A box blur is linear
+      // in the number of pixels and reuses the threshold buffer.
+      const span = Math.max(21, Math.min(101, Math.round(gray.cols / 16) | 1));
+      cv.blur(gray, ink, new cv.Size(span, span));
+      cv.divide(gray, ink, gray, 235);
       // Blend local thresholding with grayscale to preserve faint strokes.
       cv.adaptiveThreshold(gray, ink, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C,
         cv.THRESH_BINARY, 31, 8);

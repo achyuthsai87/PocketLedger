@@ -9,6 +9,23 @@ type Row = {
   measure?: string;
 };
 
+// A summary such as "1-12 inch pie" can disambiguate a printed
+// quantity fused to the size. Only normalize display names, never prices.
+function summaryNames(text: string) {
+  const names = new Map<string, string | undefined>();
+  const block = /^summary[ :]*\r?\n([\s\S]*?)^total items?\b/im.exec(text)?.[1];
+  if (!block) return names;
+  for (const line of block.split('\n')) {
+    const match = /^1\s*[-×]\s*(\d+\D.+)$/u.exec(line.trim());
+    if (!match || !/\p{L}/u.test(match[1]!) || /[₹$€£]/.test(line)) continue;
+    const name = match[1]!;
+    for (const key of ['1' + name, '1 ' + name]) {
+      names.set(key, names.has(key) ? undefined : name);
+    }
+  }
+  return names;
+}
+
 // Only compare amounts representable in hundredths. Never fill a missing
 // total from a sum: OCR can drop entire rows.
 function cents(value: string) {
@@ -24,6 +41,7 @@ export function displayAmount(n: number) {
 
 export function checkBill(text: string, printed: string) {
   const rows: Row[] = [];
+  const names = summaryNames(text);
   const warnings: string[] = [];
   let subtotal: number | undefined;
   let items = 0;
@@ -81,7 +99,7 @@ export function checkBill(text: string, printed: string) {
     const detail = /^(.+?)\s+(\d{1,6})\s*[x×@]\s*([\d,]+\.\d{2})$/i.exec(label)
       ?? (quantityColumns ? /^(.+?)\s+(\d{1,6})\s+([\d,]+\.\d{2})$/.exec(label) : null)
       ?? (leading ? [label, leading[2], leading[1], leading[3]] : null);
-    const row: Row = { kind: 'item', name: detail?.[1] ?? label, amount };
+    const row: Row = { kind: 'item', name: detail?.[1] ?? names.get(label) ?? label, amount };
     if (weighted) {
       row.name = weighted[1]!;
       row.measure = weighted[3];

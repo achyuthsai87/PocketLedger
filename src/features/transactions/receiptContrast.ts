@@ -11,10 +11,10 @@ export async function enhanceCanvas(canvas: HTMLCanvasElement) {
   if (flat) {
     canvas.width = flat.width;
     canvas.height = flat.height;
-    pixels = ctx.createImageData(flat.width, flat.height);
-    pixels.data.set(flat.pixels);
+    pixels = new ImageData(flat.pixels, flat.width, flat.height);
+    ctx.putImageData(pixels, 0, 0);
   }
-  // Keep a copy for the offline fallback if the optional asset isn't cached.
+  // Transfer the buffer. The canvas retains the pixels for offline fallback.
   let worker: Worker | undefined;
   let timeout: number | undefined;
   try {
@@ -24,7 +24,7 @@ export async function enhanceCanvas(canvas: HTMLCanvasElement) {
       timeout = window.setTimeout(() => resolve(null), 12000);
       active.onmessage = event => resolve(event.data);
       active.onerror = active.onmessageerror = () => resolve(null);
-      active.postMessage({ library: new URL(library, location.href).href, pixels });
+      active.postMessage({ library: new URL(library, location.href).href, pixels }, [pixels.data.buffer]);
     });
     if (enhanced) {
       ctx.putImageData(enhanced, 0, 0);
@@ -36,6 +36,7 @@ export async function enhanceCanvas(canvas: HTMLCanvasElement) {
     window.clearTimeout(timeout);
     worker?.terminate();
   }
+  if (!pixels.data.byteLength) pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
   enhanceReceipt(pixels.data, pixels.width, pixels.height);
   ctx.putImageData(pixels, 0, 0);
 }

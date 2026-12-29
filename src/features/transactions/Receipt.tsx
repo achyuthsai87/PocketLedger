@@ -211,12 +211,12 @@ export function Receipt({
       const result = await readPdf(file, async canvas => {
         worker ??= await startWorker();
         const reader = worker;
-        const scan = async () => scoredReading((await reader.recognize(canvas,
-          { rotateAuto: true }, { text: true, tsv: true })).data);
-        const first = await scan();
+        const scan = async (detectStrip: boolean) => scoredReading((await reader.recognize(canvas,
+          language === 'hin' ? { rotateAuto: true } : { detectStrip }, { text: true, tsv: true })).data);
+        const first = await scan(true);
         const data = await improveReading(first, async () => {
           await enhanceCanvas(canvas);
-          const retry = await scan();
+          const retry = await scan(false);
           const before = receiptDraft(first.text);
           const after = receiptDraft(retry.text);
           if ((before.amount && before.amount !== after.amount) ||
@@ -267,7 +267,7 @@ export function Receipt({
           }
           let reading = file && cache.current.get(file);
           if (!reading) {
-            const { data } = await (await engine()).recognize(photo, {}, { text: true, tsv: true });
+            const { data } = await (await engine()).recognize(photo, language === 'hin' ? {} : { detectStrip: true }, { text: true, tsv: true });
             const original = scoredReading(data);
             const fields = receiptDraft(original.text);
             const unreadableTotal = photos.length === 1 && !fields.amount;
@@ -487,12 +487,14 @@ export function Receipt({
         {!!uncertainLines.length && <details open>
           <summary>Check prices on {uncertainLines.length} low-confidence {uncertainLines.length === 1 ? 'line' : 'lines'}</summary>
           <div className="max-h-40 overflow-auto">
-            {uncertainLines.map(({ line, number, start, end }) =>
+            {uncertainLines.map(({ line, number, start, end, price }) =>
               <button type="button" key={number} className="block w-full break-words py-2 text-left text-sm text-bad"
                 onClick={() => {
                   editor.current?.focus();
                   editor.current?.setSelectionRange(start, end);
-                }}>Edit line {number} · {line}</button>)}
+                }}>{price ? 'Edit price on line' : 'Edit line'} {number} · {price
+                  ? <>{line.trimEnd().slice(0, -price.length)}<strong className="underline">{price}</strong></>
+                  : line}</button>)}
           </div>
         </details>}
         <textarea ref={editor} aria-label="Combined receipt text" className="w-full text-base" rows={8}
