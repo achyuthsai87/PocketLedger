@@ -1,3 +1,4 @@
+import { saleText } from './receiptSale';
 import { receiptLabels, receiptNumbers } from './receiptFormat';
 
 type Row = {
@@ -40,6 +41,7 @@ export function displayAmount(n: number) {
 }
 
 export function checkBill(text: string, printed: string) {
+  text = saleText(text);
   const rows: Row[] = [];
   const names = summaryNames(text);
   const warnings: string[] = [];

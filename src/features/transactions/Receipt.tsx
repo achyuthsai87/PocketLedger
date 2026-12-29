@@ -1,3 +1,4 @@
+import { ReceiptCrop } from './ReceiptCrop';
 import { createPortal } from 'react-dom';
 import { useUI } from '@/app/ui';
 import { useModalLayer } from '@/app/modalLayer';
@@ -230,6 +231,7 @@ export function ReceiptScanner({ initial }: { initial: ReturnType<typeof request
   useBackDismiss(true, closeSheet);
   const [camera, setCamera] = useState<typeof initial | null>(initial);
   const [photos, setPhotos] = useState<File[]>([]);
+  const [cropping, setCropping] = useState(false);
   const [page, setPage] = useState(0);
   const [scores, setScores] = useState<LineScore[]>([]);
   const [review, setReview] = useState('');
@@ -461,10 +463,13 @@ export function ReceiptScanner({ initial }: { initial: ReturnType<typeof request
     setReview('');
     setStatus('');
   }
+  const cropButton = photos.length === 1 && <button onClick={() => setCropping(true)}>Crop and rescan</button>;
   const draft = receiptDraft(review);
   const usable = review && (draft.amount || draft.date || checkBill(review, draft.amount).itemCount);
   return createPortal(<div data-overlay="">
     <div ref={ref} role="dialog" aria-modal="true" aria-label="Scan receipt" tabIndex={-1} className="scan-flow">
+      {cropping && photos[0] && <ReceiptCrop photo={photos[0]} cancel={() => setCropping(false)}
+        apply={file => { setCropping(false); setReview(''); void scan([file]); }}/> }
       {camera ? <ReceiptCamera request={camera} close={closeSheet} language={language}
         setLanguage={value => { cache.current = new WeakMap(); setLanguage(value); }}
         capture={files => void scan([...photos, ...files])} pdf={scanPdf}/> :
@@ -478,13 +483,14 @@ export function ReceiptScanner({ initial }: { initial: ReturnType<typeof request
           <button onClick={closeSheet}>Cancel</button>
         </div>
       </> : usable ? <ReceiptReview text={review} scores={scores} warning={status}
-        retake={() => retake()} append={photos.length ? () => retake(true) : undefined}
+        crop={cropButton} retake={() => retake()} append={photos.length ? () => retake(true) : undefined}
         proceed={fields => openSheet({kind:'entry', init:{mode:'expense', receiptPhotos:photos, ...fields}})}>
         {photos.map((photo, i) => <PhotoPreview key={i} photo={photo}/>)}
       </ReceiptReview> : <div className="scan-failure">
         <button aria-label="Close" onClick={closeSheet}><X/></button>
         <h2>Couldn’t read the receipt</h2>
         <p role="alert">{status || 'Try a closer photo in even light.'}</p>
+        {cropButton}
         {photos.length > 0 && <button onClick={() => retake(true)}>Add next section</button>}
         <button onClick={() => retake()}>Retake</button>
         <button onClick={() => openSheet({kind:'entry',init:{mode:'expense',receiptPhotos:photos}})}>Enter manually</button>

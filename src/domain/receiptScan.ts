@@ -1,3 +1,4 @@
+import { saleText, cashBalance } from './receiptSale';
 import { receiptLabels, receiptNumbers } from './receiptFormat';
 import { isISODate } from './dates';
 import { readCapture } from './capture';
@@ -96,10 +97,11 @@ export function cleanMerchant(header: string) {
 }
 
 export function receiptDraft(text: string) {
-  text = receiptLabels(text);
+  text = receiptLabels(saleText(text));
   const rows = lines(text);
   const draft = readCapture(text);
   draft.merchant = cleanMerchant(draft.merchant);
+  if (/^(?:pharmacy|tax|balance|cash|change)\s+\$?\d/i.test(draft.merchant)) draft.merchant = '';
   draft.date ??= localDate(text);
   // Prefer the bill over money already tendered or a remaining balance.
   // A bare label may be followed by a standalone amount on the next row.
@@ -136,5 +138,5 @@ export function receiptDraft(text: string) {
     // A damaged bill total must not fall through to a partial payment.
     if (damaged) return { ...draft, amount: '' };
   }
-  return { ...draft, amount: '' };
+  return { ...draft, amount: cashBalance(rows) };
 }

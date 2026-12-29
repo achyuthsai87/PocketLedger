@@ -1,6 +1,6 @@
 type Box = { text: string; left: number; right: number; top: number; bottom: number; centerY: number };
 const money = /^-?[₹$€£]?\s*\d[\d,]*[.,]\d{2}$/;
-const financial = /^(?:(?:grand|sub|net|bill)\s*total|total|tax|sales tax|vat|[cis]?gst|discount|tip|amount tendered|balance due|change|(?:\d+\s+)?(?:(?:[a-z]{2} )?(?:retail )?delivery['’]? (?:charge|fee)|service charge|packing charge))\b/i;
+const financial = /^(?:(?:grand|sub|net|bill)\s*total|total|tax|sales tax|vat|[cis]?gst|discount|tip|amount tendered|balance(?: due)?|cash|change|(?:\d+\s+)?(?:(?:[a-z]{2} )?(?:retail )?delivery['’]? (?:charge|fee)|service charge|packing charge))\b/i;
 const height = (box: Box) => Math.max(1, box.bottom - box.top);
 const projected = (box: Box) => (box.top + box.bottom) / 2;
 
@@ -37,7 +37,7 @@ export function columnPairs<T extends Box>(boxes: readonly T[]) {
   for (const box of boxes) {
     const price = money.test(box.text);
     const label = !/\d[.,]\d{2}\s*$/.test(box.text) &&
-      (financial.test(box.text) || /^\d{1,3}\s+.*\p{L}/u.test(box.text));
+      (financial.test(box.text.replace(/^[*# ]+/, '')) || /^\d{1,3}\s+.*\p{L}/u.test(box.text));
     if ((!price && !label) || (previous &&
         projected(box) - projected(previous) > 3 * Math.max(height(box), height(previous)))) {
       match();
