@@ -105,7 +105,7 @@ export function useCardSort(enabled: boolean, commit: (from: number, to: number)
       });
       const target = !drop ? 0 : to > from ? rects[to]!.bottom - origin.bottom : rects[to]!.top - origin.top;
       if (drop && from !== to) commit(from, to);
-      if (duration) row.animate([{transform:'translateY(' + (delta - target) + 'px)'}, {transform:'none'}],
+      if (drop && duration) row.animate([{transform:'translateY(' + (delta - target) + 'px)'}, {transform:'none'}],
         {duration, easing:'cubic-bezier(.22,.78,.25,1)'});
     }
     handle.setPointerCapture(pointer);
