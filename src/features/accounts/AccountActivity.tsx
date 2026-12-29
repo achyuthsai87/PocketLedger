@@ -8,7 +8,7 @@ import { throughToday } from '@/domain/analytics';
 import { isCounted } from '@/domain/journal';
 import { TxList } from '../transactions/TxList';
 import { BalanceHistory } from './BalanceHistory';
-import { customPeriod } from '@/domain/dates';
+import { addDays, customPeriod } from '@/domain/dates';
 import { useSessionState } from '@/app/sessionState';
 import { rowFlow, type ActivityItem } from '../transactions/items';
 
@@ -65,6 +65,17 @@ export function AccountActivity({ id, currency, items }: { id: string; currency:
           }}
         />
       </div>
+      <div className="lens-tabs" role="group" aria-label="Balance history range">
+        {[7,30,90,365].map(days=>{
+          const from=addDays(L.today,1-days);
+          return <button key={days} aria-pressed={!lifetime && period.start===from && period.end===L.today}
+            onClick={()=>{setLifetime(false);setPeriod(customPeriod(from,L.today));setAll(false);setCategory('');}}>
+            {days===365?'1Y':days+'D'}
+          </button>;
+        })}
+        <button aria-pressed={lifetime} onClick={()=>{setLifetime(true);setAll(false);setCategory('');}}>All</button>
+      </div>
+      {!hidden && <BalanceHistory key={range} id={id} start={start} end={end} />}
       <Card className="!py-2">
         {(['expense', 'income'] as const).map((kind) => {
           const expense = kind === 'expense';
@@ -94,7 +105,7 @@ export function AccountActivity({ id, currency, items }: { id: string; currency:
           );
         })}
       </Card>
-      {!hidden && <BalanceHistory key={range} id={id} start={start} end={end} />}
+
       <Segmented
         label="Category breakdown"
         value={direction}

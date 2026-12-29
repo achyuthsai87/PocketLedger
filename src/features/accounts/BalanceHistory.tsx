@@ -80,6 +80,8 @@ export function BalanceHistory({ id, start, end }: { id: string; start: string; 
               </text>
             </g>
           ))}
+          {last>0 && <polygon fill="var(--focus)" opacity=".09" points={'72,132 '+points.map((p,i)=>x(i)+','+y(p.value)).join(' ')+' 312,132'}/>}
+          {last>0 && <line x1={x(cursor??last)} x2={x(cursor??last)} y1={12} y2={132} stroke="var(--focus)" strokeDasharray="3 3"/>}
           <polyline
             points={last ? points.map((p, i) => x(i) + ',' + y(p.value)).join(' ') : '72,73 312,73'}
             fill="none"

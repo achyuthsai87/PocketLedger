@@ -60,7 +60,8 @@ export function budgetRows(budgets: readonly Budget[], state: ReportState, today
   for (const b of budgets) {
     const period = budgetPeriod(b, today, prefs);
     const amounts = lookup(throughToday(period, today), b.currencyCode);
-    const p = budgetProgress(b, state, period, b.rules ? undefined : amounts);
+    // Keep the full period for the limit and projection, but stop actuals at today.
+    const p = budgetProgress(b, state, period, b.rules ? undefined : amounts, today);
     if (!p) continue;
     if (period.end > today) p.laterMinor = budgetSpent(b, state, period, b.rules ? undefined : lookup(period, b.currencyCode)) - p.spentMinor;
     if (b.period === 'monthly') monthlySpending.set(b.currencyCode, amounts);
@@ -142,10 +143,27 @@ function budgetSpent(b: Budget, state: ReportState, period: Period, byCategory?:
   return total;
 }
 
-export function budgetProgress(b: Budget, state: ReportState, period: Period, byCategory?: Map<string, number>): BudgetProgress | null {
+/** Daily net charges after applying the same account, category and assignment rules as the budget. */
+export function budgetDays(state: ReportState, p: BudgetProgress, today: ISODate) {
+  const b = p.budget;
+  const entries = entriesById(eligibleEntries(state,b));
+  const categories = new Map(state.categories.filter(c=>c.type==='expense').map(c=>[c.id,c]));
+  const days = new Map<string,number>();
+  for (const l of state.postings) {
+    if (l.ledgerKind !== 'category' || l.currencyCode !== b.currencyCode) continue;
+    const cat = categories.get(l.ledgerId);
+    if (!cat || !(b.categoryId ? cat.id===b.categoryId || cat.parentCategoryId===b.categoryId : includesCategory(b,cat.id,cat.parentCategoryId))) continue;
+    const e = entries.get(l.entryId);
+    if (!e || !isCounted(e) || e.kind==='opening' || e.date>today || e.date<p.period.start || e.date>p.period.end) continue;
+    days.set(e.date,(days.get(e.date) ?? 0)+l.amountMinor);
+  }
+  return days;
+}
+
+export function budgetProgress(b: Budget, state: ReportState, period: Period, byCategory?: Map<string, number>, asOf?: ISODate): BudgetProgress | null {
   const amountMinor = budgetAmountFor(b, period);
   if (amountMinor === null) return null;
-  const spentMinor = budgetSpent(b, state, period, byCategory);
+  const spentMinor = budgetSpent(b, state, asOf ? throughToday(period,asOf) : period, byCategory);
   return {
     parentId: state.categories.find(c=>c.id===b.categoryId)?.parentCategoryId ?? undefined,
     budget: b, period, amountMinor, spentMinor, laterMinor: 0,

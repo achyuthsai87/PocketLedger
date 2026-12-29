@@ -130,6 +130,7 @@ export type Direction = 'in' | 'out';
 type EntryStatus = 'posted' | 'pending' | 'void';
 
 export interface JournalEntry {
+  reviewed?: boolean;
   receipt?: string;
   receiptRef?: string;
   excludeBudget?: boolean;

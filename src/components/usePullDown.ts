@@ -28,6 +28,7 @@ export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boole
     };
     const begin = (e: TouchEvent) => {
       reset();
+      if (e.target instanceof Element && e.target.closest('[data-reorder-handle]')) return;
       if (e.touches?.length !== 1 || (body.contains(e.target as Node) && body.scrollTop > 0)) return;
       start = e.touches[0];
       lastTime = e.timeStamp;

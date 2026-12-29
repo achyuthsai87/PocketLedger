@@ -1,3 +1,4 @@
+import { MerchantBadge } from '../activity/MerchantBadge';
 import { DriveReceipt } from './DriveReceipt';
 import { TemplateButton } from '../home/Dashboard';
 import { useDeleteEntry } from './useDeleteEntry';
@@ -11,7 +12,7 @@ import * as repo from '@/data/repo';
 import { accountLine, categoryLines, LINE_CLASS_LABEL, ledgerName, lineClass, sumsByCurrency, transferParts } from '@/domain/journal';
 import { displayClockTime, periodContaining } from '@/domain/dates';
 import { shownName } from '@/domain/merchants';
-import { merchantSummary } from '@/domain/purchases';
+import { expenseCharges, merchantSummary } from '@/domain/purchases';
 import { impliedRate } from '@/domain/validation';
 import type { Posting } from '@/domain/types';
 import { buildItems } from './items';
@@ -169,8 +170,18 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
             <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">total</dt><dd className="truncate text-[20px] font-bold">{fmt.money(atMerchant.totalMinor, acct.currencyCode)}</dd></div>
             <div className="flex min-w-0 flex-col-reverse"><dt className="muted text-xs">each</dt><dd className="truncate text-[20px] font-bold">{fmt.money(atMerchant.averageMinor, acct.currencyCode)}</dd></div>
           </dl>
+          {atMerchant.count>1 && <details className="purchase-breakdown mt-2">
+            <summary className="cursor-pointer py-3 font-medium">Compare visits</summary>
+            {expenseCharges(L.state,acct.currencyCode,month.end).filter(c=>c.date>=month.start && c.merchant.toLocaleLowerCase()===shownName(entry).toLocaleLowerCase())
+              .sort((a,b)=>b.date.localeCompare(a.date)).map(c=><button key={c.entryId} className="flex min-h-11 w-full items-center justify-between"
+                disabled={c.entryId===id} onClick={()=>openSheet({kind:'tx',id:c.entryId})}>
+                {fmt.date(c.date,'short')}{c.entryId===id?' · This visit':''}
+                <strong>{fmt.money(c.netMinor,acct.currencyCode)}{c.netMinor!==c.amountMinor?' after refund':''}</strong>
+              </button>)}
+          </details>}
         </section>
       )}
+      {(entry.merchant || entry.payer) && <MerchantBadge name={entry.merchant||entry.payer||''}/>}
       <HowRecorded lines={lines} />
     </Sheet>
   );

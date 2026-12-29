@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Book, NOW } from '../helpers';
-import { budgetAmountFor, budgetHistory, budgetPeriod, budgetProgress, daysLeft, NEAR_LIMIT, spendingByCategory, statusFor, validateBudget, withAmountFrom } from '@/domain/budgets';
+import { budgetDays, budgetRows, budgetAmountFor, budgetHistory, budgetPeriod, budgetProgress, daysLeft, NEAR_LIMIT, spendingByCategory, statusFor, validateBudget, withAmountFrom } from '@/domain/budgets';
 import { customPeriod, periodContaining, type PeriodPrefs } from '@/domain/dates';
 import { allocatedByAccount, goalProgress, monthsUntil, validateContribution, validateGoal } from '@/domain/goals';
 import { checkPlanIntegrity, clearDanglingContributionLinks } from '@/domain/plans';
@@ -240,4 +240,14 @@ it('filters flexible budgets without changing spending reports', () => {
   expect(periodSummary(b.state,DEC,'USD').spending).toBe(2000);
   const weekly = {...limit,period:'custom' as const,startDate:'2026-12-01',endDate:'2026-12-07',rules:{...rules,repeat:true}};
   expect(budgetPeriod(weekly,'2026-12-16',PREFS)).toMatchObject({start:'2026-12-15',end:'2026-12-21'});
+});
+
+it('rule budgets separate future purchases and chart only eligible posted spending',()=>{
+  const {b,chk,card}=ledger();
+  const plan={...budget({categoryId:null}),rules:{name:'Dining',accounts:[chk.id],categories:['sys-dining'],exclude:false,manual:false}};
+  for(const [id,date] of [[chk.id,'2026-12-01'],[card.id,'2026-12-02'],[chk.id,'2026-12-18']] as const)
+    b.entry({type:'expense',accountId:id,amountMinor:15000,date,categoryId:'sys-dining'});
+  const p=budgetRows([plan],b.state,'2026-12-10',PREFS).rows[0]!;
+  expect(p).toMatchObject({spentMinor:15000,laterMinor:15000,remainingMinor:10000,status:'ok'});
+  expect([...budgetDays(b.state,p,'2026-12-10')]).toEqual([['2026-12-01',15000]]);
 });

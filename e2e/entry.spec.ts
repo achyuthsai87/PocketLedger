@@ -301,3 +301,15 @@ test('blank title can advance with Enter without saving', async ({page})=>{
   await page.getByRole('dialog',{name:'Enter Amount'}).getByRole('button',{name:'Cancel'}).click();
   await expect(page.getByLabel('Title',{exact:true})).toHaveValue('');
 });
+
+test('ledger suggestions fill a draft and leave saving to the user', async ({page}) => {
+  await exploreSample(page);
+  await page.getByRole('button',{name:'Add a transaction'}).click();
+  const group = page.getByRole('group',{name:'From your ledger'});
+  const choice = group.getByRole('button').first();
+  const name = await choice.locator('strong').innerText();
+  await page.getByLabel('Title',{exact:true}).fill(name.slice(0,3));
+  await choice.click();
+  await page.getByRole('dialog',{name:'Enter Amount'}).getByRole('button',{name:'Cancel'}).click();
+  await expect(page.getByLabel('Title',{exact:true})).toHaveValue(name);
+});

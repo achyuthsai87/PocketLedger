@@ -7,7 +7,7 @@ import type { EntryFormInit } from '@/features/transactions/entryForm';
 
 /** Which bottom sheet is open. One at a time keeps navigation predictable. */
 export type SheetSpec =
-  | { kind: 'quick' }
+  | { kind: 'quick'; anchor?: {x:number; y:number; pointer?:number} }
   | { kind: 'scan'; camera: Promise<MediaStream | null> }
   | { kind: 'rule'; subscription?: boolean; seed?: EntryFormInit }
   | { kind: 'goal'; id?: string }

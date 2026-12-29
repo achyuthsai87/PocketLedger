@@ -1,3 +1,7 @@
+import { showCategory } from '../activity/categoryRoute';
+import { motion } from 'motion/react';
+import { LocalSignals } from './LocalSignals';
+import { BalanceLens } from './BalanceLens';
 import { categoryTotals } from '@/domain/reports';
 import { CategoryDonut } from '@/components/CategoryDonut';
 import { DueLoans } from '../accounts/People';
@@ -7,8 +11,9 @@ import { Dashboard } from './Dashboard';
 import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { DateTile } from '@/components/DateTile';
 import { useAction } from '@/app/useAction';
-import { Eye, EyeOff, CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
-import { Link } from 'react-router';
+import { ScanLine, ArrowLeftRight, LayoutGrid, Eye, EyeOff, CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { requestCamera } from '../transactions/receiptStream';
 import { useMemo } from 'react';
 import { rememberView, useSessionState } from '@/app/sessionState';
 import { MaskAmounts, useFmt, useLedger } from '@/app/ledger';
@@ -42,7 +47,7 @@ export function SampleBanner() {
   if (!sampleActive) return null;
   const legacy = plans.budgets.some(b => !b.isSample && b.notes === SAMPLE_NOTE) || plans.goals.some(g => !g.isSample && g.description === SAMPLE_NOTE);
   return (
-    <div className="flex items-center gap-3 rounded-[var(--radius-card)] bg-warn-t px-4 py-2 text-[15px]">
+    <div className="sample-notice flex items-center gap-3 rounded-[var(--radius-card)] bg-warn-t px-4 py-2 text-[15px]">
       <FlaskConical className="mt-0.5 size-5 flex-none text-warn" aria-hidden />
       <p className="flex-1 font-medium">Sample data<span className="hidden sm:inline"> · example accounts and entries</span></p>
       <button type="button" className="btn tap-44 min-h-9 px-3 text-sm" disabled={action.busy} onClick={() => void action.run(async () => {
@@ -92,6 +97,8 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
   const byDay = useMemo(() => spendingByDay(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
   const items = useMemo(() => buildItems(L).filter(i => L.settings.tracking?.mode !== 'separate' || i.currency === base), [L, base]);
   const r = useSafeToSpend();
+  const navigate=useNavigate();
+  const [lens,setLens] = useSessionState<string>('home.lens','Spending');
   const [pie,setPie] = useSessionState<boolean>('home.pie',false);
   const categories = useMemo(() => pie ? categoryTotals(L.state, {...periodContaining('month', L.today, L.prefs), end:L.today}, base, 'expense').map(({categoryId,amountMinor}) => ({
     id:categoryId, amountMinor, name:L.categoriesById.get(categoryId)?.name ?? 'Uncategorized',
@@ -141,13 +148,23 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
     <div className="home-page page-enter mx-auto w-full max-w-3xl px-[var(--gutter)] pb-40 pt-3 lg:pb-12">
       {header}
       <div className="flex flex-col gap-[var(--section-gap)]">
-        <AccountBalances items={items} />
         <SyncNotice /><DueLoans /><Shortcuts />
-        <SampleBanner />
-        <Dashboard items={items} days={byDay.current} cards={{
+        <Dashboard accounts={<>
+          <nav aria-label="Ledger shortcuts" className="ledger-dock">
+            <button onClick={() => openSheet({kind:'scan',camera:requestCamera()})}><ScanLine aria-hidden/>Scan receipt</button>
+            <button onClick={() => openSheet({kind:'entry',init:{mode:'transfer'}})}><ArrowLeftRight aria-hidden/>Transfer</button>
+            <button onClick={() => openSheet({kind:'quick'})}><LayoutGrid aria-hidden/>More</button>
+          </nav>
+          <section>
+            <Link className="flex min-h-11 items-center justify-between font-bold" to="/accounts">Accounts <ChevronRight aria-hidden size={18}/></Link>
+            <AccountBalances items={items} />
+          </section>
+          <SampleBanner />
+          {!hidden && <LocalSignals/>}
+        </>} items={items} days={byDay.current} cards={{
           'Safe to spend': <SafeToSpendCard r={r} />,
           'Income and spending': <>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="cash-pair grid grid-cols-2 gap-3">
           <Link to="/analytics" onClick={() => openMonthly('overview')} className="month-total card flex min-w-0 flex-col p-4 active:opacity-80">
             <span className="text-[15px] font-semibold">Income</span>
             <HeroAmount text={fmt.money(o.month.income, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px]" />
@@ -165,17 +182,22 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
         ))}
 
           </>,
-          'Spending overview': <section className="card space-y-2 p-4">
-            <Link to="/analytics" onClick={() => openMonthly('spending')} className="flex items-center justify-between"><strong>Spending overview</strong><ChevronRight className="size-4 text-accent" aria-hidden /></Link>
-            <div className="flex items-center justify-between gap-2">
-              <span className="muted text-sm"> {fmt.date(month.start,'short')} – {fmt.date(L.today,'short')}</span>
+          'Spending overview': <section className="spending-stage">
+            <div className="lens-tabs" role="group" aria-label="Financial overview">
+              {['Spending','Net worth','Cash flow'].map(label=><button key={label} aria-pressed={lens===label} onClick={()=>setLens(label)}>
+                {lens===label && <motion.i aria-hidden layoutId="overview-tab" transition={{type:'spring',stiffness:440,damping:36}}/>}{label}</button>)}
+            </div>
+            {lens !== 'Spending' ? <BalanceLens key={lens+base} flow={lens==='Cash flow'}/> : <>
+            <Link to="/analytics" onClick={() => openMonthly('spending')} className="inline-flex min-h-11 items-center gap-1"><strong>Spending overview</strong><ChevronRight className="size-4 text-accent" aria-hidden /></Link>
+            <div className="float-right">
               <button className="min-h-11 text-sm font-semibold text-accent" onClick={() => setPie(!pie)}>{pie ? 'Daily trend' : 'Category pie'}</button>
             </div>
-            {pie ? (categories.length ? <CategoryDonut compact rows={categories} currency={base} /> : <p className="muted text-sm">No category spending this month.</p>) : <SpendSparkline s={byDay} />}
+            {pie ? (categories.length ? <CategoryDonut compact rows={categories} currency={base} onOpen={id=>{showCategory(id,base,month.start,L.today); navigate('/transactions');}} /> : <p className="muted text-sm">No category spending this month.</p>) : <SpendSparkline items={items} key={month.start+base} s={byDay} start={month.start} previousStart={prev.start} />}
             {change !== null && <p className="muted text-sm">
               <strong className={change > 0 ? 'text-warn' : 'text-good'}>{fmt.money(change, base, { signDisplay: 'exceptZero' })}</strong>
               {' '}vs {fmt.date(lastStart.start, 'short')}–{fmt.date(lastStart.end, 'day')}
             </p>}
+          </>}
           </section>,
           Payday: <>
         {L.settings.payday === undefined && r.status !== 'none' && (

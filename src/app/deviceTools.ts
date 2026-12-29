@@ -2,6 +2,8 @@ import type { SavedReport } from "@/features/analytics/reportFilters";
 import { useSyncExternalStore } from 'react';
 
 export type DeviceTools = {
+  merchantBadges?: Record<string,string>;
+  activityViews?: {name:string; filters:Record<string,string>}[];
   reports?: SavedReport[];
   primary?: string;
   filters?: Record<string, string[]>;

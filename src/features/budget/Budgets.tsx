@@ -1,8 +1,9 @@
+import { showCategory } from '../activity/categoryRoute';
+import { BudgetPace } from './BudgetPace';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { PiggyBank, Plus } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
-import { rememberView } from '@/app/sessionState';
 import { Card, EmptyState, IconTile, ProgressBar, SectionTitle, StatusBadge } from '@/components/ui';
 import { DailyAmount } from '@/components/DailyAmount';
 import { HeroAmount } from '@/components/HeroAmount';
@@ -62,12 +63,7 @@ export function Budgets() {
   const name = (p: BudgetProgress) => p.budget.rules?.name || (p.budget.categoryId ? L.categoriesById.get(p.budget.categoryId)?.name ?? 'Category' : 'All spending');
   const seePurchases = ({ budget, period }: BudgetProgress) => {
     const categoryId = budget.categoryId ?? '';
-    for (const key of ['accountId', 'q', 'min', 'max']) rememberView('activity.' + key, '');
-    rememberView('activity.type', 'all');
-    rememberView('activity.from', period.start);
-    rememberView('activity.to', period.end);
-    rememberView('activity.currency', budget.currencyCode);
-    rememberView('activity.categoryId', categoryId);
+    showCategory(categoryId,budget.currencyCode,period.start,period.end);
     navigate('/transactions');
   };
   const add = (
@@ -84,6 +80,7 @@ export function Budgets() {
       ) : (
         <>
           {totals && <BudgetHero totals={totals} month={fmt.date(monthRows[0]?.period.start ?? L.today, 'monthName')} risky={risky.map(name)} />}
+          <BudgetPace rows={[...needs,...fine].filter(p=>p.budget.currencyCode===L.base)} name={name}/>
           {needs.length > 0 && (
             <>
               <SectionTitle title="Needs attention" aside={<span className="muted text-[13px]">Riskiest first</span>} />

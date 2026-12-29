@@ -49,8 +49,8 @@ test('search and filters survive a tab switch and reload, but stay out of URLs a
   await tab(page, 'Activity').click();
   const search = page.getByRole('searchbox');
   await search.fill('sample');
-  await radio(page, 'Spending').click();
   await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('group',{name:'Type',exact:true}).getByRole('button',{name:'Spending'}).click();
   await page.getByLabel('Minimum amount').fill('12.50');
   await page.getByRole('button', { name: /^Show \d+ transactions?$/ }).click();
   await tab(page, 'Home').click();
@@ -59,13 +59,15 @@ test('search and filters survive a tab switch and reload, but stay out of URLs a
   await expect(page).toHaveURL(/#\/transactions$/);
   await page.reload();
   await expect(search).toHaveValue('sample');
-  await expect(radio(page, 'Spending')).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('button', { name: /^Filters, 1 on$/ }).click();
+  await expect(page.getByRole('button',{name:'Remove Spending'})).toBeVisible();
+  await page.getByRole('button', { name: /^Filters, 2 on$/ }).click();
+  await expect(page.getByRole('group',{name:'Type',exact:true}).getByRole('button',{name:'Spending'})).toHaveAttribute('aria-pressed','true');
   await expect(page.getByLabel('Minimum amount')).toHaveValue('12.50');
   const fresh = await page.context().newPage();
   await fresh.goto('/#/transactions');
   await expect(fresh.getByRole('searchbox')).toHaveValue('');
-  await expect(radio(fresh, 'All')).toHaveAttribute('aria-checked', 'true');
+  await fresh.getByRole('button',{name:'Filters',exact:true}).click();
+  await expect(fresh.getByRole('group',{name:'Type',exact:true}).getByRole('button',{name:'All',exact:true})).toHaveAttribute('aria-pressed','true');
 });
 
 test('Analytics remembers Insights and its report period independently of Home', async ({ page }) => {

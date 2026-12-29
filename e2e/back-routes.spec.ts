@@ -367,7 +367,7 @@ test('touch Back keeps a draft on the same screen', async ({ page }) => {
   await expect(page).toHaveURL(/#\/accounts$/);
   const url = page.url();
   const before = await page.evaluate(() => history.length);
-  await page.locator('.dock [data-add]').click();
+  await openAdd(page);
   const amount = page.getByRole('dialog').getByLabel('Amount', { exact: true });
   await amount.pressSequentially('1250');
   expect(await page.evaluate(() => history.length)).toBe(before);

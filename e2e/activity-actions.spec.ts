@@ -81,7 +81,7 @@ test('Activity swipe reveals actions without writing, then delete can be undone'
   await page.getByRole('button', { name: 'Show all transactions' }).click();
   await expect(search).toHaveValue('');
   await search.fill('City Transit');
-  const rows = page.getByRole('button', { name: /City Transit/ });
+  const rows = page.locator('.activity-row > button').filter({ hasText: 'City Transit' });
   const row = rows.first();
   await expect(row).toBeVisible();
   const count = await rows.count();

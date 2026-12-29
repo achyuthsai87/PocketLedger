@@ -1,3 +1,5 @@
+import { GripVertical, ChevronUp, ChevronDown } from 'lucide-react';
+import { useCardSort } from './useCardSort';
 import { requestCamera } from '@/features/transactions/receiptStream';
 import { cashForecast } from '@/domain/cashForecast';
 import { useSafeToSpendInput } from '@/app/useSafeToSpend';
@@ -15,7 +17,7 @@ import { entryActions } from '../transactions/entryActions';
 import type { ActivityItem } from '../transactions/items';
 import { TxList } from '../transactions/TxList';
 
-const defaults = ['Safe to spend','Income and spending','Monthly budgets','Spending overview','Upcoming bills','Recent','Needs attention','Templates'];
+const defaults = ['Spending overview','Safe to spend','Recent','Income and spending','Monthly budgets','Upcoming bills','Needs attention','Templates'];
 import { Explore } from '../analytics/Explore';
 import { useTools, updateTools } from '@/app/deviceTools';
 const reports=['Custom report 1','Custom report 2'];
@@ -51,7 +53,7 @@ export function TemplateButton({ id }: {id:string}) {
   }}>{selected ? 'Remove from templates' : 'Use as Home template'}</button>;
 }
 
-export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;items:ActivityItem[];days:number[]}) {
+export function Dashboard({cards,items,days,accounts}: {accounts:ReactNode;cards:Record<string,ReactNode>;items:ActivityItem[];days:number[]}) {
   const L = useLedger();
   const {openSheet, toast} = useUI();
   const fmt = useFmt();
@@ -64,7 +66,7 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
   },[]);
   const [compact,setCompact] = useState(() => readDashboard().includes('compact'));
   const actions = ['expense','income','transfer','accounts','recurring','backup','Scan receipt'] as const;
-  const [drag,setDrag] = useState('');
+  const [announcement, announce] = useState('');
   const [focus,setFocus] = useState<{title:string; rows:ActivityItem[]}>();
   const [ranges,setRanges] = useState<Record<string,string>>({});
   const [sources,setSources] = useState<Record<string,string>>({});
@@ -177,7 +179,11 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
   nodes.set('Subscriptions',<Link to="/recurring" className="card block p-4 font-semibold">Manage subscriptions and bills →</Link>);
   nodes.set('Cash flow',<FlowCalendar/>);
   const visible = order.filter(id => labels.has(id));
-  function move(id:string,to:number) {
+  const startDrag = useCardSort(editing, move);
+  function move(from:number, position:number) {
+    const id = visible[from]!;
+    const to = order.indexOf(visible[position]!);
+    announce(labels.get(id) + ', position ' + (position+1) + ' of ' + visible.length);
     const next = order.filter(x => x !== id);
     next.splice(to,0,id);
     setOrder(next);
@@ -190,19 +196,22 @@ export function Dashboard({cards,items,days}: {cards:Record<string,ReactNode>;it
   }
   return <>
     <div className={'flex flex-col '+(compact ? 'gap-3' : 'gap-[var(--section-gap)]')}>
-      {visible.map(id => <Fragment key={id}>{collapsed.includes(id)?<details className="space-y-3"><summary className="cursor-pointer font-semibold">{labels.get(id)}</summary>{nodes.get(id)}</details>:nodes.get(id)}</Fragment>)}
+      {visible.length === 0 && accounts}
+      {visible.map((id,index) => <Fragment key={id}>{collapsed.includes(id)?<details className="space-y-3"><summary className="cursor-pointer font-semibold">{labels.get(id)}</summary>{nodes.get(id)}</details>:nodes.get(id)}{index === (visible[0] === 'Spending overview' && visible[1] === 'Safe to spend' ? 1 : 0) && accounts}</Fragment>)}
     </div>
     <button className="btn w-full" onClick={() => setEditing(true)}>Customize Home</button>
     {editing && <Sheet open title="Customize Home" onClose={save} footer={<button className="btn btn-primary w-full" onClick={save}>Done</button>}>
-      <p className="muted text-sm">Check cards to display them. Drag or use arrows to reorder. Pin budgets and goals below.</p>
+      <p className="muted text-sm">Select cards to show on Home. Drag a handle or use the arrows to reorder.</p>
+      <span className="sr-only" role="status">{announcement}</span>
       {[...visible,...[...labels.keys()].filter(id => !order.includes(id))].map((id,i) => {
         const shown = order.includes(id);
-        return <div key={id} draggable={shown} onDragStart={() => setDrag(id)} onDragEnd={() => setDrag('')}
-          onDragOver={e => e.preventDefault()} onDrop={() => {if (drag && shown) move(drag,order.indexOf(id));}}
-          className="flex min-h-12 items-center gap-2 border-b border-line">
-          <label className="flex min-h-11 flex-1 items-center gap-3"><input type="checkbox" checked={shown} onChange={() => setOrder(shown ? order.filter(x => x !== id) : [...order,id])}/>{labels.get(id)}</label>
-          {shown && <button type="button" className="min-h-11 text-xs text-accent" aria-label={'Start collapsed '+labels.get(id)} aria-pressed={collapsed.includes(id)} onClick={()=>updateTools({collapsed:collapsed.includes(id)?collapsed.filter(x=>x!==id):[...collapsed,id]})}>{collapsed.includes(id)?'Expand':'Fold'}</button>}
-          {shown && [-1,1].map(delta => <button key={delta} className="size-11 disabled:opacity-25" aria-label={(delta < 0 ? 'Move up ' : 'Move down ')+labels.get(id)} disabled={!visible[i+delta]} onClick={() => move(id,order.indexOf(visible[i+delta]!))}>{delta < 0 ? '↑' : '↓'}</button>)}
+        return <div key={id} data-sort-row={shown ? id : undefined}
+          className="home-sort-row flex min-h-14 items-center border-b border-line">
+          {shown && <span data-reorder-handle aria-hidden="true" className="grid size-11 shrink-0 cursor-grab touch-none place-items-center text-ink2"
+            onPointerDown={startDrag} onContextMenu={e=>e.preventDefault()}><GripVertical size={19}/></span>}
+          <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-2 text-sm font-medium [overflow-wrap:anywhere]"><input type="checkbox" checked={shown} onChange={() => setOrder(shown ? order.filter(x => x !== id) : [...order,id])}/>{labels.get(id)}</label>
+          {shown && <button type="button" className="min-h-11 min-w-11 text-xs text-accent" aria-label={'Start collapsed '+labels.get(id)} aria-pressed={collapsed.includes(id)} onClick={()=>updateTools({collapsed:collapsed.includes(id)?collapsed.filter(x=>x!==id):[...collapsed,id]})}>{collapsed.includes(id)?'Expand':'Fold'}</button>}
+          {shown && [-1,1].map(delta => <button key={delta} className="grid size-11 shrink-0 place-items-center disabled:opacity-25" aria-label={(delta < 0 ? 'Move up ' : 'Move down ')+labels.get(id)} disabled={!visible[i+delta]} onClick={() => move(i,i+delta)}>{delta < 0 ? <ChevronUp size={18}/> : <ChevronDown size={18}/>}</button>)}
         </div>;
       })}
       {visible.includes('Quick actions') && <fieldset className="mt-4 grid grid-cols-2">

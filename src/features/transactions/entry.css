@@ -237,3 +237,12 @@ label.entry-row:focus-within::after, button.entry-row:focus-visible::after,
     height: clamp(2lh, min(32cqh, 3lh + max(0px, 100dvh - 100cqh - 8rem) / 4), 5lh);
   }
 }
+
+.entry-notes-tools { display: contents; }
+@media (max-height: 570px) {
+  .entry-notes-tools { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+  .entry-notes-tools .entry-more { padding-inline: 6px; max-width: 130px; }
+  .entry-notes-tools .entry-notes { min-width: 0; }
+  .entry-notes-tools .entry-editor { padding-block: 8px; }
+  [data-entry=form] > [data-sheet-body] { padding-block: 1px; }
+}
