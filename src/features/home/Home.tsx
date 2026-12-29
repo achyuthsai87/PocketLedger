@@ -1,3 +1,4 @@
+import { showCategory } from '../activity/categoryRoute';
 import { motion } from 'motion/react';
 import { LocalSignals } from './LocalSignals';
 import { BalanceLens } from './BalanceLens';
@@ -11,7 +12,7 @@ import { CurrencySwitch } from '@/components/CurrencyTracking';
 import { DateTile } from '@/components/DateTile';
 import { useAction } from '@/app/useAction';
 import { ScanLine, ArrowLeftRight, LayoutGrid, Eye, EyeOff, CalendarHeart, ChevronRight, FlaskConical, Inbox, Landmark } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { requestCamera } from '../transactions/receiptStream';
 import { useMemo } from 'react';
 import { rememberView, useSessionState } from '@/app/sessionState';
@@ -96,6 +97,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
   const byDay = useMemo(() => spendingByDay(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
   const items = useMemo(() => buildItems(L).filter(i => L.settings.tracking?.mode !== 'separate' || i.currency === base), [L, base]);
   const r = useSafeToSpend();
+  const navigate=useNavigate();
   const [lens,setLens] = useSessionState<string>('home.lens','Spending');
   const [pie,setPie] = useSessionState<boolean>('home.pie',false);
   const categories = useMemo(() => pie ? categoryTotals(L.state, {...periodContaining('month', L.today, L.prefs), end:L.today}, base, 'expense').map(({categoryId,amountMinor}) => ({
@@ -190,7 +192,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
             <div className="float-right">
               <button className="min-h-11 text-sm font-semibold text-accent" onClick={() => setPie(!pie)}>{pie ? 'Daily trend' : 'Category pie'}</button>
             </div>
-            {pie ? (categories.length ? <CategoryDonut compact rows={categories} currency={base} /> : <p className="muted text-sm">No category spending this month.</p>) : <SpendSparkline items={items} key={month.start+base} s={byDay} start={month.start} previousStart={prev.start} />}
+            {pie ? (categories.length ? <CategoryDonut compact rows={categories} currency={base} onOpen={id=>{showCategory(id,base,month.start,L.today); navigate('/transactions');}} /> : <p className="muted text-sm">No category spending this month.</p>) : <SpendSparkline items={items} key={month.start+base} s={byDay} start={month.start} previousStart={prev.start} />}
             {change !== null && <p className="muted text-sm">
               <strong className={change > 0 ? 'text-warn' : 'text-good'}>{fmt.money(change, base, { signDisplay: 'exceptZero' })}</strong>
               {' '}vs {fmt.date(lastStart.start, 'short')}–{fmt.date(lastStart.end, 'day')}

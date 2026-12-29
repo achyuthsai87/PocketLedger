@@ -26,7 +26,7 @@ interface Open { rect: { top: number; left: number; width: number; height: numbe
  *
  * Spread `trigger` on the row. `menu` is the overlay; render it anywhere.
  */
-export function useContextMenu(build: () => MenuGroups, opts: { label: string; onPreview?: () => void; /** Rows inside a padded card: lift them with the card's side padding around them. */ inset?: boolean }) {
+export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=>void; label: string; onPreview?: () => void; /** Rows inside a padded card: lift them with the card's side padding around them. */ inset?: boolean }) {
   const [open, setOpen] = useState<Open | null>(null);
   const hold = useRef<{ timer: number; x: number; y: number; el: HTMLElement } | null>(null);
   const fired = useRef(false);
@@ -64,7 +64,13 @@ export function useContextMenu(build: () => MenuGroups, opts: { label: string; o
       const el = e.currentTarget;
       el.dataset.pressing = '';
       const x = e.clientX;
-      hold.current = { el, x, y: e.clientY, timer: window.setTimeout(() => show(el, x), HOLD_MS) };
+      hold.current = { el, x, y: e.clientY, timer: window.setTimeout(() => {
+        if (e.pointerType !== 'touch' || !opts.onTouchHold) return show(el,x);
+        cancel();
+        fired.current=true;
+        navigator.vibrate?.(8);
+        opts.onTouchHold();
+      }, HOLD_MS) };
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       const h = hold.current;
@@ -75,6 +81,7 @@ export function useContextMenu(build: () => MenuGroups, opts: { label: string; o
     onPointerLeave: cancel,
     onContextMenu: (e: React.MouseEvent<HTMLElement>) => {
       e.preventDefault();
+      if (opts.onTouchHold && (hold.current || fired.current)) return;
       if (!open) show(e.currentTarget, e.clientX || e.currentTarget.getBoundingClientRect().left);
     },
     // The press that opened the menu must not also count as a tap on the row.

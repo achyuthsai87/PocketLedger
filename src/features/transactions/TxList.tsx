@@ -1,10 +1,12 @@
+import { useTools } from '@/app/deviceTools';
+import { Actions, RowActions } from '../activity/Actions';
 import { Check, Copy, Info, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useContextMenu } from '@/components/ContextMenu';
 import { entryActions } from './entryActions';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
 import { useDeleteEntry } from './useDeleteEntry';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useContext, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useFmt, useLedger, type Ledger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { TxIcon, kindLabel } from '@/components/ui';
@@ -30,7 +32,10 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
   const { openSheet, toast } = useUI();
   const L = useLedger();
   const together = L.settings.tracking?.mode === 'together';
+  const controls=useContext(RowActions);
   const party=(item.entry.merchant||item.entry.payer)?.trim();
+  const tools=useTools();
+  const badge=party && tools.merchantBadges?.[party.toLowerCase()];
   const id = item.entry.id;
   const remove = useDeleteEntry();
   const { trigger, menu } = useContextMenu(() => {
@@ -39,6 +44,7 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
     const q = entryActions(entry, L.state);
     return [
       [
+        controls && {label:'Select transactions',icon:<Check/>,onSelect:()=>controls.select(item.key)},
         { label: 'View details', icon: <Info />, onSelect: () => openSheet({ kind: 'tx', id }) },
         { label: 'Edit', icon: <Pencil />, onSelect: () => openSheet({ kind: 'entry', editId: id }) },
         q.copy && { label: 'Copy', icon: <Copy />, onSelect: () => q.copy && openSheet(q.copy) },
@@ -47,7 +53,7 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
       ],
       [{ label: 'Delete', icon: <Trash2 />, destructive: true, onSelect: () => void remove(entry) }],
     ];
-  }, { label: `${item.title} options`, onPreview: () => openSheet({ kind: 'tx', id }) });
+  }, { onTouchHold:controls?()=>controls.select(item.key):undefined, label: `${item.title} options`, onPreview: () => openSheet({ kind: 'tx', id }) });
 
   return (
     <>
@@ -56,11 +62,12 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
       onClick={() => openSheet({ kind: 'tx', id })}
       className="select-none [-webkit-touch-callout:none] flex min-h-[74px] w-full items-center gap-2.5 px-[var(--card-pad)] py-2.5 text-left active:bg-chip lg:hover:bg-chip [&+&]:before:absolute [&+&]:before:inset-x-[var(--card-pad)] [&+&]:before:top-0 [&+&]:before:border-t [&+&]:before:border-line relative">
       {party && !item.pending ? <span aria-hidden className="merchant-stamp" style={{color:'hsl('+[...party.toLowerCase()].reduce((v,c)=>(31*v+c.charCodeAt(0))%360,0)+' 58% '+(document.documentElement.dataset.theme==='dark'?'76%':'34%')+')'}}>
-        {party.split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase()}
+        {(typeof badge==="string" && badge) || party.split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase()}
       </span> : <TxIcon kind={item.kind} pending={item.pending} category={categoryLook(L, item)} />}
       <span className="tx-copy flex min-w-0 flex-1 flex-col">
         <span className={`line-clamp-2 [overflow-wrap:anywhere] [font:var(--type-row)] ${item.pending ? 'text-ink2' : ''}`}>{item.title}</span>
         <span className="muted line-clamp-2 [overflow-wrap:anywhere] text-[13px]">
+          {controls && item.entry.reviewed && <span className="text-good">✓ Reviewed · </span>}
           {item.pending && <span className="mr-1 rounded-md bg-chip px-1.5 py-px text-[13px] font-semibold text-ink2">Pending</span>}
           {!item.pending && item.date > L.today && <span className="mr-1 rounded-md bg-chip px-1.5 py-px text-[13px] font-semibold text-ink2">Upcoming</span>}
           {item.kind === 'refund' && <span className="font-semibold text-good">Refund · </span>}
@@ -122,7 +129,7 @@ export function TxList({ items, limit, dated = true, swipe = false, pageKey, hid
               <span>{relative ? <><strong className="font-semibold">{relative}</strong><span className="muted"> · {fmt.date(date, 'weekday')}</span></> : <strong className="font-semibold">{fmt.date(date, 'weekday')}</strong>}</span>
               {net && <span className={`tnum whitespace-nowrap ${net.amountMinor > 0 ? 'font-semibold text-good' : 'muted'}`}>{fmt.money(net.amountMinor, net.currency, { signDisplay: 'exceptZero' })}</span>}
             </h3>
-            <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{list.map(it => swipe ? <SwipeRow key={it.key} item={it} hideTime={hideTime} /> : <TxRow key={it.key} item={it} hideTime={hideTime} />)}</div>
+            <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{list.map(it => swipe ? <EditableRow key={it.key} item={it} hideTime={hideTime} /> : <TxRow key={it.key} item={it} hideTime={hideTime} />)}</div>
           </section>
         );
       })}
@@ -138,7 +145,26 @@ export function TxList({ items, limit, dated = true, swipe = false, pageKey, hid
 const REVEAL = 144;
 
 /** Horizontal movement reveals buttons only. Vertical panning stays with the browser. */
+function EditableRow({item,hideTime}:{item:ActivityItem;hideTime?:boolean}) {
+  const controls=useContext(RowActions);
+  if (!controls) return <SwipeRow item={item} hideTime={hideTime}/>;
+  const active=controls.expanded===item.key;
+  const party=item.entry.merchant||item.entry.payer;
+  return <div className="editable-row">
+    <SwipeRow item={item} hideTime={hideTime}/>
+    {active && <div className="row-tools">
+      <Actions rows={[item]} done={()=>controls.expand('')}/>
+      <div className="flex flex-wrap gap-3 text-sm text-accent">
+        <button className="min-h-11" onClick={()=>controls.select(item.key)}>Select multiple</button>
+        {party && <button className="min-h-11 break-words" onClick={()=>controls.similar(item)}>All visits · {party}</button>}
+      </div>
+    </div>}
+  </div>;
+}
+
 function SwipeRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
+  const controls=useContext(RowActions);
+  const active=controls?.expanded===item.key;
   const { openSheet } = useUI();
   const remove = useDeleteEntry();
   const [open, setOpen] = useState(false);
@@ -181,7 +207,7 @@ function SwipeRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }
         suppressTap.current = false;
         if (e.clientX < 22 || e.clientX > window.innerWidth - 22) return;
         gesture.current = { x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false };
-        const button = e.currentTarget.querySelector('button');
+        const button = (e.target as Element).closest('button');
         button?.setPointerCapture?.(e.pointerId);
       }}
       onPointerMove={e => {
@@ -213,6 +239,8 @@ function SwipeRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }
         else if (open) { e.stopPropagation(); setOpen(false); }
       }}>
       <TxRow item={item} hideTime={hideTime} />
+      {controls && <div className="toggle-slot"><button className="row-toggle" aria-expanded={active} aria-label={'Quick edit '+item.title}
+      onClick={()=>controls.expand(active?'':item.key)}>{active?'−':'•••'}</button></div>}
       {(open || dragging) && <div className="activity-actions" inert={!open}
         onPointerDown={e => e.stopPropagation()}>
         <button type="button" className="bg-btn text-btn-ink" onClick={() => {

@@ -1,3 +1,4 @@
+import { MerchantBadge } from '../activity/MerchantBadge';
 import { DriveReceipt } from './DriveReceipt';
 import { TemplateButton } from '../home/Dashboard';
 import { useDeleteEntry } from './useDeleteEntry';
@@ -180,6 +181,7 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
           </details>}
         </section>
       )}
+      {(entry.merchant || entry.payer) && <MerchantBadge name={entry.merchant||entry.payer||''}/>}
       <HowRecorded lines={lines} />
     </Sheet>
   );

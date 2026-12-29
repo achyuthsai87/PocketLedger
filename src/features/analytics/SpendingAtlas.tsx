@@ -1,3 +1,5 @@
+import {useNavigate} from 'react-router';
+import {showCategory} from '../activity/categoryRoute';
 import { useMemo, useState } from 'react';
 import { useLedger } from '@/app/ledger';
 import { addDays, diffDays, lastMonths } from '@/domain/dates';
@@ -11,6 +13,11 @@ const colors=['var(--focus)','#209f93','#ee9849','#5996e8','#d16699','var(--ink2
 
 export function SpendingAtlas({currency}:{currency:string}) {
   const L=useLedger();
+  const navigate=useNavigate();
+  function purchases(id:string,start:string,end:string) {
+    showCategory(id,currency,start,end);
+    navigate('/transactions');
+  }
   const {state,today,prefs,fmt}=L;
   const [choice,pick]=useState(5);
   const [date,open]=useState('');
@@ -55,17 +62,19 @@ export function SpendingAtlas({currency}:{currency:string}) {
       {months.map((m,i)=><button key={m.start} aria-label={fmt.date(m.start,'month')+' spending '+money(m.total)} aria-pressed={choice===i} onClick={()=>pick(i)}>
         <span className="stack">{[...keys,''].map((key,j)=>{
           const n=m.rows.reduce((sum,r)=>sum+((key?r.categoryId===key:!keys.includes(r.categoryId))?Math.max(0,r.amountMinor):0),0);
-          return n>0 && <i key={key} style={{height:n*100/peak+'%',background:colors[j]}}/>;
+          return n>0 && <i key={key} title={key?L.categoriesById.get(key)?.name:'Other categories'} onClick={e=>{
+            if(key && choice===i){e.stopPropagation();purchases(key,m.start,m.end);}
+          }} style={{height:n*100/peak+'%',background:colors[j]}}/>;
         })}</span>
         {fmt.date(m.start,'monthName').slice(0,3)}
       </button>)}
     </div>
     <details className="my-2">
       <summary className="cursor-pointer py-3 text-sm font-semibold">Categories · {current.rows.length}</summary>
-      {current.rows.map(r=><p className="flex items-center gap-2 py-1 text-sm" key={r.categoryId}>
+      {current.rows.map(r=><button className="flex w-full text-left items-center gap-2 min-h-11 text-sm" key={r.categoryId} onClick={()=>purchases(r.categoryId,current.start,current.end)}>
         <i className="size-3 rounded-full" style={{background:r.amountMinor<0?'transparent':colors[keys.includes(r.categoryId)?keys.indexOf(r.categoryId):5]}}/>
-        <span className="flex-1">{L.categoriesById.get(r.categoryId)?.name}</span>{money(r.amountMinor)}
-      </p>)}
+        <span className="flex-1">{L.categoriesById.get(r.categoryId)?.name}</span>{money(r.amountMinor)} ›
+      </button>)}
     </details>
     {months.some(m=>m.positive!==m.total)&&<p className="muted text-xs">Bars show positive categories. Totals include net credits.</p>}
     <h3 className="font-semibold">Daily spending</h3>

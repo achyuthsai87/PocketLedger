@@ -26,9 +26,11 @@ it('Activity totals leave out an upcoming entry and say so', async () => {
   await repo.addEntry(db, { type: 'expense', accountId: bank, amountMinor: 2_000, date: today, categoryId: 'sys-dining' });
   await repo.addEntry(db, { type: 'expense', accountId: bank, amountMinor: 70_000, date: addDays(today, 3), categoryId: 'sys-dining' });
   shell(<Activity />);
-  const totals = await screen.findByLabelText('Totals for these entries');
-  expect(totals).toHaveTextContent('Spent$20.00');
-  expect(screen.getByText('Upcoming entries aren’t in these totals until their date.')).toBeInTheDocument();
+  const user = userEvent.setup();
+  expect(await screen.findByText('Upcoming')).toBeInTheDocument();
+  await user.click(screen.getByRole('button',{name:'Select'}));
+  await user.click(await screen.findByRole('button',{name:'Select all 2'}));
+  expect(await screen.findByText(/Posted through today/)).toHaveTextContent('Spent $20.00');
 });
 
 it('changing the currency says where the other accounts went', async () => {
@@ -57,7 +59,9 @@ it('filters totals by exact tag, ignoring case and counting each entry once', as
   await user.click(await screen.findByRole('button', { name: 'Filters' }));
   await user.selectOptions(screen.getByRole('combobox', { name: 'Tag' }), 'work');
   await user.click(screen.getByRole('button', { name: 'Show 2 transactions' }));
-  expect(screen.getByLabelText('Totals for these entries')).toHaveTextContent('Spent$2.00');
+  expect(screen.getByText(/2 entries/)).toBeInTheDocument();
+  expect(screen.getByText(/2\.00$/)).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Remove tag filter work' }));
-  expect(screen.getByLabelText('Totals for these entries')).toHaveTextContent('Spent$3.00');
+  expect(screen.getByText(/3 entries/)).toBeInTheDocument();
+  expect(screen.getByText(/3\.00$/)).toBeInTheDocument();
 });

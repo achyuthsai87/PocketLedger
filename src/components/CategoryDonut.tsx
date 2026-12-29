@@ -144,13 +144,17 @@ export function CategoryDonut({ rows, currency, onOpen, compact, income }: { inc
               <span className="min-w-0 flex-1 text-[17px] leading-tight max-[359px]:text-[15px] [overflow-wrap:break-word]">{s.name}<span className="muted tnum block text-[15px]">{share(s.amountMinor)}{s.key === 'rest' && ` · ${rest.length} more categories`}</span></span>
               <span className="tnum whitespace-nowrap text-[17px] font-semibold max-[359px]:text-[15px]">{fmt.money(s.amountMinor, currency)}</span>
             </button>
-            {picked === s.key && s.key !== 'rest' && onOpen && <button type="button" className="min-h-11 pl-[52px] text-[17px] font-semibold text-accent" onClick={() => onOpen(s.key)}>See purchases</button>}
+            {picked==='rest' && s.key==='rest' && rest.map(r=><div key={r.id} className="flex items-center justify-between gap-2 py-2 pl-4">
+              {onOpen?<button className="min-h-11 text-accent" onClick={()=>onOpen(r.id)}>{r.name} ›</button>:r.name}
+              <span>{fmt.money(r.amountMinor,currency)}</span>
+            </div>)}
+            {picked === s.key && s.key !== 'rest'  && onOpen && <button type="button" className="min-h-11 pl-[52px] text-[17px] font-semibold text-accent" onClick={() => onOpen(s.key)}>See purchases</button>}
           </li>
         ))}
         {refunds.map((r) => (
           <li key={r.id} className="flex min-h-[60px] items-center gap-3 border-t border-line">
             <span className="grid size-10 flex-none place-items-center rounded-full border border-line text-ink2"><CategoryGlyph iconKey={r.iconKey ?? 'tag'} className="size-5" /></span>
-            <span className="min-w-0 flex-1 text-[17px] leading-tight max-[359px]:text-[15px]">{r.name}<span className="block text-xs text-transfer">Net refund</span></span>
+            <span className="min-w-0 flex-1 text-[17px] leading-tight max-[359px]:text-[15px]">{onOpen?<button className="min-h-11 text-accent" onClick={()=>onOpen(r.id)}>{r.name} ›</button>:r.name}<span className="block text-xs text-transfer">Net refund</span></span>
             <span className="tnum whitespace-nowrap text-[17px] font-semibold max-[359px]:text-[15px]">{fmt.money(r.amountMinor, currency)}</span>
           </li>
         ))}

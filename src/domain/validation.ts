@@ -349,6 +349,7 @@ export function buildEntry(d: EntryDraft, ctx: Ctx, meta: BuildMeta & { id?: str
     status,
     date: d.date,
     transactionTime: d.transactionTime,
+    ...(meta.existing?.reviewed ? { reviewed: true } : {}),
     transactionTitle: clean(d.transactionTitle, 120) ?? undefined,
     postedAt: keepPostedAt(status, meta.now, meta.existing),
     description: clean(d.description, 120),
@@ -524,6 +525,7 @@ export function buildTransfer(d: TransferDraft, ctx: Ctx, meta: BuildMeta & { ex
     status,
     date: d.date,
     transactionTime: d.transactionTime,
+    ...(meta.existing?.reviewed ? { reviewed: true } : {}),
     transactionTitle: clean(d.transactionTitle, 120) ?? undefined,
     postedAt: keepPostedAt(status, meta.now, meta.existing),
     description: clean(d.description, 120),
@@ -694,6 +696,7 @@ export function checkLedgerIntegrity(state: LedgerState): string[] {
     if (!validTags(e.tags)) say(`entry ${e.id}: invalid tags`);
     if (!KINDS.includes(e.kind)) { say(`entry ${e.id}: unknown kind`); continue; }
     if (!STATUSES.includes(e.status)) say(`entry ${e.id}: unknown status`);
+    if (e.reviewed !== undefined && typeof e.reviewed !== 'boolean') say('Invalid review status');
     if (e.transactionTitle !== undefined && (typeof e.transactionTitle !== 'string' || e.transactionTitle.length > 120)) say('Invalid transaction title');
     if (e.transactionTime !== undefined && !isClockTime(e.transactionTime)) say('Invalid transaction time');
     if (!isISODate(e.date)) say(`entry ${e.id}: invalid date`);

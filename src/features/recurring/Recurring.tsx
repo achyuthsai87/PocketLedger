@@ -27,6 +27,7 @@ const KIND_WORD = { expense: 'Bill', income: 'Income', transfer: 'Transfer' } as
 export function Recurring() {
   const L = useLedger();
   const fmt = useFmt();
+  const [subscription, setSubscription] = useState(false);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const due = useMemo(() => dueOccurrences(L.recurring, L.today), [L.recurring, L.today]);
   const coming = useMemo(() => {
@@ -120,6 +121,8 @@ export function Recurring() {
       )}
       <BillSuggestionsCard />
       <SubscriptionsCard onOpen={setEditing} />
+      <button className="btn" onClick={()=>setSubscription(true)}>Add subscription</button>
+      {subscription && <RuleSheet subscription onClose={()=>setSubscription(false)}/>}
       {editing && <RuleSheet id={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </Page>
   );
