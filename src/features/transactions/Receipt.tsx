@@ -260,12 +260,12 @@ export function ReceiptScanner({ initial }: { initial: ReturnType<typeof request
     await worker?.terminate();
   }
   async function createReader(): Promise<import('./paddleReceipt').ReceiptEngine> {
-    if (language === 'eng') {
+    if (language !== 'eng+hin') {
       setStatus('Preparing scanner…');
       const { createPaddleReceiptEngine } = await import('./paddleReceipt');
       return createPaddleReceiptEngine();
     }
-    // Bilingual scans retain the existing engine until a compatible model is validated.
+    // Hindi scans retain the existing engine until a compatible model is validated.
     const { createWorker, OEM } = await import('tesseract.js');
     const base = new URL('./ocr/', document.baseURI).href;
     return createWorker(language, OEM.LSTM_ONLY, {
@@ -289,7 +289,7 @@ export function ReceiptScanner({ initial }: { initial: ReturnType<typeof request
         setStatus('Reading PDF page…');
         const reader = worker;
         const scan = async (detectStrip: boolean) => scoredReading((await reader.recognize(canvas,
-          language !== 'eng' ? { rotateAuto: true } : { detectStrip }, { text: true, tsv: true })).data);
+          language === 'eng+hin' ? { rotateAuto: true } : { detectStrip }, { text: true, tsv: true })).data);
         const first = await scan(true);
         const data = await improveReading(first, async () => {
           await enhanceCanvas(canvas);
@@ -343,7 +343,7 @@ export function ReceiptScanner({ initial }: { initial: ReturnType<typeof request
           if (!reading) {
             const reader = await engine();
             setStatus(progress);
-            const { data } = await reader.recognize(photo, language !== 'eng' ? {} : { detectStrip: true }, { text: true, tsv: true });
+            const { data } = await reader.recognize(photo, language === 'eng+hin' ? {} : { detectStrip: true }, { text: true, tsv: true });
             const original = scoredReading(data);
             const fields = receiptDraft(original.text);
             const unreadableTotal = photos.length === 1 && !fields.amount;
