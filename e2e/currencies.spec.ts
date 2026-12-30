@@ -44,8 +44,9 @@ test('Together shows labelled totals and changing to one currency keeps the othe
     await entry(page, { mode: 'Expense', amount, account, category: 'Dining out', submit: 'Save expense' });
   }
   await page.goto('/#/transactions');
-  await expect(page.getByText('USD · Spent')).toBeVisible();
-  await expect(page.getByText('INR · Spent')).toBeVisible();
+  await page.getByRole('button', { name: 'Spending', exact:true }).click();
+  await expect(page.locator('.activity-total')).toContainText('USD $4.50');
+  await expect(page.locator('.activity-total')).toContainText('INR ₹300.00');
   await page.goto('/#/settings?section=currency');
   await page.getByRole('radio', { name: /One currency/ }).check();
   await page.getByRole('button', { name: 'Save currencies' }).click();

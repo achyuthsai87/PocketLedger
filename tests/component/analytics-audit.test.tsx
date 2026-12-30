@@ -76,7 +76,9 @@ describe('archived accounts in reports', () => {
     await repo.addEntry(db, { type: 'income', accountId: eur, amountMinor: 10_000, date: today, categoryId: 'sys-salary' });
     await repo.setAccountArchived(db, eur, true);
     shell(<Analytics />);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Filters and reports' }));
     await userEvent.setup().click(await screen.findByRole('radio', { name: 'EUR' }));
+    await userEvent.setup().click(await screen.findByText('More reports'));
     expect(await screen.findByRole('img', { name: /Income of €100.00 went to: Kept €60.00/ })).toBeInTheDocument();
   }, 20_000);
 });
@@ -191,10 +193,14 @@ it('keeps the shorter cash flow summary specific to Month', async () => {
   shell(<Analytics />);
   const hero = () => screen.getByRole('region', { name: /you kept \$65/ });
   await screen.findByText('Monthly report');
+  await user.click(screen.getByText('More reports'));
   expect(hero()).not.toHaveTextContent(/Net cash flow|Savings rate|Income exceeded spending/);
   for (const name of ['Day', 'Week', 'Year', 'Custom']) {
+    await user.click(screen.getByRole('button', { name: /Choose period/ }));
     await user.click(screen.getByRole('button', { name: /Change period/ }));
     await user.click(screen.getByRole('radio', { name }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    if (!screen.getByText('More reports').closest('details')?.open) await user.click(screen.getByText('More reports'));
     expect(hero()).toHaveTextContent('Net cash flow');
     expect(hero()).toHaveTextContent('Savings rate');
     expect(hero()).toHaveTextContent('Income exceeded spending by $65.00');

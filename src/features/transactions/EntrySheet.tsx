@@ -701,7 +701,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           </div>}
         </div>
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
-        {keypad && <button type="button" className="min-h-11 text-accent font-semibold" onClick={()=>{setKeypad(false);setMore(false);setDetails(true)}}>Full editor</button>}
+        {keypad && <button type="button" className="min-h-11 text-accent font-semibold" onClick={()=>{setKeypad(false);setMore(false)}}>Full editor</button>}
         {!keypad && !editing && !repeat && details && (f.mode === 'expense' || f.mode === 'income') &&
           <button type="button" className="btn" disabled={busy} onClick={() => void submit(true)}>Save and add another</button>}
         <button type="submit" hidden aria-hidden tabIndex={-1} />

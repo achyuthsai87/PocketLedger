@@ -32,6 +32,7 @@ describe('Analytics in other currencies', () => {
     render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Analytics /></LedgerProvider></UIProvider></MemoryRouter>);
     await screen.findByText('Spending by category');
     expect((await screen.findAllByText('$25.00')).length).toBeGreaterThan(0);
+    await user.click(await screen.findByRole('button', { name: 'Filters and reports' }));
     await user.click(await screen.findByRole('radio', { name: 'EUR' }));
     expect((await screen.findAllByText('€40.00')).length).toBeGreaterThan(0);
     expect(screen.queryAllByText('$25.00')).toHaveLength(0);

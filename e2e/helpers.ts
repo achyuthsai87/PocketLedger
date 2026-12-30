@@ -72,6 +72,7 @@ export async function expectHome(page: Page, v: { cash: string; owed: string; wo
   await expect(stat(page, 'Owed on cards')).toHaveText(v.owed);
   await expect(page.locator('[data-stat=worth]')).toHaveText(v.worth);
   await page.goto('/#/analytics');
+  await page.getByText('More reports', {exact:true}).click();
   await expect(stat(page, 'Income')).toHaveText(v.income);
   await expect(stat(page, 'Net spending')).toHaveText(v.spending);
   const hero = page.locator('section[aria-labelledby="flow-title"]');

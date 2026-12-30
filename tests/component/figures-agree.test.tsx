@@ -27,6 +27,9 @@ it('Activity totals leave out an upcoming entry and say so', async () => {
   await repo.addEntry(db, { type: 'expense', accountId: bank, amountMinor: 70_000, date: addDays(today, 3), categoryId: 'sys-dining' });
   shell(<Activity />);
   const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Filters' }));
+  await user.click(screen.getByRole('button', { name: 'Any time' }));
+  await user.click(screen.getByRole('button', { name: 'Done' }));
   expect(await screen.findByText('Upcoming')).toBeInTheDocument();
   await user.click(screen.getByRole('button',{name:'Select'}));
   await user.click(await screen.findByRole('button',{name:'Select all 2'}));

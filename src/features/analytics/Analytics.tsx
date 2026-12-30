@@ -120,7 +120,7 @@ export function Analytics() {
                   document.getElementById('main')?.scrollTo(0, 0);
                 }}
               >
-                {label}
+                {label}{id === "insights" && items.length > 0 && <sup aria-hidden="true" className="ml-0.5 text-accent">{items.length}</sup>}
               </button>
             ))}
           </div>
