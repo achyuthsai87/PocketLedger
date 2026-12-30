@@ -10,7 +10,7 @@
 :root[data-theme=dark] [data-sheet-viewport] > [role=dialog]:has(.ledger-pad,[data-pad-details]) {
   --bg:#0f0d19;--card:#1c1929;--ink:#f4f2fc;--mute:#a19db7;color-scheme:dark;
 }
-[data-entry=form]:has(.ledger-pad) {height:100%}
+[data-entry=form]:has(.ledger-pad) {height:calc(100% + var(--sheet-offset, 0px))}
 [data-entry=form] > [data-sheet-body]:has(.ledger-pad) {padding:0;height:100%;overflow-anchor:none}
 .ledger-pad {max-width:430px;height:100%;min-height:620px;margin:auto;display:flex;flex-direction:column;container-type:inline-size}
 .ledger-pad :is(button,input) {font:inherit;color:inherit;background:none;border:0;outline-color:var(--k)}

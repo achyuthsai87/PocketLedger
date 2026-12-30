@@ -43,7 +43,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
     const entry = page.getByRole('dialog');
     await expect(entry).toHaveCSS('transform', 'none');
-    // A floating form must dim the entire canvas, including the safe area.
+    // The mobile keypad fills the screen. Its safe inset must stay fixed during keyboard pans.
     const backdrop = page.locator('[data-entry-backdrop]');
     expect(await backdrop.boundingBox()).toMatchObject({ x: 0, y: 0, width: 402, height: 874 });
     const dimmed = await strip();
@@ -59,13 +59,13 @@ for (const theme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 402, height: 510 });
     await expect(entry).toHaveCSS('padding-top', '62px');
     expect((await entry.boundingBox())!.y).toBe(0);
-    expect((await strip()).equals(home)).toBe(true);
+    expect((await strip()).equals(dimmed)).toBe(true);
     await page.evaluate(() => {
       Reflect.deleteProperty(visualViewport!, 'offsetTop');
       visualViewport!.dispatchEvent(new Event('scroll'));
     });
     await page.setViewportSize({ width: 402, height: 874 });
-    await expect(entry).toHaveCSS('padding-top', '0px');
+    await expect(entry).toHaveCSS('padding-top', '62px');
     expect((await strip()).equals(dimmed)).toBe(true);
     await entry.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(entry).toBeHidden();
