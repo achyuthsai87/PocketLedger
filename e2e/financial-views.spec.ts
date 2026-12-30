@@ -69,3 +69,28 @@ test('Analytics keeps the status area clear and replaces the dashboard on tab ch
     await expect(page.getByRole('button',{name:'Open net worth'})).toHaveCount(name === 'Overview' ? 1 : 0);
   }
 });
+
+test('Main tabs share a right-aligned profile opening the same settings sheet', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await exploreSample(page);
+  await page.addStyleTag({content: ':root { --safe-top: 62px !important; }'});
+  for (const path of ['/', '/transactions', '/analytics', '/budget']) {
+    await page.goto('/#' + path);
+    const main = page.locator('#main');
+    const profile = main.getByRole('button', {name: 'Profile and settings'});
+    await expect(profile).toBeVisible();
+    for (const width of [320, 390]) {
+      await page.setViewportSize({width, height:844});
+      await expect.poll(() => profile.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return [box.width, box.height, Math.round(box.y), Math.round(innerWidth - box.right)];
+      })).toEqual([40,40,74,width === 320 ? 13 : 18]);
+      expect(await main.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await profile.click();
+    const sheet = page.getByRole('dialog', {name:'More'});
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button',{name:'Done',exact:true}).click();
+    await expect(sheet).toBeHidden();
+  }
+});

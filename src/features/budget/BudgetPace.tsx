@@ -41,6 +41,9 @@ function Curve({p}:{p:BudgetAssessment}) {
   const y=(v:number)=>100-94*(v-min)/(max-min);
   const money=(v:number)=>fmt.money(v,p.budget.currencyCode);
   if(money(0)==='••••') return null;
+  if (!data.some(point => point.value !== 0)) {
+    return <p className="muted text-sm">No spending yet · Limit {money(p.amountMinor)}</p>;
+  }
   const label=fmt.date(addDays(p.period.start,day-1),'short')+' · '+money(spent);
   return <>
     <div className="flex justify-between gap-2 text-sm"><strong>{label}</strong><span>Limit {money(p.amountMinor)}</span></div>

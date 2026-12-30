@@ -8,7 +8,7 @@ import { useLedger } from '@/app/ledger';
 import { useSessionState } from '@/app/sessionState';
 import { useTools, updateTools } from '@/app/deviceTools';
 import { useUI } from '@/app/ui';
-import { Sheet, Avatar } from '@/components/ui';
+import { Sheet, TabHeading } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { PeriodPicker } from '@/components/PeriodPicker';
 import { ACCOUNT_TYPES } from '@/domain/types';
@@ -222,11 +222,7 @@ export function ReportPanel({
   return (
     <>
       <header className="ana-header">
-        <div>
-          <div className="ana-title">
-            <Avatar size={34} />
-            <h1>Analytics</h1>
-          </div>
+        <TabHeading title="Analytics">
           <button
             aria-label="Switch light or dark"
             onClick={() =>
@@ -237,13 +233,13 @@ export function ReportPanel({
           >
             <SunMoon size={17} aria-hidden />
           </button>
-          <button aria-label={'Choose period, ' + label} onClick={() => show('period')}>
-            {label} ⌄
-          </button>
           <button aria-label="Filters and reports" onClick={() => show('tools')}>
             <SlidersHorizontal size={17} aria-hidden />
           </button>
-        </div>
+        </TabHeading>
+        <button className="ana-period" aria-label={'Choose period, ' + label} onClick={() => show('period')}>
+          {label} ⌄
+        </button>
         {filtered ? (
           <button className="return-tabs" onClick={reset}>
             ‹ Back to analytics

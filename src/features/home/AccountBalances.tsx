@@ -105,7 +105,7 @@ export function AccountBalances({ items }: { items: ActivityItem[] }) {
               )}
               <span className="muted">{a.currencyCode}</span>
             </span>
-            <span className="line-clamp-2 break-words text-sm font-medium" title={a.name}>
+            <span className="line-clamp-2 break-words text-balance text-[13px] font-medium" title={a.name}>
               {a.name}
             </span>
             <strong
@@ -118,7 +118,7 @@ export function AccountBalances({ items }: { items: ActivityItem[] }) {
               {debt && <span className="block font-semibold text-warn">{label}</span>}
               {count} {count === 1 ? 'transaction' : 'transactions'}
             </span>
-            {amount !== '••••' && (
+            {count > 0 && span > 0 && amount !== '••••' && (
               <svg
                 aria-label="Balance trend, last 14 days"
                 role="img"

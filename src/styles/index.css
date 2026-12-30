@@ -716,3 +716,32 @@ body:has(> .quick-layer) #root {filter:blur(6px)}
 @media(prefers-reduced-motion:no-preference){
   :root:not([data-motion=reduce]) .tx-proof summary svg {transition:transform .2s}
 }
+
+/* Main tabs share the same heading and profile target, including at large text sizes. */
+.tab-heading {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 40px;
+}
+#main .tab-heading h1 {
+  margin-right: auto;
+  font-size: clamp(25px, 7.6vw, 30px);
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+}
+.tab-heading [data-avatar] {
+  background: color-mix(in srgb, var(--focus) 12%, var(--card));
+  color: var(--focus);
+  padding: 0;
+}
+.tab-heading select { max-width: 78px; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=reduce]) .tab-heading [data-avatar] { transition: transform .16s ease; }
+}
+@media (width < 64rem) {
+  .app-frame:has(+ .dock) > #main { scroll-padding-bottom: 24px; }
+}

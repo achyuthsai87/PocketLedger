@@ -34,7 +34,7 @@ export function Selection({items,onClose,initial}:{initial:string;items:Activity
     <strong>{rows.length} selected</strong>
     {Array.from(new Set(rows.map(i=>i.currency))).map(c=>{
       const t=listTotals(rows.filter(i=>i.currency===c),today);
-      return t && <p key={c} className="text-sm">{c} · Posted through today · In {fmt.money(t.inMinor,c)} · Spent {fmt.money(t.spentMinor,c)} · Moved {fmt.money(t.movedMinor,c)}</p>;
+      return t && <p key={c} className="text-sm">{c} · Posted through today<br/><span>In {fmt.money(t.inMinor,c)}</span> <span>Spent {fmt.money(t.spentMinor,c)}</span> <span>Moved {fmt.money(t.movedMinor,c)}</span></p>;
     })}
     <Actions key={JSON.stringify([...selected])} rows={rows} done={onClose}/>
     {pending.length>0 && <button className="btn btn-primary w-full" disabled={busy} onClick={()=>void clear()}>Clear {pending.length} pending</button>}

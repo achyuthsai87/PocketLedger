@@ -108,7 +108,7 @@ export function SafeToSpendCard({ r }: { r: SafeToSpend }) {
               : <DailyAmount kind="cash" result={r} until={until} />}
         </p>
         {r.payday && !open && <span className="muted text-xs">Payday {endShort}</span>}
-        {r.spendableMinor > 0 && m(0) !== '••••' && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-chip" role="meter" aria-label="Share of available cash safe to spend" aria-valuemin={0} aria-valuemax={r.spendableMinor} aria-valuenow={Math.max(0,r.restOfMonthMinor)}>
+        {r.restOfMonthMinor > 0 && r.spendableMinor > 0 && m(0) !== '••••' && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-chip" role="meter" aria-label="Share of available cash safe to spend" aria-valuemin={0} aria-valuemax={r.spendableMinor} aria-valuenow={Math.max(0,r.restOfMonthMinor)}>
           <div className="h-full rounded-full bg-accent" style={{width:Math.min(100,Math.max(0,100*r.restOfMonthMinor/r.spendableMinor))+'%'}} />
         </div>}
         {line && (line.tone === 'bad' || r.latePayday || open) && (

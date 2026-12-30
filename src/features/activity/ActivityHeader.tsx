@@ -1,4 +1,4 @@
-import { Avatar } from "@/components/ui";
+import { TabHeading } from "@/components/ui";
 import { useLedger } from '@/app/ledger';
 import { addDays, periodContaining, type Period } from '@/domain/dates';
 import { listTotals, type ActivityItem } from '../transactions/items';
@@ -92,10 +92,11 @@ export function ActivityHeader({
   return (
     <section className="activity-hero">
       <header>
-        <div className="flex items-center gap-2"><Avatar size={34} /><h1>Activity</h1></div>
-        <button disabled={!items.length && !selecting} onClick={select}>
-          {selecting ? 'Done' : 'Select'}
-        </button>
+        <TabHeading title="Activity">
+          <button disabled={!items.length && !selecting} onClick={select}>
+            {selecting ? 'Done' : 'Select'}
+          </button>
+        </TabHeading>
       </header>
       <div className="activity-month">
         <button aria-label="Previous month" onClick={() => shift(false)}>

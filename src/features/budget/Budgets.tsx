@@ -27,7 +27,7 @@ function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: str
     <section className={`hero ${over ? 'short' : ''}`} aria-labelledby="budget-hero">
       <div className="relative z-[1]">
         <p id="budget-hero" className="text-[13px] font-semibold text-hero-muted">{over ? `Over budget in ${month}` : `Budget left in ${month}`}</p>
-        <HeroAmount text={m(Math.abs(totals.remainingMinor))} currency={totals.currency} />
+        <HeroAmount text={m(Math.abs(totals.remainingMinor))} currency={totals.currency} className="[--hero-size:36px] [--cents-size:23px]" />
         {totals.perDayMinor !== null && (
           <p className="mt-3 text-[15px] text-ink"><DailyAmount kind="budget" result={totals} /></p>
         )}
@@ -44,7 +44,7 @@ function BudgetHero({ totals, month, risky }: { totals: BudgetTotals; month: str
             {risky.length === 1 ? `${risky[0]} is` : `${risky.slice(0, -1).join(', ')} and ${risky[risky.length - 1]} are`} expected to end over the limit.
           </p>
         )}
-        <p className="mt-3 text-[12px] text-hero-muted">{totals.overall ? '' : 'Your category budgets added up. '}The upright mark shows how far through the month you are: a bar that stops short of it is spending slower than an even pace.</p>
+        <p className="mt-3 text-[12px] text-hero-muted">{totals.overall ? '' : 'Your category budgets added up. '}The marker shows today’s pace.</p>
       </div>
     </section>
   );

@@ -53,6 +53,18 @@ function BackButton({ back, compact }: { back: string; compact?: boolean }) {
 }
 
 /** Shared menu button for the main tabs. */
+export function TabHeading({ title, children, heading }: {
+  title: string; children?: ReactNode; heading?: RefObject<HTMLHeadingElement | null>;
+}) {
+  return (
+    <div className="tab-heading">
+      <h1 ref={heading}>{title}</h1>
+      {children}
+      <Avatar size={40} />
+    </div>
+  );
+}
+
 export function Avatar({ size = 48 }: { size?: number }) {
   const { openSheet } = useUI();
   return (
@@ -97,6 +109,11 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
           </> : <div className="h-[76px]" aria-hidden />}
           {subtitle && <p className="muted pb-4 text-[15px]">{subtitle}</p>}
         </>
+      ) : avatar ? (
+        <header className="pb-3">
+          <TabHeading title={title} heading={heading}>{action}</TabHeading>
+          {subtitle && <p className="muted mt-1 text-[15px]">{subtitle}</p>}
+        </header>
       ) : (
         <header className="flex min-h-14 items-center gap-3 pb-4 pt-5">
           <div className="min-w-0 flex-1">
@@ -104,7 +121,7 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
             {subtitle && <p className="muted mt-1 text-[15px]">{subtitle}</p>}
           </div>
           {action}
-          {avatar && <Avatar />}
+
         </header>
       )}
       <div className="flex flex-col gap-[var(--section-gap)]">{children}</div>

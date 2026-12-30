@@ -31,7 +31,7 @@
   --good: #5bd69b;
 }
 .activity-hero {
-  padding: calc(16px + env(safe-area-inset-top)) 16px 46px;
+  padding: calc(12px + var(--safe-top)) var(--gutter) 46px;
   color: white;
   background: radial-gradient(120% 90% at 50% 100%, #7c5cf0, #15102e 85%);
 }
@@ -48,8 +48,8 @@
   letter-spacing: -0.02em;
   font-weight: 700;
 }
-.activity-hero header button {
-  color: #ffffffb3;
+.activity-hero header button:not([data-avatar]) {
+  color: #ffffffde;
   font-weight: 600;
   min-height: 40px;
 }
@@ -78,7 +78,7 @@
   overflow-wrap: anywhere;
 }
 .activity-total span {
-  color: #ffffffb3;
+  color: #ffffffde;
   font-size: 13px;
 }
 .activity-bars {
@@ -95,13 +95,13 @@
   align-items: center;
   gap: 5px;
   font-size: 10px;
-  color: #ffffffb3;
+  color: #ffffffde;
 }
 .activity-bars i {
   width: 100%;
   min-height: 4px;
   border-radius: 6px;
-  background: #ffffff40;
+  background: #ffffff85;
 }
 .activity-bars [aria-pressed='true'] {
   color: white;
@@ -234,7 +234,7 @@
   }
 }
 .activity-bars button:disabled {
-  opacity: 0.52;
+  opacity: 0.76;
   cursor: default;
 }
 .activity-page .activity-bulk {
@@ -252,7 +252,8 @@
   color: var(--card);
 }
 .activity-page [aria-checked='true'] {
-  box-shadow: inset 0 0 0 1.5px var(--v);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v) 40%, transparent);
+  background: color-mix(in srgb, var(--v) 7%, var(--card));
 }
 .activity-types {
   position: relative;
@@ -309,3 +310,20 @@
 html[data-motion='reduce'] .activity-page button {
   transition: none;
 }
+.activity-hero .tab-heading [data-avatar] {
+  color: white;
+  background: #ffffff24;
+  border: 1px solid #ffffff38;
+}
+.activity-page .activity-bulk {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: 0 6px 18px #16102e0d;
+}
+.activity-bulk .chip { background: var(--activity-bg); box-shadow: none; font-size: 13px; }
+.activity-bulk .chip[aria-pressed=true] { background: var(--v); color: var(--card); }
+.activity-bulk p { margin: 8px 0; font-size: 12px; color: var(--ink2); line-height: 1.55; }
+.activity-bulk p span { display: inline-block; margin-right: 10px; font-weight: 600; color: var(--ink); }
