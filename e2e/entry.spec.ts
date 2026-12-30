@@ -20,7 +20,7 @@ test('entry keeps the draft through category, account and date selection on a na
           scrim.opacity === '1' && scrim.backgroundColor.startsWith('rgba(') &&
           scrim.backgroundColor !== transparent);
         if (samples.length === 5) {
-          host.dataset.stableOpening = String(samples.every(Boolean));
+          document.documentElement.dataset.stableOpening = String(samples.every(Boolean));
           return;
         }
       }
@@ -264,30 +264,31 @@ test('multiline notes stay inside the halo with More options above Save', async 
   })).toBe(true);
 });
 
-test('new expense advances from title to amount, category, account and merchant before Save', async ({page})=>{
+test('keypad expense keeps its amount and details until Save', async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await exploreSample(page);
   await page.getByRole('button',{name:'Add a transaction'}).click();
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
-  const prompt = page.getByRole('dialog',{name:'Enter Title'});
-  const title = prompt.getByLabel('Title',{exact:true});
-  await expect(title).toBeFocused();
-  await title.fill('Iced latte');
-  await prompt.getByRole('button',{name:'Enter Amount'}).click();
-  const pad = page.getByRole('dialog',{name:'Enter Amount'});
-  await pad.getByRole('button',{name:'5',exact:true}).click();
-  await pad.getByRole('button',{name:'Set Amount'}).click();
-  const dialog = page.getByRole('dialog');
+  const dialog=page.getByRole('dialog');
+  const pad=dialog.getByRole('group',{name:'Keypad'});
+  for (const digit of '5.257') await pad.getByRole('button',{name:digit,exact:true}).click();
+  await expect(dialog.getByLabel('Amount',{exact:true})).toHaveText('$5.25');
+  await dialog.getByLabel('Title',{exact:true}).fill('Iced latte');
+  await dialog.getByLabel('Title',{exact:true}).press('Enter');
+  await dialog.getByRole('button',{name:/^Category/}).click();
   await dialog.getByRole('searchbox').fill('Dining');
   await dialog.getByRole('button',{name:'Dining out',exact:true}).click();
+  await dialog.getByRole('button',{name:/Paid from/}).click();
   await dialog.getByRole('button',{name:/Checking.*USD/}).first().click();
-  const merchant = dialog.getByLabel('Merchant (optional)');
-  await expect(merchant).toBeFocused();
+  await dialog.getByRole('button',{name:'Details'}).click();
+  const merchant=page.getByLabel('Merchant (optional)');
   await merchant.fill('Cafe');
-  await expect(dialog.getByRole('button',{name:/Save expense.*5\.00/})).toBeVisible();
-  await dialog.getByRole('button',{name:'All categories'}).click();
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await dialog.getByRole('button',{name:/^Category/}).click();
   await dialog.getByRole('button',{name:'Health',exact:true}).first().click();
+  await dialog.getByRole('button',{name:'Details'}).click();
   await expect(merchant).toHaveValue('Cafe');
+  await page.getByRole('button',{name:'Done',exact:true}).click();
   await expect(dialog.getByLabel('Title',{exact:true})).toHaveValue('Iced latte');
   await expect(page.locator('[data-entry=form]')).toBeVisible();
   await dialog.getByRole('button',{name:/Save expense/}).click();
@@ -299,8 +300,7 @@ test('blank title can advance with Enter without saving', async ({page})=>{
   await exploreSample(page);
   await page.getByRole('button',{name:'Add a transaction'}).click();
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
-  await page.getByRole('dialog',{name:'Enter Title'}).getByLabel('Title',{exact:true}).press('Enter');
-  await page.getByRole('dialog',{name:'Enter Amount'}).getByRole('button',{name:'Cancel'}).click();
+  await page.getByRole('dialog').getByLabel('Title',{exact:true}).press('Enter');
   await expect(page.getByLabel('Title',{exact:true})).toHaveValue('');
 });
 
@@ -308,11 +308,51 @@ test('ledger suggestions fill a draft and leave saving to the user', async ({pag
   await exploreSample(page);
   await page.getByRole('button',{name:'Add a transaction'}).click();
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
+  await page.getByLabel('Title',{exact:true}).focus();
   const group = page.getByRole('group',{name:'From your ledger'});
   const choice = group.getByRole('button').first();
   const name = await choice.locator('strong').innerText();
   await page.getByLabel('Title',{exact:true}).fill(name.slice(0,3));
   await choice.click();
-  await page.getByRole('dialog',{name:'Enter Amount'}).getByRole('button',{name:'Cancel'}).click();
   await expect(page.getByLabel('Title',{exact:true})).toHaveValue(name);
+});
+
+test('small keypad handles transfers, lending and borrowing without losing the amount',async({page})=>{
+  await page.setViewportSize({width:320,height:620});
+  await exploreSample(page);
+  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Transfer'}).click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog.getByRole('button',{name:'Save transfer'})).toBeInViewport();
+  await page.keyboard.type('120.90');
+  await dialog.getByRole('button',{name:'Delete',exact:true}).click();
+  await expect(dialog.getByLabel('Amount',{exact:true})).toHaveText('$120.9');
+  await dialog.getByRole('radio',{name:'Lent'}).click();
+  await dialog.getByRole('button',{name:/Person/}).click();
+  await page.getByLabel('Person',{exact:true}).fill('Sam');
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await dialog.getByRole('radio',{name:'Borrowed'}).click();
+  await expect(dialog.getByRole('button',{name:/Person.*Sam/})).toBeVisible();
+  await expect(dialog.getByLabel('Amount',{exact:true})).toHaveText('$120.9');
+  expect(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth)).toBe(0);
+});
+
+test('keypad retains its mode colors across themes and accent preferences',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await exploreSample(page);
+  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
+  const pad=page.locator('[data-entry=form]');
+  for(const theme of ['light','dark']){
+    await page.evaluate(t=>{
+      document.documentElement.dataset.theme=t;
+      document.documentElement.dataset.accent='teal';
+    },theme);
+    await expect(pad).toHaveCSS('background-color',theme==='dark'?'rgb(15, 13, 25)':'rgb(246, 245, 250)');
+    for(const [mode,rgb] of [['Expense','124, 92, 240'],['Income','31, 157, 107'],['Transfer','47, 127, 224']] as const){
+      await pad.getByRole('radio',{name:mode,exact:true}).click();
+      await expect(pad.locator('.act button').last()).toHaveCSS('background-color','rgb('+rgb+')');
+      await expect(pad.locator('.top')).toHaveCSS('background-image',new RegExp(rgb));
+    }
+  }
 });

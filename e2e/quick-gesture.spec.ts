@@ -16,8 +16,7 @@ test('hold and slide opens the highlighted action on release',async({page})=>{
   await expect(income.locator("i")).toHaveCSS("background-color","rgb(33, 152, 90)");
   await expect(income.locator("i")).toHaveCSS("transform",/matrix\(1\.22,/);
   await page.mouse.up();
-  await expect(page.getByRole('dialog',{name:'Enter Title'})).toBeVisible();
-  await page.getByRole('button',{name:'Cancel'}).click();
+  await expect(page.getByRole('group',{name:'Keypad'})).toBeVisible();
   await expect(page.getByRole('button',{name:/Save income/i})).toBeVisible();
 });
 
@@ -32,7 +31,7 @@ test('reduced motion and keyboard shortcuts preserve dismissal', async({page})=>
   await expect(menu).toHaveCount(0);
   await add.click();
   await menu.getByRole('button',{name:'Expense'}).click();
-  await expect(page.getByRole('dialog',{name:'Enter Title'})).toBeVisible();
+  await expect(page.getByRole('group',{name:'Keypad'})).toBeVisible();
 });
 
 test('touch drag to scan requests the camera once',async({page,browserName})=>{
@@ -102,5 +101,5 @@ test('switch fallback leaves no controls behind and blocked feedback cannot prev
   await expect(page.locator('body > label input[switch]')).toHaveCount(0);
   await page.evaluate(()=>{Object.defineProperty(navigator,'vibrate',{value:()=>{throw new Error('blocked')}})});
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
-  await expect(page.getByRole('dialog',{name:'Enter Title'})).toBeVisible();
+  await expect(page.getByRole('group',{name:'Keypad'})).toBeVisible();
 });
