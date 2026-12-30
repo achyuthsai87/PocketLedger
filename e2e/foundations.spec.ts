@@ -5,20 +5,31 @@ test('narrow pages keep scrolling inside the transaction filter strip', async ({
   await page.setViewportSize({ width: 320, height: 700 });
   await exploreSample(page);
   const main = page.locator('#main');
-  await expect(page.getByRole('heading', { name: 'Recent' })).toBeVisible();
-  await expect.poll(() => main.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
-  await page.getByRole('link', { name: 'Activity', exact: true }).click();
-  const strip = page.getByRole('radiogroup', { name: 'Type' });
-  await expect(strip).toBeVisible();
-  const filters = page.getByRole('button', { name: 'Filters' });
+  await page.goto('/#/transactions');
+  const filters = page.getByRole('button', { name: /^Filters/ });
+  await filters.click();
+  const sheet = page.getByRole('dialog', { name: 'Filters' });
+  for (const name of ['Groceries', 'Dining out', 'Sample Visa']) {
+    await sheet.getByRole('button', { name, exact: true }).click();
+  }
+  await expect(sheet.locator('.filter-footer .btn-primary')).toBeInViewport({ ratio: 1 });
+  await sheet.getByRole('button', { name: /Show .*transaction/ }).click();
+  const strip = page.locator('.filter-rail');
+  const clear = page.getByRole('button', { name: 'Reset filters' });
+  await expect(clear).toBeInViewport({ ratio: 1 });
+  const left = await clear.evaluate((el) => el.getBoundingClientRect().left);
+  await strip.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  expect(await clear.evaluate((el) => el.getBoundingClientRect().left)).toBe(left);
   await expect(filters).toBeInViewport({ ratio: 1 });
-  const left = await filters.evaluate(el => el.getBoundingClientRect().left);
-  // Only the type chips scroll. The separate Filters button must remain reachable.
-  await strip.evaluate(el => { el.scrollLeft = el.scrollWidth; });
-  await expect.poll(() => strip.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
-  // Scroll offsets round to whole pixels while chip widths can be fractional.
-  await expect(strip.getByRole('radio').last()).toBeInViewport({ ratio: 0.99 });
-  await expect(filters).toBeInViewport({ ratio: 1 });
-  expect(await filters.evaluate(el => el.getBoundingClientRect().left)).toBe(left);
-  expect(await main.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.getByRole('button', { name: 'Show all applied filters' }).click();
+  await expect(strip.getByRole('button')).toHaveCount(3);
+  expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Remove Dining out' }).click();
+  await expect(strip.getByRole('button')).toHaveCount(2);
+  await clear.click();
+  await expect(strip).toHaveCount(0);
+  expect(await main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });

@@ -1,3 +1,4 @@
+import { AppliedFilters } from '@/components/AppliedFilters';
 import { getDb } from '@/data/db';
 import { updateSettings } from '@/data/repo';
 import { addMonths } from '@/domain/dates';
@@ -316,18 +317,7 @@ export function ReportPanel({
       )}
       {filtered && (
         <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-1">
-            {tags.map(({ label, clear }, i) => (
-              <button key={i} className="chip max-w-full" onClick={clear}>
-                <span className="truncate">{label}</span> ×
-              </button>
-            ))}
-            {filtered && (
-              <button className="min-h-10 px-2 text-sm font-semibold text-accent" onClick={reset}>
-                Clear all
-              </button>
-            )}
-          </div>
+          <AppliedFilters filters={tags} reset={reset} resetLabel="Clear all" />
           {compare && (
             <>
               <details>
@@ -355,18 +345,20 @@ export function ReportPanel({
         </div>
       )}
       {filtered ? (
-        <ReportResults
-          key={raw + currency + current.start + current.end}
-          matches={matches}
-          period={current}
-          prior={prior}
-          currency={currency}
-          group={group}
-          setGroup={setGroup}
-          income={income}
-          setIncome={setIncome}
-          status={applied.status}
-        />
+        <div className="filtered-results">
+          <ReportResults
+            key={raw + currency + current.start + current.end}
+            matches={matches}
+            period={current}
+            prior={prior}
+            currency={currency}
+            group={group}
+            setGroup={setGroup}
+            income={income}
+            setIncome={setIncome}
+            status={applied.status}
+          />
+        </div>
       ) : (
         children
       )}
@@ -376,7 +368,7 @@ export function ReportPanel({
           title="Filters"
           onClose={close}
           footer={
-            <div className="flex gap-2">
+            <div className="filter-footer">
               <button className="btn" onClick={() => edit({})}>
                 Reset
               </button>
@@ -394,7 +386,7 @@ export function ReportPanel({
             </div>
           }
         >
-          <p className="muted text-sm">
+          <p className="muted text-sm report-filter-hint">
             Choose one or more options per group. Amounts apply to the full transaction in {currency}.
           </p>
           <input
@@ -405,7 +397,7 @@ export function ReportPanel({
             value={applied.search ?? ''}
             onChange={(e) => edit({ ...applied, search: e.target.value })}
           />
-          <div className="my-3 flex flex-wrap gap-1">
+          <div className="filter-periods">
             {['', '30', '90', 'all'].map((x) => (
               <button
                 key={x}

@@ -304,7 +304,7 @@
         color 0.2s ease;
     }
     details[open] > summary + div,
-    .filter-strip {
+    .applied-filters {
       animation: ana-rise 0.24s ease-out both;
     }
     .analysis-view .heat button:enabled:active {

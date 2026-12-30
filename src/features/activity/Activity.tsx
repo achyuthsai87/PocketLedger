@@ -1,3 +1,4 @@
+import { AppliedFilters } from '@/components/AppliedFilters';
 import './activity.css';
 import { ActivityHeader } from './ActivityHeader';
 import { RowActions } from './Actions';
@@ -202,37 +203,38 @@ export function Activity() {
       <label className="relative block min-w-0 flex-1">
         <span className="sr-only">Search transactions</span>
         <Search className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
-        <input type="search" className="h-11 w-full pl-10 text-base" placeholder="Search transactions" value={q} onChange={(e) => {pickDay('');setQ(e.target.value)}} />
+        <input type="search" className="h-11 w-full pl-10 text-base" placeholder={activeFilters?'Search':'Search transactions'} value={q} onChange={(e) => {pickDay('');setQ(e.target.value)}} />
       </label>
         <button type="button" className="flex min-h-11 items-center gap-1 px-3" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)}>
           <SlidersHorizontal className="size-[18px]" aria-hidden /><span className="sr-only">Filters{activeFilters ? `, ${activeFilters} on` : ''}</span>
-          {activeFilters > 0 && <span aria-hidden className="grid size-5 place-items-center rounded-full bg-accent text-[11px] text-ink">{activeFilters}</span>}
+          {activeFilters > 0 && <span aria-hidden className="filter-count">{activeFilters}</span>}
         </button>
       </div>
       <nav aria-label="Transaction type" className="activity-types">
         {quick.map(o=><button key={o.value} aria-pressed={type===o.value} onClick={()=>{setType(o.value);pickDay('')}}>{o.value==='transfers'?'Transfers':o.label}</button>)}
       </nav>
-      {day&&<button className="chip mt-2" onClick={()=>pickDay('')}>{fmt.date(day)} ×</button>}
-      {activeFilters>0 && <div className="filter-strip">
-        {chips.map(([key,label,remove])=>label && <button className="chip" key={key} onClick={remove} aria-label={key==='tag'?'Remove tag filter '+tag:'Remove '+label}>{label} ×</button>)}
-        <button className="chip" onClick={clear}>Reset filters</button>
-      </div>}
+      {(day || activeFilters>0) && <AppliedFilters
+        filters={[
+          ...(day?[{label:fmt.date(day),clear:()=>pickDay('')}]:[]),
+          ...chips.filter(([,label])=>label).map(([key,label,clear])=>({label,clear,removeLabel:key==='tag'?'Remove tag filter '+tag:'Remove '+label}))
+        ]}
+        reset={activeFilters ? clear : ()=>pickDay('')} resetLabel="Reset filters"/>}
       {periodOnly&&<Sheet open title="Activity period" done onClose={()=>choosePeriod(false)}>{dateControls}</Sheet>}
       <Sheet open={showFilters} onClose={() => setShowFilters(false)} title="Filters" done
         footer={
-          <div className="flex gap-2">
-            {activeFilters > 0 && <button type="button" className="btn" onClick={clear}>Clear filters</button>}
+          <div className="filter-footer">
+            {(activeFilters > 0 || day || type!=='all') && <button type="button" className="btn" aria-label="Clear filters" onClick={clear}>Reset</button>}
             <button type="button" className="btn btn-primary flex-1" onClick={() => setShowFilters(false)}>Show {items.length} {items.length === 1 ? 'transaction' : 'transactions'}</button>
           </div>
         }>
-        <div id="filters"><CurrencySwitch />
+        <div id="filters" className="filter-form"><CurrencySwitch />
           <details className="saved-views">
             <summary className="cursor-pointer py-3 font-semibold">Saved filters · {activityViews.length}</summary>
             {activityViews.map(v=><div key={v.name} className="flex items-center justify-between">
               <button className="min-h-11 text-accent" onClick={()=>applyView(v.filters)}>{v.name}</button>
               <button className="chip" aria-label={'Delete filter '+v.name} onClick={()=>storeViews(activityViews.filter(x=>x.name!==v.name))}>Delete</button>
             </div>)}
-            <div className="flex gap-2">
+            <div className="filter-save">
               <input className="input min-w-0 flex-1" aria-label="Filter name" placeholder="Name this view" maxLength={48} value={viewName} onChange={e=>nameView(e.target.value)}/>
               <button className="btn" disabled={!viewName.trim()||activityViews.some(v=>v.name===viewName.trim())} onClick={()=>storeViews([...activityViews,{name:viewName.trim(),filters:snapshot}])}>Save filters</button>
             </div>
@@ -257,7 +259,7 @@ export function Activity() {
             </select>
           </label>}
           <fieldset className="mb-5"><legend className="mb-2 font-bold">Category</legend>
-            <div className="flex flex-wrap gap-2">
+            <div className="category-choices">
               <button className="chip" aria-pressed={!ids.length} onClick={()=>categories([])}>All</button>
               {L.state.categories.filter(c=>!c.isArchived||ids.includes(c.id)).sort((a,b)=>a.type.localeCompare(b.type)||a.sortOrder-b.sortOrder).map(c=>
                 <button key={c.id} className="chip" aria-pressed={ids.includes(c.id)} onClick={()=>categories(ids.includes(c.id)?ids.filter(id=>id!==c.id):[...ids,c.id])}>{c.name}{c.type==='income'?' (income)':''}</button>)}

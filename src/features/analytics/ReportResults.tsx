@@ -142,7 +142,7 @@ export function ReportResults({
           ) : (
             <strong>{incoming ? 'Income' : 'Spending'}</strong>
           )}
-          <div className="my-3 flex flex-wrap gap-1">
+          <div className="filter-groups">
             {['Categories', 'Merchants', 'Accounts', 'Weekday', 'Tags', 'Trends'].map((g) => (
               <button className="chip" aria-pressed={group === g} key={g} onClick={() => setGroup(g)}>
                 {g}
