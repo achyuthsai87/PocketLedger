@@ -13,6 +13,7 @@ test('Copy starts a new entry from an old one, and the new insight cards fit on 
   await expect(page.getByRole('button', { name: /Groceries.*Checking.*85\.40/ })).toHaveCount(2);
 
   await page.goto('/#/analytics');
+  await page.getByText('More reports',{exact:true}).click();
   const chart = page.getByRole('img', { name: 'Income of $2,000.00 went to: Kept $1,779.20, Groceries $220.80' });
   await expect(chart).toBeVisible();
   await expect(page.getByText('Monthly report')).toHaveCount(1);

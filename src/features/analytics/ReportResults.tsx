@@ -43,7 +43,9 @@ export function ReportResults({
     b.rows.add(row);
     buckets.set(id, b);
   };
-  const incoming = income;
+  const hasIncome = now.list.some((r) => r.income),
+    hasSpending = now.list.some((r) => r.expense);
+  const incoming = hasIncome && (income || !hasSpending);
   const monthly = diffDays(period.start, period.end) > 90;
   for (const row of now.list) {
     const value = incoming ? row.income : row.expense;
@@ -76,7 +78,8 @@ export function ReportResults({
     group === 'Trends' ? a.localeCompare(b) : y.amount - x.amount,
   );
   const peak = groups.reduce((n, [, b]) => Math.max(n, Math.abs(b.amount)), 1);
-  const detail = (title: string, amount: number, rows: Match[]) => show({ title, amount, rows: new Set(rows) });
+  const detail = (title: string, amount: number, rows: Match[]) =>
+    show({ title, amount, rows: new Set(rows) });
   const note =
     'Rows show full transactions. Totals count matching splits and exclude transfers from income and spending.';
   return (
@@ -91,6 +94,7 @@ export function ReportResults({
           {totals.map((k) => (
             <button
               key={k}
+              disabled={!now.list.some((r) => (k === 'net' ? r.income || r.expense : r[k]))}
               className="min-w-0 rounded-2xl bg-chip p-3 text-left text-sm"
               onClick={() =>
                 detail(
@@ -113,7 +117,7 @@ export function ReportResults({
             </button>
           ))}
         </div>
-        {prior && before && (
+        {prior && before && before.list.length > 0 && (
           <button
             className="w-full text-left text-sm text-accent"
             onClick={() => detail('Comparison · net', before.net, before.list)}
@@ -123,18 +127,22 @@ export function ReportResults({
           </button>
         )}
       </Card>
-      {!!now.list.length && (
+      {(hasIncome || hasSpending) && (
         <Card>
-          <Segmented
-            label="Breakdown"
-            value={incoming ? 'in' : 'out'}
-            onChange={(v) => setIncome(v === 'in')}
-            options={[
-              { value: 'out', label: 'Outgoing' },
-              { value: 'in', label: 'Incoming' },
-            ]}
-          />
-          <div className="my-3 flex flex-wrap gap-1">
+          {hasIncome && hasSpending ? (
+            <Segmented
+              label="Breakdown"
+              value={incoming ? 'in' : 'out'}
+              onChange={(v) => setIncome(v === 'in')}
+              options={[
+                { value: 'out', label: 'Outgoing' },
+                { value: 'in', label: 'Incoming' },
+              ]}
+            />
+          ) : (
+            <strong>{incoming ? 'Income' : 'Spending'}</strong>
+          )}
+          <div className="filter-groups">
             {['Categories', 'Merchants', 'Accounts', 'Weekday', 'Tags', 'Trends'].map((g) => (
               <button className="chip" aria-pressed={group === g} key={g} onClick={() => setGroup(g)}>
                 {g}

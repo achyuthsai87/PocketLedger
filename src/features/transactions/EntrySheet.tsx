@@ -79,6 +79,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     };
   });
   // Keep originals in this sheet only, outside the persisted draft.
+  const [expression,setExpression]=useState('');
   const [photos, setPhotos] = useState<(File | string)[]>(() => init?.receiptPhotos ? init.receiptPhotos : init?.sharedPhoto ? [init.sharedPhoto] : f.receipt ? [f.receipt] : []);
   const sync = useSyncIfAvailable();
   const canUpload = !!(sync?.hasBackupKey && sync.drive?.enabled && sync.connection?.key && sync.sync?.sheetId);
@@ -86,6 +87,22 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const storage = destination ?? (canUpload ? 'drive' : 'none');
   const [exportPages, setExportPages] = useState<string[]>([]);
   const [checkingPhoto, setCheckingPhoto] = useState(false);
+  async function attach(file:File){
+    setCheckingPhoto(true);
+    try{
+      const pages=file.type==='application/pdf'||/\.pdf$/i.test(file.name)
+        ? await (await import('./receiptPdf')).attachmentPages(file) : [file];
+      setPhotos(pages);
+      setExportPages([]);
+      setDestination(canUpload?'drive':'local');
+      if(!canUpload && pages.length>1){
+        showDetails('.entry-scanner');
+        toast('Only the first page can be saved locally. Review the pages before saving.');
+      }
+    }catch{
+      toast('Could not open this attachment. Try an unlocked PDF with up to 100 pages or a photo.',{tone:'error'});
+    }finally{setCheckingPhoto(false)}
+  }
   const [unlink, setUnlink] = useState(false);
   const tags = parseTags(f.tags);
   const suggestions = useMemo(() => tagUsage(state.entries).filter(t=>t.count).map(t=>t.name), [state.entries]);
@@ -96,6 +113,11 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     !init?.receiptPhotos && !init?.sharedPhoto && !init?.statementId && !init?.toAccountId &&
     ['expense','income','transfer'].includes(f.mode));
   const [more,setMore]=useState(false);
+  const detailTarget=useRef<string|undefined>(undefined);
+  function showDetails(target?:string){
+    detailTarget.current=target;
+    setMore(true);
+  }
   const [suggesting,setSuggesting]=useState(false);
   const [details, setDetails] = useState(!!init?.receiptPhotos);
   // A new account made from the picker opens over this sheet and comes back selected.
@@ -104,6 +126,17 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  useLayoutEffect(()=>{
+    if(!more || !detailTarget.current)return;
+    const field=form.current?.querySelector<HTMLElement>(detailTarget.current);
+    if(!field)return;
+    const frame=requestAnimationFrame(()=>{
+      field.scrollIntoView({block:'nearest'});
+      if(field.matches('input'))field.focus({preventScroll:true});
+      detailTarget.current=undefined;
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[more]);
   const offsets = useRef<Partial<Record<Picker | 'form', number>>>({});
   const back = useCallback(() => {
     if (picker) offsets.current[picker] = panel.current?.parentElement?.scrollTop ?? 0;
@@ -171,6 +204,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const set = <K extends keyof EntryForm>(k: K, v: EntryForm[K]) => {
     if (keypad) setErrors({});
     if (k === 'date') setDateTouched(true);
+    if (k === 'amount') setExpression('');
     setF((p) => ({ ...p, [k]: v }));
   };
 
@@ -258,7 +292,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       const date = entryDate(f, todayIn(settings.timeZone), editing || dateTouched);
       if (iou) {
         const person = f.person?.trim();
-        if (!person) throw Error('Enter a person’s name.');
+        if (!person) {if(keypad)showDetails('[aria-label="Person"]');throw Error('Enter a person’s name.');}
         if (!acc || !['cash','savings','checking'].includes(acc.accountType)) throw Error('Choose a cash, checking or savings account.');
         if (f.due && f.due < date) throw Error('The due date must be on or after the loan date.');
         const amount = amountOf(f.amount, cur, settings.locale);
@@ -399,6 +433,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const dateLabel = displayDate === today ? 'Today' : displayDate === yesterday ? 'Yesterday' : displayDate ? fmt.date(displayDate) : 'Choose date';
   const pick = (id: string) => {
     if (keypad) setErrors({});
+    if (picker === 'accountId' && accountsById.get(id)?.currencyCode !== cur) setExpression('');
     if (picker === 'toAccountId' && id !== f.toAccountId) {
       setF(p => ({ ...p, toAccountId: id, statementId: '', toAmount: '', interest: '', extraPrincipal: '' }));
     } else if (picker === 'accountId' && id !== f.accountId && f.mode === 'transfer' && acc && accountsById.get(id)?.currencyCode !== cur) {
@@ -435,6 +470,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             setRepeat(null);
             const last = readLastUsed()[m];
             const accountId = (m==='expense' ? active.find(a=>a.id===tools.primary)?.id : undefined) ?? active.find(a => a.id === last?.accountId)?.id ?? (active.length === 1 ? active[0]?.id : '') ?? '';
+            if ((accountsById.get(accountId)?.currencyCode ?? scope ?? settings.baseCurrency) !== cur) setExpression('');
             const categoryId = state.categories.find(c => !c.isArchived && c.id === last?.categoryId && c.type === m)?.id ?? '';
             setErrors({});
             setF(p => ({ ...p, mode: m, iou: undefined, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', splitOn: false, splits: [] }));
@@ -607,7 +643,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         </>}
         <div className="entry-notes-tools">
         <div className="entry-group entry-notes">
-          <div className="entry-editor min-w-0"><textarea id="notes" rows={2} className="block w-full resize-none bg-transparent px-4 py-3 text-base" aria-label="Notes (optional)" placeholder="Notes" value={f.notes} onChange={e=>set('notes',e.target.value)} maxLength={500} /></div>
+          <div className="entry-editor min-w-0"><textarea ref={keypad?el=>{if(el){el.style.height='auto';el.style.height=el.scrollHeight+'px'}}:undefined} id="notes" rows={2} className="block w-full resize-none bg-transparent px-4 py-3 text-base" aria-label="Notes (optional)" placeholder="Notes" value={f.notes} onChange={e=>set('notes',e.target.value)} maxLength={500} /></div>
           {errors.notes && <p role="alert" className="text-sm text-bad">{errors.notes}</p>}
         </div>
         {!keypad && <button type="button" aria-expanded={details} className="entry-more muted flex min-h-11 items-center justify-center gap-2 text-sm font-semibold" onClick={()=>setDetails(!details)}>
@@ -642,11 +678,11 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {edited?.receiptRef && <label className="block p-3 text-sm">
             <input type="checkbox" checked={unlink} disabled={busy} onChange={e => setUnlink(e.target.checked)} /> Unlink existing Drive receipt on save. The encrypted file stays in Drive.
           </label>}
-          <Receipt photos={photos} saving={busy || checkingPhoto} working={setCheckingPhoto} change={next => {
+          {(!keypad || photos.length > 0) && <Receipt photos={photos} saving={busy || checkingPhoto} working={setCheckingPhoto} change={next => {
             setPhotos(next);
             setExportPages([]);
             setDestination(next.length ? storage : undefined);
-          }} />
+          }} />}
           {photos[0] && typeof photos[0] !== 'string' && <div className="space-y-2 p-3 text-sm">
             <label>Receipt photos
               <select className="input" value={storage} disabled={busy} onChange={e => setDestination(e.target.value)}>
@@ -678,23 +714,24 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       name.length <= 80 && (query ? name.toLowerCase().includes(query) : count >= 2)
     ).slice(0, 3);
     const time=f.transactionTime && displayClockTime(f.transactionTime,settings.locale);
-    const summary=[extra,repeat,photos.length>0 && 'Attachment',cross && 'Exchange'].filter(Boolean).join(' · ');
+    const summary=[extra,repeat,photos.length>0 && (storage==='none'?'Attachment will be discarded':storage==='local'&&photos.length>1?'Only first page attached':'Attachment'),cross && 'Exchange'].filter(Boolean).join(' · ');
     return <>
       <EntryPad title={title} mode={f.mode} currency={cur} locale={settings.locale}
-        amount={f.amount} setAmount={v=>set('amount',v)} types={types}
-        busy={busy||checkingPhoto} dirty={dirty} cancel={close} details={()=>setMore(true)}
+        amount={f.amount} expression={expression} setAmount={(v,x)=>{set('amount',v);setExpression(x)}} types={types}
+        busy={busy||checkingPhoto} dirty={dirty} cancel={close} details={showDetails}
         summary={summary} error={Object.values(errors)[0]} action={action}
-        save={another=>void submit(another)} another={!repeat && f.mode!=='transfer'}
+        save={()=>void submit(false)} attach={file=>void attach(file)}
+        attachment={typeof photos[0]==='string'?'Receipt':photos[0]?.name??''}
         chips={<>
           {f.mode==='transfer' ? <button type="button" onClick={()=>openPicker('accountId')}><small>{sourceLabel}</small><span>{acc?.name||'Choose'}</span></button> :
-            <button type="button" onClick={()=>f.splitOn?setMore(true):openPicker('categoryId')}><small>Category</small>
+            <button type="button" onClick={()=>f.splitOn?showDetails('fieldset'):openPicker('categoryId')}><small>Category</small>
               <span>{selectedCategory && !f.splitOn && createElement(SymbolIcon,{size:15,'aria-hidden':true})}{f.splitOn?'Split':selectedCategory?.name||'Choose'}</span></button>}
-          {iou ? <button type="button" onClick={()=>setMore(true)}><small>Person</small><span>{f.person||'Choose'}</span></button> :
+          {iou ? <button type="button" onClick={()=>showDetails('[aria-label="Person"]')}><small>Person</small><span>{f.person||'Choose'}</span></button> :
             f.mode==='transfer' ? <button type="button" onClick={()=>openPicker('toAccountId')}><small>{destLabel}</small><span>{toAcc?.name||'Choose'}</span></button> :
             <button type="button" onClick={()=>openPicker('accountId')}><small>{sourceLabel}</small><span>{acc?.name||'Choose'}</span></button>}
           <button type="button" aria-label={'Date '+dateLabel} onClick={()=>openPicker('date')}><small>{dateLabel}</small><span>{time||'Set time'}</span></button>
         </>}>
-        <input aria-label="Title" placeholder="Title (optional)" maxLength={120} autoComplete="off" enterKeyHint="done"
+        <input aria-label="Title" placeholder="Add title" maxLength={120} autoComplete="off" enterKeyHint="done"
           value={f.transactionTitle??''} onFocus={()=>setSuggesting(true)} onBlur={()=>setSuggesting(false)}
           onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)e.currentTarget.blur()}}
           onChange={e=>set('transactionTitle',e.target.value||undefined)}/>

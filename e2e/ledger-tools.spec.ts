@@ -29,6 +29,7 @@ test('account options and multi-account comparisons', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Make primary' }).click();
   await expect(strip.getByLabel('Primary account')).toBeVisible();
   await page.goto('/#/analytics');
+  await page.getByRole('button', { name: 'Filters and reports' }).click();
   await page.getByRole('button', { name: 'Compare accounts & categories' }).click();
   await page.getByText('All accounts · USD', { exact: true }).click();
   await page.getByLabel('Sample Checking', { exact: true }).check();

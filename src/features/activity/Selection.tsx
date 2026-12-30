@@ -2,7 +2,8 @@ import {Actions} from './Actions';
 import { useState } from 'react';
 import { useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Sheet } from '@/components/ui';
+import {TxList} from '../transactions/TxList';
+import {RowActions} from './Actions';
 import { getDb } from '@/data/db';
 import { markCleared } from '@/data/repo';
 import { listTotals, type ActivityItem } from '../transactions/items';
@@ -12,7 +13,7 @@ export function Selection({items,onClose,initial}:{initial:string;items:Activity
   const {confirm,toast}=useUI();
   const [selected,set]=useState(new Set(initial?[initial]:[]));
   const [busy,lock]=useState(false);
-  const [limit,more]=useState(60);
+
   const rows=items.filter(i=>selected.has(i.key));
   const pending=rows.filter(i=>i.pending).map(i=>i.entry.id);
   async function clear() {
@@ -26,7 +27,10 @@ export function Selection({items,onClose,initial}:{initial:string;items:Activity
     } catch {toast('Could not clear entries.',{tone:'error'});}
     finally {lock(false);}
   }
-  return <Sheet open busy={busy} title="Select transactions" onClose={onClose} footer={<>
+  function toggle(key:string){ if(busy)return; const next=new Set(rows.map(i=>i.key));if(!next.delete(key))next.add(key);set(next) }
+  return <div role="dialog" aria-label="Select transactions" onKeyDown={e=>{if(e.key==='Escape')onClose()}}>
+    <div className="activity-bulk">
+    <button className="chip" onClick={()=>set(rows.length===items.length?new Set():new Set(items.map(i=>i.key)))}>{rows.length===items.length?'Deselect all':'Select all '+items.length}</button>
     <strong>{rows.length} selected</strong>
     {Array.from(new Set(rows.map(i=>i.currency))).map(c=>{
       const t=listTotals(rows.filter(i=>i.currency===c),today);
@@ -34,13 +38,9 @@ export function Selection({items,onClose,initial}:{initial:string;items:Activity
     })}
     <Actions key={JSON.stringify([...selected])} rows={rows} done={onClose}/>
     {pending.length>0 && <button className="btn btn-primary w-full" disabled={busy} onClick={()=>void clear()}>Clear {pending.length} pending</button>}
-  </>}>
-    <button className="chip" onClick={()=>set(rows.length===items.length?new Set():new Set(items.map(i=>i.key)))}>{rows.length===items.length?'Deselect all':'Select all '+items.length}</button>
-    {[...items.filter(i=>i.key===initial),...items.filter(i=>i.key!==initial)].slice(0,limit).map(i=><label key={i.key} className="flex min-h-14 items-center gap-3">
-      <input type="checkbox" checked={selected.has(i.key)} onChange={()=>{const next=new Set(selected);if(!next.delete(i.key))next.add(i.key);set(next);}}/>
-      <span className="min-w-0 flex-1 truncate">{i.title}<small className="muted block">{fmt.date(i.date)}{i.pending?' · Pending':''}</small></span>
-      {i.sign}{fmt.money(i.amountMinor,i.currency)}
-    </label>)}
-    {items.length>limit && <button className="btn" onClick={()=>more(limit+60)}>Show more</button>}
-  </Sheet>;
+</div>
+  <RowActions.Provider value={{selected,select:toggle,expand:()=>{},expanded:'',similar:()=>{}}}>
+    <TxList items={items} hideTime hideDailyNet pageKey="activity"/>
+  </RowActions.Provider>
+  </div>;
 }

@@ -46,3 +46,50 @@ test('the same calculator works in activity filters and budget limits', async ({
   await pad.getByRole('button',{name:'Set Amount'}).click();
   await expect(limit).toHaveValue('40.00');
 });
+
+test('quick entry calculates live, rejects division by zero and saves the preview', async ({page})=>{
+  await page.setViewportSize({width:375,height:812});
+  await exploreSample(page);
+  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
+  const pad=page.locator('.ledger-pad');
+  const tap=(name:string)=>pad.getByRole('button',{name,exact:true}).click();
+  for(const key of ['1','Add','2','Multiply','3']) await tap(key);
+  await expect(pad.getByLabel('Amount',{exact:true})).toHaveText('$7.00');
+  await tap('Equals');
+  await tap('Divide');
+  await tap('0');
+  await expect(pad.getByRole('button',{name:'Save expense'})).toBeDisabled();
+  await tap('Delete');
+  await tap('2');
+  await expect(pad.getByLabel('Amount',{exact:true})).toHaveText('$3.50');
+  await pad.getByLabel('Title').fill('Calculator check');
+  await pad.getByLabel('Title').press('Enter');
+  await pad.getByRole('button',{name:/^Category/}).click();
+  await page.getByRole('dialog').getByRole('button',{name:/Groceries/}).first().click();
+  await pad.getByRole('button',{name:/^Paid from/}).click();
+  await page.getByRole('dialog').getByRole('button',{name:/Sample Checking/}).first().click();
+  await tap('Save expense');
+  await expect(pad).toBeHidden();
+  await page.goto('/#/transactions');
+  await expect(page.getByRole('button',{name:/Calculator check.*3\.50/}).first()).toBeVisible();
+});
+
+test('paperclip renders PDF pages and notes grow in Details', async ({page})=>{
+  const { jsPDF } = await import('jspdf');
+  const doc = new jsPDF({format:[140,200]});
+  doc.text('Sample receipt $12.50',12,20);
+  await exploreSample(page);
+  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
+  const pad=page.locator('.ledger-pad');
+  await pad.getByLabel('Add attachment').setInputFiles({
+    name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from(doc.output('arraybuffer'))
+  });
+  await expect(pad.getByLabel(/Attached: sample.pdf/)).toHaveCount(1,{timeout:12000});
+  await pad.getByRole('button',{name:'Details'}).click();
+  const notes=page.getByLabel('Notes (optional)');
+  await notes.fill('A long note\n'.repeat(12));
+  expect(await notes.evaluate(el=>el.scrollHeight <= el.clientHeight+1)).toBe(true);
+  await expect(page.getByLabel('Receipt photos',{exact:false}).first()).toBeVisible();
+});

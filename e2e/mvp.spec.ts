@@ -19,6 +19,7 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
   await setUpLedger(page);
   await page.goto('/#/transactions');
   await page.getByRole('button', { name: /Groceries.*Checking.*85\.40/ }).click();
+  await page.getByRole('button', {name:'View details', exact:true}).click();
   await page.getByRole('button', { name: 'Record refund' }).click();
   await page.getByLabel('Amount', { exact: true }).fill('20.00');
   await page.getByRole('button', { name: 'Save refund' }).click();
@@ -26,8 +27,8 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
   await expectHome(page, { cash: '$3,234.60', owed: '$50.00', worth: '$3,184.60', income: '$2,000.00', spending: '$115.40', kept: '$1,884.60', perHundred: '$94' });
 
   await page.goto('/#/transactions');
-  await page.getByRole('button', { name: /Checking → Savings/ }).click();
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.locator('button:has(.tx-copy)').and(page.getByRole('button', { name: /Checking → Savings/ })).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByLabel('Amount', { exact: true }).fill('400');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await closed(page);
@@ -36,7 +37,8 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
   await expect(page.getByRole('link', { name: /Checking/ }).getByText('$2,334.60')).toBeVisible();
 
   await page.goto('/#/transactions');
-  await page.getByRole('button', { name: /Checking → Savings/ }).click();
+  await page.locator('button:has(.tx-copy)').and(page.getByRole('button', { name: /Checking → Savings/ })).click();
+  await page.getByRole('button', {name:'View details', exact:true}).click();
   await page.getByRole('button', { name: 'Delete transaction' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   // Deletion commits asynchronously, then closing the detail sheet pops its history entry.
@@ -86,7 +88,8 @@ test('every transaction is recorded as equal debits and credits, and the books c
   await setUpLedger(page);
   await page.goto('/#/transactions');
   const recorded = async (row: RegExp, lines: [string, string, string][]) => {
-    await page.getByRole('button', { name: row }).click();
+    await page.locator('button:has(.tx-copy)').and(page.getByRole('button', { name: row })).click();
+    await page.getByRole('button', { name:'View details', exact:true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByText('How it’s recorded').click();
     const body = dialog.locator('details tbody tr');
@@ -155,8 +158,11 @@ test('data saved by the previous (single-entry) version is upgraded on first ope
   await page.goto('/#/books');
   await expect(page.getByText('Your books balance')).toBeVisible();
   await page.goto('/#/transactions');
-  await expect(page.getByRole('button', { name: /chk → sav/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Payment to loan/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Filters' }).click();
+  await page.getByRole('button', { name: 'Any time' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('button:has(.tx-copy)').and(page.getByRole('button', { name: /chk → sav/ }))).toBeVisible();
+  await expect(page.locator('button:has(.tx-copy)').and(page.getByRole('button', { name: /Payment to loan/ }))).toBeVisible();
 });
 
 test('works offline after the first load, and records made offline persist', async ({ page, context, browserName }) => {

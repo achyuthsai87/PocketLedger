@@ -1,3 +1,6 @@
+import { AppliedFilters } from '@/components/AppliedFilters';
+import './activity.css';
+import { ActivityHeader } from './ActivityHeader';
 import { RowActions } from './Actions';
 import { useTools, updateTools } from '@/app/deviceTools';
 import { useUI } from '@/app/ui';
@@ -9,7 +12,7 @@ import { useSessionState } from '@/app/sessionState';
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { Check, Search, SlidersHorizontal, SearchX } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
-import { Card, EmptyState, Page, Sheet } from '@/components/ui';
+import { Card, EmptyState, Sheet } from '@/components/ui';
 import { addDays, addMonths, periodContaining } from '@/domain/dates';
 import { parseMoneyInput } from '@/domain/money';
 import { TxList } from '@/features/transactions/TxList';
@@ -74,6 +77,7 @@ export function Activity() {
   const [merchant,setMerchant]=useSessionState<string>('activity.merchant','');
   const [extra,setExtra]=useSessionState<string>('activity.extraCategories','');
   const [showFilters, setShowFilters] = useState(false);
+  const [periodOnly,choosePeriod]=useState(false);
   const [customDates, setCustomDates] = useState(false);
   const [savedAccountId, setAccountId] = useSessionState<string>('activity.accountId', '');
   const [savedCurrency, setCurrency] = useSessionState<string>('activity.currency', '');
@@ -83,8 +87,10 @@ export function Activity() {
     e.deletedAt ? [] : (e.tags ?? []).map(t => t.toLowerCase())))].sort(), [L.state.entries]);
   const tag = tagOptions.includes(savedTag) ? savedTag : '';
   const [savedCategoryId, setCategoryId] = useSessionState<string>('activity.categoryId', '');
-  const [from, setFrom] = useSessionState<string>('activity.from', '');
-  const [to, setTo] = useSessionState<string>('activity.to', '');
+  const month = periodContaining('month', L.today, L.prefs);
+  const [day,pickDay]=useState('');
+  const [from, setFrom] = useSessionState<string>('activity.from', month.start);
+  const [to, setTo] = useSessionState<string>('activity.to', month.end);
   const [min, setMin] = useSessionState<string>('activity.min', '');
   const [max, setMax] = useSessionState<string>('activity.max', '');
   const separate = L.settings.tracking?.mode === 'separate';
@@ -108,7 +114,7 @@ export function Activity() {
   };
   // Typing stays instant; the list catches up a moment later.
   const query = useDeferredValue(q);
-  const items = useMemo(() => {
+  const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return all.filter((i) => {
       if (currency && i.currency !== currency) return false;
@@ -130,8 +136,11 @@ export function Activity() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, query, type, currency, tag, ids, frequency, review, weekdays, merchant, from, to, min, max,L.categoriesById]);
-  const activeFilters = [type!=='all',frequency,review,weekdays,merchant,currency, accountId, tag, ...ids, from || to, min, max].filter(Boolean).length;
-  const month = periodContaining('month', L.today, L.prefs);
+  const period=periodContaining('month',from||L.today,L.prefs);
+  const monthly=from===period.start && to===period.end;
+  const items=day?matches.filter(i=>i.date===day):matches;
+  const quick=TYPE_OPTIONS.filter(o=>o.value!=='pending'&&o.value!=='refunds');
+  const activeFilters = [type==='pending'||type==='refunds',frequency,review,weekdays,merchant,currency, accountId, tag, ...ids, !monthly&&(from || to), min, max].filter(Boolean).length;
   const presets: Record<Exclude<When, 'any' | 'custom'>, [string, string]> = {
     this: [month.start, month.end],
     last: [periodContaining('month', addDays(month.start, -1), L.prefs).start, addDays(month.start, -1)],
@@ -140,11 +149,11 @@ export function Activity() {
   const preset = (Object.keys(presets) as (keyof typeof presets)[]).find((k) => presets[k][0] === from && presets[k][1] === to);
   const when: When = customDates ? 'custom' : !from && !to ? 'any' : preset ?? 'custom';
   const pickWhen = (w: When) => {
-    setCustomDates(w === 'custom');
+    pickDay('');setCustomDates(w === 'custom');
     if (w === 'any') { setFrom(''); setTo(''); }
     else if (w !== 'custom') { setFrom(presets[w][0]); setTo(presets[w][1]); }
   };
-  const clear = () => { setType('all'); setCurrency(''); setAccountId(''); categories([]); setFrequency('');setReview('');setDays('');setMerchant(''); setTag(''); setFrom(''); setTo(''); setMin(''); setMax(''); setCustomDates(false); };
+  const clear = () => { pickDay(''); setType('all'); setCurrency(''); setAccountId(''); categories([]); setFrequency('');setReview('');setDays('');setMerchant(''); setTag(''); setFrom(''); setTo(''); setMin(''); setMax(''); setCustomDates(false); };
 
   const snapshot={q,type,accountId,currency,tag,categoryId,extra,frequency,review,weekdays,merchant,from,to,min,max};
   function storeViews(views:typeof activityViews){
@@ -152,20 +161,30 @@ export function Activity() {
     catch {toast('Could not save device filters.',{tone:'error'});}
   }
   function applyView(v:Record<string,string>){
-    setQ(v.q??'');setType((v.type||'all') as TypeFilter);setCurrency(v.currency??'');
+    pickDay('');setQ(v.q??'');setType((v.type||'all') as TypeFilter);setCurrency(v.currency??'');
     setAccountId(v.accountId??'');setCategoryId(v.categoryId??'');setExtra(v.extra??'');
     setFrequency(v.frequency??'');setReview(v.review??'');setDays(v.weekdays??'');
     setMerchant(v.merchant??'');setTag(v.tag??'');setFrom(v.from??'');setTo(v.to??'');
     setMin(v.min??'');setMax(v.max??'');setCustomDates(false);
   }
+  const dateControls=(
+          <ChipGroup title="When" value={when} options={WHEN_OPTIONS} onChange={pickWhen}>
+            {when === 'custom' && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <label className="flex min-w-0 flex-col"><span className="label">From date</span><input type="date" className="input" value={from} onChange={(e) => {pickDay('');setFrom(e.target.value)}} /></label>
+                <label className="flex min-w-0 flex-col"><span className="label">To date</span><input type="date" className="input" value={to} onChange={(e) => {pickDay('');setTo(e.target.value)}} /></label>
+              </div>
+            )}
+            <DateCalendar anchor={from} items={calendarItems} select={date=>{pickDay('');setFrom(date);setTo(date);setCustomDates(false);}}/>
+          </ChipGroup>);
   const dayNames=Array.from({length:7},(_,i)=>fmt.date(addDays('2026-01-04',i),'weekdayName'));
   const chips:[string,string,()=>void][]=[
-    ['type',type==='all'?'':TYPE_OPTIONS.find(o=>o.value===type)!.label,()=>setType('all')],
+    ['type',quick.some(o=>o.value===type)?'':TYPE_OPTIONS.find(o=>o.value===type)!.label,()=>setType('all')],
     ['merchant',merchant,()=>setMerchant('')],
     ['review',review,()=>setReview('')],
     ['frequency',frequency,()=>setFrequency('')],
     ['days',dayNames.filter((_,i)=>weekdays.includes(String(i))).map(d=>d.slice(0,3)).join(' '),()=>setDays('')],
-    ['when',from && from===to?fmt.date(from,'long'):from||to?(from?fmt.date(from):'Start')+' – '+(to?fmt.date(to):'Today and later'):'',()=>{setFrom('');setTo('');setCustomDates(false);}],
+    ['when',monthly?'':from && from===to?fmt.date(from,'long'):from||to?(from?fmt.date(from):'Start')+' – '+(to?fmt.date(to):'Today and later'):'',()=>{setFrom('');setTo('');setCustomDates(false);}],
     ['account',L.accountsById.get(accountId)?.name??'',()=>setAccountId('')],
     ['currency',currency,()=>setCurrency('')],
     ['tag',tag?'#'+tag:'',()=>setTag('')],
@@ -174,55 +193,54 @@ export function Activity() {
   ];
   for(const id of ids) chips.push(['category'+id,L.categoriesById.get(id)!.name,()=>categories(ids.filter(c=>c!==id))]);
   return (
-    <Page title="Activity" action={<>
-      <CurrencySwitch />
-      {!!items.length && <button className="min-h-11 px-2 font-semibold text-accent" onClick={()=>setSelecting('')}>Select</button>}
-    </>}>
-      {selecting!==null && <Selection initial={selecting} items={items} onClose={()=>setSelecting(null)}/>}
-      <div className="flex items-center gap-2">
+    <div className="activity-page">
+      <ActivityHeader {...{from,to,monthly,items,matches,type,day,pickDay}} selecting={selecting!==null}
+        select={()=>setSelecting(selecting===null?'':null)}
+        filters={()=>choosePeriod(true)}
+        change={p=>{setFrom(p.start);setTo(p.end);pickDay('');setCustomDates(false);setSelecting(null)}}/>
+      <div className="activity-body">
+      <div className="activity-search">
       <label className="relative block min-w-0 flex-1">
         <span className="sr-only">Search transactions</span>
-        <Search className="pointer-events-none absolute left-5 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
-        <input type="search" className="input min-h-12 rounded-full border-transparent pl-12 text-base" placeholder="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
+        <input type="search" className="h-11 w-full pl-10 text-base" placeholder={activeFilters?'Search':'Search transactions'} value={q} onChange={(e) => {pickDay('');setQ(e.target.value)}} />
       </label>
-        <button type="button" className="chip relative flex-none px-3" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)}>
+        <button type="button" className="flex min-h-11 items-center gap-1 px-3" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)}>
           <SlidersHorizontal className="size-[18px]" aria-hidden /><span className="sr-only">Filters{activeFilters ? `, ${activeFilters} on` : ''}</span>
-          {activeFilters > 0 && <span aria-hidden className="grid size-5 place-items-center rounded-full bg-accent text-[11px] text-ink">{activeFilters}</span>}
+          {activeFilters > 0 && <span aria-hidden className="filter-count">{activeFilters}</span>}
         </button>
       </div>
-      {activeFilters>0 && <div className="filter-strip">
-        {chips.map(([key,label,remove])=>label && <button className="chip" key={key} onClick={remove} aria-label={key==='tag'?'Remove tag filter '+tag:'Remove '+label}>{label} ×</button>)}
-        <button className="chip" onClick={clear}>Reset filters</button>
-      </div>}
+      <nav aria-label="Transaction type" className="activity-types">
+        {quick.map(o=><button key={o.value} aria-pressed={type===o.value} onClick={()=>{setType(o.value);pickDay('')}}>{o.value==='transfers'?'Transfers':o.label}</button>)}
+      </nav>
+      {(day || activeFilters>0) && <AppliedFilters
+        filters={[
+          ...(day?[{label:fmt.date(day),clear:()=>pickDay('')}]:[]),
+          ...chips.filter(([,label])=>label).map(([key,label,clear])=>({label,clear,removeLabel:key==='tag'?'Remove tag filter '+tag:'Remove '+label}))
+        ]}
+        reset={activeFilters ? clear : ()=>pickDay('')} resetLabel="Reset filters"/>}
+      {periodOnly&&<Sheet open title="Activity period" done onClose={()=>choosePeriod(false)}>{dateControls}</Sheet>}
       <Sheet open={showFilters} onClose={() => setShowFilters(false)} title="Filters" done
         footer={
-          <div className="flex gap-2">
-            {activeFilters > 0 && <button type="button" className="btn" onClick={clear}>Clear filters</button>}
+          <div className="filter-footer">
+            {(activeFilters > 0 || day || type!=='all') && <button type="button" className="btn" aria-label="Clear filters" onClick={clear}>Reset</button>}
             <button type="button" className="btn btn-primary flex-1" onClick={() => setShowFilters(false)}>Show {items.length} {items.length === 1 ? 'transaction' : 'transactions'}</button>
           </div>
         }>
-        <div id="filters">
+        <div id="filters" className="filter-form"><CurrencySwitch />
           <details className="saved-views">
             <summary className="cursor-pointer py-3 font-semibold">Saved filters · {activityViews.length}</summary>
             {activityViews.map(v=><div key={v.name} className="flex items-center justify-between">
               <button className="min-h-11 text-accent" onClick={()=>applyView(v.filters)}>{v.name}</button>
               <button className="chip" aria-label={'Delete filter '+v.name} onClick={()=>storeViews(activityViews.filter(x=>x.name!==v.name))}>Delete</button>
             </div>)}
-            <div className="flex gap-2">
+            <div className="filter-save">
               <input className="input min-w-0 flex-1" aria-label="Filter name" placeholder="Name this view" maxLength={48} value={viewName} onChange={e=>nameView(e.target.value)}/>
               <button className="btn" disabled={!viewName.trim()||activityViews.some(v=>v.name===viewName.trim())} onClick={()=>storeViews([...activityViews,{name:viewName.trim(),filters:snapshot}])}>Save filters</button>
             </div>
             <p className="muted text-xs">On this device, including search and exact dates. Use a unique name.</p>
           </details>
-          <ChipGroup title="When" value={when} options={WHEN_OPTIONS} onChange={pickWhen}>
-            {when === 'custom' && (
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <label className="flex min-w-0 flex-col"><span className="label">From date</span><input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-                <label className="flex min-w-0 flex-col"><span className="label">To date</span><input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-              </div>
-            )}
-            <DateCalendar items={calendarItems} select={date=>{setFrom(date);setTo(date);setCustomDates(false);}}/>
-          </ChipGroup>
+          {dateControls}
           <ChipGroup title="Type" value={type} options={TYPE_OPTIONS} onChange={setType}/>
           <ChipGroup title="Review" value={review} onChange={setReview} options={[{value:'',label:'Any'},{value:'unreviewed',label:'Needs review'},{value:'reviewed',label:'Reviewed'}]}/>
           <ChipGroup title="Frequency" value={frequency} onChange={setFrequency} options={[{value:'',label:'Any'},{value:'recurring',label:'Recurring'},{value:'one-time',label:'One-time'}]}/>
@@ -241,7 +259,7 @@ export function Activity() {
             </select>
           </label>}
           <fieldset className="mb-5"><legend className="mb-2 font-bold">Category</legend>
-            <div className="flex flex-wrap gap-2">
+            <div className="category-choices">
               <button className="chip" aria-pressed={!ids.length} onClick={()=>categories([])}>All</button>
               {L.state.categories.filter(c=>!c.isArchived||ids.includes(c.id)).sort((a,b)=>a.type.localeCompare(b.type)||a.sortOrder-b.sortOrder).map(c=>
                 <button key={c.id} className="chip" aria-pressed={ids.includes(c.id)} onClick={()=>categories(ids.includes(c.id)?ids.filter(id=>id!==c.id):[...ids,c.id])}>{c.name}{c.type==='income'?' (income)':''}</button>)}
@@ -267,16 +285,17 @@ export function Activity() {
         </div>
       </Sheet>
       <p className="sr-only" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
-      {items.length ? <RowActions.Provider value={{select:setSelecting,expand,expanded,similar:i=>{
+      {selecting!==null && !items.length && <p className="py-5 text-center">No matching transactions</p>}
+      {selecting!==null ? <Selection initial={selecting} items={items} onClose={()=>setSelecting(null)}/> : items.length ? <RowActions.Provider value={{select:setSelecting,expand,expanded,similar:i=>{
         clear();setType('all');setQ('');expand('');setMerchant(i.entry.merchant||i.entry.payer||'');
         if(!separate)setCurrency(i.currency);
         document.querySelector('#main')?.scrollTo({top:0});
-      }}}><TxList hideTime items={items} swipe pageKey="activity" /></RowActions.Provider> : (
-        <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}
-          action={all.length && (q || type !== 'all' || activeFilters) ? (
+      }}}><TxList hideDailyNet hideTime items={items} swipe pageKey="activity" /></RowActions.Provider> : (
+        <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={calendarItems.length ? 'No matches' : 'No transactions yet'}
+          action={(calendarItems.length > 0 || activeFilters > 0 || q) ? (
             <button type="button" className="btn" onClick={() => { setQ(''); setType('all'); clear(); }}>Show all transactions</button>
-          ) : undefined}>{all.length ? 'Try a different search or clear the filters.' : 'Tap + to record your first income, expense or transfer.'}</EmptyState></Card>
+          ) : undefined}>{calendarItems.length ? 'Try a different search or clear the filters.' : 'Tap + to record your first income, expense or transfer.'}</EmptyState></Card>
       )}
-    </Page>
+    </div></div>
   );
 }

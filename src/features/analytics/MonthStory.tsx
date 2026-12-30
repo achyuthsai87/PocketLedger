@@ -294,27 +294,26 @@ export function RecordsSection({ report, title }: { report: Report; title: strin
 type LongMode = 'spending' | 'flow' | 'worth';
 
 /** Twelve months of spending with this month's pace, cash flow, or net worth. */
-export function LongView({ currency, focus }: { currency: string; focus: LongMode }) {
+export function LongView({ currency, focus, asOf }: { currency: string; focus: LongMode; asOf?:string }) {
   const L = useLedger();
   const fmt = useFmt();
-  const pace = useMemo(() => spendingPace(L.state, currency, L.today, L.prefs), [L.state, currency, L.today, L.prefs]);
-  const flow = useMemo(() => cashFlowSeries(L.state, lastMonths(12, L.today, L.prefs).map((p) => throughToday(p, L.today)), currency).map((p) => ({
+  const anchor=asOf && asOf<L.today ? asOf : L.today;
+  const pace = useMemo(() => spendingPace(L.state, currency, anchor, L.prefs), [L.state, currency, anchor, L.prefs]);
+  const flow = useMemo(() => cashFlowSeries(L.state, lastMonths(12, anchor, L.prefs).map((p) => throughToday(p, anchor)), currency).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), income: p.income, spending: p.spending,
-  })), [L.state, L.today, L.prefs, currency, fmt]);
-  const wealth = useMemo(() => wealthHistory(L.state, lastMonths(12, L.today, L.prefs), currency, L.today).map((p) => ({
+  })), [L.state, anchor, L.prefs, currency, fmt]);
+  const wealth = useMemo(() => wealthHistory(L.state, lastMonths(12, anchor, L.prefs), currency, anchor).map((p) => ({
     label: fmt.date(p.period.start, 'monthShort'), fullLabel: fmt.date(p.period.start, 'month'), value: p.netWorth,
-  })), [L.state, L.today, L.prefs, currency, fmt]);
-  const hasWorth = L.state.accounts.some((a) => a.currencyCode === currency);
+  })), [L.state, anchor, L.prefs, currency, fmt]);
   const completed = flow.slice(0, -1).filter((p) => p.income || p.spending);
   const deficits = completed.filter((p) => p.spending > p.income);
   const anySpending = pace.months.some((x) => x.spending > 0);
-  if (!anySpending && !completed.length && !hasWorth) return null;
+  if ((focus==='flow'&&!completed.length)||(focus==='spending'&&!anySpending)||(focus==='worth'&&!wealth.length)) return null;
   const m = (n: number) => fmt.money(n, currency, { whole: true });
   // Totals in sentences keep cents, so they match the same totals elsewhere on the screen; bar labels round.
   const full = (n: number) => fmt.money(n, currency);
   const month = fmt.date(pace.months[pace.months.length - 1]!.period.start, 'monthName');
   const max = Math.max(1, ...pace.months.map((x) => x.spending), pace.averageMinor ?? 0);
-  if (focus === 'worth' && !hasWorth) return <p>Add an account to track net worth.</p>;
   const shown = focus;
   return (
     <section className="card" aria-label="The long view">
@@ -351,7 +350,6 @@ export function LongView({ currency, focus }: { currency: string; focus: LongMod
           <CashFlowChart data={flow} currency={currency} />
         </>
       )}
-      {shown === 'flow' && !completed.length && <p className="muted mt-4 text-sm">Cash flow appears once a month is complete.</p>}
       {shown === 'worth' && <><h2 className="mt-4 mb-3 text-[17px] font-bold">Net worth, month by month</h2><TrendChart data={wealth} currency={currency} name="Net worth" /></>}
     </section>
   );

@@ -1,0 +1,31 @@
+import {test,expect} from '@playwright/test';
+import {exploreSample} from './helpers';
+
+test('Activity month, bars, types and search filter the same rows',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
+  await exploreSample(page);
+  await page.goto('/#/transactions');
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  const bars=page.locator('.activity-bars button');
+  const total=page.locator('.activity-total');
+  await expect(bars).toHaveCount(14);
+  await expect(total).toContainText('2,377.34');
+  await bars.nth(5).click();
+  await expect(total).toContainText('60.00');
+  await expect(page.locator('.editable-row')).toHaveCount(1);
+  await bars.nth(5).click();
+  await button('Income').click();
+  await expect(total).toContainText('3,640.00');
+  await button('Transfers').click();
+  await expect(total).toContainText('Moved');
+  await button('All').click();
+  await button('Previous month').click();
+  await expect(button('November 2026')).toBeVisible();
+  await button('Next month').click();
+  await page.getByRole('searchbox').fill('City Transit');
+  await expect(total).toContainText('64.00');
+  await page.locator('.activity-row > button').first().click();
+  await button('View details').click();
+  await expect(button('Edit')).toBeVisible();
+});

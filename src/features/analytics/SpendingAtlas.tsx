@@ -11,15 +11,16 @@ import { TxList } from '../transactions/TxList';
 
 const colors=['var(--focus)','#209f93','#ee9849','#5996e8','#d16699','var(--ink2)'];
 
-export function SpendingAtlas({currency}:{currency:string}) {
+export function SpendingAtlas({currency,asOf}:{currency:string;asOf:string}) {
   const L=useLedger();
   const navigate=useNavigate();
   function purchases(id:string,start:string,end:string) {
     showCategory(id,currency,start,end);
     navigate('/transactions');
   }
-  const {state,today,prefs,fmt}=L;
-  const [choice,pick]=useState(5);
+  const {state,prefs,fmt}=L;
+  const today=asOf<L.today?asOf:L.today;
+  const [choice,pick]=useState<number>();
   const [date,open]=useState('');
   const {months,keys,peak}=useMemo(()=>{
     const sums=new Map<string,number>();
@@ -37,7 +38,8 @@ export function SpendingAtlas({currency}:{currency:string}) {
     });
     return {months,keys:[...sums.keys()].sort((a,b)=>sums.get(b)!-sums.get(a)!).slice(0,5),peak:Math.max(1,...months.map(m=>m.positive))};
   },[state,today,prefs,currency]);
-  const current=months[choice]!;
+  const chosen=choice??months.map(m=>m.rows.length>0).lastIndexOf(true);
+  const current=months[chosen<0?5:chosen]!;
   const days=useMemo(()=>{
     const map=new Map(state.entries.filter(e=>isCounted(e)&&e.date>=current.start&&e.date<=current.end).map(e=>[e.id,e.date]));
     const totals=Array<number>(diffDays(current.start,current.end)+1).fill(0);
@@ -49,21 +51,21 @@ export function SpendingAtlas({currency}:{currency:string}) {
     }
     return totals;
   },[state,current,L.categoriesById,currency]);
-  const activity=date ? buildItems(L).filter(i=>i.date===date&&i.currency===currency&&isCounted(i.entry)) : [];
+  const activity=date ? buildItems(L).filter(i=>i.date===date&&i.currency===currency&&isCounted(i.entry)&&(i.kind==='expense'||i.kind==='refund'||i.extrasMinor)) : [];
   const max=Math.max(1,...days.map(Math.abs));
   const money=(v:number)=>fmt.money(v,currency);
-  if(money(0)==='••••') return null;
+  if(chosen<0||money(0)==='••••') return null;
   const offset=(new Date(current.start+'T12:00Z').getUTCDay()-prefs.weekStartsOn+7)%7;
   return <section className="card" aria-label="Spending by month">
     <h2 className="font-bold">Spending by month</h2>
     <p className="muted text-sm">{fmt.date(current.start,'short')} – {fmt.date(current.end,'short')}</p>
     <strong className="text-2xl tnum">{money(current.total)}</strong>
     <div className="finance-bars">
-      {months.map((m,i)=><button key={m.start} aria-label={fmt.date(m.start,'month')+' spending '+money(m.total)} aria-pressed={choice===i} onClick={()=>pick(i)}>
+      {months.map((m,i)=><button disabled={!m.rows.length} key={m.start} aria-label={fmt.date(m.start,'month')+' spending '+money(m.total)} aria-pressed={chosen===i} onClick={()=>pick(i)}>
         <span className="stack">{[...keys,''].map((key,j)=>{
           const n=m.rows.reduce((sum,r)=>sum+((key?r.categoryId===key:!keys.includes(r.categoryId))?Math.max(0,r.amountMinor):0),0);
           return n>0 && <i key={key} title={key?L.categoriesById.get(key)?.name:'Other categories'} onClick={e=>{
-            if(key && choice===i){e.stopPropagation();purchases(key,m.start,m.end);}
+            if(key && chosen===i){e.stopPropagation();purchases(key,m.start,m.end);}
           }} style={{height:n*100/peak+'%',background:colors[j]}}/>;
         })}</span>
         {fmt.date(m.start,'monthName').slice(0,3)}
@@ -83,7 +85,7 @@ export function SpendingAtlas({currency}:{currency:string}) {
       {Array.from({length:7},(_,i)=><span key={i}>{fmt.date(addDays(current.start,i-offset),'weekdayName').slice(0,2)}</span>)}
       {days.map((v,i)=>{
         const d=addDays(current.start,i);
-        return <button key={d} aria-label={fmt.date(d)+' · '+money(v)} onClick={()=>open(d)}
+        return <button disabled={!v} key={d} aria-label={fmt.date(d)+' · '+money(v)} onClick={()=>open(d)}
           style={{gridColumnStart:i===0?offset+1:undefined,background:'color-mix(in srgb, var('+(v<0?'--good':'--focus')+') '+(v?12+36*Math.sqrt(Math.abs(v)/max):0)+'%, var(--field))'}}>{Number(d.slice(-2))}</button>;
       })}
     </div>

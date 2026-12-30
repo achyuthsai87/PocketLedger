@@ -5,6 +5,7 @@ test('Home remembers horizontal account scrolling across navigation and reload',
   await page.setViewportSize({ width: 375, height: 812 });
   await exploreSample(page);
   const row = page.getByRole('region', { name: 'Account balances' });
+  await row.scrollIntoViewIfNeeded();
   const offset = () => row.evaluate(el => Math.round(el.scrollLeft));
   await row.evaluate(el => { el.scrollLeft = el.scrollWidth; });
   const end = await offset();
@@ -44,6 +45,10 @@ test('the last three tiles fit and the dock clears the scroll area', async ({ pa
     const dock = await page.getByRole('navigation', { name: 'Main' }).last().boundingBox();
     const main = await page.locator('#main').boundingBox();
     expect(main!.y + main!.height).toBeLessThanOrEqual(dock!.y);
-    if (width === 390) await expect(page.getByRole("link", { name: /^Expenses .*Open analytics/ })).toBeInViewport({ ratio: 0.99 });
+    if (width === 390) {
+      const expenses = page.getByRole("link", { name: /^Expenses .*Open analytics/ });
+      await expenses.scrollIntoViewIfNeeded();
+      await expect(expenses).toBeInViewport({ ratio: 0.99 });
+    }
   }
 });

@@ -642,8 +642,7 @@
 @keyframes bar-rise {from{transform:scaleY(.05);opacity:0}}
 
 /* Activity */
-.filter-strip {display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
-.filter-strip .chip,.saved-views {background:var(--accent-t);color:var(--selected-ink)}
+.saved-views {background:var(--accent-t);color:var(--selected-ink)}
 .saved-views {border-radius:16px;padding:0 12px;margin-bottom:18px}
 .saved-views[open]{padding-bottom:14px}
 .editable-row {position:relative}
@@ -655,7 +654,7 @@
 .row-tools {padding:10px 12px 0;background:var(--field)}
 .row-tools .chip {padding-inline:10px}
 @media(prefers-reduced-motion:no-preference){
-  :root:not([data-motion=reduce]) :is(.row-tools,.filter-strip,.saved-views[open]){animation:ledger-reveal .2s ease-out}
+  :root:not([data-motion=reduce]) :is(.row-tools,.saved-views[open]){animation:ledger-reveal .2s ease-out}
 }
 
 .activity-row[data-open=true] .merchant-stamp {display:none}
