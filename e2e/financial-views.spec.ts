@@ -48,3 +48,24 @@ test('Account history changes the window and restores lifetime',async({page})=>{
   await tabs.getByText('All').click();
   await expect(tabs.getByText('All')).toHaveAttribute('aria-pressed','true');
 });
+
+test('Analytics keeps the status area clear and replaces the dashboard on tab changes', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await exploreSample(page);
+  await page.goto('/#/analytics');
+  await page.addStyleTag({content: ':root { --safe-top: 62px !important; }'});
+  const main = page.locator('#main');
+  const strip = () => page.screenshot({clip:{x:0,y:0,width:390,height:61}, animations:'disabled'});
+  await expect(page.locator('.ana-header')).toBeVisible();
+  const blank = await strip();
+  await main.evaluate(el => { el.scrollTop = 235; });
+  await expect(main).toHaveJSProperty('scrollTop',235);
+  expect((await strip()).equals(blank)).toBe(true);
+  await page.getByRole('button',{name:'Open net worth'}).click();
+  await expect(main).toHaveJSProperty('scrollTop',0);
+  for (const name of ['Net worth','Trends','Overview','Net worth']) {
+    await page.getByRole('radio',{name,exact:true}).click();
+    await expect(page.locator('.analysis-view')).toHaveCount(1);
+    await expect(page.getByRole('button',{name:'Open net worth'})).toHaveCount(name === 'Overview' ? 1 : 0);
+  }
+});

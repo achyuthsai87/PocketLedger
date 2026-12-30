@@ -132,6 +132,20 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
               {trend(latest.netWorth - history[0]!.netWorth)} since {month(history[0]!.asOf)}
             </div>
           )}
+          {history.length === 1 ? (
+            <button
+              className="worth-snapshot"
+              onClick={view === 'overview' ? onWorth : open(
+                fmt.date(asOf) + ' · ' + m(latest.netWorth),
+                within(all, latest.period),
+                'Assets ' + m(latest.assets) + ' · Liabilities ' + m(latest.liabilities),
+              )}
+            >
+              <span><small>Assets</small><strong>{m(latest.assets)}</strong></span>
+              <span><small>Liabilities</small><strong>{m(latest.liabilities)}</strong></span>
+              <span className="mut">{view === 'overview' ? 'View accounts' : 'View monthly activity'} ›</span>
+            </button>
+          ) : (
           <Line
             points={history.map((p) => {
               const title = fmt.date(p.asOf) + ' · ' + m(p.netWorth);
@@ -147,6 +161,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
               };
             })}
           />
+          )}
         </>
       ) : (
         <p>No balances yet.</p>

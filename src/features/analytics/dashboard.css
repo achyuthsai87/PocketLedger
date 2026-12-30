@@ -342,3 +342,34 @@
     font-size: 12px;
   }
 }
+
+/* Cover the status inset while reports scroll underneath the sticky tabs. */
+.ana-header::before {
+  content: '';
+  position: absolute;
+  inset: auto -16px 100%;
+  height: calc(var(--safe-top, 0px) + 1px);
+  background: var(--ab);
+  pointer-events: none;
+}
+.worth-snapshot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--al);
+}
+.worth-snapshot small {
+  display: block;
+  font-size: 12px;
+  color: var(--mute);
+  margin-bottom: 3px;
+}
+.worth-snapshot > span:last-child {
+  grid-column: 1 / -1;
+  color: var(--v);
+  font-weight: 600;
+}
