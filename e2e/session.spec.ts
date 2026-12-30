@@ -59,8 +59,8 @@ test('search and filters survive a tab switch and reload, but stay out of URLs a
   await expect(page).toHaveURL(/#\/transactions$/);
   await page.reload();
   await expect(search).toHaveValue('sample');
-  await expect(page.getByRole('button',{name:'Remove Spending'})).toBeVisible();
-  await page.getByRole('button', { name: /^Filters, 2 on$/ }).click();
+  await expect(page.locator('.activity-types').getByRole('button',{name:'Spending'})).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button', { name: /^Filters, 1 on$/ }).click();
   await expect(page.getByRole('group',{name:'Type',exact:true}).getByRole('button',{name:'Spending'})).toHaveAttribute('aria-pressed','true');
   await expect(page.getByLabel('Minimum amount')).toHaveValue('12.50');
   const fresh = await page.context().newPage();

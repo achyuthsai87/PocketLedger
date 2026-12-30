@@ -37,7 +37,7 @@ test('Activity review, touch selection and bulk tags',async({page})=>{
   await row.dispatchEvent('pointerdown',{pointerType:'touch',isPrimary:true,button:0,pointerId:21});
   const dialog=page.getByRole('dialog',{name:'Select transactions'});
   await expect(dialog).toContainText('1 selected');
-  await row.dispatchEvent('pointerup',{pointerType:'touch',pointerId:21});
+  await dialog.dispatchEvent('pointerup',{pointerType:'touch',pointerId:21});
   await dialog.getByRole('checkbox').nth(1).check();
   await expect(dialog).toContainText('2 selected');
   await dialog.getByRole('button',{name:'Tags'}).click();

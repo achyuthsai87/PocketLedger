@@ -9,7 +9,7 @@ import { useDeleteEntry } from './useDeleteEntry';
 import { useContext, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useFmt, useLedger, type Ledger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { TxIcon, kindLabel } from '@/components/ui';
+import { Sheet, TxIcon, kindLabel } from '@/components/ui';
 import { categoryIcon } from './EntryPickers';
 import { addDays, displayClockTime } from '@/domain/dates';
 import { dayNet, type ActivityItem } from './items';
@@ -37,6 +37,8 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
   const tools=useTools();
   const badge=party && tools.merchantBadges?.[party.toLowerCase()];
   const id = item.entry.id;
+  const [options,show]=useState(false);
+  const copy=options?entryActions(item.entry,L.state).copy:null;
   const remove = useDeleteEntry();
   const { trigger, menu } = useContextMenu(() => {
     const entry = L.state.entries.find((e) => e.id === id);
@@ -58,9 +60,18 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
   return (
     <>
     {menu}
-    <button type="button" aria-haspopup="dialog" {...trigger}
-      onClick={() => openSheet({ kind: 'tx', id })}
+    {options&&<Sheet open title={item.title+' · '+item.sign+fmt.money(item.amountMinor,item.currency)} onClose={()=>show(false)}>
+      <div className="flex flex-col text-left">
+        <button className="p-3 text-left" onClick={()=>{show(false);openSheet({kind:'tx',id})}}>View details</button>
+        <button className="p-3 text-left" onClick={()=>{show(false);openSheet({kind:'entry',editId:id})}}>Edit</button>
+        {copy&&<button className="p-3 text-left" onClick={()=>{show(false);openSheet(copy)}}>Copy</button>}
+        <button className="p-3 text-left text-bad" onClick={()=>{show(false);void remove(item.entry)}}>Delete</button>
+      </div>
+    </Sheet>}
+    <button type="button" {...(controls?.selected?{role:'checkbox','aria-checked':controls.selected.has(item.key)}:{'aria-haspopup':'dialog' as const,...trigger})}
+      onClick={() => controls?.selected?controls.select(item.key):controls?show(true):openSheet({ kind: 'tx', id })}
       className="select-none [-webkit-touch-callout:none] flex min-h-[74px] w-full items-center gap-2.5 px-[var(--card-pad)] py-2.5 text-left active:bg-chip lg:hover:bg-chip [&+&]:before:absolute [&+&]:before:inset-x-[var(--card-pad)] [&+&]:before:top-0 [&+&]:before:border-t [&+&]:before:border-line relative">
+      {controls?.selected&&<i aria-hidden className="activity-tick"/>}
       {party && !item.pending ? <span aria-hidden className="merchant-stamp" style={{color:'hsl('+[...party.toLowerCase()].reduce((v,c)=>(31*v+c.charCodeAt(0))%360,0)+' 58% '+(document.documentElement.dataset.theme==='dark'?'76%':'34%')+')'}}>
         {(typeof badge==="string" && badge) || party.split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase()}
       </span> : <TxIcon kind={item.kind} pending={item.pending} category={categoryLook(L, item)} />}

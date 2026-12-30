@@ -6,6 +6,7 @@ import { editActivity, type ActivityEdit } from '@/data/activityEdits';
 import type { ActivityItem } from '../transactions/items';
 
 export const RowActions=createContext<null | {
+  selected?:Set<string>;
   select:(key:string)=>void;
   expand:(key:string)=>void;
   expanded:string;
