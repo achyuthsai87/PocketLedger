@@ -10,13 +10,24 @@
 :root[data-theme=dark] [data-sheet-viewport] > [role=dialog]:has(.ledger-pad,[data-pad-details]) {
   --bg:#0f0d19;--card:#1c1929;--ink:#f4f2fc;--mute:#a19db7;color-scheme:dark;
 }
-[data-entry=form]:has(.ledger-pad) {height:calc(100% + var(--sheet-offset, 0px))}
+/* The phone dialog owns the status inset above the scrollable keypad. */
+:root [data-sheet-viewport] > [data-entry=form]:has(.ledger-pad) {
+  --pad-top: #15102e;
+  height: calc(100% + var(--sheet-offset, 0px));
+}
+@container entry (max-width: 36rem) {
+  :root [data-sheet-viewport] > [data-entry=form]:has(.ledger-pad) {
+    background-image: linear-gradient(var(--pad-top), var(--pad-top));
+    background-size: 100% max(var(--safe-top), var(--sheet-offset));
+    background-repeat: no-repeat;
+  }
+}
 [data-entry=form] > [data-sheet-body]:has(.ledger-pad) {padding:0;height:100%;overflow-anchor:none}
 .ledger-pad {max-width:430px;height:100%;min-height:620px;margin:auto;display:flex;flex-direction:column;container-type:inline-size}
 .ledger-pad :is(button,input) {font:inherit;color:inherit;background:none;border:0;outline-color:var(--k)}
 .ledger-pad button {cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .ledger-pad button:active {transform:scale(.95)}
-.ledger-pad .top {flex:1;display:flex;flex-direction:column;padding:10px 16px 18px;color:#fff;background:radial-gradient(120% 90% at 50% 100%,var(--k),#15102e 85%);border-radius:0 0 32px 32px;transition:.3s}
+.ledger-pad .top {flex:1;display:flex;flex-direction:column;padding:10px 16px 18px;color:#fff;background:radial-gradient(120% 90% at 50% 100%,var(--k),var(--pad-top) 85%);border-radius:0 0 32px 32px;transition:.3s}
 .ledger-pad .bar {display:flex;align-items:center;justify-content:space-between}
 .ledger-pad .bar>button {width:40px;height:40px;border-radius:50%;background:#ffffff1f;font-size:18px}
 .ledger-pad .seg {display:flex;background:#0004;border-radius:99px;padding:3px}

@@ -46,8 +46,15 @@ for (const theme of ['light', 'dark'] as const) {
     // The mobile keypad fills the screen. Its safe inset must stay fixed during keyboard pans.
     const backdrop = page.locator('[data-entry-backdrop]');
     expect(await backdrop.boundingBox()).toMatchObject({ x: 0, y: 0, width: 402, height: 874 });
-    const dimmed = await strip();
-    if (theme === 'light') expect(dimmed.equals(home)).toBe(false);
+    const keypadInset = await strip();
+    // Compare every status-area pixel with the dark edge of the keypad gradient.
+    const reference = await page.addStyleTag({ content:
+      '[data-entry=form]::after { content:""; position:absolute; inset:0 0 auto; height:62px; background:#15102e; z-index:9999 }'
+    });
+    expect((await strip()).equals(keypadInset)).toBe(true);
+    await reference.evaluate(el => el.remove());
+    expect((await entry.locator('.ledger-pad .bar').boundingBox())!.y).toBeGreaterThanOrEqual(62);
+    if (theme === 'light') expect(keypadInset.equals(home)).toBe(false);
     else await expect(backdrop).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     // Pan only the visual viewport. The dimming must stay attached to the layout viewport.
     await page.evaluate(() => {
@@ -55,18 +62,18 @@ for (const theme of ['light', 'dark'] as const) {
       visualViewport!.dispatchEvent(new Event('scroll'));
     });
     await expect(page.locator('[data-sheet-viewport]')).toHaveCSS('top', '26px');
-    expect((await strip()).equals(dimmed)).toBe(true);
+    expect((await strip()).equals(keypadInset)).toBe(true);
     await page.setViewportSize({ width: 402, height: 510 });
     await expect(entry).toHaveCSS('padding-top', '62px');
     expect((await entry.boundingBox())!.y).toBe(0);
-    expect((await strip()).equals(dimmed)).toBe(true);
+    expect((await strip()).equals(keypadInset)).toBe(true);
     await page.evaluate(() => {
       Reflect.deleteProperty(visualViewport!, 'offsetTop');
       visualViewport!.dispatchEvent(new Event('scroll'));
     });
     await page.setViewportSize({ width: 402, height: 874 });
     await expect(entry).toHaveCSS('padding-top', '62px');
-    expect((await strip()).equals(dimmed)).toBe(true);
+    expect((await strip()).equals(keypadInset)).toBe(true);
     await entry.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(entry).toBeHidden();
     expect((await strip()).equals(home)).toBe(true);
