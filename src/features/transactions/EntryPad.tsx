@@ -1,3 +1,4 @@
+import { useAmountFit } from '@/components/useAmountFit';
 import { useEffect, type ReactNode } from 'react';
 import './keypad.css';
 import { appendKey, calculateAmount } from '@/domain/amountCalculator';
@@ -50,14 +51,16 @@ export function EntryPad(p: Props) {
     : fraction === ''
       ? display.replace(/(\p{N})(\P{N}*)$/u, '$1' + point + '$2')
       : display;
+  // Ease down from the fifth whole digit, then fit the full localized text.
+  const wholeDigits = value.split('.')[0]!.replace('-', '').length;
+  const preferredSize = Math.max(36, 64 - 4 * Math.max(0, wholeDigits - 4));
+  const amountRef = useAmountFit<HTMLOutputElement>(shown);
   const invalid = incomplete || !!result.error || Number(value) <= 0;
   const keys: Record<string, string> = { Backspace: 'delete', ',': '.', '-': '−', '*': '×', '/': '÷' };
   function press(input: string) {
     if (p.busy) return;
     const key = keys[input] ?? input;
     if (key === '=' && invalid) return;
-    const operand = expr.split(/[+−×÷]/).at(-1) ?? '';
-    if (/^\d$/.test(key) && /^\d{7,}$/.test(operand)) return;
     const next =
       key === '='
         ? value.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
@@ -103,14 +106,9 @@ export function EntryPad(p: Props) {
               <div className="expr" dir="ltr">
                 {math ? expr.replaceAll('.', point) : ''}
               </div>
-              <output
-                aria-label="Amount"
-                style={{
-                  fontSize: `min(${shown.length > 8 ? 44 : 64}px,${151 / Math.max(shown.length, 1)}cqi)`,
-                }}
-              >
-                {shown}
-              </output>
+              <div className="pad-amount" style={{ fontSize: preferredSize }}>
+                <output ref={amountRef} aria-label="Amount">{shown}</output>
+              </div>
               {p.children}
               {p.summary && (
                 <button
