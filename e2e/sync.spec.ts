@@ -169,7 +169,7 @@ test('a second device loads the sheet; a record changed on both asks which to ke
   for (const [p, amount] of [[a, '60'], [b, '70']] as const) {
     await p.goto('/#/transactions');
     await p.getByRole('button', { name: /Groceries.*Visa.*50\.00/ }).click();
-    await p.getByRole('button', { name: 'Edit' }).click();
+    await p.getByRole('button', { name: 'Edit', exact: true }).click();
     await p.getByLabel('Amount', { exact: true }).fill(amount);
     await p.getByRole('button', { name: 'Save changes' }).click();
     await closed(p);
