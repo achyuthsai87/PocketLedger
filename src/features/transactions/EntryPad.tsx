@@ -20,7 +20,7 @@ type Props = {
   busy: boolean;
   dirty: boolean;
   cancel: () => void;
-  details: () => void;
+  details: (target?: string) => void;
   action: string;
   save: () => void;
   attachment: string;
@@ -56,7 +56,7 @@ export function EntryPad(p: Props) {
     if (p.busy) return;
     const key = keys[input] ?? input;
     if (key === '=' && invalid) return;
-    const operand=expr.split(/[+−×÷]/).at(-1)??'';
+    const operand = expr.split(/[+−×÷]/).at(-1) ?? '';
     if (/^\d$/.test(key) && /^\d{7,}$/.test(operand)) return;
     const next =
       key === '='
@@ -95,7 +95,7 @@ export function EntryPad(p: Props) {
                 ✕
               </button>
               {p.types}
-              <button type="button" aria-label="Details" onClick={p.details}>
+              <button type="button" aria-label="Details" onClick={() => p.details()}>
                 ⋯
               </button>
             </div>
@@ -113,13 +113,22 @@ export function EntryPad(p: Props) {
               </output>
               {p.children}
               {p.summary && (
-                <button type="button" className="text-xs" onClick={p.details}>
+                <button
+                  type="button"
+                  className="text-xs"
+                  onClick={() => p.details(p.attachment ? '.entry-scanner' : undefined)}
+                >
                   {p.summary}
                 </button>
               )}
             </div>
             <div className="chips">{p.chips}</div>
           </section>
+          {math && !result.error && !incomplete && Number(value) <= 0 && (
+            <p role="status" className="text-center text-sm">
+              Enter a total above zero to save.
+            </p>
+          )}
           {(result.error || p.error) && (
             <p role="alert" className="px-4 pt-2 text-center text-sm text-bad">
               {result.error || p.error}
@@ -137,7 +146,7 @@ export function EntryPad(p: Props) {
                 type="button"
                 key={key}
                 aria-label={label}
-                disabled={p.busy}
+                disabled={p.busy || !expr || (key === '=' && (!math || invalid))}
                 onClick={() => press(key!)}
               >
                 {key}
@@ -149,7 +158,7 @@ export function EntryPad(p: Props) {
               <button
                 type="button"
                 key={key}
-                disabled={p.busy || (!digits && key === '.')}
+                disabled={p.busy || (!digits && key === '.') || (key === 'Backspace' && !expr)}
                 aria-label={key === 'Backspace' ? 'Delete' : undefined}
                 onClick={() => press(key)}
               >

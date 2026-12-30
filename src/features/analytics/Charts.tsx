@@ -41,7 +41,8 @@ export function Card({
     </section>
   );
 }
-function tap(label: string, open: () => void) {
+function tap(label: string, open: (() => void) | undefined) {
+  if (!open) return { role: 'img', 'aria-label': label };
   return {
     role: 'button',
     tabIndex: 0,
@@ -55,7 +56,7 @@ function tap(label: string, open: () => void) {
     },
   };
 }
-type Point = { label: string; value: number; detail: string; open: () => void; pace?: number };
+type Point = { label: string; value: number; detail: string; open: (() => void) | undefined; pace?: number };
 export function Line({ points, color = 'var(--v)' }: { points: Point[]; color?: string }) {
   if (!points.length) return <p>No history yet</p>;
   const values = points.flatMap((p) => [p.value, p.pace ?? p.value]);
@@ -127,7 +128,7 @@ export function Bars({ points }: { points: (Point & { out: number })[] }) {
     </svg>
   );
 }
-type Slice = { name: string; color: string; amount: number; money: string; open: () => void };
+type Slice = { name: string; color: string; amount: number; money: string; open: (() => void) | undefined };
 export function Donut({ rows, total }: { rows: Slice[]; total: string }) {
   const sum = rows.reduce((n, r) => n + r.amount, 0);
   const offsets = [0];

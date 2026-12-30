@@ -248,3 +248,97 @@
     opacity: 0;
   }
 }
+.ana-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ana-header .ana-title button[data-avatar] {
+  padding: 0;
+  color: var(--v);
+}
+.ana-header .return-tabs {
+  min-height: 44px;
+  color: var(--v);
+  font-weight: 600;
+}
+.ana-header > div:first-child > button {
+  min-height: 38px;
+}
+.analysis-view .ana-item:disabled,
+.analysis-view .spread button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.analysis-view .heat button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.analysis-view .spread button {
+  min-height: 32px;
+}
+.analysis-view [role='button']:focus-visible {
+  outline: 2px solid var(--v);
+  outline-offset: 2px;
+}
+.analytics-board > details > summary {
+  color: var(--v);
+  font-weight: 600;
+}
+@media (max-width: 385px) {
+  .ana-header > div:first-child {
+    gap: 4px;
+  }
+  .ana-header > div:first-child > button {
+    padding-inline: 9px;
+  }
+  .ana-title h1 {
+    font-size: 21px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduce']) .analytics-board {
+    .ana-tabs button {
+      transition:
+        box-shadow 0.2s ease,
+        color 0.2s ease;
+    }
+    details[open] > summary + div,
+    .filter-strip {
+      animation: ana-rise 0.24s ease-out both;
+    }
+    .analysis-view .heat button:enabled:active {
+      transform: scale(0.9);
+    }
+    .ana-item:enabled {
+      transition:
+        background 0.18s,
+        transform 0.15s;
+    }
+    .ana-item:enabled:active {
+      background: color-mix(in srgb, var(--v) 9%, transparent);
+    }
+  }
+}
+.report-extras:has(> div:empty) {
+  display: none;
+}
+.ana-header > div:first-child > button:has(svg) {
+  width: 38px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.ana-header > div:first-child > button:nth-child(3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 355px) {
+  .ana-title h1 {font-size: 19px}
+  .ana-title {gap: 4px}
+  .ana-header > div:first-child > button:nth-child(3) {
+    padding: 5px;
+    font-size: 12px;
+  }
+}

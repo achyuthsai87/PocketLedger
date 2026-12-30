@@ -3,10 +3,10 @@ import { useLedger } from '@/app/ledger';
 import { addDays, addMonths, diffDays } from '@/domain/dates';
 import type { ActivityItem } from '../transactions/items';
 
-export function DateCalendar({ items, select }: { items: ActivityItem[]; select: (date:string) => void }) {
+export function DateCalendar({ items, select, anchor }: { anchor?:string; items: ActivityItem[]; select: (date:string) => void }) {
   const L = useLedger();
   const [panel,setPanel] = useState('');
-  const [start,setStart] = useState(L.today.slice(0,7)+'-01');
+  const [start,setStart] = useState((anchor||L.today).slice(0,7)+'-01');
   const first = (new Date(start+'T12:00:00Z').getUTCDay() - L.prefs.weekStartsOn + 7) % 7;
   const dates = Array.from({length:diffDays(start,addMonths(start,1))},(_,i) => addDays(start,i));
   const counts = new Map<string,number>();

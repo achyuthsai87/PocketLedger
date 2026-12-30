@@ -55,7 +55,7 @@ test('cash flow and calendar open ledger activity on a narrow screen', async ({ 
   await sheet.getByText('Done', { exact: true }).click();
   await page.getByRole('radio', { name: 'Spending', exact: true }).click();
   await expect(chart.locator('.heat button')).toHaveCount(31);
-  await chart.locator('.heat button').first().click();
+  await chart.locator('.heat button:enabled').first().click();
   await expect(sheet).toBeVisible();
   await sheet.getByText('Done', { exact: true }).click();
   expect(await page.locator('#main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

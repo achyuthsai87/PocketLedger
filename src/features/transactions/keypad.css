@@ -87,3 +87,20 @@
 [data-pad-details] ::selection {background:color-mix(in srgb,var(--k) 35%,transparent)}
 [data-pad-details] .entry-notes textarea {overflow:hidden;min-height:2lh}
 @media(max-height:680px){.ledger-pad {min-height:fit-content}.ledger-pad .mid{min-height:max-content}.ledger-pad .pad button{height:44px}}
+.ledger-pad .ops button:disabled{opacity:.45;cursor:default}
+.ledger-pad .chips button:focus-visible,.ledger-pad .bar button:focus-visible{outline:2px solid white}
+.ledger-pad .act button{min-width:0}
+.ledger-pad .mid button.text-xs{padding:6px 12px;border-radius:99px;background:#ffffff18}
+[data-pad-details] .entry-scanner:empty{display:none}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduce]) .ledger-pad{
+   button,.clip{transition:transform .14s ease,opacity .2s,background-color .22s,color .22s}
+   .pad button:enabled:active,.ops button:enabled:active{background:color-mix(in srgb,var(--k) 15%,var(--card));transform:scale(.91)}
+   .seg .on,.clip svg,.mid button.text-xs,[role=alert]{animation:pad-in .2s ease-out}
+   .top{animation:pad-in .24s ease-out}
+ }
+ html:not([data-motion=reduce]) [data-pad-details] fieldset{animation:pad-in .22s ease-out}
+}
+@keyframes pad-in{from{opacity:.6;transform:translateY(4px)}}
+@media(prefers-reduced-motion:reduce){.ledger-pad button:active{transform:none}}
+html[data-motion=reduce] .ledger-pad :is(button,.top,input){transition:none;transform:none}

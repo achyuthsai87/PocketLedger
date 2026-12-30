@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { rememberView } from '@/app/sessionState';
+import { Link, useNavigate } from 'react-router';
 import { useLedger } from '@/app/ledger';
 import { Sheet } from '@/components/ui';
 import { throughToday, type periodInsights } from '@/domain/analytics';
@@ -29,19 +30,22 @@ function Row({
   name: string;
   value: string;
   sub?: string;
-  open: () => void;
+  open: (() => void) | undefined;
   color?: string;
   width?: number;
 }) {
   return (
-    <button className="ana-item" onClick={open}>
+    <button className="ana-item" disabled={!open} onClick={open}>
       <span>
         {color && <span style={{ color }}>● </span>}
         {name}
         <small>{sub}</small>
         {width !== undefined && <i style={{ width: width + '%', background: color }} />}
       </span>
-      <b>{value} ›</b>
+      <b>
+        {value}
+        {open && ' ›'}
+      </b>
     </button>
   );
 }
@@ -56,9 +60,17 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
   const L = useLedger(),
     { state, fmt, prefs } = L;
   const { current, summary: s, previous, before } = report;
-  const [detail, set] = useState<{ title: string; rows: Match[] }>();
+  const navigate = useNavigate();
+  const [detail, set] = useState<{
+    title: string;
+    rows: Match[];
+    summary?: string;
+    categories?: Set<string>;
+    compare?: boolean;
+  }>();
   const [page, change] = useState(0);
-  const open = (title: string, rows: Match[]) => () => set({ title, rows });
+  const open = (title: string, rows: Match[], summary?: string, categories?: Set<string>, compare = false) =>
+    rows.length || summary ? () => set({ title, rows, summary, categories, compare }) : undefined;
   const m = (v: number) => fmt.money(v, base);
   const day = (date: string) => fmt.date(date, 'short');
   const month = (date: string) => fmt.date(date, 'monthShort');
@@ -88,10 +100,8 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
           key={a.id}
           name={a.name}
           value={m((balances.get(a.id) ?? 0) * (owed ? -1 : 1))}
-          open={open(
-            a.name,
-            all.filter((r) => r.item.accountIds.includes(a.id)),
-          )}
+          sub={'Balance on ' + fmt.date(asOf)}
+          open={() => navigate('/accounts/' + encodeURIComponent(a.id))}
         />
       ));
   const trend = (n: number) => (
@@ -129,7 +139,11 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
                 label: month(p.asOf),
                 detail: title,
                 value: p.netWorth,
-                open: open(title, within(all, p.period)),
+                open: open(
+                  title,
+                  within(all, p.period),
+                  'Assets ' + m(p.assets) + ' · Liabilities ' + m(p.liabilities),
+                ),
               };
             })}
           />
@@ -147,6 +161,8 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     open: open(
       name(c.categoryId),
       expenses.filter((r) => r.parts.some((p) => p.id === c.categoryId)),
+      m(c.amountMinor) + ' · ' + day(current.start) + ' – ' + day(asOf),
+      new Set([c.categoryId]),
     ),
   }));
   const positive = cats.filter((c) => c.amount > 0);
@@ -166,6 +182,9 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
               (r.item.date >= previous.start && r.item.date <= previous.end)) &&
             r.parts.some((p) => p.id === c.id),
         ),
+        m(c.old) + ' → ' + m(c.amount),
+        new Set([c.id]),
+        true,
       )}
     />
   ));
@@ -196,6 +215,8 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
         open: open(
           'Other',
           expenses.filter((r) => r.parts.some((p) => ids.has(p.id))),
+          m(rest) + ' · ' + [...ids].map(name).join(', '),
+          ids,
         ),
       });
     }
@@ -205,7 +226,11 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
         amount: s.netCashFlow,
         money: m(s.netCashFlow),
         color: '#4fe0a0',
-        open: open('Income and spending', cash),
+        open: open(
+          'Income and spending',
+          cash,
+          'Income ' + m(s.income) + ' − spending ' + m(s.spending) + ' = ' + m(s.netCashFlow),
+        ),
       });
     const rate = s.savingsRate === null ? '' : Math.round(s.savingsRate * 100) + '%';
     return (
@@ -223,6 +248,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
           <Big value={s.netCashFlow} base={base} />
           <div className="spread mut">
             <button
+              disabled={!s.income && !rows.some((r) => r.income)}
               onClick={open(
                 'Income',
                 rows.filter((r) => r.income),
@@ -230,7 +256,9 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
             >
               In {m(s.income)}
             </button>
-            <button onClick={open('Spending', expenses)}>Out {m(s.spending)}</button>
+            <button disabled={!expenses.length} onClick={open('Spending', expenses)}>
+              Out {m(s.spending)}
+            </button>
             <span style={{ color: 'var(--g)' }}>{s.netCashFlow >= 0 && rate && rate + ' saved'}</span>
           </div>
         </Card>
@@ -304,7 +332,11 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
               )}
             </>
           ) : (
-            period.kind === 'month' && <Link to="/budget">Review budgets ›</Link>
+            period.kind === 'month' && (
+              <Link to="/budget" onClick={() => rememberView('budget.tab', 'budgets')}>
+                Review budgets ›
+              </Link>
+            )
           )}
         </Card>
         <Card
@@ -353,7 +385,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
                 <button
                   key={date}
                   aria-label={title}
-                  disabled={date > asOf}
+                  disabled={date > asOf || !daily.has(date)}
                   style={{
                     gridColumn: i === 0 ? dayOfWeek(date) + 1 : undefined,
                     background: 'rgba(155,124,255,' + (0.07 + (0.8 * Math.max(0, amount)) / max) + ')',
@@ -404,6 +436,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
         open: open(
           detail,
           within(all, p.period).filter((r) => r.income || r.expense),
+          p.income || p.spending ? 'Income ' + m(p.income) + ' · Spending ' + m(p.spending) : undefined,
         ),
       };
     });
@@ -443,6 +476,9 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
               open={open(
                 'Spending comparison',
                 expenses.concat(within(all, previous).filter((r) => r.expense)),
+                m(before.spending) + ' → ' + m(s.spending),
+                undefined,
+                true,
               )}
             />
           ) : (
@@ -477,19 +513,56 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
       ) : view === 'worth' ? (
         <>
           {worth}
-          <Card title={'Assets · ' + m(latest?.assets ?? 0)}>{accountRows(false)}</Card>
-          <Card title={'Liabilities · ' + m(latest?.liabilities ?? 0)}>{accountRows(true)}</Card>
+          {accounts.length > debts.length && (
+            <Card title={'Assets · ' + m(latest?.assets ?? 0)}>{accountRows(false)}</Card>
+          )}
+          {!!debts.length && (
+            <Card title={'Liabilities · ' + m(latest?.liabilities ?? 0)}>{accountRows(true)}</Card>
+          )}
         </>
       ) : (
         insights()
       )}
       {detail && (
         <Sheet open title={detail.title} onClose={() => set(undefined)} done>
-          {detail.rows.length ? (
-            <TxList items={detail.rows.map((r) => r.item)} />
-          ) : (
-            <p>No matching transactions.</p>
+          {detail.summary && <strong>{detail.summary}</strong>}
+          {detail.categories && detail.rows.some((r) => r.parts.length > 1) && (
+            <p className="muted text-sm">
+              Split purchases show only the matching portion. Open a purchase for the full amount.
+            </p>
           )}
+          {(detail.compare ? [current, previous] : [null]).map((range) => {
+            const list = range ? within(detail.rows, range) : detail.rows;
+            const items = list.map(({ item, parts }) => {
+              if (!detail.categories) return item;
+              const portion = parts
+                .filter((p) => detail.categories?.has(p.id))
+                .reduce((n, p) => n + p.amount, 0);
+              return {
+                ...item,
+                amountMinor: Math.abs(portion),
+                sign: portion < 0 ? ('+' as const) : ('−' as const),
+              };
+            });
+            return (
+              <div key={range?.start ?? 'all'}>
+                {range && (
+                  <h3 className="mt-4 font-semibold">
+                    {fmt.date(range.start)} – {fmt.date(range.end)}
+                  </h3>
+                )}
+                {items.length ? (
+                  <TxList hideDailyNet items={items} />
+                ) : (
+                  <p className="muted text-sm">
+                    {range
+                      ? 'No spending in this period.'
+                      : 'Balances carried forward with no activity this month.'}
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </Sheet>
       )}
     </div>

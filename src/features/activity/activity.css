@@ -233,3 +233,79 @@
     transform: scaleY(0);
   }
 }
+.activity-bars button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.activity-page .activity-bulk {
+  top: env(safe-area-inset-top);
+  max-height: 40dvh;
+  overflow: auto;
+}
+.activity-page .activity-tick {
+  display: grid;
+  place-items: center;
+}
+.activity-page [aria-checked='true'] .activity-tick:after {
+  content: '✓';
+  font: 700 13px system-ui;
+  color: var(--card);
+}
+.activity-page [aria-checked='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--v);
+}
+.activity-types {
+  position: relative;
+  isolation: isolate;
+}
+.activity-types:has([aria-pressed='true'])::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 6px) / 4);
+  border-radius: 9px;
+  background: var(--card);
+  box-shadow: 0 1px 4px #0002;
+  z-index: -1;
+  transform: translateX(var(--tab, 0%));
+}
+.activity-types:has(:nth-child(2)[aria-pressed='true']) {
+  --tab: 100%;
+}
+.activity-types:has(:nth-child(3)[aria-pressed='true']) {
+  --tab: 200%;
+}
+.activity-types:has(:nth-child(4)[aria-pressed='true']) {
+  --tab: 300%;
+}
+.activity-types button[aria-pressed='true'] {
+  background: none;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduce']) .activity-page {
+    .activity-types::before {
+      transition: transform 0.26s cubic-bezier(0.2, 0.85, 0.25, 1);
+    }
+    .activity-bars i {
+      transition:
+        height 0.28s ease-out,
+        background 0.18s ease;
+    }
+    .activity-total b,
+    .activity-bulk,
+    .activity-tick {
+      animation: act-rise 0.22s ease-out backwards;
+    }
+    [role='checkbox'],
+    .activity-tick {
+      transition:
+        box-shadow 0.2s,
+        background 0.18s,
+        border-color 0.18s;
+    }
+  }
+}
+html[data-motion='reduce'] .activity-page button {
+  transition: none;
+}

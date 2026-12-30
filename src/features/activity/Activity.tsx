@@ -76,6 +76,7 @@ export function Activity() {
   const [merchant,setMerchant]=useSessionState<string>('activity.merchant','');
   const [extra,setExtra]=useSessionState<string>('activity.extraCategories','');
   const [showFilters, setShowFilters] = useState(false);
+  const [periodOnly,choosePeriod]=useState(false);
   const [customDates, setCustomDates] = useState(false);
   const [savedAccountId, setAccountId] = useSessionState<string>('activity.accountId', '');
   const [savedCurrency, setCurrency] = useSessionState<string>('activity.currency', '');
@@ -165,6 +166,16 @@ export function Activity() {
     setMerchant(v.merchant??'');setTag(v.tag??'');setFrom(v.from??'');setTo(v.to??'');
     setMin(v.min??'');setMax(v.max??'');setCustomDates(false);
   }
+  const dateControls=(
+          <ChipGroup title="When" value={when} options={WHEN_OPTIONS} onChange={pickWhen}>
+            {when === 'custom' && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <label className="flex min-w-0 flex-col"><span className="label">From date</span><input type="date" className="input" value={from} onChange={(e) => {pickDay('');setFrom(e.target.value)}} /></label>
+                <label className="flex min-w-0 flex-col"><span className="label">To date</span><input type="date" className="input" value={to} onChange={(e) => {pickDay('');setTo(e.target.value)}} /></label>
+              </div>
+            )}
+            <DateCalendar anchor={from} items={calendarItems} select={date=>{pickDay('');setFrom(date);setTo(date);setCustomDates(false);}}/>
+          </ChipGroup>);
   const dayNames=Array.from({length:7},(_,i)=>fmt.date(addDays('2026-01-04',i),'weekdayName'));
   const chips:[string,string,()=>void][]=[
     ['type',quick.some(o=>o.value===type)?'':TYPE_OPTIONS.find(o=>o.value===type)!.label,()=>setType('all')],
@@ -184,28 +195,29 @@ export function Activity() {
     <div className="activity-page">
       <ActivityHeader {...{from,to,monthly,items,matches,type,day,pickDay}} selecting={selecting!==null}
         select={()=>setSelecting(selecting===null?'':null)}
-        filters={()=>{pickDay('');setShowFilters(true)}}
+        filters={()=>choosePeriod(true)}
         change={p=>{setFrom(p.start);setTo(p.end);pickDay('');setCustomDates(false);setSelecting(null)}}/>
       <div className="activity-body">
       <div className="activity-search">
       <label className="relative block min-w-0 flex-1">
         <span className="sr-only">Search transactions</span>
         <Search className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
-        <input type="search" className="h-11 w-full pl-10 text-base" placeholder="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" className="h-11 w-full pl-10 text-base" placeholder="Search transactions" value={q} onChange={(e) => {pickDay('');setQ(e.target.value)}} />
       </label>
-        <button type="button" className="flex min-h-11 items-center gap-1 px-3" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => {pickDay('');setShowFilters(true)}}>
+        <button type="button" className="flex min-h-11 items-center gap-1 px-3" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)}>
           <SlidersHorizontal className="size-[18px]" aria-hidden /><span className="sr-only">Filters{activeFilters ? `, ${activeFilters} on` : ''}</span>
           {activeFilters > 0 && <span aria-hidden className="grid size-5 place-items-center rounded-full bg-accent text-[11px] text-ink">{activeFilters}</span>}
         </button>
       </div>
       <nav aria-label="Transaction type" className="activity-types">
-        {quick.map(o=><button key={o.value} aria-pressed={type===o.value} onClick={()=>setType(o.value)}>{o.value==='transfers'?'Transfers':o.label}</button>)}
+        {quick.map(o=><button key={o.value} aria-pressed={type===o.value} onClick={()=>{setType(o.value);pickDay('')}}>{o.value==='transfers'?'Transfers':o.label}</button>)}
       </nav>
       {day&&<button className="chip mt-2" onClick={()=>pickDay('')}>{fmt.date(day)} ×</button>}
       {activeFilters>0 && <div className="filter-strip">
         {chips.map(([key,label,remove])=>label && <button className="chip" key={key} onClick={remove} aria-label={key==='tag'?'Remove tag filter '+tag:'Remove '+label}>{label} ×</button>)}
         <button className="chip" onClick={clear}>Reset filters</button>
       </div>}
+      {periodOnly&&<Sheet open title="Activity period" done onClose={()=>choosePeriod(false)}>{dateControls}</Sheet>}
       <Sheet open={showFilters} onClose={() => setShowFilters(false)} title="Filters" done
         footer={
           <div className="flex gap-2">
@@ -226,15 +238,7 @@ export function Activity() {
             </div>
             <p className="muted text-xs">On this device, including search and exact dates. Use a unique name.</p>
           </details>
-          <ChipGroup title="When" value={when} options={WHEN_OPTIONS} onChange={pickWhen}>
-            {when === 'custom' && (
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <label className="flex min-w-0 flex-col"><span className="label">From date</span><input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-                <label className="flex min-w-0 flex-col"><span className="label">To date</span><input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-              </div>
-            )}
-            <DateCalendar items={calendarItems} select={date=>{setFrom(date);setTo(date);setCustomDates(false);}}/>
-          </ChipGroup>
+          {dateControls}
           <ChipGroup title="Type" value={type} options={TYPE_OPTIONS} onChange={setType}/>
           <ChipGroup title="Review" value={review} onChange={setReview} options={[{value:'',label:'Any'},{value:'unreviewed',label:'Needs review'},{value:'reviewed',label:'Reviewed'}]}/>
           <ChipGroup title="Frequency" value={frequency} onChange={setFrequency} options={[{value:'',label:'Any'},{value:'recurring',label:'Recurring'},{value:'one-time',label:'One-time'}]}/>
@@ -279,15 +283,16 @@ export function Activity() {
         </div>
       </Sheet>
       <p className="sr-only" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
+      {selecting!==null && !items.length && <p className="py-5 text-center">No matching transactions</p>}
       {selecting!==null ? <Selection initial={selecting} items={items} onClose={()=>setSelecting(null)}/> : items.length ? <RowActions.Provider value={{select:setSelecting,expand,expanded,similar:i=>{
         clear();setType('all');setQ('');expand('');setMerchant(i.entry.merchant||i.entry.payer||'');
         if(!separate)setCurrency(i.currency);
         document.querySelector('#main')?.scrollTo({top:0});
       }}}><TxList hideDailyNet hideTime items={items} swipe pageKey="activity" /></RowActions.Provider> : (
-        <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={all.length ? 'No matches' : 'No transactions yet'}
-          action={all.length > 0 ? (
+        <Card><EmptyState icon={<SearchX className="size-6" aria-hidden />} title={calendarItems.length ? 'No matches' : 'No transactions yet'}
+          action={(calendarItems.length > 0 || activeFilters > 0 || q) ? (
             <button type="button" className="btn" onClick={() => { setQ(''); setType('all'); clear(); }}>Show all transactions</button>
-          ) : undefined}>{all.length ? 'Try a different search or clear the filters.' : 'Tap + to record your first income, expense or transfer.'}</EmptyState></Card>
+          ) : undefined}>{calendarItems.length ? 'Try a different search or clear the filters.' : 'Tap + to record your first income, expense or transfer.'}</EmptyState></Card>
       )}
     </div></div>
   );

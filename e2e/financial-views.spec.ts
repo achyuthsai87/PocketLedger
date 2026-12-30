@@ -23,7 +23,7 @@ test('Trends month selection opens daily activity',async({page})=>{
   await page.getByText('More reports',{exact:true}).click();
   await page.locator('.finance-bars button').nth(4).click();
   await expect(page.locator('.finance-bars button').nth(4)).toHaveAttribute('aria-pressed','true');
-  await page.locator('.day-grid button').first().click();
+  await page.locator('.day-grid button:enabled').first().click();
   await expect(page.getByRole('dialog',{name:/activity/})).toBeVisible();
 });
 

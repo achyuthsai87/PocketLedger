@@ -137,29 +137,19 @@ export function Analytics() {
             document.getElementById('main')?.scrollTo(0, 0);
           }}
         />
-        <details key={view} className="mt-4">
+        <details key={view+period.start+period.end} className="report-extras mt-4">
           <summary className="cursor-pointer py-3">More reports</summary>
           <div className="flex flex-col gap-4">
             {view === 'worth' || view === 'trends' ? (
               <>
-                {view === 'trends' && <SpendingAtlas key={base} currency={base} />}
-                <LongView currency={base} focus={view === 'worth' ? 'worth' : 'flow'} />
+                {view === 'trends' && <SpendingAtlas key={base+period.end} currency={base} asOf={period.end} />}
+                <LongView currency={base} asOf={period.end} focus={view === 'worth' ? 'worth' : 'flow'} />
                 {view === 'worth' ? <InvestmentsCard currency={base} /> : <SavingsRateCard currency={base} />}
               </>
             ) : view === 'spending' ? (
               <>
-                <Story eyebrow="Spending by category" title={share(spend, 'your spending')}>
-                  {spend.length > 0 && (
-                    <CategoryDonut
-                      key={base + period.start + period.end}
-                      rows={donut}
-                      currency={base}
-                      onOpen={seePurchases}
-                    />
-                  )}
-                </Story>
                 {period.kind !== 'day' && <RegularsCard report={report} />}
-                <LongView currency={base} focus="spending" />
+                <LongView currency={base} asOf={period.end} focus="spending" />
               </>
             ) : detailed ? (
               <div className="flex flex-col gap-4">

@@ -7,7 +7,7 @@ import { useLedger } from '@/app/ledger';
 import { useSessionState } from '@/app/sessionState';
 import { useTools, updateTools } from '@/app/deviceTools';
 import { useUI } from '@/app/ui';
-import { Sheet } from '@/components/ui';
+import { Sheet, Avatar } from '@/components/ui';
 import { MoneyField } from '@/components/MoneyField';
 import { PeriodPicker } from '@/components/PeriodPicker';
 import { ACCOUNT_TYPES } from '@/domain/types';
@@ -23,7 +23,7 @@ import {
   type SavedReport,
 } from './reportFilters';
 import { ReportResults } from './ReportResults';
-import { SlidersHorizontal, Bookmark } from 'lucide-react';
+import { SlidersHorizontal, Bookmark, SunMoon } from 'lucide-react';
 
 type Options = [string, string][];
 const names: Record<Field, string> = {
@@ -58,7 +58,7 @@ export function ReportPanel({
   children: ReactNode;
 }) {
   const L = useLedger();
-  const { toast, openSheet } = useUI();
+  const { toast } = useUI();
   const tools = useTools();
   const saved = tools.reports ?? [];
   const [raw, store] = useSessionState<string>('analytics.filters.' + currency, '{}');
@@ -222,7 +222,10 @@ export function ReportPanel({
     <>
       <header className="ana-header">
         <div>
-          <h1>Analytics</h1>
+          <div className="ana-title">
+            <Avatar size={34} />
+            <h1>Analytics</h1>
+          </div>
           <button
             aria-label="Switch light or dark"
             onClick={() =>
@@ -231,16 +234,22 @@ export function ReportPanel({
               }).catch(() => toast('Could not change theme', { tone: 'error' }))
             }
           >
-            ◐
+            <SunMoon size={17} aria-hidden />
           </button>
           <button aria-label={'Choose period, ' + label} onClick={() => show('period')}>
             {label} ⌄
           </button>
           <button aria-label="Filters and reports" onClick={() => show('tools')}>
-            ☰
+            <SlidersHorizontal size={17} aria-hidden />
           </button>
         </div>
-        {!filtered && tabs}
+        {filtered ? (
+          <button className="return-tabs" onClick={reset}>
+            ‹ Back to analytics
+          </button>
+        ) : (
+          tabs
+        )}
       </header>
       {menu === 'period' && (
         <Sheet open title="Choose period" done onClose={() => show(undefined)}>
@@ -269,15 +278,6 @@ export function ReportPanel({
       {menu === 'tools' && (
         <Sheet open title="Filters and reports" onClose={() => show(undefined)}>
           <div className="flex flex-col gap-3">
-            <button
-              className="btn"
-              onClick={() => {
-                show(undefined);
-                openSheet({ kind: 'you' });
-              }}
-            >
-              Profile and settings
-            </button>
             {controls}
             <div className="flex gap-2">
               <button

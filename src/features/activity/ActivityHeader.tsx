@@ -72,7 +72,7 @@ export function ActivityHeader({
   const counts = type === 'pending' || new Set(matches.map((i) => i.currency)).size > 1;
   const bars = dates.map((date) => {
     const rows = matches.filter((i) => i.date === date);
-    return { date, value: counts ? rows.length : metric(rows, true) };
+    return { date, empty: !rows.length, value: counts ? rows.length : metric(rows, true) };
   });
   const max = Math.max(1, ...bars.map((b) => b.value));
   const shift = (next: boolean) =>
@@ -100,7 +100,9 @@ export function ActivityHeader({
         <button aria-label="Previous month" onClick={() => shift(false)}>
           <ChevronLeft />
         </button>
-        <button onClick={filters}>{label}</button>
+        <button aria-haspopup="dialog" onClick={filters}>
+          {label}
+        </button>
         <button aria-label="Next month" onClick={() => shift(true)}>
           <ChevronRight />
         </button>
@@ -110,7 +112,7 @@ export function ActivityHeader({
           <b>{items.length} pending</b>
         ) : (
           (currencies.length ? currencies : [matches[0]?.currency || base]).map((c) => (
-            <b key={c}>
+            <b key={c + type + from + day}>
               {currencies.length > 1 ? c + ' ' : ''}
               {fmt.money(metric(items.filter((i) => i.currency === c)), c)}
             </b>
@@ -118,7 +120,13 @@ export function ActivityHeader({
         )}
         <span>
           {type !== 'pending' &&
-            caption + (day ? ' on ' + fmt.date(day, 'short') : monthly ? ' this month' : '') + ' · '}
+            caption +
+              (day
+                ? ' on ' + fmt.date(day, 'short')
+                : monthly && from <= today && to >= today
+                  ? ' this month'
+                  : '') +
+              ' · '}
           {items.length} transaction{items.length === 1 ? '' : 's'}
           {type !== 'pending' && items.some((i) => i.pending || i.date > today) ? ' · Posted totals' : ''}
         </span>
@@ -128,9 +136,10 @@ export function ActivityHeader({
         role="group"
         aria-label={counts ? 'Daily transactions' : 'Daily ' + (type === 'all' ? 'spending' : caption)}
       >
-        {bars.map(({ date, value }) => (
+        {bars.map(({ date, value, empty }) => (
           <button
             key={date}
+            disabled={empty && date !== day}
             aria-pressed={day === date}
             aria-label={
               fmt.date(date) +

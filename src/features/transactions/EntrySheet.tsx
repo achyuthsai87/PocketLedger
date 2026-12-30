@@ -96,7 +96,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       setExportPages([]);
       setDestination(canUpload?'drive':'local');
       if(!canUpload && pages.length>1){
-        setMore(true);
+        showDetails('.entry-scanner');
         toast('Only the first page can be saved locally. Review the pages before saving.');
       }
     }catch{
@@ -113,6 +113,11 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     !init?.receiptPhotos && !init?.sharedPhoto && !init?.statementId && !init?.toAccountId &&
     ['expense','income','transfer'].includes(f.mode));
   const [more,setMore]=useState(false);
+  const detailTarget=useRef<string|undefined>(undefined);
+  function showDetails(target?:string){
+    detailTarget.current=target;
+    setMore(true);
+  }
   const [suggesting,setSuggesting]=useState(false);
   const [details, setDetails] = useState(!!init?.receiptPhotos);
   // A new account made from the picker opens over this sheet and comes back selected.
@@ -121,6 +126,17 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  useLayoutEffect(()=>{
+    if(!more || !detailTarget.current)return;
+    const field=form.current?.querySelector<HTMLElement>(detailTarget.current);
+    if(!field)return;
+    const frame=requestAnimationFrame(()=>{
+      field.scrollIntoView({block:'nearest'});
+      if(field.matches('input'))field.focus({preventScroll:true});
+      detailTarget.current=undefined;
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[more]);
   const offsets = useRef<Partial<Record<Picker | 'form', number>>>({});
   const back = useCallback(() => {
     if (picker) offsets.current[picker] = panel.current?.parentElement?.scrollTop ?? 0;
@@ -188,6 +204,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const set = <K extends keyof EntryForm>(k: K, v: EntryForm[K]) => {
     if (keypad) setErrors({});
     if (k === 'date') setDateTouched(true);
+    if (k === 'amount') setExpression('');
     setF((p) => ({ ...p, [k]: v }));
   };
 
@@ -275,7 +292,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       const date = entryDate(f, todayIn(settings.timeZone), editing || dateTouched);
       if (iou) {
         const person = f.person?.trim();
-        if (!person) throw Error('Enter a person’s name.');
+        if (!person) {if(keypad)showDetails('[aria-label="Person"]');throw Error('Enter a person’s name.');}
         if (!acc || !['cash','savings','checking'].includes(acc.accountType)) throw Error('Choose a cash, checking or savings account.');
         if (f.due && f.due < date) throw Error('The due date must be on or after the loan date.');
         const amount = amountOf(f.amount, cur, settings.locale);
@@ -684,7 +701,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           </div>}
         </div>
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
-        {keypad && <button type="button" className="min-h-11 text-accent font-semibold" onClick={()=>{setKeypad(false);setMore(false)}}>Full editor</button>}
+        {keypad && <button type="button" className="min-h-11 text-accent font-semibold" onClick={()=>{setKeypad(false);setMore(false);setDetails(true)}}>Full editor</button>}
         {!keypad && !editing && !repeat && details && (f.mode === 'expense' || f.mode === 'income') &&
           <button type="button" className="btn" disabled={busy} onClick={() => void submit(true)}>Save and add another</button>}
         <button type="submit" hidden aria-hidden tabIndex={-1} />
@@ -700,16 +717,16 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     const summary=[extra,repeat,photos.length>0 && (storage==='none'?'Attachment will be discarded':storage==='local'&&photos.length>1?'Only first page attached':'Attachment'),cross && 'Exchange'].filter(Boolean).join(' · ');
     return <>
       <EntryPad title={title} mode={f.mode} currency={cur} locale={settings.locale}
-        amount={f.amount} expression={expression} setAmount={(v,x)=>{setExpression(x);set('amount',v)}} types={types}
-        busy={busy||checkingPhoto} dirty={dirty} cancel={close} details={()=>setMore(true)}
+        amount={f.amount} expression={expression} setAmount={(v,x)=>{set('amount',v);setExpression(x)}} types={types}
+        busy={busy||checkingPhoto} dirty={dirty} cancel={close} details={showDetails}
         summary={summary} error={Object.values(errors)[0]} action={action}
         save={()=>void submit(false)} attach={file=>void attach(file)}
         attachment={typeof photos[0]==='string'?'Receipt':photos[0]?.name??''}
         chips={<>
           {f.mode==='transfer' ? <button type="button" onClick={()=>openPicker('accountId')}><small>{sourceLabel}</small><span>{acc?.name||'Choose'}</span></button> :
-            <button type="button" onClick={()=>f.splitOn?setMore(true):openPicker('categoryId')}><small>Category</small>
+            <button type="button" onClick={()=>f.splitOn?showDetails('fieldset'):openPicker('categoryId')}><small>Category</small>
               <span>{selectedCategory && !f.splitOn && createElement(SymbolIcon,{size:15,'aria-hidden':true})}{f.splitOn?'Split':selectedCategory?.name||'Choose'}</span></button>}
-          {iou ? <button type="button" onClick={()=>setMore(true)}><small>Person</small><span>{f.person||'Choose'}</span></button> :
+          {iou ? <button type="button" onClick={()=>showDetails('[aria-label="Person"]')}><small>Person</small><span>{f.person||'Choose'}</span></button> :
             f.mode==='transfer' ? <button type="button" onClick={()=>openPicker('toAccountId')}><small>{destLabel}</small><span>{toAcc?.name||'Choose'}</span></button> :
             <button type="button" onClick={()=>openPicker('accountId')}><small>{sourceLabel}</small><span>{acc?.name||'Choose'}</span></button>}
           <button type="button" aria-label={'Date '+dateLabel} onClick={()=>openPicker('date')}><small>{dateLabel}</small><span>{time||'Set time'}</span></button>

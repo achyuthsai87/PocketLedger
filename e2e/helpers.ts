@@ -82,10 +82,7 @@ export async function expectHome(page: Page, v: { cash: string; owed: string; wo
 
 /** The avatar on a main tab opens You; its links replace the old More tab. */
 export async function openYou(page: Page) {
-  if (page.url().endsWith('#/analytics')) {
-    await page.getByRole('button',{name:'Filters and reports'}).click();
-    await page.getByRole('button',{name:'Profile and settings'}).click();
-  } else await page.locator('#main [data-avatar]').first().click();
+  await page.locator('#main [data-avatar]').first().click();
   const sheet = page.getByRole('dialog', { name: 'More' });
   await expect(sheet).toBeVisible();
   // A person taps a row once the sheet has come up, not while it is still rising.
