@@ -53,6 +53,18 @@ function BackButton({ back, compact }: { back: string; compact?: boolean }) {
 }
 
 /** Shared menu button for the main tabs. */
+export function TabHeading({ title, children, heading }: {
+  title: string; children?: ReactNode; heading?: RefObject<HTMLHeadingElement | null>;
+}) {
+  return (
+    <div className="tab-heading">
+      <h1 ref={heading}>{title}</h1>
+      {children}
+      <Avatar size={40} />
+    </div>
+  );
+}
+
 export function Avatar({ size = 48 }: { size?: number }) {
   const { openSheet } = useUI();
   return (
@@ -97,6 +109,11 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
           </> : <div className="h-[76px]" aria-hidden />}
           {subtitle && <p className="muted pb-4 text-[15px]">{subtitle}</p>}
         </>
+      ) : avatar ? (
+        <header className="pb-3">
+          <TabHeading title={title} heading={heading}>{action}</TabHeading>
+          {subtitle && <p className="muted mt-1 text-[15px]">{subtitle}</p>}
+        </header>
       ) : (
         <header className="flex min-h-14 items-center gap-3 pb-4 pt-5">
           <div className="min-w-0 flex-1">
@@ -104,7 +121,7 @@ export function Page({ title, action, children, back, avatar, subtitle }: { titl
             {subtitle && <p className="muted mt-1 text-[15px]">{subtitle}</p>}
           </div>
           {action}
-          {avatar && <Avatar />}
+
         </header>
       )}
       <div className="flex flex-col gap-[var(--section-gap)]">{children}</div>
@@ -467,16 +484,16 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
               {typeof children !== 'function' && <div className="flex-none touch-none">
                 <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />
                 {done ? (
-                  <div className="flex h-12 items-center justify-between px-5">
-                    <h2 className="text-[17px] font-semibold">{title}</h2>
+                  <div className="flex min-h-12 items-center justify-between gap-2 px-5">
+                    <h2 className="min-w-0 text-[17px] font-semibold [overflow-wrap:anywhere]">{title}</h2>
                     <button type="button" className="-mr-2 min-h-11 px-2 text-[17px] font-semibold text-accent" onClick={requestClose}>Done</button>
                   </div>
                 ) : (
-                <div className="grid h-12 grid-cols-[1fr_auto_1fr] items-center px-3">
+                <div className="grid min-h-12 grid-cols-[minmax(74px,1fr)_minmax(0,auto)_minmax(74px,1fr)] items-center px-3">
                   <button type="button" className="flex min-h-11 items-center justify-self-start px-2 text-[17px] text-accent" onClick={requestClose}>
                     {entry === 'picker' ? <><ChevronLeft className="size-5" aria-hidden />Back</> : 'Cancel'}
                   </button>
-                  <h2 className="truncate text-[17px] font-semibold">{title}</h2>
+                  <h2 className="text-center text-[17px] font-semibold [overflow-wrap:anywhere]">{title}</h2>
                   <span />
                 </div>
                 )}

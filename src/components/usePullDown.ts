@@ -28,7 +28,7 @@ export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boole
     };
     const begin = (e: TouchEvent) => {
       reset();
-      if (e.target instanceof Element && e.target.closest('[data-reorder-handle]')) return;
+      if (e.target instanceof Element && e.target.closest('[data-reorder-handle], input, textarea, select, [contenteditable=true], [role=slider]')) return;
       if (e.touches?.length !== 1 || (body.contains(e.target as Node) && body.scrollTop > 0)) return;
       start = e.touches[0];
       lastTime = e.timeStamp;
@@ -45,7 +45,7 @@ export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boole
         const x = Math.abs(point.clientX - start.clientX);
         // A little finger jitter on a control is still a tap.
         if (Math.max(x, Math.abs(y)) < 6) return;
-        if (y <= 0 || x > y) return reset();
+        if (y <= 0 || x * 1.2 > y) return reset();
         el.setAttribute('data-pulling', '');
         trace('pull', 'starts');
       }
@@ -68,6 +68,13 @@ export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boole
         return reset();
       }
       if (e.cancelable) e.preventDefault();
+      const reduce = document.documentElement.dataset.motion === 'reduce' ||
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (reduce) {
+        reset();
+        dismiss();
+        return;
+      }
       if (mustAsk()) {
         const from = distance;
         reset();
@@ -89,11 +96,13 @@ export function usePullDown(panel: RefObject<HTMLElement | null>, enabled: boole
       if (slide) slide.onfinish = done;
       else done();
     };
+    window.addEventListener('blur', reset);
     el.addEventListener('touchstart', begin, { passive: true });
     el.addEventListener('touchmove', move, { passive: false });
     el.addEventListener('touchend', end);
     el.addEventListener('touchcancel', reset);
     return () => {
+      window.removeEventListener('blur', reset);
       el.removeEventListener('touchstart', begin);
       el.removeEventListener('touchmove', move);
       el.removeEventListener('touchend', end);

@@ -132,7 +132,7 @@ label.entry-row:focus-within::after, button.entry-row:focus-visible::after,
   [data-entry] > :nth-child(3) { padding-block: 3px 6px; }
   [data-entry] .btn-primary { min-height: 46px; }
   .entry-form { gap: 4px; }
-  .entry-form .items-baseline :is(input, span[aria-hidden]) { font-size: 38px; }
+  .entry-form .items-baseline :is(.entry-amount-fit, [data-money-sign]) { font-size: 38px; }
   .entry-form .items-baseline input { line-height: 1.2; }
   [data-entry] .entry-form .entry-row { min-height: 44px; padding-block: 0; }
   .entry-form .entry-grid button { padding-block: 4px; gap: 3px; min-height: 55px; }
@@ -246,3 +246,5 @@ label.entry-row:focus-within::after, button.entry-row:focus-visible::after,
   .entry-notes-tools .entry-editor { padding-block: 8px; }
   [data-entry=form] > [data-sheet-body] { padding-block: 1px; }
 }
+
+.entry-amount-fit > :is(input, span) { font-size: inherit; }

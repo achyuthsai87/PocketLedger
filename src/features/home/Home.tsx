@@ -18,7 +18,7 @@ import { useMemo } from 'react';
 import { rememberView, useSessionState } from '@/app/sessionState';
 import { MaskAmounts, useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Avatar, Card, EmptyState, SectionTitle } from '@/components/ui';
+import { TabHeading, Card, EmptyState, SectionTitle } from '@/components/ui';
 import { HeroAmount } from '@/components/HeroAmount';
 import { getDb } from '@/data/db';
 import { removeSampleData, SAMPLE_NOTE } from '@/data/repo';
@@ -113,20 +113,18 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
   }
   const cashMinor = r.status === 'none' ? o.checkingMinor + o.cashOnHandMinor : r.spendableMinor;
   const header = (
-    <header className="flex items-center gap-1 pb-3 pt-2">
-      <div className="min-w-0 flex-1">
-        <h1 className="page-title">Home</h1>
-        {L.state.accounts.length > 0 && <Link to="/accounts" className="muted block text-xs" aria-label={`Available cash ${fmt.money(cashMinor, base)}. Open accounts.`}>
-          <span>Available cash</span> {fmt.money(cashMinor, base)} ›
-        </Link>}
-      </div>
-      <button type="button" className="grid min-h-11 shrink-0 justify-items-center px-1 text-xs font-medium text-accent" aria-label={hidden ? 'Show Home amounts' : 'Hide Home amounts'} onClick={toggle}>
-        {hidden ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
-        {hidden ? 'Show amounts' : 'Hide amounts'}
-      </button>
-      <CurrencySwitch />
-      <NotificationBell />
-      <Avatar size={44} />
+    <header className="pb-3">
+      <TabHeading title="Home">
+        <button type="button" className="grid size-10 shrink-0 place-items-center rounded-full bg-card text-accent" aria-label={hidden ? 'Show Home amounts' : 'Hide Home amounts'} onClick={toggle}>
+          {hidden ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
+          <span className="sr-only">{hidden ? 'Show amounts' : 'Hide amounts'}</span>
+        </button>
+        <CurrencySwitch />
+        <NotificationBell size={40} />
+      </TabHeading>
+      {L.state.accounts.length > 0 && <Link to="/accounts" className="muted block text-xs" aria-label={`Available cash ${fmt.money(cashMinor, base)}. Open accounts.`}>
+        <span>Available cash</span> {fmt.money(cashMinor, base)} ›
+      </Link>}
     </header>
   );
 
@@ -172,7 +170,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
           </Link>
           <Link to="/analytics" onClick={() => openMonthly('overview')} className="month-total card flex min-w-0 flex-col p-4 active:opacity-80" aria-label={`Expenses ${fmt.money(o.month.spending, base)}. Open analytics.`}>
             <span className="truncate text-[15px] font-semibold">Expenses</span>
-            <HeroAmount text={fmt.money(o.month.spending, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px] [&_.cents]:!text-ink2" />
+            <HeroAmount text={fmt.money(o.month.spending, base)} currency={base} className="mt-1 [--hero-size:28px] [--cents-size:18px]" />
             {o.month.refunds > 0 && <span className="muted mt-1 text-[13px]">after {fmt.money(o.month.refunds, base)} in refunds</span>}
             <span className="muted mt-1 text-[13px]">This month</span>
           </Link>

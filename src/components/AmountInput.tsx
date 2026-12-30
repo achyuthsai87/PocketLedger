@@ -1,3 +1,4 @@
+import { useAmountFit } from './useAmountFit';
 import { createContext, useSyncExternalStore, useContext, useEffect, useState, type ComponentProps } from 'react';
 import { Delete } from 'lucide-react';
 import { appendKey, calculateAmount } from '@/domain/amountCalculator';
@@ -72,6 +73,8 @@ function AmountPad({ currency, symbol, signed, initial, close, commit }: {
   const [fresh, setFresh] = useState(!!initial);
   const result = calculateAmount(expression,currency,signed);
   const calculating = /[+−×÷]/.test(expression.slice(1));
+  const preview = symbol + (calculating ? result.value ?? '…' : expression || '0');
+  const previewRef = useAmountFit<HTMLSpanElement>(preview);
   function press(key: string) {
     const replace = fresh && /^[0-9.]$/.test(key);
     setFresh(false);
@@ -100,8 +103,8 @@ function AmountPad({ currency, symbol, signed, initial, close, commit }: {
       <button type="button" className="min-h-11 text-sm font-semibold text-accent" onClick={() => press('clear')}>Clear</button>
       <div aria-live="polite" className="tnum min-w-0 flex-1 text-right">
         {calculating && <div className="muted break-all text-sm">{expression}</div>}
-        <div className="break-all text-[clamp(24px,8vw,36px)] font-bold tracking-tight">
-          {symbol}{calculating ? result.value ?? '…' : expression || '0'}
+        <div className="flex min-h-11 items-center justify-end">
+          <span ref={previewRef} className="w-max shrink-0 whitespace-nowrap text-[clamp(24px,8vw,36px)] font-bold tracking-tight">{preview}</span>
         </div>
         {result.error && <p className="text-sm text-bad">{result.error}</p>}
       </div>

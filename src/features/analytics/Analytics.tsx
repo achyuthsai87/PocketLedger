@@ -137,7 +137,7 @@ export function Analytics() {
             document.getElementById('main')?.scrollTo(0, 0);
           }}
         />
-        <details key={view+period.start+period.end} className="report-extras mt-4">
+        <details key={'reports-' + view + period.start + period.end} className="report-extras mt-4">
           <summary className="cursor-pointer py-3">More reports</summary>
           <div className="flex flex-col gap-4">
             {view === 'worth' || view === 'trends' ? (

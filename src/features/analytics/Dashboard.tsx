@@ -13,6 +13,7 @@ import { budgetDays, budgetProgress } from '@/domain/budgets';
 import { buildItems } from '../transactions/items';
 import { TxList } from '../transactions/TxList';
 import { matchReport, type Match } from './reportFilters';
+import { accountIcon } from '../transactions/EntryPickers';
 import { Big, Card, Line, Bars, Donut, Flow } from './Charts';
 
 const colors = ['#9b7cff', '#4fe0a0', '#ff8a75', '#5fb4ff', '#f5c86a', '#ed86bb'];
@@ -20,6 +21,7 @@ function within(rows: Match[], p: Period) {
   return rows.filter((r) => r.item.date >= p.start && r.item.date <= p.end);
 }
 function Row({
+  icon: Icon,
   name,
   value,
   sub,
@@ -27,6 +29,7 @@ function Row({
   color,
   width,
 }: {
+  icon?: ReturnType<typeof accountIcon>;
   name: string;
   value: string;
   sub?: string;
@@ -37,6 +40,7 @@ function Row({
   return (
     <button className="ana-item" disabled={!open} onClick={open}>
       <span>
+        {Icon && <Icon aria-hidden className="account-symbol" />}
         {color && <span style={{ color }}>● </span>}
         {name}
         <small>{sub}</small>
@@ -100,7 +104,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
           key={a.id}
           name={a.name}
           value={m((balances.get(a.id) ?? 0) * (owed ? -1 : 1))}
-          sub={'Balance on ' + fmt.date(asOf)}
+          icon={accountIcon(a)}
           open={() => navigate('/accounts/' + encodeURIComponent(a.id))}
         />
       ));
@@ -132,6 +136,20 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
               {trend(latest.netWorth - history[0]!.netWorth)} since {month(history[0]!.asOf)}
             </div>
           )}
+          {history.length === 1 ? (
+            <button
+              className="worth-snapshot"
+              onClick={view === 'overview' ? onWorth : open(
+                fmt.date(asOf) + ' · ' + m(latest.netWorth),
+                within(all, latest.period),
+                'Assets ' + m(latest.assets) + ' · Liabilities ' + m(latest.liabilities),
+              )}
+            >
+              <span><small>Assets</small><strong>{m(latest.assets)}</strong></span>
+              <span><small>Liabilities</small><strong>{m(latest.liabilities)}</strong></span>
+              <span className="mut">{view === 'overview' ? 'View accounts' : 'View monthly activity'} ›</span>
+            </button>
+          ) : (
           <Line
             points={history.map((p) => {
               const title = fmt.date(p.asOf) + ' · ' + m(p.netWorth);
@@ -147,6 +165,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
               };
             })}
           />
+          )}
         </>
       ) : (
         <p>No balances yet.</p>

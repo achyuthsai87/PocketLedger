@@ -34,7 +34,8 @@
 .ledger-pad .seg button {padding:7px 13px;border-radius:99px;font-size:13px;font-weight:600;color:#fffb}
 .ledger-pad .seg .on {background:#fff;color:#17142b}
 .ledger-pad .mid {flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;min-height:120px}
-.ledger-pad output {font-size:64px;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.ledger-pad .pad-amount {width:100%;height:76px;display:grid;place-items:center;grid-template-columns:minmax(0,1fr)}
+.ledger-pad output {display:block;width:max-content;white-space:nowrap;line-height:1.15;font-size:inherit;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .ledger-pad .mid input {text-align:center;width:100%;color:white;font-size:24px;font-weight:600;padding:8px 12px}
 .ledger-pad .mid input::placeholder {color:#ffffffa6}
 .ledger-pad .chips {display:flex;gap:8px}

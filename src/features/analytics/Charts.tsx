@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode, type KeyboardEvent } from 'react';
+import { AmountText } from '@/components/HeroAmount';
 import { useFmt } from '@/app/ledger';
 export function Big({ value, base, suffix = '' }: { value: number; base: string; suffix?: string }) {
   const fmt = useFmt();
@@ -20,7 +21,7 @@ export function Big({ value, base, suffix = '' }: { value: number; base: string;
   }, [value]);
   return (
     <b className="big">
-      {fmt.money(Math.round(value * progress), base)}
+      <AmountText text={fmt.money(Math.round(value * progress), base)} currency={base} />
       {suffix}
     </b>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
-import { HeroAmount } from '@/components/HeroAmount';
+import { AmountText, HeroAmount } from '@/components/HeroAmount';
 
 describe('HeroAmount', () => {
   it('draws everyday amounts at full size, with the cents apart', () => {
@@ -20,4 +20,15 @@ describe('HeroAmount', () => {
     expect(width('₹27,29,804.38')).toBeGreaterThan(width('₹8,673.00'));
     expect(width('₹2,29,19,928.14')).toBeGreaterThan(width('₹27,29,804.38'));
   });
+});
+
+it.each([
+  ['USD', '−$1,024.50', '.50'],
+  ['EUR', '1.024,50 €', ',50'],
+  ['JPY', '¥1,024', null],
+  ['USD', '••••', null],
+])('keeps %s totals intact in the shared compact amount', (currency, text, fraction) => {
+  const { container } = render(<AmountText currency={currency!} text={text!} />);
+  expect(container.textContent).toBe(text);
+  expect(container.querySelector('.amount-fraction')?.textContent ?? null).toBe(fraction);
 });

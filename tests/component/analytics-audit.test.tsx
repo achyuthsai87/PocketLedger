@@ -206,3 +206,20 @@ it('keeps the shorter cash flow summary specific to Month', async () => {
     expect(hero()).toHaveTextContent('Income exceeded spending by $65.00');
   }
 });
+
+it('replaces Overview on every tab switch and uses a breakdown for one month', async () => {
+  const user = userEvent.setup();
+  await repo.createAccount(getDb(), { name: 'Wallet', accountType: 'cash', currencyCode: 'USD', openingBalanceMinor: 2000, openingDate: today });
+  const { container } = shell(<Analytics />);
+  for (const name of ['Overview', 'Net worth', 'Spending', 'Overview', 'Net worth']) {
+    await user.click(await screen.findByRole('radio', { name }));
+    expect(container.querySelectorAll('.analysis-view')).toHaveLength(1);
+    if (name === 'Net worth') {
+      expect(screen.queryByRole('button', { name: 'Open net worth' })).toBeNull();
+      const snapshot = container.querySelector('.worth-snapshot');
+      expect(snapshot).toHaveTextContent('Assets$20.00');
+      expect(snapshot).toHaveTextContent('Liabilities$0.00');
+      expect(snapshot?.closest('section')?.querySelector('svg')).toBeNull();
+    }
+  }
+});

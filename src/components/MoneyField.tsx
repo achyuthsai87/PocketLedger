@@ -1,3 +1,4 @@
+import { useAmountFit } from './useAmountFit';
 import { AmountInput, KeypadPreference } from './AmountInput';
 import { useContext, useId, useRef, useState, type ChangeEvent } from 'react';
 import { currencyExponent } from '@/domain/money';
@@ -35,6 +36,7 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
   // Many currencies have no sign of their own and show a code, like PEN, which needs more room.
   const long = symbol.length > 1;
   const ph = placeholder ?? (exp ? `0.${'0'.repeat(exp)}` : '0');
+  const amountRef = useAmountFit<HTMLSpanElement>(symbol + (value || ph), !!big, true);
   const [automatic, setAutomatic] = useState(true);
   const keypad = useContext(KeypadPreference);
   const canChoose = !keypad && autoCents && exp === 2;
@@ -97,7 +99,7 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
       data-autofocus={autoFocus ? '' : undefined}
       onChange={change}
       className={big
-        ? 'tnum absolute inset-0 w-full min-w-0 bg-transparent text-[46px] font-bold leading-none tracking-tight caret-accent outline-none placeholder:text-ink2/40'
+        ? 'tnum absolute inset-0 w-full min-w-0 bg-transparent font-bold leading-none tracking-tight caret-accent outline-none placeholder:text-ink2/40'
         : 'input tnum pl-8'}
       style={!big && long ? { paddingLeft: `calc(1.25rem + ${symbol.length * 0.75}em)` } : undefined}
     />
@@ -108,8 +110,8 @@ export function MoneyField({ label, value, onChange, currency, error, hint, big,
       <div className={big ? 'flex items-baseline justify-center pt-4 pb-2 ' + (long ? 'gap-2' : 'gap-0.5') : 'relative'}>
         <span aria-hidden data-money-sign className={big ? (long ? 'text-[24px]' : 'text-[46px]') + ' font-bold leading-none tracking-tight' : 'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink2'}>{symbol}</span>
         {big ? (
-          <span className="relative inline-block max-w-[78%]">
-            <span aria-hidden className="tnum invisible block overflow-hidden whitespace-pre text-[46px] font-bold leading-none tracking-tight">{(value || ph) + ' '}</span>
+          <span ref={amountRef} className="entry-amount-fit relative inline-block w-max shrink-0 text-[46px]">
+            <span aria-hidden className="tnum invisible block whitespace-pre font-bold leading-none tracking-tight">{(value || ph) + ' '}</span>
             {input}
           </span>
         ) : input}

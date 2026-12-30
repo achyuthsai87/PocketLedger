@@ -24,7 +24,7 @@
 .analytics-board {
   max-width: 430px;
   margin: auto;
-  padding: 0 16px 140px;
+  padding: 0 var(--gutter) 140px;
   color: var(--ink);
   font:
     14px -apple-system,
@@ -39,31 +39,15 @@
   z-index: 2;
   padding-top: 12px;
 }
-.ana-header > div,
+.ana-tabs,
 .analysis-view .spread {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
 }
-.ana-header h1 {
-  font-size: 26px;
-  font-weight: 700;
-}
-.ana-header > div:first-child button {
-  background: var(--ac);
-  border-radius: 99px;
-  padding: 8px 13px;
-  border: 1px solid var(--al);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ana-header > div:first-child button:not(:nth-child(3)) {
-  flex-shrink: 0;
-}
 .ana-tabs {
-  margin-top: 10px;
+  margin-top: 0;
   border-bottom: 1px solid var(--al);
   gap: 0 !important;
 }
@@ -81,8 +65,7 @@
 .analysis-view {
   .panel {
     background: var(--ac);
-    border: 1px solid var(--al);
-    border-radius: 22px;
+    border-radius: var(--radius-card);
     padding: 16px;
     margin-top: 12px;
     min-width: 0;
@@ -96,7 +79,7 @@
   }
   .big {
     display: block;
-    font-size: clamp(28px, 9vw, 36px);
+    font-size: var(--amount-size);
     font-weight: 700;
     letter-spacing: -0.03em;
     margin: 2px 0;
@@ -168,17 +151,6 @@
     margin-top: 8px;
   }
 }
-@media (max-width: 374px) {
-  .analytics-board {
-    padding-inline: 10px;
-  }
-  .ana-header > div:first-child button {
-    padding: 8px;
-  }
-  .ana-header h1 {
-    font-size: 22px;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion='reduce']) .analysis-view {
     .panel {
@@ -248,22 +220,10 @@
     opacity: 0;
   }
 }
-.ana-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.ana-header .ana-title button[data-avatar] {
-  padding: 0;
-  color: var(--v);
-}
 .ana-header .return-tabs {
   min-height: 44px;
   color: var(--v);
   font-weight: 600;
-}
-.ana-header > div:first-child > button {
-  min-height: 38px;
 }
 .analysis-view .ana-item:disabled,
 .analysis-view .spread button:disabled {
@@ -284,17 +244,6 @@
 .analytics-board > details > summary {
   color: var(--v);
   font-weight: 600;
-}
-@media (max-width: 385px) {
-  .ana-header > div:first-child {
-    gap: 4px;
-  }
-  .ana-header > div:first-child > button {
-    padding-inline: 9px;
-  }
-  .ana-title h1 {
-    font-size: 21px;
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion='reduce']) .analytics-board {
@@ -323,22 +272,57 @@
 .report-extras:has(> div:empty) {
   display: none;
 }
-.ana-header > div:first-child > button:has(svg) {
-  width: 38px;
+
+/* Cover the status inset while reports scroll underneath the sticky tabs. */
+.ana-header::before {
+  content: '';
+  position: absolute;
+  inset: auto calc(-1 * var(--gutter)) 100%;
+  height: calc(var(--safe-top, 0px) + 1px);
+  background: var(--ab);
+  pointer-events: none;
+}
+.worth-snapshot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--al);
+}
+.worth-snapshot small {
+  display: block;
+  font-size: 12px;
+  color: var(--mute);
+  margin-bottom: 3px;
+}
+.worth-snapshot > span:last-child {
+  grid-column: 1 / -1;
+  color: var(--v);
+  font-weight: 600;
+}
+.ana-header .tab-heading > button:not([data-avatar]) {
+  width: 40px;
+  height: 40px;
   display: grid;
   place-items: center;
-  padding: 0;
+  background: var(--ac);
+  border-radius: 50%;
+  border: 1px solid var(--al);
 }
-.ana-header > div:first-child > button:nth-child(3) {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
+.ana-period {
+  color: var(--v);
+  font-weight: 600;
+  min-height: 36px;
+  text-align: left;
 }
-@media (max-width: 355px) {
-  .ana-title h1 {font-size: 19px}
-  .ana-title {gap: 4px}
-  .ana-header > div:first-child > button:nth-child(3) {
-    padding: 5px;
-    font-size: 12px;
-  }
+.analysis-view .ana-item .account-symbol {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  margin: 0 8px 0 0;
+  color: var(--v);
+  vertical-align: middle;
 }

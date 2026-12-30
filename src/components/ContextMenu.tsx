@@ -13,6 +13,10 @@ export interface MenuItem {
 /** Items in groups; a wider gap separates groups, as in iOS menus. Empty groups are dropped. */
 export type MenuGroups = (MenuItem | false | null | undefined)[][];
 
+function feedback() {
+  try { navigator.vibrate?.(8); } catch { /* Vibration can be blocked by the host. */ }
+}
+
 const HOLD_MS = 450;
 const MOVE_SLOP = 10;
 const GAP = 10;
@@ -33,10 +37,12 @@ export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=
   const buildRef = useRef(build);
   useLayoutEffect(() => { buildRef.current = build; });
 
-  const cancel = useCallback(() => {
+  const cancel = useCallback(function cancelHold() {
     if (!hold.current) return;
     window.clearTimeout(hold.current.timer);
     delete hold.current.el.dataset.pressing;
+    window.removeEventListener('blur', cancelHold);
+    window.removeEventListener('scroll', cancelHold, true);
     hold.current = null;
   }, []);
   useEffect(() => cancel, [cancel]);
@@ -46,7 +52,7 @@ export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=
     const groups = buildRef.current().map((g) => g.filter((i): i is MenuItem => !!i)).filter((g) => g.length);
     if (!groups.length) return;
     fired.current = true;
-    navigator.vibrate?.(8);
+    feedback();
     const b = el.getBoundingClientRect();
     const inset = opts.inset ? parseFloat(getComputedStyle(el).getPropertyValue('--card-pad')) || 16 : 0;
     const rect = { top: b.top, height: b.height, left: b.left - inset, width: b.width + 2 * inset, right: b.right + inset, bottom: b.bottom };
@@ -63,12 +69,14 @@ export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=
       if (!e.isPrimary || e.button !== 0) return;
       const el = e.currentTarget;
       el.dataset.pressing = '';
+      window.addEventListener('blur', cancel);
+      window.addEventListener('scroll', cancel, true);
       const x = e.clientX;
       hold.current = { el, x, y: e.clientY, timer: window.setTimeout(() => {
         if (e.pointerType !== 'touch' || !opts.onTouchHold) return show(el,x);
         cancel();
         fired.current=true;
-        navigator.vibrate?.(8);
+        feedback();
         opts.onTouchHold();
       }, HOLD_MS) };
     },
@@ -78,6 +86,7 @@ export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=
     },
     onPointerUp: cancel,
     onPointerCancel: cancel,
+    onLostPointerCapture: cancel,
     onPointerLeave: cancel,
     onContextMenu: (e: React.MouseEvent<HTMLElement>) => {
       e.preventDefault();
@@ -112,6 +121,8 @@ export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
 function MenuLayer({ open, close, choose, onPreview }: { open: Open; choose: () => void; close: () => void; onPreview?: (() => void) | undefined }) {
+  const reduce = document.documentElement.dataset.motion === 'reduce' ||
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const panel = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const previewHost = useRef<HTMLDivElement>(null);
@@ -131,14 +142,16 @@ function MenuLayer({ open, close, choose, onPreview }: { open: Open; choose: () 
     const m = menuRef.current;
     if (!m) return;
     const vh = window.innerHeight, vw = window.innerWidth;
-    const top = 52; // clear of the status bar
+    const top = Math.max(EDGE, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0);
+    const bottom = vh - EDGE;
+    m.style.maxHeight = Math.max(46, bottom - top - GAP - Math.min(open.rect.height, vh * 0.4)) + 'px';
     const h = m.offsetHeight, r = open.rect;
     const width = Math.min(260, vw - 2 * EDGE);
     const left = open.alignRight ? Math.max(EDGE, Math.min(r.right, vw - EDGE) - width) : Math.min(Math.max(r.left, EDGE), vw - EDGE - width);
     const height = Math.min(r.height, vh * 0.4);
-    let previewTop = r.top, below = true;
-    if (r.top + height + GAP + h <= vh - EDGE) below = true;
-    else if (r.top - GAP - h >= top) below = false;
+    let previewTop = Math.max(top, Math.min(r.top, bottom - height)), below = true;
+    if (previewTop + height + GAP + h <= bottom) below = true;
+    else if (previewTop - GAP - h >= top) below = false;
     else previewTop = Math.max(top, vh - EDGE - h - GAP - height);
     const menuTop = below ? previewTop + height + GAP : previewTop - GAP - h;
     setPlace({ previewTop, menuTop, left, width, below });
@@ -158,19 +171,19 @@ function MenuLayer({ open, close, choose, onPreview }: { open: Open; choose: () 
     <div data-overlay ref={panel} tabIndex={-1} className="fixed inset-0 z-[70] outline-none" role="presentation"
       onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onClick={stop} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
       <motion.div className="absolute inset-0 bg-[var(--scrim)] backdrop-blur-[14px]" onClick={close}
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.2 }} />
       <motion.div aria-hidden className="context-preview absolute overflow-hidden rounded-[var(--radius-card)] bg-card shadow-[0_18px_50px_rgb(0_0_0/0.28)]"
         style={{ left: r.left, width: r.width, height, top: 0, paddingInline: open.inset }}
         initial={{ y: r.top, scale: 0.97 }} animate={{ y: place?.previewTop ?? r.top, scale: 1.02 }} exit={{ y: r.top, scale: 1, opacity: 0 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+        transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 30 }}
         onClick={() => { if (onPreview) pick({ label: '', icon: null, onSelect: onPreview }); else close(); }}>
         <div ref={previewHost} className="pointer-events-none" />
       </motion.div>
       <motion.div ref={menuRef} role="menu" aria-label={open.label}
-        className="context-menu absolute overflow-hidden rounded-[14px] shadow-[0_12px_40px_rgb(0_0_0/0.22)]"
+        className="context-menu absolute overflow-y-auto overscroll-contain rounded-[var(--radius-control)] shadow-[0_12px_40px_rgb(0_0_0/0.22)]"
         style={{ top: place?.menuTop ?? r.bottom + GAP, left: place?.left ?? r.left, width: place?.width ?? 260, visibility: place ? 'visible' : 'hidden', transformOrigin: `${open.alignRight ? 'right' : 'left'} ${place?.below === false ? 'bottom' : 'top'}` }}
         initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }}
-        transition={{ type: 'spring', stiffness: 520, damping: 34 }}>
+        transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 34 }}>
         {open.groups.map((g, gi) => (
           <div key={gi} role="group" className={gi ? 'border-t-[7px] border-[var(--menu-gap)]' : ''}>
             {g.map((item, i) => (

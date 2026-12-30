@@ -13,8 +13,8 @@ export function Budget() {
   return (
     <Page title="Planning" avatar action={<CurrencySwitch />}>
       <Segmented label="Budget section" value={tab} onChange={setTab} options={[{ value: 'budgets', label: 'Budgets' }, { value: 'goals', label: 'Goals' }, { value: 'plan', label: 'Cash flow' }]} />
-      <Link to="/planner" className="flex min-h-11 items-center justify-between rounded-2xl bg-card px-4 font-semibold text-accent">Debt payoff planner <span aria-hidden>→</span></Link>
       {tab === 'budgets' ? <Budgets /> : tab === 'goals' ? <Goals /> : <Plan key={base} />}
+      <Link to="/planner" className="flex min-h-11 items-center justify-between rounded-2xl bg-card px-4 font-semibold text-accent">Debt payoff planner <span aria-hidden>→</span></Link>
     </Page>
   );
 }

@@ -12,7 +12,13 @@
   --gutter: clamp(12px, 10vw - 19px, 18px);
   --section-gap: 24px;
   --card-pad: clamp(14px, 10vw - 19px, 18px);
-  --radius-hero: 30px;
+  --radius-hero: 24px;
+  --radius-row: 18px;
+  --radius-control: 14px;
+  --amount-size: clamp(30px, 9.4vw, 38px);
+  --ease-settle: cubic-bezier(.2,.72,.24,1);
+  --dock-inset: max(14px, env(safe-area-inset-bottom, 0px) - 6px);
+  --dock-gap: 12px;
   --radius-sheet: 24px;
   --type-hero: 700 52px/1 var(--font-sans);
   --type-cents: 700 28px/1 var(--font-sans);
@@ -148,8 +154,8 @@
   .hero { position: relative; overflow: hidden; background: var(--card); color: var(--ink); border-radius: var(--radius-hero); padding: 22px 20px 20px; box-shadow: 0 0 0 .5px var(--card-rim); }
   .hero.short { background: var(--bad-t); outline: 1.5px solid var(--bad); outline-offset: -1.5px; }
   .fit-box { container-type: inline-size; width: 100%; }
-  .hero-amount { font: var(--type-hero); font-size: min(var(--hero-size, 52px), calc(100cqi / var(--ems, 1))); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .hero-amount .cents { font: var(--type-cents); font-size: min(var(--cents-size, 28px), calc(64cqi / var(--ems, 1))); color: var(--ink2); letter-spacing: -.02em; }
+  .hero-amount { font: var(--type-hero); font-size: min(var(--hero-size, var(--amount-size)), calc(100cqi / var(--ems, 1))); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hero-amount .cents { font: var(--type-cents); font-size: min(var(--cents-size, .66em), calc(64cqi / var(--ems, 1))); color: var(--ink2); letter-spacing: -.02em; }
   .hero-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; background: var(--chip); color: var(--ink); white-space: nowrap; }
   .hero-chip::before { content: ''; width: 8px; height: 8px; border-radius: 99px; background: currentColor; }
   .hero-chip.good::before { background: #30d158; } .hero-chip.warn::before { background: #ff9f0a; }
@@ -240,13 +246,13 @@
 /* Installed iOS app: overlays, the tab bar and toasts are placed from the top by 100vh, never from
    the window's bottom, which iOS moves between two heights. */
 :root[data-ios-app] .fixed.inset-0 { bottom: auto; height: var(--app-h); }
-:root[data-ios-app] .dock { bottom: auto !important; top: calc(var(--app-h) - var(--dock-height) - max(14px, env(safe-area-inset-bottom) - 6px)); }
+:root[data-ios-app] .dock { bottom: auto !important; top: calc(var(--app-h) - var(--dock-height) - var(--dock-inset)); }
 :root[data-ios-app] .toaster { bottom: auto !important; top: calc(var(--app-h) - env(safe-area-inset-bottom) - 112px); transform: translateY(-100%); }
 #main { padding-top: var(--safe-top); }
 :root { --dock-height: 62px; }
 @media (width < 64rem) {
   .app-frame:has(+ .dock) > #main {
-    height: calc(100% - var(--dock-height) - max(14px, env(safe-area-inset-bottom) - 6px) - 8px);
+    height: calc(100% - var(--dock-height) - var(--dock-inset) - var(--dock-gap));
   }
 }
 .app-frame > nav { padding-top: calc(1rem + var(--safe-top)); }
@@ -364,6 +370,7 @@
 
 /* Keep one moving surface behind the four links and the independent add button. */
 .dock {
+  bottom: var(--dock-inset);
   height: var(--dock-height);
   isolation: isolate;
   background: var(--card);
@@ -530,7 +537,7 @@
 /* Shared visual hierarchy for ledger screens. */
 :root {
   --section-gap: 18px;
-  --radius-card: 21px;
+  --radius-card: 20px;
   --bg: #f4f5f9;
   --ink: #191b2e;
   --ink2: #616578;
@@ -549,7 +556,9 @@
   --card-rim: #ffffff0d;
 }
 .page-title {letter-spacing:-.035em}
-.card, .hero {box-shadow:0 1px 2px #161e3705,0 0 0 1px var(--card-rim)}
+.card, .hero, .tx-card, .analysis-view .panel, .filtered-results > .card {
+  box-shadow: 0 2px 5px rgb(22 30 55 / 4%), inset 0 0 0 1px var(--card-rim);
+}
 .hero-amount {letter-spacing:-.04em}
 .home-page .cash-hero {
   --ink:#fff; --ink2:#d4d5ed; --chip:#ffffff24; --line:#ffffff38; --card:#27264b;
@@ -563,7 +572,7 @@
 .cash-hero .hero-chip.bad::before {background:#ff949b}
 .cash-hero .hero-chip.warn::before {background:#ffcd83}
 .cash-hero :focus-visible {outline-color:white}
-.account-strip > a {border-radius:18px; border-color:var(--card-rim); padding-inline:clamp(8px,2.5vw,16px)}
+.account-strip > a {border-radius:var(--radius-row); border-color:var(--card-rim); padding-inline:clamp(8px,2.5vw,16px)}
 .account-heading {margin-bottom:3px;font-weight:600}
 .account-heading svg {width:27px;height:27px;padding:5px;border-radius:9px;background:color-mix(in srgb,currentColor 11%,transparent)}
 .account-strip strong {letter-spacing:-.035em}
@@ -700,7 +709,7 @@ body:has(> .quick-layer) #root {filter:blur(6px)}
 .merchant-editor button {min-height:46px;border-radius:14px;font-size:24px}
 .merchant-editor button:last-of-type {font-size:15px}
 .merchant-editor button[aria-pressed=true] {background:var(--accent-t)}
-.tx-card {background:var(--card);border-radius:20px;padding:0 16px;margin-bottom:12px}
+.tx-card {background:var(--card);border-radius:var(--radius-card);padding:0 16px;margin-bottom:12px}
 .tx-card dt {flex:none;max-width:48%}
 .tx-tools > * + * {border-top:1px solid var(--line)}
 .tx-tools > button,.tx-proof summary {display:flex;align-items:center;justify-content:space-between;width:100%;padding:14px 0;cursor:pointer;list-style:none}
@@ -715,4 +724,69 @@ body:has(> .quick-layer) #root {filter:blur(6px)}
 .tx-actions button:active,.tx-detail button:active {opacity:.65}
 @media(prefers-reduced-motion:no-preference){
   :root:not([data-motion=reduce]) .tx-proof summary svg {transition:transform .2s}
+}
+
+/* Main tabs share the same heading and profile target, including at large text sizes. */
+.tab-heading {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 40px;
+}
+#main .tab-heading h1 {
+  margin-right: auto;
+  font-size: clamp(25px, 7.6vw, 30px);
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+}
+.tab-heading [data-avatar] {
+  background: color-mix(in srgb, var(--focus) 12%, var(--card));
+  color: var(--focus);
+  padding: 0;
+}
+.tab-heading select { max-width: 78px; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=reduce]) .tab-heading [data-avatar] { transition: transform .16s ease; }
+}
+@media (width < 64rem) {
+  .app-frame:has(+ .dock) > #main { scroll-padding-bottom: 24px; }
+}
+
+.amount-fraction {
+  font-size: .66em;
+  font-weight: inherit;
+  letter-spacing: -.02em;
+  opacity: .8;
+}
+:is(.activity-total, .analysis-view .big, .tx-value, .hero-amount, .tnum) {
+  font-variant-numeric: tabular-nums;
+}
+[data-sheet-viewport]:not([data-full-screen]) > [role=dialog]:not([data-entry]) > [data-sheet-body]:last-child {
+  padding-bottom: max(20px, env(safe-area-inset-bottom, 0px));
+}
+[data-sheet-body] {
+  min-width: 0;
+  scroll-padding-block: 12px 24px;
+}
+[data-sheet-body] :is(.input, .field-shell) { max-width: 100%; }
+[data-sheet-body] :is(.input, .field-shell):focus-visible {
+  box-shadow: var(--field-ring);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=reduce]) [data-sheet-viewport]:not([data-full-screen]) > [role=dialog]:not([data-pulling]) {
+    transition: translate 220ms var(--ease-settle);
+  }
+  html:not([data-motion=reduce]) :is(.chip, .detail-control, .tab-heading button, .ana-item, .filter-footer .btn) {
+    transition: scale 150ms var(--ease-settle), background-color 160ms ease, color 160ms ease;
+  }
+  html:not([data-motion=reduce]) :is(.chip, .detail-control, .tab-heading button:not([data-avatar]), .ana-item, .filter-footer .btn):enabled:active {
+    scale: .97;
+  }
+}
+@media (max-width: 360px) {
+  .home-page .tab-heading:has(select) { gap: 3px; }
+  .home-page .tab-heading select { max-width: 68px; padding-inline: 4px; }
 }
