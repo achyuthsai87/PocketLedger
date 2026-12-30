@@ -52,7 +52,7 @@ for (const theme of ['light', 'dark'] as const) {
       '[data-entry=form]::after { content:""; position:absolute; inset:0 0 auto; height:62px; background:#15102e; z-index:9999 }'
     });
     expect((await strip()).equals(keypadInset)).toBe(true);
-    await reference.evaluate(el => el.remove());
+    await reference.evaluate(el => { el.parentNode?.removeChild(el); });
     for (const mode of ['Income', 'Transfer', 'Expense']) {
       await entry.locator('.bar').getByText(mode, { exact: true }).click();
       await expect(entry.locator('.ledger-pad')).toHaveAttribute('data-mode', mode.toLowerCase());
