@@ -53,7 +53,12 @@ for (const theme of ['light', 'dark'] as const) {
     });
     expect((await strip()).equals(keypadInset)).toBe(true);
     await reference.evaluate(el => el.remove());
-    expect((await entry.locator('.ledger-pad .bar').boundingBox())!.y).toBeGreaterThanOrEqual(62);
+    for (const mode of ['Income', 'Transfer', 'Expense']) {
+      await entry.locator('.bar').getByText(mode, { exact: true }).click();
+      await expect(entry.locator('.ledger-pad')).toHaveAttribute('data-mode', mode.toLowerCase());
+      expect((await strip()).equals(keypadInset), mode).toBe(true);
+      expect((await entry.locator('.bar').boundingBox())!.y).toBeGreaterThanOrEqual(62);
+    }
     if (theme === 'light') expect(keypadInset.equals(home)).toBe(false);
     else await expect(backdrop).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     // Pan only the visual viewport. The dimming must stay attached to the layout viewport.
