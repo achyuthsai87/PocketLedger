@@ -338,7 +338,7 @@ function sheetBounds(view: { top: number; height: number }): CSSProperties {
   return { top: view.top, height: view.height };
 }
 
-export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done, returning, pushing, fullScreen = false }: { returning?: boolean; pushing?: boolean; fullScreen?: boolean; dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; done?: boolean }) {
+export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done, returning, pushing, fullScreen = false }: { returning?: boolean; pushing?: boolean; fullScreen?: boolean; dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode | ((close:()=>void)=>ReactNode); footer?: ReactNode; done?: boolean }) {
   const ctxOpen = useContext(SheetOpen);
   const open = openProp && ctxOpen;
   const ref = useRef<HTMLDivElement>(null);
@@ -450,7 +450,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
                 // Dismissals are a short ease, as in Dime (easeInOut 0.2–0.3 s). When a screen slide carries
                 // the new screen in, the outgoing layer already holds this sheet: leave at once.
                 transition: { type: 'tween', duration: reduce || (pushing && !!document.documentElement.dataset.vt) ? 0 : 0.26, ease: pushing ? [0.2, 0.72, 0.24, 1] : [0.42, 0, 0.58, 1] } }}>
-              <div className="flex-none touch-none">
+              {typeof children !== 'function' && <div className="flex-none touch-none">
                 <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />
                 {done ? (
                   <div className="flex h-12 items-center justify-between px-5">
@@ -466,8 +466,8 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
                   <span />
                 </div>
                 )}
-              </div>
-              <div data-sheet-body ref={scrollBody} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-2">{children}</div>
+              </div>}
+              <div data-sheet-body ref={scrollBody} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-2">{typeof children==='function'?children(requestClose):children}</div>
               {footer && <div className="flex-none px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">{footer}</div>}
             </motion.div>
           </div>

@@ -5,9 +5,9 @@ export const ORIGIN = 'http://localhost:4173';
 export async function openAdd(page: Page) {
   await page.getByRole('button', { name: 'Add a transaction' }).click();
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
-  // General form tests exercise manual entry after dismissing the guided title prompt.
-  const pad = page.getByRole('dialog',{name:'Enter Title'});
-  await pad.getByRole('button',{name:'Cancel'}).click();
+  // These tests exercise the full editor available under Details.
+  await page.getByRole('button',{name:'Details',exact:true}).click();
+  await page.getByRole('button',{name:'Full editor'}).click();
   await expect(page.locator('[data-entry=form]')).toBeVisible();
 }
 export async function closed(page: Page) {
