@@ -20,7 +20,7 @@ test('entry keeps the draft through category, account and date selection on a na
           scrim.opacity === '1' && scrim.backgroundColor.startsWith('rgba(') &&
           scrim.backgroundColor !== transparent);
         if (samples.length === 5) {
-          host.dataset.stableOpening = String(samples.every(Boolean));
+          document.documentElement.dataset.stableOpening = String(samples.every(Boolean));
           return;
         }
       }

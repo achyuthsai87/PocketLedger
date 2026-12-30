@@ -338,6 +338,21 @@ function sheetBounds(view: { top: number; height: number }): CSSProperties {
   return { top: view.top, height: view.height };
 }
 
+// Nested sheets may unmount in either order when switching entry editors.
+const scrollLocks = new WeakMap<HTMLElement, { count: number; overflow: string }>();
+function lockPage(main: HTMLElement) {
+  const lock = scrollLocks.get(main) ?? { count: 0, overflow: main.style.overflow };
+  lock.count++;
+  scrollLocks.set(main, lock);
+  main.style.overflow = 'hidden';
+  return () => {
+    if (--lock.count === 0) {
+      main.style.overflow = lock.overflow;
+      scrollLocks.delete(main);
+    }
+  };
+}
+
 export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done, returning, pushing, fullScreen = false }: { returning?: boolean; pushing?: boolean; fullScreen?: boolean; dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode | ((close:()=>void)=>ReactNode); footer?: ReactNode; done?: boolean }) {
   const ctxOpen = useContext(SheetOpen);
   const open = openProp && ctxOpen;
@@ -369,8 +384,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
     // and the same fixed overlay bounds through both entrance and exit.
     if (!open || fullScreen) return;
     const main = document.getElementById('main');
-    const prevOverflow = main?.style.overflow ?? '';
-    if (main) main.style.overflow = 'hidden';
+    const unlock = main && lockPage(main);
     const vv = window.visualViewport;
     // Standalone WebKit can keep the last keyboard bounds after Done, or
     // deliver the final resize before visualViewport has its settled size.
@@ -405,7 +419,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
       document.removeEventListener('focusout', focusChanged);
       vv?.removeEventListener('resize', sync);
       vv?.removeEventListener('scroll', sync);
-      if (main) main.style.overflow = prevOverflow;
+      unlock?.();
     };
   }, [open, fullScreen]);
   useEffect(() => {
