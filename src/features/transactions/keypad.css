@@ -12,7 +12,7 @@
 }
 [data-entry=form]:has(.ledger-pad) {height:100%}
 [data-entry=form] > [data-sheet-body]:has(.ledger-pad) {padding:0;height:100%;overflow-anchor:none}
-.ledger-pad {max-width:430px;height:100%;min-height:560px;margin:auto;display:flex;flex-direction:column;container-type:inline-size}
+.ledger-pad {max-width:430px;height:100%;min-height:620px;margin:auto;display:flex;flex-direction:column;container-type:inline-size}
 .ledger-pad :is(button,input) {font:inherit;color:inherit;background:none;border:0;outline-color:var(--k)}
 .ledger-pad button {cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .ledger-pad button:active {transform:scale(.95)}
@@ -24,8 +24,8 @@
 .ledger-pad .seg .on {background:#fff;color:#17142b}
 .ledger-pad .mid {flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;min-height:120px}
 .ledger-pad output {font-size:64px;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
-.ledger-pad .mid input {text-align:center;width:100%;color:#fffc;font-size:16px}
-.ledger-pad .mid input::placeholder {color:#fffc}
+.ledger-pad .mid input {text-align:center;width:100%;color:white;font-size:24px;font-weight:600;padding:8px 12px}
+.ledger-pad .mid input::placeholder {color:#ffffffa6}
 .ledger-pad .chips {display:flex;gap:8px}
 .ledger-pad .chips button {flex:1;min-width:0;background:#ffffff1c;border:1px solid #ffffff26;border-radius:18px;padding:9px 6px;font-weight:600;font-size:13px}
 .ledger-pad .chips small {display:block;font-weight:400;opacity:.7;font-size:11px}
@@ -72,3 +72,18 @@
 [data-pad-details] button[aria-pressed=true] .tag-pill {background:var(--k);color:#fff}
 [data-pad-details] [role=group] .chip {padding:6px 11px;font:inherit;min-height:32px;border:0}
 [data-pad-details] .pad-options label > span:first-child span {font-size:15px}
+.ledger-pad .expr {min-height:18px;opacity:.7;overflow-wrap:anywhere;max-width:100%;text-align:center}
+.ledger-pad .ops {display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:10px 16px 0}
+.ledger-pad .ops button {height:40px;border-radius:14px;background:var(--card);color:var(--k);font-size:22px;font-weight:600}
+.ledger-pad .clip {position:relative;display:grid;place-items:center;width:58px;height:54px;border-radius:19px;background:var(--card);color:var(--k);overflow:hidden}
+.ledger-pad .clip input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.ledger-pad .clip:focus-within {outline:2px solid var(--k)}
+.ledger-pad .act button:disabled {opacity:.5}
+.ledger-pad button {user-select:none;-webkit-user-select:none}
+.ledger-pad .mid input,[data-pad-details] :is(input,textarea) {caret-color:var(--k);-webkit-tap-highlight-color:transparent;border-radius:12px;transition:background .2s}
+[data-pad-details] :is(input:not([type=checkbox]),textarea,select):focus {background:color-mix(in srgb,var(--k) 12%,transparent)}
+.ledger-pad .mid input:focus {background:#ffffff1f;caret-color:white;outline:none}
+.ledger-pad .mid input::selection {background:#ffffff4d}
+[data-pad-details] ::selection {background:color-mix(in srgb,var(--k) 35%,transparent)}
+[data-pad-details] .entry-notes textarea {overflow:hidden;min-height:2lh}
+@media(max-height:680px){.ledger-pad {min-height:fit-content}.ledger-pad .mid{min-height:max-content}.ledger-pad .pad button{height:44px}}
