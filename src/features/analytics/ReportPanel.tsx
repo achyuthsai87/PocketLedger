@@ -1,3 +1,6 @@
+import { getDb } from '@/data/db';
+import { updateSettings } from '@/data/repo';
+import { addMonths } from '@/domain/dates';
 import { comparisonWindow } from '@/domain/analytics';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useLedger } from '@/app/ledger';
@@ -43,17 +46,19 @@ export function ReportPanel({
   currency,
   period,
   setPeriod,
-  showPeriod,
+  tabs,
+  controls,
   children,
 }: {
   currency: string;
   period: Period;
   setPeriod: (p: Period) => void;
-  showPeriod: boolean;
+  tabs: ReactNode;
+  controls: ReactNode;
   children: ReactNode;
 }) {
   const L = useLedger();
-  const { toast } = useUI();
+  const { toast, openSheet } = useUI();
   const tools = useTools();
   const saved = tools.reports ?? [];
   const [raw, store] = useSessionState<string>('analytics.filters.' + currency, '{}');
@@ -101,7 +106,8 @@ export function ReportPanel({
   const current = windowFor(f);
   const scopedAccounts = accounts.filter(
     (a) =>
-      (!f.accounts?.length || f.accounts.includes(a.id)) && (!f.types?.length || f.types.includes(a.accountType)),
+      (!f.accounts?.length || f.accounts.includes(a.id)) &&
+      (!f.types?.length || f.types.includes(a.accountType)),
   );
   const balance = scopedAccounts.reduce((sum, a) => sum + (L.balances.get(a.id) ?? 0), 0);
   const comparison = comparisonWindow(current, L.today, L.prefs);
@@ -142,7 +148,8 @@ export function ReportPanel({
       const field = key as Field;
       return value.map((id) => ({
         label:
-          (field === 'exclude' ? 'Exclude ' : '') + (opts[field].find(([v]) => v === id)?.[1] ?? 'Unavailable'),
+          (field === 'exclude' ? 'Exclude ' : '') +
+          (opts[field].find(([v]) => v === id)?.[1] ?? 'Unavailable'),
         clear: () => store(JSON.stringify(toggle(field, id, f))),
       }));
     }
@@ -198,10 +205,45 @@ export function ReportPanel({
       </div>
     </details>
   );
+  const [menu, show] = useState<'tools' | 'period'>();
+  const quarter = addMonths(
+    current.start.slice(0, 7) + '-01',
+    -((Number(current.start.slice(5, 7)) - 1) % 3),
+  );
+  const label =
+    f.range === 'all'
+      ? 'All time'
+      : current.kind === 'month' && L.prefs.monthStartDay === 1
+        ? L.fmt.date(current.start, 'monthShort') + ' ' + current.start.slice(0, 4)
+        : current.kind === 'year'
+          ? current.start.slice(0, 4)
+          : dateLabel(current);
   return (
     <>
-      <div className="flex flex-col gap-2">
-        {(showPeriod || filtered) && (
+      <header className="ana-header">
+        <div>
+          <h1>Analytics</h1>
+          <button
+            aria-label="Switch light or dark"
+            onClick={() =>
+              void updateSettings(getDb(), {
+                theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark',
+              }).catch(() => toast('Could not change theme', { tone: 'error' }))
+            }
+          >
+            ◐
+          </button>
+          <button aria-label={'Choose period, ' + label} onClick={() => show('period')}>
+            {label} ⌄
+          </button>
+          <button aria-label="Filters and reports" onClick={() => show('tools')}>
+            ☰
+          </button>
+        </div>
+        {!filtered && tabs}
+      </header>
+      {menu === 'period' && (
+        <Sheet open title="Choose period" done onClose={() => show(undefined)}>
           <PeriodPicker
             period={current}
             lifetime={f.range === 'all'}
@@ -211,64 +253,107 @@ export function ReportPanel({
               setPeriod(p);
             }}
           />
-        )}
-        <div className="flex gap-2">
+
           <button
-            className="btn flex-1"
+            className="btn w-full"
             onClick={() => {
-              edit(f);
-              setOpen('filters');
+              store(JSON.stringify({ ...f, range: undefined }));
+              setPeriod(customPeriod(quarter, addDays(addMonths(quarter, 3), -1)));
+              show(undefined);
             }}
           >
-            <SlidersHorizontal className="size-4" /> Filters{tags.length ? ' (' + tags.length + ')' : ''}
+            Quarter · Q{Math.ceil(Number(quarter.slice(5, 7)) / 3)}
           </button>
-          <button className="btn flex-1" onClick={() => setOpen('saved')}>
-            <Bookmark className="size-4" />
-            Saved reports
-          </button>
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {tags.map(({ label, clear }, i) => (
-            <button key={i} className="chip max-w-full" onClick={clear}>
-              <span className="truncate">{label}</span> ×
+        </Sheet>
+      )}
+      {menu === 'tools' && (
+        <Sheet open title="Filters and reports" onClose={() => show(undefined)}>
+          <div className="flex flex-col gap-3">
+            <button
+              className="btn"
+              onClick={() => {
+                show(undefined);
+                openSheet({ kind: 'you' });
+              }}
+            >
+              Profile and settings
             </button>
-          ))}
-          {filtered && (
-            <button className="min-h-10 px-2 text-sm font-semibold text-accent" onClick={reset}>
-              Clear all
+            {controls}
+            <div className="flex gap-2">
+              <button
+                className="btn flex-1"
+                onClick={() => {
+                  show(undefined);
+                  edit(f);
+                  setOpen('filters');
+                }}
+              >
+                <SlidersHorizontal className="size-4" /> Filters{tags.length ? ' (' + tags.length + ')' : ''}
+              </button>
+              <button
+                className="btn flex-1"
+                onClick={() => {
+                  show(undefined);
+                  setOpen('saved');
+                }}
+              >
+                <Bookmark className="size-4" />
+                Saved reports
+              </button>
+            </div>
+            <button
+              className="min-h-10 text-sm font-semibold text-accent"
+              aria-expanded={compare}
+              onClick={() => {
+                show(undefined);
+                setCompare(!compare);
+              }}
+            >
+              {compare ? 'Close account comparison' : 'Compare accounts & categories'}
             </button>
+          </div>
+        </Sheet>
+      )}
+      {filtered && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-1">
+            {tags.map(({ label, clear }, i) => (
+              <button key={i} className="chip max-w-full" onClick={clear}>
+                <span className="truncate">{label}</span> ×
+              </button>
+            ))}
+            {filtered && (
+              <button className="min-h-10 px-2 text-sm font-semibold text-accent" onClick={reset}>
+                Clear all
+              </button>
+            )}
+          </div>
+          {compare && (
+            <>
+              <details>
+                <summary className="cursor-pointer py-2">
+                  {f.accounts?.length ? f.accounts.length + ' selected accounts' : 'All accounts'} ·{' '}
+                  {currency}
+                </summary>
+                {accounts.map((a) => (
+                  <label className="flex min-h-11 items-center gap-2" key={a.id}>
+                    <input
+                      type="checkbox"
+                      checked={f.accounts?.includes(a.id) ?? false}
+                      onChange={() => store(JSON.stringify(toggle('accounts', a.id, f)))}
+                    />
+                    {a.name}
+                  </label>
+                ))}
+              </details>
+              <p className="muted text-xs">
+                Current account balance · {L.fmt.money(balance, currency)} · independent of transaction
+                filters
+              </p>
+            </>
           )}
         </div>
-        <button
-          className="min-h-10 text-sm font-semibold text-accent"
-          aria-expanded={compare}
-          onClick={() => setCompare(!compare)}
-        >
-          {compare ? 'Close account comparison' : 'Compare accounts & categories'}
-        </button>
-        {compare && (
-          <>
-            <details>
-              <summary className="cursor-pointer py-2">
-                {f.accounts?.length ? f.accounts.length + ' selected accounts' : 'All accounts'} · {currency}
-              </summary>
-              {accounts.map((a) => (
-                <label className="flex min-h-11 items-center gap-2" key={a.id}>
-                  <input
-                    type="checkbox"
-                    checked={f.accounts?.includes(a.id) ?? false}
-                    onChange={() => store(JSON.stringify(toggle('accounts', a.id, f)))}
-                  />
-                  {a.name}
-                </label>
-              ))}
-            </details>
-            <p className="muted text-xs">
-              Current account balance · {L.fmt.money(balance, currency)} · independent of transaction filters
-            </p>
-          </>
-        )}
-      </div>
+      )}
       {filtered ? (
         <ReportResults
           key={raw + currency + current.start + current.end}
@@ -332,9 +417,9 @@ export function ReportPanel({
               </button>
             ))}
           </div>
-          {(['accounts', 'types', 'kinds', 'categories', 'exclude', 'merchants', 'tags', 'days'] as Field[]).map(
-            fieldGroup,
-          )}
+          {(
+            ['accounts', 'types', 'kinds', 'categories', 'exclude', 'merchants', 'tags', 'days'] as Field[]
+          ).map(fieldGroup)}
           <div className="mt-3 grid gap-3">
             <label>
               Status
@@ -405,7 +490,10 @@ export function ReportPanel({
                       if (start && applied.compare)
                         edit({
                           ...applied,
-                          compare: customPeriod(start, start > applied.compare.end ? start : applied.compare.end),
+                          compare: customPeriod(
+                            start,
+                            start > applied.compare.end ? start : applied.compare.end,
+                          ),
                         });
                     }}
                   />

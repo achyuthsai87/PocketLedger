@@ -7,6 +7,7 @@ test('filtered totals, merchant detail and saved reports use matching splits', a
   await exploreSample(page);
   await page.goto('/#/analytics');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Filters and reports').click();
   await button('Filters').click();
   const sheet = page.getByRole('dialog');
   await sheet.getByText('Accounts', { exact: true }).click();
@@ -22,14 +23,40 @@ test('filtered totals, merchant detail and saved reports use matching splits', a
   await page.getByRole('button', { name: /Big Box Store.*42\.00/ }).click();
   await expect(sheet.getByText('Big Box Store', { exact: true }).first()).toBeVisible();
   await dismissPopup(page);
+  await button('Filters and reports').click();
   await button('Saved reports').click();
   await sheet.getByLabel('Report name').fill('Card groceries');
   await button('Save current report').click();
   await button('Clear all').click();
   await page.reload();
+  await button('Filters and reports').click();
   await button('Saved reports').click();
   await button('Card groceries').click();
   await expect(expense).toBeVisible();
   await expect(page.getByText('Corner Market', { exact: true })).toHaveCount(0);
   expect(await page.locator('#main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('cash flow and calendar open ledger activity on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
+  await exploreSample(page);
+  await page.goto('/#/analytics');
+  const chart = page.locator('.analysis-view');
+  await chart.getByRole('button', { name: /^Groceries / }).press('Enter');
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('Big Box Store').first()).toBeVisible();
+  await sheet.getByRole('button', { name: /Big Box Store/ }).first().click();
+  const purchase = page.getByRole('dialog', { name: 'Spending', exact: true });
+  await expect(purchase.getByRole('heading', { name: 'Big Box Store', exact: true })).toBeVisible();
+  await purchase.getByRole('button',{name:'Cancel'}).click();
+  await expect(purchase).toBeHidden();
+  await sheet.getByText('Done', { exact: true }).click();
+  await page.getByRole('radio', { name: 'Spending', exact: true }).click();
+  await expect(chart.locator('.heat button')).toHaveCount(31);
+  await chart.locator('.heat button').first().click();
+  await expect(sheet).toBeVisible();
+  await sheet.getByText('Done', { exact: true }).click();
+  expect(await page.locator('#main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
