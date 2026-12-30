@@ -13,7 +13,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addStyleTag({ content: ':root { --safe-top: 62px !important; }' });
     await expect(page.locator('#splash')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const canvas = theme === 'light' ? 'rgb(242, 242, 247)' : 'rgb(0, 0, 0)';
+    const canvas = theme === 'light' ? 'rgb(244, 245, 249)' : 'rgb(14, 16, 23)';
     await expect(page.locator('html')).toHaveCSS('background-color', canvas);
     await expect(page.locator('body')).toHaveCSS('background-color', canvas);
     expect(await page.evaluate(() => getComputedStyle(document.documentElement, '::after').content)).toBe('none');
@@ -47,7 +47,6 @@ for (const theme of ['light', 'dark'] as const) {
     const backdrop = page.locator('[data-entry-backdrop]');
     expect(await backdrop.boundingBox()).toMatchObject({ x: 0, y: 0, width: 402, height: 874 });
     const dimmed = await strip();
-    // Dimming pure black (the dark canvas) stays black, so in dark check the scrim itself.
     if (theme === 'light') expect(dimmed.equals(home)).toBe(false);
     else await expect(backdrop).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     // Pan only the visual viewport. The dimming must stay attached to the layout viewport.
@@ -125,7 +124,7 @@ test('Home and Activity paint scrolling content through the entire status inset'
   for (const title of ['Home', 'Activity']) {
     if (title === 'Activity') await page.locator('.dock a[href="#/transactions"]').click();
     await expect(main.getByRole('heading', { name: title, exact: true })).toBeVisible();
-    await expect(main.locator('.page-enter').first()).toHaveCSS('transform', 'none');
+    await expect(main.locator(':scope > *').first()).toHaveCSS('transform', 'none');
     // Compare identical pixels from a scrolling pattern at rest and at the very top.
     // A solid, tinted or blurred layer over the safe area must all fail this check.
     await main.evaluate(el => {

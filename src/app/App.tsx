@@ -154,7 +154,7 @@ function ThemeSync() {
       const dark = settings.theme === 'dark' || (settings.theme === 'system' && !!mq?.matches);
       root.dataset.theme = dark ? 'dark' : 'light';
       root.dataset.motion = settings.reducedMotion === 'reduce' ? 'reduce' : 'system';
-      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#000' : '#f2f2f7'));
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0e1017' : '#f4f5f9'));
       // iOS may lay the app out again after the status bar colour changes: record where things end up.
       if (tracing()) window.setTimeout(() => trace('geometry', geometry()), 700);
     };

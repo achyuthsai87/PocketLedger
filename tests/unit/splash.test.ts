@@ -160,8 +160,8 @@ describe('theme before the first paint', () => {
   afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 
   it('follows your choice in Settings, else the system', () => {
-    expect(run({ 'pl-theme': 'dark' }, false)).toEqual({ theme: 'dark', motion: undefined, meta: ['#000', '#000'] });
-    expect(run({ 'pl-theme': 'light' }, true)).toEqual({ theme: 'light', motion: undefined, meta: ['#f2f2f7', '#f2f2f7'] });
+    expect(run({ 'pl-theme': 'dark' }, false)).toEqual({ theme: 'dark', motion: undefined, meta: ['#0e1017', '#0e1017'] });
+    expect(run({ 'pl-theme': 'light' }, true)).toEqual({ theme: 'light', motion: undefined, meta: ['#f4f5f9', '#f4f5f9'] });
     expect(run({ 'pl-theme': 'system' }, true).theme).toBe('dark');
     expect(run({}, false).theme).toBe('light');
     expect(run({}, true).theme).toBe('dark');

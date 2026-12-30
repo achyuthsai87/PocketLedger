@@ -45,8 +45,8 @@ test('Together shows labelled totals and changing to one currency keeps the othe
   }
   await page.goto('/#/transactions');
   await page.getByRole('button', { name: 'Spending', exact:true }).click();
-  await expect(page.locator('.activity-total')).toContainText('USD $4.50');
-  await expect(page.locator('.activity-total')).toContainText('INR ₹300.00');
+  await expect(page.locator('.activity-total')).toContainText('USD −$4.50');
+  await expect(page.locator('.activity-total')).toContainText('INR −₹300.00');
   await page.goto('/#/settings?section=currency');
   await page.getByRole('radio', { name: /One currency/ }).check();
   await page.getByRole('button', { name: 'Save currencies' }).click();
