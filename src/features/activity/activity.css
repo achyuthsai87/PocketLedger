@@ -73,11 +73,11 @@
 }
 .activity-total b {
   display: block;
-  font-size: clamp(30px, 10vw, 38px);
+  font-size: var(--amount-size);
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
-.activity-total span {
+.activity-total > span {
   color: #ffffffde;
   font-size: 13px;
 }
@@ -118,7 +118,7 @@
 }
 .activity-search {
   background: var(--card);
-  border-radius: 14px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--line);
 }
 .activity-search input {
@@ -160,7 +160,7 @@
 .activity-body button[role='checkbox'] {
   background: var(--card);
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--radius-row);
   margin-bottom: 8px;
   overflow: hidden;
 }
@@ -318,7 +318,7 @@ html[data-motion='reduce'] .activity-page button {
 .activity-page .activity-bulk {
   margin: 12px 0;
   padding: 10px 12px;
-  border-radius: 18px;
+  border-radius: var(--radius-row);
   border: 1px solid var(--line);
   background: var(--card);
   box-shadow: 0 6px 18px #16102e0d;

@@ -94,3 +94,20 @@ test('Main tabs share a right-aligned profile opening the same settings sheet', 
     await expect(sheet).toBeHidden();
   }
 });
+
+test('Dock clears each main screen with a home indicator and increased text size', async ({page}) => {
+  await page.setViewportSize({width: 375, height: 740});
+  await exploreSample(page);
+  await page.addStyleTag({content: ':root { --dock-inset: 34px; --safe-top: 54px; font-size: 18px; }'});
+  for (const title of ['Home', 'Activity', 'Analytics', 'Planning']) {
+    const dock = page.locator('.dock');
+    await dock.getByRole('link', {name:title,exact:true}).click();
+    const main = page.locator('#main');
+    await expect(main.getByRole('heading', {name:title,exact:true})).toBeVisible();
+    await main.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    const area = (await main.boundingBox())!;
+    const bar = (await dock.boundingBox())!;
+    expect(area.y + area.height).toBeLessThanOrEqual(bar.y - 8);
+    expect(await main.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});

@@ -484,16 +484,16 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
               {typeof children !== 'function' && <div className="flex-none touch-none">
                 <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />
                 {done ? (
-                  <div className="flex h-12 items-center justify-between px-5">
-                    <h2 className="text-[17px] font-semibold">{title}</h2>
+                  <div className="flex min-h-12 items-center justify-between gap-2 px-5">
+                    <h2 className="min-w-0 text-[17px] font-semibold [overflow-wrap:anywhere]">{title}</h2>
                     <button type="button" className="-mr-2 min-h-11 px-2 text-[17px] font-semibold text-accent" onClick={requestClose}>Done</button>
                   </div>
                 ) : (
-                <div className="grid h-12 grid-cols-[1fr_auto_1fr] items-center px-3">
+                <div className="grid min-h-12 grid-cols-[minmax(74px,1fr)_minmax(0,auto)_minmax(74px,1fr)] items-center px-3">
                   <button type="button" className="flex min-h-11 items-center justify-self-start px-2 text-[17px] text-accent" onClick={requestClose}>
                     {entry === 'picker' ? <><ChevronLeft className="size-5" aria-hidden />Back</> : 'Cancel'}
                   </button>
-                  <h2 className="truncate text-[17px] font-semibold">{title}</h2>
+                  <h2 className="text-center text-[17px] font-semibold [overflow-wrap:anywhere]">{title}</h2>
                   <span />
                 </div>
                 )}

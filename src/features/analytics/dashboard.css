@@ -65,8 +65,7 @@
 .analysis-view {
   .panel {
     background: var(--ac);
-    border: 1px solid var(--al);
-    border-radius: 22px;
+    border-radius: var(--radius-card);
     padding: 16px;
     margin-top: 12px;
     min-width: 0;
@@ -80,7 +79,7 @@
   }
   .big {
     display: block;
-    font-size: clamp(28px, 9vw, 36px);
+    font-size: var(--amount-size);
     font-weight: 700;
     letter-spacing: -0.03em;
     margin: 2px 0;

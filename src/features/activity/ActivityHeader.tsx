@@ -1,3 +1,4 @@
+import { AmountText } from '@/components/HeroAmount';
 import { TabHeading } from "@/components/ui";
 import { useLedger } from '@/app/ledger';
 import { addDays, periodContaining, type Period } from '@/domain/dates';
@@ -116,7 +117,7 @@ export function ActivityHeader({
           (currencies.length ? currencies : [matches[0]?.currency || base]).map((c) => (
             <b key={c + type + from + day}>
               {currencies.length > 1 ? c + ' ' : ''}
-              {fmt.money(metric(items.filter((i) => i.currency === c)), c)}
+              <AmountText text={fmt.money(metric(items.filter((i) => i.currency === c)), c)} currency={c} />
             </b>
           ))
         )}

@@ -417,7 +417,7 @@ function Shell() {
       </div>
       {!needsOnboarding && !hideDock && (
         <>
-          <nav ref={dock} {...dockSlide} aria-label="Main" className="dock fixed inset-x-[20px] bottom-[max(14px,calc(env(safe-area-inset-bottom)-6px))] z-20 mx-auto grid max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">
+          <nav ref={dock} {...dockSlide} aria-label="Main" className="dock fixed inset-x-[20px] z-20 mx-auto grid max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">
             {ordered.slice(0, 2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
             <AddButton className="relative mx-auto size-[52px]" />
             {ordered.slice(2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}

@@ -39,7 +39,7 @@
   gap: 5px;
   min-height: 38px;
   padding: 5px 10px;
-  border-radius: 13px;
+  border-radius: var(--radius-control);
   font-size: 13px;
   font-weight: 600;
 }
@@ -151,7 +151,7 @@
 .filter-periods .chip {
   box-shadow: none;
   min-height: 40px;
-  border-radius: 13px;
+  border-radius: var(--radius-control);
   white-space: normal;
   overflow-wrap: anywhere;
   max-width: 100%;
@@ -205,9 +205,7 @@
   min-width: 0;
   margin: 0;
   background: var(--ac);
-  border: 1px solid var(--al);
-  box-shadow: none;
-  border-radius: 20px;
+  border-radius: var(--radius-card);
   padding: 14px;
 }
 .filtered-results .card .row {
@@ -252,3 +250,25 @@
     transform: translateY(4px);
   }
 }
+
+.filter-form .saved-views,
+[data-sheet-body] .report-filter-hint {
+  background: var(--card);
+  padding-inline: 12px;
+  border-radius: var(--radius-control);
+  margin-bottom: 12px;
+}
+.filter-form .saved-views[open],
+[data-sheet-body] .report-filter-hint { padding-bottom: 12px; }
+[data-sheet-body] .report-filter-hint { padding-top: 12px; }
+[data-sheet-body] :is(.filter-form, .filter-groups, .filter-periods) .chip:focus-visible,
+.applied-filters button:focus-visible {
+  outline: 2px solid var(--focus);
+}
+[data-sheet-body] :is(.filter-form, .filter-groups, .filter-periods) .chip[aria-pressed=true] {
+  background: var(--choice-fill);
+  border-color: var(--choice-edge);
+  color: var(--focus);
+}
+.filter-footer { align-items: stretch; }
+.filter-footer > button { min-height: 46px; }

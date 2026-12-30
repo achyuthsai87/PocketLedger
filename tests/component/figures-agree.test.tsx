@@ -58,13 +58,13 @@ it('filters totals by exact tag, ignoring case and counting each entry once', as
   for (const tags of [['Work', 'Trip'], ['work'], ['Workshop']]) {
     await repo.addEntry(getDb(), { type: 'expense', accountId: bank, amountMinor: 100, date: today, categoryId: 'sys-dining', tags });
   }
-  shell(<Activity />);
+  const { container } = shell(<Activity />);
   await user.click(await screen.findByRole('button', { name: 'Filters' }));
   await user.selectOptions(screen.getByRole('combobox', { name: 'Tag' }), 'work');
   await user.click(screen.getByRole('button', { name: 'Show 2 transactions' }));
   expect(screen.getByText(/2 entries/)).toBeInTheDocument();
-  expect(screen.getByText(/2\.00$/)).toBeInTheDocument();
+  expect(container.querySelector('.activity-total b')?.textContent).toBe('−$2.00');
   await user.click(screen.getByRole('button', { name: 'Remove tag filter work' }));
   expect(screen.getByText(/3 entries/)).toBeInTheDocument();
-  expect(screen.getByText(/3\.00$/)).toBeInTheDocument();
+  expect(container.querySelector('.activity-total b')?.textContent).toBe('−$3.00');
 });
