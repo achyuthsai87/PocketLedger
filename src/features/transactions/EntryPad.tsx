@@ -7,6 +7,9 @@ import { currencyExponent } from '@/domain/money';
 import { Sheet } from '@/components/ui';
 
 type Props = {
+  list?: ReactNode;
+  line?: { done: () => void; fields: ReactNode; blank: boolean };
+  first?: boolean;
   title: string;
   mode: string;
   currency: string;
@@ -58,7 +61,7 @@ export function EntryPad(p: Props) {
   const invalid = incomplete || !!result.error || Number(value) <= 0;
   const keys: Record<string, string> = { Backspace: 'delete', ',': '.', '-': '−', '*': '×', '/': '÷' };
   function press(input: string) {
-    if (p.busy) return;
+    if (p.busy || p.list || (p.line && /[+*/=−÷×-]/.test(input))) return;
     const key = keys[input] ?? input;
     if (key === '=' && invalid) return;
     const next =
@@ -91,23 +94,42 @@ export function EntryPad(p: Props) {
   return (
     <Sheet open title={p.title} entry="form" dirty={p.dirty || math} busy={p.busy} onClose={p.cancel}>
       {(close) => (
-        <main className="ledger-pad" data-mode={p.mode}>
+        <main
+          className="ledger-pad"
+          data-mode={p.mode}
+          data-items={p.list ? 'list' : p.line ? 'edit' : undefined}
+        >
           <section className="top">
             <div className="bar">
               <button type="button" aria-label="Cancel" onClick={close}>
                 ✕
               </button>
               {p.types}
-              <button type="button" aria-label="Details" onClick={() => p.details()}>
-                ⋯
-              </button>
+              {p.line ? (
+                <button
+                  type="button"
+                  disabled={!!p.error || (!p.line.blank && invalid)}
+                  onClick={p.line.done}
+                >
+                  Done
+                </button>
+              ) : (
+                <button type="button" aria-label="Details" onClick={() => p.details()}>
+                  ⋯
+                </button>
+              )}
             </div>
             <div className="mid">
               <div className="expr" dir="ltr">
                 {math ? expr.replaceAll('.', point) : ''}
               </div>
-              <div className="pad-amount" style={{ fontSize: preferredSize }}>
-                <output ref={amountRef} aria-label="Amount">{shown}</output>
+              <div
+                className="pad-amount"
+                style={{ fontSize: Math.min(preferredSize, p.line ? 52 : p.list ? 46 : 64) }}
+              >
+                <output key={shown} ref={amountRef} aria-label="Amount">
+                  {shown}
+                </output>
               </div>
               {p.children}
               {p.summary && (
@@ -132,56 +154,70 @@ export function EntryPad(p: Props) {
               {result.error || p.error}
             </p>
           )}
-          <div className="ops">
-            {[
-              ['+', 'Add'],
-              ['−', 'Subtract'],
-              ['×', 'Multiply'],
-              ['÷', 'Divide'],
-              ['=', 'Equals'],
-            ].map(([key, label]) => (
-              <button
-                type="button"
-                key={key}
-                aria-label={label}
-                disabled={p.busy || !expr || (key === '=' && (!math || invalid))}
-                onClick={() => press(key!)}
-              >
-                {key}
-              </button>
-            ))}
-          </div>
-          <div className="pad" role="group" aria-label="Keypad">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'Backspace'].map((key) => (
-              <button
-                type="button"
-                key={key}
-                disabled={p.busy || (!digits && key === '.') || (key === 'Backspace' && !expr)}
-                aria-label={key === 'Backspace' ? 'Delete' : undefined}
-                onClick={() => press(key)}
-              >
-                {key === 'Backspace' ? '⌫' : key === '.' ? point : key}
-              </button>
-            ))}
-          </div>
+          {p.list || (
+            <>
+              {p.line ? (
+                p.line.fields
+              ) : (
+                <div className="ops">
+                  {[
+                    ['+', 'Add'],
+                    ['−', 'Subtract'],
+                    ['×', 'Multiply'],
+                    ['÷', 'Divide'],
+                    ['=', 'Equals'],
+                  ].map(([key, label]) => (
+                    <button
+                      type="button"
+                      key={key}
+                      aria-label={label}
+                      disabled={p.busy || !expr || (key === '=' && (!math || invalid))}
+                      onClick={() => press(key!)}
+                    >
+                      {key}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="pad" role="group" aria-label="Keypad">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'Backspace'].map((key) => (
+                  <button
+                    type="button"
+                    key={key}
+                    disabled={p.busy || (!digits && key === '.') || (key === 'Backspace' && !expr)}
+                    aria-label={key === 'Backspace' ? 'Delete' : undefined}
+                    onClick={() => press(key)}
+                  >
+                    {key === 'Backspace' ? '⌫' : key === '.' ? point : key}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <div className="act">
-            <label className="clip">
-              {p.attachment ? <Check aria-hidden /> : <Paperclip aria-hidden />}
-              <input
-                type="file"
-                accept="image/*,application/pdf"
-                disabled={p.busy}
-                aria-label={
-                  p.attachment ? 'Attached: ' + p.attachment + '. Change attachment' : 'Add attachment'
-                }
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) p.attach(file);
-                }}
-              />
-            </label>
-            <button type="button" disabled={p.busy || invalid} onClick={p.save}>
+            {!p.line && (
+              <label className="clip">
+                {p.attachment ? <Check aria-hidden /> : <Paperclip aria-hidden />}
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  disabled={p.busy}
+                  aria-label={
+                    p.attachment ? 'Attached: ' + p.attachment + '. Change attachment' : 'Add attachment'
+                  }
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) p.attach(file);
+                  }}
+                />
+              </label>
+            )}
+            <button
+              type="button"
+              disabled={p.busy || (!!p.line && !!p.error) || (!p.first && invalid)}
+              onClick={p.save}
+            >
               {p.busy ? 'Saving…' : p.action}
             </button>
           </div>

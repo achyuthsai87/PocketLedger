@@ -1,6 +1,6 @@
 import { useTools } from '@/app/deviceTools';
 import { Actions, RowActions } from '../activity/Actions';
-import { Check, Copy, Info, Pencil, Trash2, Undo2 } from 'lucide-react';
+import { ChevronDown, Check, Copy, Info, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useContextMenu } from '@/components/ContextMenu';
 import { entryActions } from './entryActions';
 import { getDb } from '@/data/db';
@@ -37,6 +37,7 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
   const tools=useTools();
   const badge=party && tools.merchantBadges?.[party.toLowerCase()];
   const id = item.entry.id;
+  const [expanded,toggle]=useState(false);
   const [options,show]=useState(false);
   const copy=options?entryActions(item.entry,L.state).copy:null;
   const remove = useDeleteEntry();
@@ -90,6 +91,17 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
         <span className="sr-only">{kindLabel(item.kind)}: </span>{together && <span className="muted block text-right text-xs">{item.currency}</span>}{item.sign}{fmt.money(item.amountMinor, item.currency)}
       </span>
     </button>
+    {!!item.lines?.length && !controls?.selected && <div className="tx-items">
+      <button type="button" aria-expanded={expanded} aria-label={item.title+' · '+item.lines.length+(item.lines.length===1?' item':' items')}
+        onClick={()=>toggle(!expanded)}>{item.lines.length} {item.lines.length===1?'item':'items'}<ChevronDown size={16}/></button>
+      <div className="tx-lines" aria-hidden={!expanded}><div>
+        {item.lines.map((line,i)=><div key={i} className="flex items-center justify-between gap-3 border-t border-line py-2">
+          <span className="min-w-0 break-words font-semibold">{line.name}
+            <small className="block font-normal text-ink2">{[L.categoriesById.get(line.categoryId)?.name,line.tags,line.note].filter(Boolean).join(' · ')}</small>
+          </span><span className="tnum max-w-[52%] break-words">{fmt.money(line.amount,item.currency)}</span>
+        </div>)}
+      </div></div>
+    </div>}
     </>
   );
 }

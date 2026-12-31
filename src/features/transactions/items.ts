@@ -1,3 +1,4 @@
+import {readItem,itemOrder} from '@/domain/itemMemo';
 import { shownName } from '@/domain/merchants';
 import type { Ledger } from '@/app/ledger';
 import type { TxKind } from '@/components/ui';
@@ -8,6 +9,7 @@ import { ACCOUNT_TYPES, type JournalEntry } from '@/domain/types';
 
 export interface ActivityItem {
   key: string;
+  lines?: {name:string; tags:string; note:string; categoryId:string; amount:number}[];
   /** The journal entry opened for detail/edit. */
   entry: JournalEntry;
   kind: TxKind;
@@ -75,8 +77,13 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
     if (!acct) continue;
     if (opts.accountId && acct.ledgerId !== opts.accountId) continue;
     const cats = categoryLines(ls);
+    const details = e.kind==='expense' && cats.some(c=>readItem(c.memo)) ? [...cats]
+      .sort((a,b)=>itemOrder(a.memo,b.memo)).map(c=>{
+        const line=readItem(c.memo);
+        return {name:line?.name||catName(c.ledgerId),tags:line?.tags||'',note:line?.note||'',categoryId:c.ledgerId,amount:c.amountMinor};
+      }):undefined;
     const split = e.kind === 'expense' && cats.length > 1;
-    const category = split ? `Split · ${cats.map((c) => catName(c.ledgerId)).join(', ')}` : cats[0] ? catName(cats[0].ledgerId) : '';
+    const category = details ? [...new Set(cats.map(c=>catName(c.ledgerId)))].join(', ') : split ? `Split · ${cats.map((c) => catName(c.ledgerId)).join(', ')}` : cats[0] ? catName(cats[0].ledgerId) : '';
     let title: string;
     let kind: TxKind;
     switch (e.kind) {
@@ -90,10 +97,10 @@ export function buildItems(L: Pick<Ledger, 'state' | 'accountsById' | 'categorie
     const subtitle = [e.transactionTitle && party !== title ? party : '', title === category ? '' : category, accName(acct.ledgerId), ...(e.tags ?? []).map(t => '#' + t), e.notes ?? ''].filter(Boolean).join(' · ');
     const amountMinor = Math.abs(acct.amountMinor);
     items.push({
-      key: e.id, entry: e, kind, date: e.date, title, subtitle, amountMinor,
+      key: e.id, lines:details, entry: e, kind, date: e.date, title, subtitle, amountMinor,
       sign: acct.amountMinor > 0 ? '+' : '−', currency: acct.currencyCode, pending: e.status === 'pending',
       accountIds: [acct.ledgerId], categoryIds: cats.map((c) => c.ledgerId), extrasMinor: 0, movedMinor: 0,
-      search: [title, subtitle, e.merchant, e.payer, e.notes, e.description, category, toDecimalString(amountMinor, acct.currencyCode)].join(' ').toLowerCase(),
+      search: [title, subtitle, e.merchant, e.payer, e.notes, e.description, category, ...ls.map(l=>l.memo), toDecimalString(amountMinor, acct.currencyCode)].join(' ').toLowerCase(),
     });
   }
   return items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.entry.transactionTime ?? '').localeCompare(a.entry.transactionTime ?? '') || b.entry.createdAt.localeCompare(a.entry.createdAt)));

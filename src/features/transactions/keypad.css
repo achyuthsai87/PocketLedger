@@ -39,7 +39,7 @@
 .ledger-pad .mid input {text-align:center;width:100%;color:white;font-size:24px;font-weight:600;padding:8px 12px}
 .ledger-pad .mid input::placeholder {color:#ffffffa6}
 .ledger-pad .chips {display:flex;gap:8px}
-.ledger-pad .chips button {flex:1;min-width:0;background:#ffffff1c;border:1px solid #ffffff26;border-radius:18px;padding:9px 6px;font-weight:600;font-size:13px}
+.ledger-pad .chips :is(button,.category-summary) {text-align:center;flex:1;min-width:0;background:#ffffff1c;border:1px solid #ffffff26;border-radius:18px;padding:9px 6px;font-weight:600;font-size:13px}
 .ledger-pad .chips small {display:block;font-weight:400;opacity:.7;font-size:11px}
 .ledger-pad .chips :is(span,small) {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ledger-pad .chips svg {display:inline-block;vertical-align:-3px;margin-right:4px}
@@ -116,3 +116,47 @@
 @keyframes pad-in{from{opacity:.6;transform:translateY(4px)}}
 @media(prefers-reduced-motion:reduce){.ledger-pad button:active{transform:none}}
 html[data-motion=reduce] .ledger-pad :is(button,.top,input){transition:none;transform:none}
+
+.ledger-pad[data-items=list] {min-height:480px}
+.ledger-pad[data-items=list] .top {flex:1 0 auto;padding-bottom:14px}
+.ledger-pad[data-items] .expr {display:none}
+.ledger-pad[data-items] .mid {gap:2px;padding:12px 0;min-height:max-content}
+.ledger-pad[data-items] .pad-amount {height:62px}
+.ledger-pad[data-items=edit] .bar button:last-child {width:auto;border-radius:24px;padding:0 14px;font-size:15px;font-weight:600}
+.ledger-pad[data-items=edit] .pad button {height:46px;font-size:24px}
+.ledger-pad[data-items=edit] .mid input {font-size:22px}
+.ledger-pad .item-fields {display:flex;gap:8px;padding:10px 16px 0}
+.ledger-pad .item-fields input {flex:1;min-width:0;background:var(--card);border-radius:12px;padding:10px 12px;font-size:16px}
+.ledger-pad .item-fields button {color:#dc5349;width:40px}
+.item-cats {display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ledger-pad .item-cats :is(button,label) {position:relative;display:flex;align-items:center;gap:5px;border-radius:99px;padding:8px 12px;background:#ffffff1f;font-size:13px;font-weight:600}
+.ledger-pad .item-cats button[aria-pressed=true] {background:white;color:#17142b}
+.item-cats select {position:absolute;inset:0;width:100%;opacity:0}
+.item-cats label:focus-within {outline:2px solid white}
+.item-list {padding:12px 0}
+.ledger-pad .item-list {flex:1 1 0;min-height:125px;overflow:auto;padding:12px 16px;overscroll-behavior:contain}
+.item-bar {display:flex;gap:3px;height:6px;margin:2px 4px 12px}
+.item-bar i {border-radius:9px}
+.item-list .item-card {display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border-radius:18px;padding:12px 14px;margin-bottom:8px;box-shadow:0 3px 12px #17142b0d}
+.item-card i {width:42px;height:42px;border-radius:14px;display:grid;place-items:center;flex:none}
+.item-card span {flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item-card small {display:block;font-weight:400;color:var(--ink2);font-size:12px}
+.item-card b {font-size:17px;font-variant-numeric:tabular-nums;max-width:58%;overflow-wrap:anywhere}
+.item-list .item-add {width:100%;height:50px;border-radius:18px;border:1.5px dashed #9274ea;color:var(--k,var(--accent));font-weight:600}
+.item-empty {text-align:center;color:var(--ink2);padding:20px}
+.item-empty svg {margin:0 auto 8px}
+.item-empty strong {display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
+.ledger-pad .act button:disabled {background:var(--card);color:var(--mute);opacity:1}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduce]) .ledger-pad :is(.seg,.item-cats) button {transition:background .25s,color .25s,transform .15s}
+ html:not([data-motion=reduce]) .ledger-pad output {animation:plAmount .22s ease-out}
+ html:not([data-motion=reduce]) :is(.item-card,.item-add,.ledger-pad .chips button,.ledger-pad[data-items=edit] .mid) {animation:plItem .38s cubic-bezier(.2,.9,.3,1.15) backwards}
+ html:not([data-motion=reduce]) :is(.item-card,.ledger-pad .chips button):nth-of-type(2){animation-delay:.06s}
+ html:not([data-motion=reduce]) :is(.item-add,.item-card:nth-of-type(n+3),.ledger-pad .chips button:nth-child(3)){animation-delay:.12s}
+ html:not([data-motion=reduce]) .item-bar i {transform-origin:left;animation:plWide .6s ease-out backwards}
+ html:not([data-motion=reduce]) .item-empty svg {animation:plFloat 2.4s ease-in-out infinite}
+}
+@keyframes plAmount {from{transform:scale(.94)}}
+@keyframes plItem {from{opacity:0;transform:translateY(16px)}}
+@keyframes plWide {from{transform:scaleX(0)}}
+@keyframes plFloat {50%{transform:translateY(-7px)}}

@@ -1,3 +1,4 @@
+import {parseTags} from '@/domain/tags';
 import { useState } from 'react';
 import { useLedger } from '@/app/ledger';
 import { Card, Sheet, Segmented } from '@/components/ui';
@@ -58,6 +59,14 @@ export function ReportResults({
       }
     } else if (group === 'Tags') {
       const tags = [...new Set(item.entry.tags?.map((t) => t.toLowerCase()))];
+      if (item.lines) {
+        for (const part of row.parts) {
+          const combined=new Set([...tags,...parseTags(part.tags).map(t=>t.toLowerCase())]);
+          if(!combined.size)add('', 'Untagged',part.amount,row);
+          for(const tag of combined)add(tag,'#'+tag,part.amount,row);
+        }
+        continue;
+      }
       if (!tags.length) add('', 'Untagged', value, row);
       for (const tag of tags) add(tag, '#' + tag, value, row);
     } else if (group === 'Accounts')

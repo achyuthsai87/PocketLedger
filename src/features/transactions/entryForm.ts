@@ -7,6 +7,7 @@ import { entryDraftFromEntry, transferDraftFromEntry } from '@/domain/validation
 export type EntryMode = 'expense' | 'income' | 'transfer' | 'refund' | 'adjustment';
 
 export interface EntryFormInit {
+  items?:SplitRow[];
   receiptPhotos?: File[];
   transactionTime?: string;
   sharedPhoto?: File;
@@ -26,7 +27,8 @@ export interface EntryFormInit {
   notes?: string;
 }
 
-interface SplitRow {
+export interface SplitRow {
+  memo?: string;
   key: number;
   categoryId: string;
   amount: string;
@@ -47,6 +49,7 @@ export interface EntryForm {
   toAccountId: string;
   categoryId: string;
   splitOn: boolean;
+  itemized?:boolean;
   splits: SplitRow[];
   date: string;
   transactionTime?: string;
@@ -122,7 +125,7 @@ export function formFromRecords(state: LedgerState, today: string, editId?: stri
     accountId: d.accountId,
     categoryId: d.categoryId ?? '',
     splitOn: !!d.splits?.length,
-    splits: (d.splits ?? []).map((p, i) => ({ key: i + 1, categoryId: p.categoryId, amount: toInputString(p.amountMinor, cur) })),
+    splits: (d.splits ?? []).map((p, i) => ({ key: i + 1, memo:p.note ?? undefined, categoryId: p.categoryId, amount: toInputString(p.amountMinor, cur) })),
     date: d.date, transactionTime: d.transactionTime, transactionTitle: d.transactionTitle,
     merchant: d.type === 'income' ? '' : shownName(entry).slice(0, 80),
     payer: d.type === 'income' ? shownName(entry).slice(0, 80) : '',

@@ -1,3 +1,4 @@
+import {parseTags} from '@/domain/tags';
 import { useBackDismiss } from '@/app/backDismiss';
 import { AppliedFilters } from '@/components/AppliedFilters';
 import { getDb } from '@/data/db';
@@ -99,7 +100,7 @@ export function ReportPanel({
     categories,
     exclude: categories,
     merchants: choices(items.filter((i) => i.currency === currency).map(vendor)),
-    tags: choices(items.flatMap((i) => i.entry.tags?.map((t) => t.toLowerCase()) ?? [])),
+    tags: choices(items.flatMap((i) => [...(i.entry.tags??[]), ...(i.lines??[]).flatMap(l=>parseTags(l.tags))].map(t=>t.toLowerCase()))),
     kinds: [
       ['expense', 'Expenses'],
       ['income', 'Income'],
