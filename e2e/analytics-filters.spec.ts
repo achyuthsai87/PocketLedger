@@ -54,6 +54,7 @@ test('cash flow and calendar open ledger activity on a narrow screen', async ({ 
   await expect(purchase).toBeHidden();
   await sheet.getByText('Done', { exact: true }).click();
   await page.getByRole('radio', { name: 'Spending', exact: true }).click();
+  await page.getByRole('button',{name:'Calendar',exact:true}).click();
   await expect(chart.locator('.heat button')).toHaveCount(31);
   await chart.locator('.heat button:enabled').first().click();
   await expect(sheet).toBeVisible();
@@ -77,10 +78,26 @@ test('visual analytics support narrow screens, legend toggles and touch-style sc
     await page.getByRole('radio',{name,exact:true}).click();
     await expect(view.locator('.panel').first()).toBeVisible();
     expect(await page.locator('#main').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
-    if(name==='Net worth') await expect(view.locator('.ana-ratio')).toBeVisible();
-    if(name==='Trends') await expect(view.locator('.ana-stack')).toBeVisible();
-    if(name==='Insights') await expect(view.locator('.ana-peaks')).toBeVisible();
+    const charts=view.locator('svg[viewBox^="0 0 320"],.heat,.ana-ratio');
+    await expect(charts).toHaveCount(1);
+    if(name==='Net worth'){
+      await view.getByRole('button',{name:'Assets',exact:true}).click();
+      await expect(view.locator('.panel').first()).toContainText('Assets ·');
+      await expect(charts).toHaveCount(1);
+    }
+    if(name==='Trends'){
+      await view.getByRole('button',{name:'3 months'}).click();
+      await view.getByLabel('Trend category').selectOption({label:'Groceries'});
+      await view.getByRole('button',{name:'6 months'}).click();
+      await expect(view.locator('.panel').first()).toContainText('Groceries');
+    }
+    if(name==='Insights'){
+      await view.locator('.ana-trace [role=button]').first().click();
+      await expect(view.getByText('Show all dates')).toBeVisible();
+    }
   }
+  await view.getByRole('button',{name:'Pace',exact:true}).click();
+  await expect(view.locator('svg[viewBox^="0 0 320"]')).toHaveCount(1);
   const trace=view.locator('.ana-trace svg').first();
   await trace.scrollIntoViewIfNeeded();
   const rect=(await trace.boundingBox())!;

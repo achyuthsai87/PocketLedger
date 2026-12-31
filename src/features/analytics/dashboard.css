@@ -349,23 +349,6 @@
     min-width: 0;
     flex: 1;
   }
-  .ana-ring {
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    width: clamp(62px, 19vw, 86px);
-    aspect-ratio: 1;
-    flex: none;
-  }
-  .ana-ring b {
-    display: grid;
-    place-items: center;
-    background: var(--ac);
-    border-radius: 50%;
-    width: 80%;
-    aspect-ratio: 1;
-    font-size: clamp(12px, 3.3vw, 16px);
-  }
   .ana-ratio {
     grid-column: 1/-1;
     overflow: hidden;
@@ -437,32 +420,6 @@
   .ana-trace svg > g.ana-cursor {
     animation: none;
   }
-  .ana-stack,
-  .ana-peaks {
-    display: flex;
-    gap: 6px;
-    margin-top: 14px;
-  }
-  :is(.ana-stack, .ana-peaks) button {
-    flex: 1;
-    min-width: 0;
-    font-size: 11px;
-    color: var(--mute);
-    text-align: center;
-  }
-  :is(.ana-stack, .ana-peaks) span {
-    display: flex;
-    flex-direction: column-reverse;
-    margin: 0 auto 7px;
-    height: 126px;
-    max-width: 32px;
-    border-radius: 7px;
-    background: var(--al);
-    overflow: hidden;
-  }
-  .ana-peaks i {
-    border-radius: 7px;
-  }
   .ana-lead {
     display: block;
     font-size: 20px;
@@ -497,10 +454,6 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='reduce']) .analysis-view :is(.ana-stack, .ana-peaks) button span {
-    transform-origin: bottom;
-    animation: ana-grow 0.52s ease-out backwards;
-  }
   html:not([data-motion='reduce']) .analysis-view .ana-ratio {
     transform-origin: left;
     animation: ana-wide 0.6s ease-out backwards;
@@ -529,4 +482,28 @@
 }
 .analysis-view .panel details[open] summary::after {
   transform: rotate(225deg);
+}
+
+.ana-choice {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  margin: 12px 0;
+  border-radius: 15px;
+  background: var(--al);
+}
+.ana-choice button {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 2px;
+  min-height: 38px;
+  font-weight: 600;
+  font-size: clamp(12px, 3.4vw, 14px);
+  color: var(--mute);
+  border-radius: 12px;
+}
+.ana-choice [aria-pressed='true'] {
+  background: var(--ac);
+  color: var(--ink);
+  box-shadow: 0 1px 4px #0001;
 }

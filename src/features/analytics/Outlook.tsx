@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useSafeToSpendInput } from '@/app/useSafeToSpend';
 import { useFmt } from '@/app/ledger';
 import { cashForecast } from '@/domain/cashForecast';
 import { Card, Line } from './Charts';
 
 export function Outlook({ base }: { base: string }) {
+  const [selected, select] = useState('');
   const input = useSafeToSpendInput();
   const fmt = useFmt();
   const forecast = useMemo(() => cashForecast(input), [input]);
@@ -20,28 +21,41 @@ export function Outlook({ base }: { base: string }) {
       </strong>
       <Line
         color={lowest.balanceMinor < 0 ? 'var(--r)' : 'var(--v)'}
-        points={points.map((p, i) => ({
-          label: i === 0 ? 'Today' : i === points.length - 1 ? date(p.date) : '',
-          value: p.balanceMinor,
-          detail: date(p.date) + ' · ' + money(p.balanceMinor),
-          open: undefined,
-        }))}
+        points={points.map((p, i) => {
+          const payments = bills.filter((e) => e.date === p.date);
+          return {
+            label: i === 0 ? 'Today' : i === points.length - 1 ? date(p.date) : '',
+            value: p.balanceMinor,
+            detail: date(p.date) + ' · ' + money(p.balanceMinor),
+            marker: payments.length > 0,
+            open: payments.length ? () => select(selected === p.date ? '' : p.date) : undefined,
+          };
+        })}
       />
       {bills.length > 0 && (
-        <details className="ana-timeline" open={bills.length <= 4}>
+        <details className="ana-timeline" open={!!selected || bills.length <= 4}>
           <summary>
-            {bills.length} planned outflow{bills.length === 1 ? '' : 's'}
+            {selected
+              ? 'Payments · ' + date(selected)
+              : bills.length + ' planned outflow' + (bills.length === 1 ? '' : 's')}
           </summary>
-          {bills.map((event, i) => (
-            <div key={i}>
-              <small>{date(event.date)}</small>
-              <span>{event.label}</span>
-              <b>
-                {event.estimated ? '≈ ' : ''}
-                {money(event.amountMinor!)}
-              </b>
-            </div>
-          ))}
+          {selected && (
+            <button className="mut" onClick={() => select('')}>
+              Show all dates
+            </button>
+          )}
+          {bills
+            .filter((e) => !selected || e.date === selected)
+            .map((event, i) => (
+              <div key={i}>
+                <small>{date(event.date)}</small>
+                <span>{event.label}</span>
+                <b>
+                  {event.estimated ? '≈ ' : ''}
+                  {money(event.amountMinor!)}
+                </b>
+              </div>
+            ))}
         </details>
       )}
       {limitations.length > 0 && (

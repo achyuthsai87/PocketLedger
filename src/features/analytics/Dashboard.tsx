@@ -7,7 +7,7 @@ import { Sheet } from '@/components/ui';
 import { throughToday, type periodInsights } from '@/domain/analytics';
 import { addDays, dayOfWeek, diffDays, lastMonths, type Period } from '@/domain/dates';
 import { wealthHistory } from '@/domain/history';
-import { balancesByAccount, totalsByCurrency } from '@/domain/ledger';
+import { balancesByAccount } from '@/domain/ledger';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { cashFlowSeries } from '@/domain/reports';
 import { budgetDays, budgetProgress } from '@/domain/budgets';
@@ -15,7 +15,7 @@ import { buildItems } from '../transactions/items';
 import { TxList } from '../transactions/TxList';
 import { matchReport, type Match } from './reportFilters';
 import { accountIcon } from '../transactions/EntryPickers';
-import { Big, Card, Line, Bars, Donut, Flow } from './Charts';
+import { Big, Card, Line, Bars, Donut } from './Charts';
 
 const colors = ['#9b7cff', '#5fb4ff', '#ff8a75', '#4fe0a0', '#f5c86a', '#ed86bb'];
 function within(rows: Match[], p: Period) {
@@ -28,7 +28,6 @@ function Row({
   sub,
   open,
   color,
-  width,
 }: {
   icon?: ReturnType<typeof accountIcon>;
   name: string;
@@ -36,7 +35,6 @@ function Row({
   sub?: string;
   open: (() => void) | undefined;
   color?: string;
-  width?: number;
 }) {
   return (
     <button className="ana-item" disabled={!open} onClick={open}>
@@ -45,7 +43,6 @@ function Row({
         {color && !Icon && <span style={{ color }}>● </span>}
         {name}
         <small>{sub}</small>
-        {width !== undefined && <i style={{ width: width + '%', background: color }} />}
       </span>
       <b>
         {value}
@@ -73,6 +70,10 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     categories?: Set<string>;
     compare?: boolean;
   }>();
+  const [spendView, setSpendView] = useState('Categories');
+  const [metric, setMetric] = useState<'netWorth' | 'assets' | 'liabilities'>('netWorth');
+  const [windowMonths, setWindowMonths] = useState(6);
+  const [category, setCategory] = useState('');
   const [page, change] = useState(0);
   const open = (title: string, rows: Match[], summary?: string, categories?: Set<string>, compare = false) =>
     rows.length || summary ? () => set({ title, rows, summary, categories, compare }) : undefined;
@@ -86,19 +87,14 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     [L, base, asOf],
   );
   const rows = within(all, current),
-    expenses = rows.filter((r) => r.expense),
-    cash = rows.filter((r) => r.expense || r.income);
+    expenses = rows.filter((r) => r.expense);
   const days = diffDays(current.start, asOf) + 1;
   const months = useMemo(() => lastMonths(6, asOf, prefs).map((p) => throughToday(p, asOf)), [asOf, prefs]);
   const history = useMemo(() => wealthHistory(state, months, base, asOf), [state, months, base, asOf]);
   const latest = history.at(-1);
-  const start = totalsByCurrency(state, { asOf: addDays(current.start, -1) }).get(base);
-  const delta = latest && start?.accountCount ? latest.netWorth - start.netWorth : null;
   const balances = balancesByAccount(state, { asOf });
   const accounts = L.state.accounts.filter((a) => a.currencyCode === base && balances.get(a.id) != null);
   const debts = accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability);
-  const portion = (amount: number, total: number) =>
-    total > 0 ? Math.max(0, Math.min(100, (100 * amount) / total)) : 0;
   const accountRows = (owed: boolean) =>
     accounts
       .filter((a) => ACCOUNT_TYPES[a.accountType].liability === owed)
@@ -108,93 +104,69 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
           name={a.name}
           value={m((balances.get(a.id) ?? 0) * (owed ? -1 : 1))}
           icon={accountIcon(a)}
-          color={owed ? 'var(--r)' : 'var(--g)'}
-          width={portion(
-            Math.abs(balances.get(a.id) ?? 0),
-            accounts
-              .filter((b) => ACCOUNT_TYPES[b.accountType].liability === owed)
-              .reduce((v, b) => v + Math.abs(balances.get(b.id) ?? 0), 0),
-          )}
           open={() => navigate('/accounts/' + encodeURIComponent(a.id))}
         />
       ));
-  const trend = (n: number) => (
-    <span style={{ color: n >= 0 ? 'var(--g)' : 'var(--r)' }}>
-      {n > 0 ? '▲ ' : n < 0 ? '▼ ' : ''}
-      {m(Math.abs(n))}
-    </span>
-  );
+
+  const metrics = { netWorth: 'Net worth', assets: 'Assets', liabilities: 'Liabilities' } as const;
   const worth = (
-    <Card
-      hero={view === 'worth'}
-      title={
-        view === 'overview' ? <button onClick={onWorth}>Net worth ›</button> : 'Net worth · ' + fmt.date(asOf)
-      }
-    >
-      {latest ? (
+    <Card hero title={metrics[metric] + ' · ' + fmt.date(asOf)}>
+      {!latest ? (
+        <p>No balances yet.</p>
+      ) : (
         <>
-          {view === 'overview' ? (
-            <button onClick={onWorth} aria-label="Open net worth">
-              <Big value={latest.netWorth} base={base} />
-            </button>
+          <Big value={latest[metric]} base={base} />
+          {history.length > 1 ? (
+            <>
+              <div className="ana-choice" role="group" aria-label="Balance history">
+                {(['netWorth', 'assets', 'liabilities'] as const).map((key) => (
+                  <button key={key} aria-pressed={key === metric} onClick={() => setMetric(key)}>
+                    {metrics[key]}
+                  </button>
+                ))}
+              </div>
+              <Line
+                key={metric}
+                color={metric === 'assets' ? 'var(--g)' : metric === 'liabilities' ? 'var(--r)' : 'var(--v)'}
+                points={history.map((p) => {
+                  const title = fmt.date(p.asOf) + ' · ' + m(p[metric]);
+                  const relevant = within(all, p.period).filter(
+                    (r) =>
+                      metric === 'netWorth' ||
+                      r.item.accountIds.some((id) =>
+                        accounts.some(
+                          (a) =>
+                            a.id === id &&
+                            ACCOUNT_TYPES[a.accountType].liability === (metric === 'liabilities'),
+                        ),
+                      ),
+                  );
+                  return {
+                    label: month(p.asOf),
+                    detail: title,
+                    value: p[metric],
+                    open: open(
+                      title,
+                      relevant,
+                      'Assets ' + m(p.assets) + ' · Liabilities ' + m(p.liabilities),
+                    ),
+                  };
+                })}
+              />
+              <p className="mut mt-3">
+                {metrics[metric]}{' '}
+                {latest[metric] === history[0]![metric]
+                  ? 'unchanged'
+                  : (latest[metric] > history[0]![metric] ? 'up ' : 'down ') +
+                    m(Math.abs(latest[metric] - history[0]![metric]))}{' '}
+                since {month(history[0]!.asOf)}
+              </p>
+            </>
           ) : (
-            <Big value={latest.netWorth} base={base} />
-          )}
-          {delta !== null && <div>{trend(delta)} this period</div>}
-          {view === 'worth' && history.length > 1 && (
-            <div>
-              {trend(latest.netWorth - history[0]!.netWorth)} since {month(history[0]!.asOf)}
-            </div>
-          )}
-          {history.length > 1 && (
-            <Line
-              points={history.map((p) => {
-                const detail = fmt.date(p.asOf) + ' · ' + m(p.netWorth);
-                return {
-                  label: month(p.asOf),
-                  detail,
-                  value: p.netWorth,
-                  open: open(
-                    detail,
-                    within(all, p.period),
-                    'Assets ' + m(p.assets) + ' · Liabilities ' + m(p.liabilities),
-                  ),
-                };
-              })}
-            />
-          )}
-          {(history.length === 1 || view === 'worth') && (
-            <button
-              className="worth-snapshot"
-              onClick={
-                view === 'overview'
-                  ? onWorth
-                  : open(
-                      fmt.date(asOf) + ' · ' + m(latest.netWorth),
-                      within(all, latest.period),
-                      'Assets ' + m(latest.assets) + ' · Liabilities ' + m(latest.liabilities),
-                    )
-              }
-            >
+            <div className="worth-snapshot">
               <span className="ana-ratio" aria-hidden="true">
-                <i
-                  style={{
-                    width:
-                      portion(
-                        Math.abs(latest.assets),
-                        Math.abs(latest.assets) + Math.abs(latest.liabilities),
-                      ) + '%',
-                  }}
-                />
-                <i
-                  style={{
-                    width:
-                      portion(
-                        Math.abs(latest.liabilities),
-                        Math.abs(latest.assets) + Math.abs(latest.liabilities),
-                      ) + '%',
-                  }}
-                />
+                <i style={{ flex: Math.abs(latest.assets) }} />
+                <i style={{ flex: Math.abs(latest.liabilities) }} />
               </span>
               <span>
                 <small>Assets</small>
@@ -204,12 +176,10 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
                 <small>Liabilities</small>
                 <strong>{m(latest.liabilities)}</strong>
               </span>
-              <span className="mut">{view === 'overview' ? 'View accounts' : 'View monthly activity'} ›</span>
-            </button>
+              <span className="mut">History starts this month</span>
+            </div>
           )}
         </>
-      ) : (
-        <p>No balances yet.</p>
       )}
     </Card>
   );
@@ -234,7 +204,6 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
       name={name(c.id)}
       value={(c.delta > 0 ? '▲ ' : '▼ ') + m(Math.abs(c.delta))}
       color={c.delta > 0 ? 'var(--r)' : 'var(--g)'}
-      width={portion(Math.abs(c.delta), Math.max(...moves.map((x) => Math.abs(x.delta))))}
       sub={m(c.old) + ' → ' + m(c.amount)}
       open={open(
         name(c.id),
@@ -264,7 +233,6 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     const first = data.findIndex((p) => p.income || p.spending);
     return first < 0 ? [] : data.slice(first);
   }, [state, months, base]);
-  const best = series.filter((p) => p.income || p.spending).sort((a, b) => b.netCashFlow - a.netCashFlow)[0];
   const points = series.map((p) => {
     const detail =
       fmt.date(p.period.start, 'month') + ' · ' + 'In ' + m(p.income) + ' · Out ' + m(p.spending);
@@ -280,52 +248,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
       ),
     };
   });
-  const monthlyChart = (
-    <Card
-      title={
-        series.length > 1 && best
-          ? 'Highest cash flow · ' + fmt.date(best.period.start, 'month')
-          : 'Income and spending'
-      }
-    >
-      {best ? <Bars points={points} /> : <p>No posted income or spending yet.</p>}
-    </Card>
-  );
   function overview() {
-    const flow = positive.slice(0, positive.length > 5 ? 4 : 5);
-    if (positive.length > 5) {
-      const rest = positive.slice(4).reduce((n, c) => n + c.amount, 0);
-      const ids = new Set(
-        report.spending
-          .filter((c) => c.amountMinor > 0)
-          .slice(4)
-          .map((c) => c.categoryId),
-      );
-      flow.push({
-        name: 'Other',
-        amount: rest,
-        money: m(rest),
-        color: colors[4]!,
-        open: open(
-          'Other',
-          expenses.filter((r) => r.parts.some((p) => ids.has(p.id))),
-          m(rest) + ' · ' + [...ids].map(name).join(', '),
-          ids,
-        ),
-      });
-    }
-    if (s.netCashFlow > 0)
-      flow.unshift({
-        name: 'Kept',
-        amount: s.netCashFlow,
-        money: m(s.netCashFlow),
-        color: '#26bf88',
-        open: open(
-          'Income and spending',
-          cash,
-          'Income ' + m(s.income) + ' − spending ' + m(s.spending) + ' = ' + m(s.netCashFlow),
-        ),
-      });
     const rate = s.savingsRate == null ? '' : Math.round(s.savingsRate * 100) + '%';
     return (
       <>
@@ -343,22 +266,6 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
         >
           <div className="ana-result">
             <Big value={s.netCashFlow} base={base} />
-            {s.income > 0 && rate && (
-              <span
-                className="ana-ring"
-                aria-label={rate + ' savings rate'}
-                style={{
-                  background:
-                    'conic-gradient(' +
-                    (s.netCashFlow < 0 ? 'var(--r)' : 'var(--g)') +
-                    ' ' +
-                    portion(Math.abs(s.netCashFlow), s.income) +
-                    '%,var(--al) 0)',
-                }}
-              >
-                <b>{rate.length <= 6 ? rate : '—'}</b>
-              </span>
-            )}
           </div>
           <div className="spread mut">
             <button
@@ -374,15 +281,30 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
               Out {m(s.spending)}
             </button>
           </div>
-        </Card>
-        <Card title="Where the money went">
-          <Flow rows={flow} />
-          {sum !== s.spending && (
-            <p className="mut">Net credits of {m(sum - s.spending)} are excluded from the ribbons.</p>
+
+          {points.length > 0 && (
+            <>
+              <div className="mut mt-4">
+                Monthly income and spending · {points[0]!.label}
+                {points.length > 1 ? ' – ' + points.at(-1)!.label : ''}
+              </div>
+              <Bars points={points} />
+            </>
           )}
         </Card>
-        {monthlyChart}
-        {worth}
+        {positive.length > 0 && (
+          <Card title="Largest expenses by category">
+            {positive.slice(0, 3).map((c, i) => (
+              <Row key={i} name={c.name} value={c.money} open={c.open} />
+            ))}
+          </Card>
+        )}
+        {latest && (
+          <button className="panel spread w-full" aria-label="Open net worth" onClick={onWorth}>
+            <span>Net worth</span>
+            <b>{m(latest.netWorth)} ›</b>
+          </button>
+        )}
       </>
     );
   }
@@ -403,228 +325,231 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     const offset = page * 35;
     return (
       <>
-        <Card
-          title={!budget ? 'Spending to date' : pace >= 0 ? 'You’re on track' : 'Spending is ahead of pace'}
-        >
-          <Big
-            base={base}
-            value={budget ? Math.abs(budget.remainingMinor) : s.spending}
-            suffix={budget ? (budget.remainingMinor < 0 ? ' over' : ' left') : ''}
-          />
-          {budget && (
-            <p>
-              {m(budget.spentMinor)} spent of {m(budget.amountMinor)} · {m(Math.abs(pace))}{' '}
-              {pace >= 0 ? 'under' : 'over'} pace
-            </p>
-          )}
-          <Line
-            color="var(--g)"
-            points={Array.from({ length: Math.min(days, 6) + 1 }, (_, i) => {
-              const n = Math.round((i * days) / Math.min(days, 6)),
-                date = addDays(current.start, n - 1);
-              const value = dates.reduce((v, [d, a]) => (d <= date ? v + a : v), 0);
-              const detail = (n ? day(date) : 'Start') + ' · ' + m(value);
-              return {
-                label: n ? (length > 31 ? day(date) : date.slice(-2)) : 'Start',
-                detail,
-                value,
-                pace: budget ? (budget.amountMinor * n) / length : undefined,
-                open: open(
-                  detail,
-                  tracked.filter((r) => r.item.date <= date),
-                ),
-              };
-            })}
-          />
-          {budget ? (
-            <>
-              <p className="mut">The dashed line shows an even pace through your budget.</p>
-              {days < length && budget.remainingMinor > 0 && (
-                <p>
-                  {m(Math.floor(budget.remainingMinor / (length - days)))} per day left before upcoming bills.
-                </p>
-              )}
-            </>
-          ) : (
-            period.kind === 'month' && (
-              <Link to="/budget" onClick={() => rememberView('budget.tab', 'budgets')}>
-                Review budgets ›
-              </Link>
-            )
-          )}
-        </Card>
-        <Card
-          title={
-            positive.length
-              ? positive[0]!.name + ' · ' + Math.round((positive[0]!.amount / sum) * 100) + '% of spending'
-              : 'Spending by category'
-          }
-        >
-          {sum > 0 && <Donut rows={positive} total={m(sum)} />}
-          {sum !== s.spending && <p>After credits · {m(s.spending)}</p>}
-          {cats.map((c, i) => (
-            <Row
-              key={i}
-              {...c}
-              value={c.money}
-              sub={
-                c.amount < 0 ? 'Net credit' : sum ? Math.round((c.amount / sum) * 100) + '% of spending' : ''
-              }
-              width={sum ? Math.max(0, (c.amount / sum) * 100) : 0}
-            />
+        <div className="ana-choice" role="group" aria-label="Spending view">
+          {['Categories', 'Pace', 'Calendar'].map((label) => (
+            <button key={label} aria-pressed={label === spendView} onClick={() => setSpendView(label)}>
+              {label}
+            </button>
           ))}
-          {!cats.length && 'No spending yet.'}
-        </Card>
-        <Card title="Daily spending">
-          {length > 35 && (
-            <div className="spread">
-              <button disabled={!page} onClick={() => change(page - 1)}>
-                ‹ Previous
-              </button>
-              {day(addDays(current.start, offset))}
-              <button disabled={offset + 35 >= length} onClick={() => change(page + 1)}>
-                Next ›
-              </button>
-            </div>
-          )}
-          <div className="heat">
-            {[...'SMTWTFS'].map((d, i) => (
-              <span key={i}>{d}</span>
-            ))}
-            {Array.from({ length: Math.min(35, length - offset) }, (_, i) => {
-              const date = addDays(current.start, offset + i),
-                amount = daily.get(date) ?? 0,
-                title = fmt.date(date) + ' · ' + m(amount);
-              return (
-                <button
-                  key={date}
-                  aria-label={title}
-                  disabled={date > asOf || !daily.has(date)}
-                  style={{
-                    gridColumn: i === 0 ? dayOfWeek(date) + 1 : undefined,
-                    background: 'rgba(155,124,255,' + (0.07 + (0.8 * Math.max(0, amount)) / max) + ')',
-                  }}
-                  onClick={open(
-                    title,
-                    expenses.filter((r) => r.item.date === date),
-                  )}
-                >
-                  {Number(date.slice(-2))}
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-        <Card title="Top merchants">
-          {[...merchants]
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 5)
-            .map(([n, v]) => (
-              <Row
-                key={n}
-                name={n}
-                width={portion(Math.abs(v), Math.max(...Array.from(merchants.values(), Math.abs)))}
-                color="var(--v)"
-                value={m(v)}
-                open={open(
-                  n,
-                  expenses.filter((r) => r.merchant === n),
+        </div>
+        {spendView === 'Pace' ? (
+          <Card
+            title={!budget ? 'Spending to date' : pace >= 0 ? 'You’re on track' : 'Spending is ahead of pace'}
+          >
+            <Big
+              base={base}
+              value={budget ? Math.abs(budget.remainingMinor) : s.spending}
+              suffix={budget ? (budget.remainingMinor < 0 ? ' over' : ' left') : ''}
+            />
+            {budget && (
+              <p>
+                {m(budget.spentMinor)} spent of {m(budget.amountMinor)} · {m(Math.abs(pace))}{' '}
+                {pace >= 0 ? 'under' : 'over'} pace
+              </p>
+            )}
+            <Line
+              color="var(--g)"
+              points={Array.from({ length: Math.min(days, 6) + 1 }, (_, i) => {
+                const n = Math.round((i * days) / Math.min(days, 6)),
+                  date = addDays(current.start, n - 1);
+                const value = dates.reduce((v, [d, a]) => (d <= date ? v + a : v), 0);
+                const detail = (n ? day(date) : 'Start') + ' · ' + m(value);
+                return {
+                  label: n ? (length > 31 ? day(date) : date.slice(-2)) : 'Start',
+                  detail,
+                  value,
+                  pace: budget ? (budget.amountMinor * n) / length : undefined,
+                  open: open(
+                    detail,
+                    tracked.filter((r) => r.item.date <= date),
+                  ),
+                };
+              })}
+            />
+            {budget ? (
+              <>
+                <p className="mut">The dashed line shows an even pace through your budget.</p>
+                {days < length && budget.remainingMinor > 0 && (
+                  <p>
+                    {m(Math.floor(budget.remainingMinor / (length - days)))} per day left before upcoming
+                    bills.
+                  </p>
                 )}
+              </>
+            ) : (
+              period.kind === 'month' && (
+                <Link to="/budget" onClick={() => rememberView('budget.tab', 'budgets')}>
+                  Review budgets ›
+                </Link>
+              )
+            )}
+          </Card>
+        ) : spendView === 'Categories' ? (
+          <Card
+            title={
+              positive.length
+                ? positive[0]!.name + ' · ' + Math.round((positive[0]!.amount / sum) * 100) + '% of spending'
+                : 'Spending by category'
+            }
+          >
+            {sum > 0 && <Donut rows={positive} total={m(sum)} />}
+            {sum !== s.spending && <p>After credits · {m(s.spending)}</p>}
+            {cats.map((c, i) => (
+              <Row
+                key={i}
+                {...c}
+                value={c.money}
+                sub={
+                  c.amount < 0
+                    ? 'Net credit'
+                    : sum
+                      ? Math.round((c.amount / sum) * 100) + '% of spending'
+                      : ''
+                }
               />
             ))}
-          {!merchants.size && 'No purchases yet.'}
-        </Card>
+            {!cats.length && 'No spending yet.'}
+          </Card>
+        ) : (
+          <Card title="Daily spending">
+            {length > 35 && (
+              <div className="spread">
+                <button disabled={!page} onClick={() => change(page - 1)}>
+                  ‹ Previous
+                </button>
+                {day(addDays(current.start, offset))}
+                <button disabled={offset + 35 >= length} onClick={() => change(page + 1)}>
+                  Next ›
+                </button>
+              </div>
+            )}
+            <div className="heat">
+              {[...'SMTWTFS'].map((d, i) => (
+                <span key={i}>{d}</span>
+              ))}
+              {Array.from({ length: Math.min(35, length - offset) }, (_, i) => {
+                const date = addDays(current.start, offset + i),
+                  amount = daily.get(date) ?? 0,
+                  title = fmt.date(date) + ' · ' + m(amount);
+                return (
+                  <button
+                    key={date}
+                    aria-label={title}
+                    disabled={date > asOf || !daily.has(date)}
+                    style={{
+                      gridColumn: i === 0 ? dayOfWeek(date) + 1 : undefined,
+                      background: 'rgba(155,124,255,' + (0.07 + (0.8 * Math.max(0, amount)) / max) + ')',
+                    }}
+                    onClick={open(
+                      title,
+                      expenses.filter((r) => r.item.date === date),
+                    )}
+                  >
+                    {Number(date.slice(-2))}
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+        )}
+        {merchants.size > 0 && (
+          <details className="panel">
+            <summary>Top merchants</summary>
+            {[...merchants]
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 5)
+              .map(([n, v]) => (
+                <Row
+                  key={n}
+                  name={n}
+                  value={m(v)}
+                  open={open(
+                    n,
+                    expenses.filter((r) => r.merchant === n),
+                  )}
+                />
+              ))}
+          </details>
+        )}
       </>
     );
   }
   function trends() {
-    const rates = points
-      .filter((p) => p.value > 0)
-      .map((p) => {
-        const value = Math.round((1000 * (p.value - p.out)) / p.value) / 10;
-        return { ...p, value, detail: p.label + ' · ' + value + '% saved' };
-      });
-    const breakdown = series.map((p) => within(all, p.period).filter((r) => r.expense));
-    const groups = new Map<string, number>();
-    for (const r of breakdown.flat())
-      for (const part of r.parts) groups.set(part.id, (groups.get(part.id) ?? 0) + part.amount);
-    const top = [...groups]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([id]) => id);
-    const stacks = breakdown.map((items) => {
-      const amounts = new Map<string, number>();
-      for (const r of items)
-        for (const part of r.parts) amounts.set(part.id, (amounts.get(part.id) ?? 0) + part.amount);
-      const values = Array<number>(5).fill(0);
-      for (const [id, v] of amounts) {
-        const index = top.includes(id) ? top.indexOf(id) : 4;
-        values[index] = values[index]! + Math.max(0, v);
-      }
-      return { values, total: values.reduce((n, v) => n + v, 0) };
+    const groups = months.map((p) => within(all, p).filter((r) => r.expense));
+    const options = [
+      ...new Set(groups.flatMap((rs) => rs.flatMap((r) => r.parts.map((part) => part.id)))),
+    ].sort((a, b) => name(a).localeCompare(name(b)));
+    const data = groups.map((rs, i) => {
+      const period = months[i]!;
+      const items = category ? rs.filter((r) => r.parts.some((p) => p.id === category)) : rs;
+      const value = items.reduce(
+        (v, r) =>
+          v +
+          (category ? r.parts.filter((p) => p.id === category).reduce((n, p) => n + p.amount, 0) : r.expense),
+        0,
+      );
+      const detail = fmt.date(period.start, 'month') + ' · ' + m(value);
+      return {
+        label: month(period.start),
+        value,
+        detail,
+        open: open(detail, items, undefined, category ? new Set([category]) : undefined),
+      };
     });
-    const max = Math.max(...stacks.map((s) => s.total));
-    const recurring = breakdown.map((rs, i) => {
-      const items = rs.filter((r) => r.item.entry.recurringOccurrenceId);
-      const value = items.reduce((n, r) => n + r.expense, 0);
-      const label = points[i]!.label,
-        detail = label + ' · ' + m(value);
-      return { value, label, detail, open: open(detail, items) };
-    });
+    const first = groups.findIndex((rs) => rs.length);
+    const visible = first < 0 ? [] : data.slice(first).slice(-windowMonths);
+    const last = visible.at(-1);
+    const highest = visible.reduce<typeof last>(
+      (best, p) => (!best || best.value < p.value ? p : best),
+      undefined,
+    );
     return (
       <>
-        {monthlyChart}
-        {rates.length >= 2 && (
-          <Card title={'Savings rate · ' + rates.at(-1)!.value + '% in ' + rates.at(-1)!.label}>
-            <Line points={rates} color="var(--g)" />
-          </Card>
-        )}
-        {max > 0 && (
-          <Card title="Monthly spending by category">
-            <div className="ana-stack">
-              {stacks.map(({ values, total }, i) => (
-                <button
-                  key={i}
-                  disabled={!total}
-                  onClick={open(
-                    points[i]!.label + ' · Spending',
-                    breakdown[i]!,
-                    m(total) + ' before net category credits',
-                  )}
-                  aria-label={points[i]!.label + ' · ' + m(total)}
-                >
-                  <span>
-                    {values.map(
-                      (v, k) =>
-                        v > 0 && (
-                          <i key={k} style={{ background: colors[k], height: portion(v, max) + '%' }} />
-                        ),
-                    )}
-                  </span>
-                  {points[i]!.label}
-                </button>
-              ))}
-            </div>
-            <div className="ana-legend">
-              {[...top.map(name), ...(groups.size > 4 ? ['Other'] : [])].map((label, i) => (
-                <span key={i}>
-                  <i style={{ background: colors[i] }} />
-                  {label}
-                </span>
-              ))}
-            </div>
-          </Card>
-        )}
-        {recurring.length > 1 && recurring.some((r) => r.value) && (
-          <Card
-            title={'Recurring spending · ' + m(recurring.at(-1)!.value) + ' in ' + recurring.at(-1)!.label}
+        <Card hero title={category ? name(category) : 'Monthly spending'}>
+          {last && <Big value={last.value} base={base} />}
+          <div className="ana-choice" role="group" aria-label="Trend period">
+            {[3, 6].map((n) => (
+              <button key={n} aria-pressed={windowMonths === n} onClick={() => setWindowMonths(n)}>
+                {n} months
+              </button>
+            ))}
+          </div>
+          <select
+            className="input w-full"
+            aria-label="Trend category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
           >
-            <Line points={recurring} />
+            <option value="">All categories</option>
+            {options.map((id) => (
+              <option key={id} value={id}>
+                {name(id)}
+              </option>
+            ))}
+          </select>
+          {visible.length > 1 ? <Line points={visible} /> : !last ? <p>No spending in this range.</p> : null}
+          {last && (
+            <p className="mut mt-3">
+              Through {day(asOf)}
+              {highest &&
+                visible.length > 1 &&
+                highest.value > 0 &&
+                ' · Peak in ' + highest.label + ' at ' + m(highest.value)}
+            </p>
+          )}
+        </Card>
+        {visible.length > 0 && (
+          <Card title="Monthly totals">
+            {[...visible].reverse().map((p) => (
+              <Row key={p.label} name={p.label} value={m(p.value)} open={p.open} />
+            ))}
           </Card>
         )}
-        <Card title={'Category changes vs ' + day(previous.start) + ' – ' + day(previous.end)}>
-          {changes.length ? changes : 'No comparable changes yet.'}
-        </Card>
+        {!category && changes.length > 0 && (
+          <Card title={'Category changes vs ' + day(previous.start) + ' – ' + day(previous.end)}>
+            {changes}
+          </Card>
+        )}
       </>
     );
   }
@@ -640,32 +565,16 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     return (
       <>
         {current.start <= L.today && period.end >= L.today && <Outlook base={base} />}
+
         {peak && (
-          <Card title={'Peak day · ' + day(peak[0]) + ' · ' + m(peak[1])}>
-            <div className="ana-peaks">
-              {peaks.map(([date, v]) => (
-                <button
-                  key={date}
-                  aria-label={day(date) + ' · ' + m(v)}
-                  onClick={open(
-                    day(date),
-                    expenses.filter((r) => r.item.date === date),
-                    m(v),
-                  )}
-                >
-                  <span>
-                    <i
-                      style={{
-                        height: portion(v, peak[1]) + '%',
-                        background: date === peak[0] ? 'var(--r)' : 'var(--v)',
-                      }}
-                    />
-                  </span>
-                  {day(date)}
-                </button>
-              ))}
-            </div>
-          </Card>
+          <Row
+            name={'Highest spending · ' + day(peak[0])}
+            value={m(peak[1])}
+            open={open(
+              day(peak[0]),
+              expenses.filter((r) => r.item.date === peak[0]),
+            )}
+          />
         )}
         <Card title="What changed">
           {before ? (
@@ -717,40 +626,6 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
       ) : view === 'worth' ? (
         <>
           {worth}
-          {history.length > 1 && history.some((p) => p.liabilities > 0) && (
-            <Card
-              title={
-                'Debt ' +
-                (latest!.liabilities > history[0]!.liabilities
-                  ? 'up '
-                  : latest!.liabilities < history[0]!.liabilities
-                    ? 'down '
-                    : 'unchanged · ') +
-                m(Math.abs(latest!.liabilities - history[0]!.liabilities)) +
-                ' since ' +
-                month(history[0]!.asOf)
-              }
-            >
-              <Line
-                color="var(--r)"
-                points={history.map((p) => {
-                  const detail = day(p.asOf) + ' · ' + m(p.liabilities);
-                  return {
-                    label: month(p.asOf),
-                    value: p.liabilities,
-                    detail,
-                    open: open(
-                      detail,
-                      within(all, p.period).filter((r) =>
-                        r.item.accountIds.some((id) => debts.some((a) => a.id === id)),
-                      ),
-                      'Liabilities ' + m(p.liabilities) + ' · Debt activity this month',
-                    ),
-                  };
-                })}
-              />
-            </Card>
-          )}
           {accounts.length > debts.length && (
             <Card title={'Assets · ' + m(latest?.assets ?? 0)}>{accountRows(false)}</Card>
           )}

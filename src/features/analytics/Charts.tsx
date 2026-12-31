@@ -57,7 +57,14 @@ function tap(label: string, open: (() => void) | undefined) {
     },
   };
 }
-type Point = { label: string; value: number; detail: string; open: (() => void) | undefined; pace?: number };
+type Point = {
+  label: string;
+  value: number;
+  detail: string;
+  open: (() => void) | undefined;
+  marker?: boolean;
+  pace?: number;
+};
 export function Line({ points, color = 'var(--v)' }: { points: Point[]; color?: string }) {
   const gradient = useId();
   const [active, select] = useState<number>();
@@ -69,6 +76,11 @@ export function Line({ points, color = 'var(--v)' }: { points: Point[]; color?: 
     span = Math.max(...values) - lo;
   const x = (i: number) => (points.length === 1 ? 160 : (i * 320) / (points.length - 1));
   const y = (n: number) => (span ? 110 - ((n - lo) / span) * 95 : 60);
+  const markers = points.flatMap((p, i) => (p.marker ? [i] : []));
+  const hitWidth = (i: number) =>
+    points[i]?.marker
+      ? Math.min(28, ...markers.filter((j) => j !== i).map((j) => Math.abs(x(i) - x(j))))
+      : Math.min(44, 316 / points.length);
   const path = (pace = false) =>
     'M' + points.map((p, i) => x(i) + ' ' + y(pace ? (p.pace ?? 0) : p.value)).join(' L');
   return (
@@ -129,25 +141,22 @@ export function Line({ points, color = 'var(--v)' }: { points: Point[]; color?: 
               <path d={path()} fill="none" stroke={color} strokeWidth="3" pathLength="1" />
             </>
           )}
-          {points.map((p, i) => (
-            <g key={i} {...tap(p.detail, p.open)}>
-              <rect
-                x={x(i) - Math.min(22, 158 / points.length)}
-                y={0}
-                height={118}
-                width={Math.min(44, 316 / points.length)}
-                fill="transparent"
-              />
-              <circle
-                cx={x(i)}
-                cy={y(p.value)}
-                r={points.length > 12 ? 0 : 3}
-                fill={color}
-                stroke="var(--ac)"
-                strokeWidth="1.5"
-              />
-            </g>
-          ))}
+          {points
+            .map((p, i) => ({ p, i }))
+            .sort((a, b) => Number(!!a.p.marker) - Number(!!b.p.marker))
+            .map(({ p, i }) => (
+              <g key={i} {...tap(p.detail, p.open)}>
+                <rect x={x(i) - hitWidth(i) / 2} y={0} height={118} width={hitWidth(i)} fill="transparent" />
+                <circle
+                  cx={x(i)}
+                  cy={y(p.value)}
+                  r={p.marker ? 5 : points.length > 12 ? 0 : 3}
+                  fill={p.marker ? 'var(--r)' : color}
+                  stroke="var(--ac)"
+                  strokeWidth="1.5"
+                />
+              </g>
+            ))}
           {focus && active !== undefined && (
             <g className="ana-cursor" pointerEvents="none">
               <path d={'M' + x(active) + ' 0v118'} stroke={color} strokeDasharray="3 3" />
@@ -245,44 +254,6 @@ export function Donut({ rows, total }: { rows: Slice[]; total: string }) {
       >
         {total}
       </text>
-    </svg>
-  );
-}
-export function Flow({ rows }: { rows: Slice[] }) {
-  const sum = rows.reduce((n, r) => n + r.amount, 0);
-  if (!sum) return <p>No spending or savings yet.</p>;
-  const offsets = [0];
-  for (const row of rows) offsets.push(offsets[offsets.length - 1]! + row.amount / sum);
-  // Reserve a readable label slot for small amounts without changing ribbon widths.
-  const slots = [0];
-  for (const row of rows) slots.push(slots[slots.length - 1]! + Math.max(31, (160 * row.amount) / sum + 5));
-  const height = Math.max(190, slots[rows.length]!);
-  return (
-    <svg viewBox={'0 0 320 ' + height}>
-      {rows.map((r, i) => {
-        const h = (r.amount / sum) * 160,
-          y1 = (height - 160) / 2 + offsets[i]! * 160,
-          y2 = (height - slots[rows.length]! + slots[i]! + slots[i + 1]!) / 2,
-          end = h;
-        return (
-          <g key={i} {...tap(r.name + ' ' + r.money, r.open)}>
-            <path
-              d={`M8 ${y1} C110 ${y1} 110 ${y2 - end / 2} 210 ${y2 - end / 2} v${end} C110 ${y2 + end / 2} 110 ${y1 + h} 8 ${y1 + h}Z`}
-              fill={r.color}
-              opacity=".55"
-            />
-            <rect x="210" y={y2 - end / 2} width="5" height={end} fill={r.color} />
-            <rect x="215" y={y2 - 16} width="105" height="32" fill="transparent" />
-            <text x="222" y={y2 - 2}>
-              {r.name.length > 16 ? r.name.slice(0, 15) + '…' : r.name}
-            </text>
-            <text x="222" y={y2 + 11} style={{ fill: 'var(--ink)' }}>
-              {r.money}
-            </text>
-          </g>
-        );
-      })}
-      <rect x="2" y={(height - 160) / 2} width="6" height="160" fill="var(--ink)" />
     </svg>
   );
 }
