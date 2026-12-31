@@ -494,7 +494,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             const resetAmount = currencyChanged(accountId);
             const categoryId = state.categories.find(c => !c.isArchived && c.id === last?.categoryId && c.type === m)?.id ?? '';
             setErrors({});
-            setF(p => ({ ...p, mode: m, amount: resetAmount ? '' : p.amount, iou: undefined, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', itemized:false, splitOn: false, splits: [] }));
+            setF(p => ({ ...p, mode: m, amount: resetAmount ? '' : p.amount, iou: undefined, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', itemized:undefined, splitOn: false, splits: [] }));
           }} />;
   const transferTypes = <Segment label="Transfer type" value={iou ?? 'between'}
               options={[{value:'between',label:'Accounts'}, {value:'lent',label:'Lent'}, {value:'borrowed',label:'Borrowed'}]}
@@ -783,7 +783,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           if((v==='items')===itemized)return;
           if(v==='items')singleAmount.current=f.amount;
           setErrors({});setRepeat(null);setExpression('');
-          setF(p=>({...p,itemized:v==='items',splitOn:v==='items',amount:v==='items'?(p.splits.length?toInputString(splitTotal,cur):''):p.amount||singleAmount.current,categoryId:p.categoryId||p.splits[0]?.categoryId||''}));
+          setF(p=>({...p,itemized:v==='items'?true:undefined,splitOn:v==='items',amount:v==='items'?(p.splits.length?toInputString(splitTotal,cur):''):p.amount||singleAmount.current,categoryId:p.categoryId||p.splits[0]?.categoryId||''}));
         }}/>}
         {f.mode==='transfer' && transferTypes}
       {suggesting && f.mode!=='transfer' && !f.merchant && !f.payer && matches.length > 0 &&

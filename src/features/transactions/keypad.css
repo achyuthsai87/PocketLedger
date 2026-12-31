@@ -146,13 +146,13 @@ html[data-motion=reduce] .ledger-pad :is(button,.top,input){transition:none;tran
 .item-empty {text-align:center;color:var(--ink2);padding:20px}
 .item-empty svg {margin:0 auto 8px}
 .item-empty strong {display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
-.ledger-pad .act button:disabled {background:var(--card);color:var(--mute);opacity:1}
+.ledger-pad[data-items] .act button:disabled {background:var(--card);color:var(--mute);opacity:1}
 @media(prefers-reduced-motion:no-preference){
  html:not([data-motion=reduce]) .ledger-pad :is(.seg,.item-cats) button {transition:background .25s,color .25s,transform .15s}
- html:not([data-motion=reduce]) .ledger-pad output {animation:plAmount .22s ease-out}
- html:not([data-motion=reduce]) :is(.item-card,.item-add,.ledger-pad .chips button,.ledger-pad[data-items=edit] .mid) {animation:plItem .38s cubic-bezier(.2,.9,.3,1.15) backwards}
- html:not([data-motion=reduce]) :is(.item-card,.ledger-pad .chips button):nth-of-type(2){animation-delay:.06s}
- html:not([data-motion=reduce]) :is(.item-add,.item-card:nth-of-type(n+3),.ledger-pad .chips button:nth-child(3)){animation-delay:.12s}
+ html:not([data-motion=reduce]) .ledger-pad[data-items] output {animation:plAmount .22s ease-out}
+ html:not([data-motion=reduce]) :is(.item-card,.item-add,.ledger-pad[data-items] .chips button,.ledger-pad[data-items=edit] .mid) {animation:plItem .38s cubic-bezier(.2,.9,.3,1.15) backwards}
+ html:not([data-motion=reduce]) :is(.item-card,.ledger-pad[data-items] .chips button):nth-of-type(2){animation-delay:.06s}
+ html:not([data-motion=reduce]) :is(.item-add,.item-card:nth-of-type(n+3),.ledger-pad[data-items] .chips button:nth-child(3)){animation-delay:.12s}
  html:not([data-motion=reduce]) .item-bar i {transform-origin:left;animation:plWide .6s ease-out backwards}
  html:not([data-motion=reduce]) .item-empty svg {animation:plFloat 2.4s ease-in-out infinite}
 }
