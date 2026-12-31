@@ -1,3 +1,4 @@
+import { Outlook } from './Outlook';
 import { useMemo, useState } from 'react';
 import { rememberView } from '@/app/sessionState';
 import { Link, useNavigate } from 'react-router';
@@ -16,7 +17,7 @@ import { matchReport, type Match } from './reportFilters';
 import { accountIcon } from '../transactions/EntryPickers';
 import { Big, Card, Line, Bars, Donut, Flow } from './Charts';
 
-const colors = ['#9b7cff', '#4fe0a0', '#ff8a75', '#5fb4ff', '#f5c86a', '#ed86bb'];
+const colors = ['#9b7cff', '#5fb4ff', '#ff8a75', '#4fe0a0', '#f5c86a', '#ed86bb'];
 function within(rows: Match[], p: Period) {
   return rows.filter((r) => r.item.date >= p.start && r.item.date <= p.end);
 }
@@ -41,7 +42,7 @@ function Row({
     <button className="ana-item" disabled={!open} onClick={open}>
       <span>
         {Icon && <Icon aria-hidden className="account-symbol" />}
-        {color && <span style={{ color }}>● </span>}
+        {color && !Icon && <span style={{ color }}>● </span>}
         {name}
         <small>{sub}</small>
         {width !== undefined && <i style={{ width: width + '%', background: color }} />}
@@ -96,6 +97,8 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
   const balances = balancesByAccount(state, { asOf });
   const accounts = L.state.accounts.filter((a) => a.currencyCode === base && balances.get(a.id) != null);
   const debts = accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability);
+  const portion = (amount: number, total: number) =>
+    total > 0 ? Math.max(0, Math.min(100, (100 * amount) / total)) : 0;
   const accountRows = (owed: boolean) =>
     accounts
       .filter((a) => ACCOUNT_TYPES[a.accountType].liability === owed)
@@ -105,6 +108,13 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
           name={a.name}
           value={m((balances.get(a.id) ?? 0) * (owed ? -1 : 1))}
           icon={accountIcon(a)}
+          color={owed ? 'var(--r)' : 'var(--g)'}
+          width={portion(
+            Math.abs(balances.get(a.id) ?? 0),
+            accounts
+              .filter((b) => ACCOUNT_TYPES[b.accountType].liability === owed)
+              .reduce((v, b) => v + Math.abs(balances.get(b.id) ?? 0), 0),
+          )}
           open={() => navigate('/accounts/' + encodeURIComponent(a.id))}
         />
       ));
@@ -136,35 +146,66 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
               {trend(latest.netWorth - history[0]!.netWorth)} since {month(history[0]!.asOf)}
             </div>
           )}
-          {history.length === 1 ? (
+          {history.length > 1 && (
+            <Line
+              points={history.map((p) => {
+                const detail = fmt.date(p.asOf) + ' · ' + m(p.netWorth);
+                return {
+                  label: month(p.asOf),
+                  detail,
+                  value: p.netWorth,
+                  open: open(
+                    detail,
+                    within(all, p.period),
+                    'Assets ' + m(p.assets) + ' · Liabilities ' + m(p.liabilities),
+                  ),
+                };
+              })}
+            />
+          )}
+          {(history.length === 1 || view === 'worth') && (
             <button
               className="worth-snapshot"
-              onClick={view === 'overview' ? onWorth : open(
-                fmt.date(asOf) + ' · ' + m(latest.netWorth),
-                within(all, latest.period),
-                'Assets ' + m(latest.assets) + ' · Liabilities ' + m(latest.liabilities),
-              )}
+              onClick={
+                view === 'overview'
+                  ? onWorth
+                  : open(
+                      fmt.date(asOf) + ' · ' + m(latest.netWorth),
+                      within(all, latest.period),
+                      'Assets ' + m(latest.assets) + ' · Liabilities ' + m(latest.liabilities),
+                    )
+              }
             >
-              <span><small>Assets</small><strong>{m(latest.assets)}</strong></span>
-              <span><small>Liabilities</small><strong>{m(latest.liabilities)}</strong></span>
+              <span className="ana-ratio" aria-hidden="true">
+                <i
+                  style={{
+                    width:
+                      portion(
+                        Math.abs(latest.assets),
+                        Math.abs(latest.assets) + Math.abs(latest.liabilities),
+                      ) + '%',
+                  }}
+                />
+                <i
+                  style={{
+                    width:
+                      portion(
+                        Math.abs(latest.liabilities),
+                        Math.abs(latest.assets) + Math.abs(latest.liabilities),
+                      ) + '%',
+                  }}
+                />
+              </span>
+              <span>
+                <small>Assets</small>
+                <strong>{m(latest.assets)}</strong>
+              </span>
+              <span>
+                <small>Liabilities</small>
+                <strong>{m(latest.liabilities)}</strong>
+              </span>
               <span className="mut">{view === 'overview' ? 'View accounts' : 'View monthly activity'} ›</span>
             </button>
-          ) : (
-          <Line
-            points={history.map((p) => {
-              const title = fmt.date(p.asOf) + ' · ' + m(p.netWorth);
-              return {
-                label: month(p.asOf),
-                detail: title,
-                value: p.netWorth,
-                open: open(
-                  title,
-                  within(all, p.period),
-                  'Assets ' + m(p.assets) + ' · Liabilities ' + m(p.liabilities),
-                ),
-              };
-            })}
-          />
           )}
         </>
       ) : (
@@ -192,6 +233,8 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
       key={c.id}
       name={name(c.id)}
       value={(c.delta > 0 ? '▲ ' : '▼ ') + m(Math.abs(c.delta))}
+      color={c.delta > 0 ? 'var(--r)' : 'var(--g)'}
+      width={portion(Math.abs(c.delta), Math.max(...moves.map((x) => Math.abs(x.delta))))}
       sub={m(c.old) + ' → ' + m(c.amount)}
       open={open(
         name(c.id),
@@ -216,6 +259,38 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     if (r.expense > 0) spent.add(d);
     merchants.set(r.merchant, (merchants.get(r.merchant) ?? 0) + r.expense);
   }
+  const series = useMemo(() => {
+    const data = cashFlowSeries(state, months, base);
+    const first = data.findIndex((p) => p.income || p.spending);
+    return first < 0 ? [] : data.slice(first);
+  }, [state, months, base]);
+  const best = series.filter((p) => p.income || p.spending).sort((a, b) => b.netCashFlow - a.netCashFlow)[0];
+  const points = series.map((p) => {
+    const detail =
+      fmt.date(p.period.start, 'month') + ' · ' + 'In ' + m(p.income) + ' · Out ' + m(p.spending);
+    return {
+      label: month(p.period.start),
+      value: p.income,
+      out: p.spending,
+      detail,
+      open: open(
+        detail,
+        within(all, p.period).filter((r) => r.income || r.expense),
+        p.income || p.spending ? 'Income ' + m(p.income) + ' · Spending ' + m(p.spending) : undefined,
+      ),
+    };
+  });
+  const monthlyChart = (
+    <Card
+      title={
+        series.length > 1 && best
+          ? 'Highest cash flow · ' + fmt.date(best.period.start, 'month')
+          : 'Income and spending'
+      }
+    >
+      {best ? <Bars points={points} /> : <p>No posted income or spending yet.</p>}
+    </Card>
+  );
   function overview() {
     const flow = positive.slice(0, positive.length > 5 ? 4 : 5);
     if (positive.length > 5) {
@@ -244,14 +319,14 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
         name: 'Kept',
         amount: s.netCashFlow,
         money: m(s.netCashFlow),
-        color: '#4fe0a0',
+        color: '#26bf88',
         open: open(
           'Income and spending',
           cash,
           'Income ' + m(s.income) + ' − spending ' + m(s.spending) + ' = ' + m(s.netCashFlow),
         ),
       });
-    const rate = s.savingsRate === null ? '' : Math.round(s.savingsRate * 100) + '%';
+    const rate = s.savingsRate == null ? '' : Math.round(s.savingsRate * 100) + '%';
     return (
       <>
         <Card
@@ -260,11 +335,31 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
             s.netCashFlow < 0
               ? 'Spending exceeded income'
               : s.netCashFlow > 0
-                ? 'You kept ' + (rate ? rate + ' of your income' : 'this period')
+                ? rate
+                  ? 'You kept ' + rate + ' of your income'
+                  : 'Net cash flow'
                 : 'Net cash flow'
           }
         >
-          <Big value={s.netCashFlow} base={base} />
+          <div className="ana-result">
+            <Big value={s.netCashFlow} base={base} />
+            {s.income > 0 && rate && (
+              <span
+                className="ana-ring"
+                aria-label={rate + ' savings rate'}
+                style={{
+                  background:
+                    'conic-gradient(' +
+                    (s.netCashFlow < 0 ? 'var(--r)' : 'var(--g)') +
+                    ' ' +
+                    portion(Math.abs(s.netCashFlow), s.income) +
+                    '%,var(--al) 0)',
+                }}
+              >
+                <b>{rate.length <= 6 ? rate : '—'}</b>
+              </span>
+            )}
+          </div>
           <div className="spread mut">
             <button
               disabled={!s.income && !rows.some((r) => r.income)}
@@ -278,7 +373,6 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
             <button disabled={!expenses.length} onClick={open('Spending', expenses)}>
               Out {m(s.spending)}
             </button>
-            <span style={{ color: 'var(--g)' }}>{s.netCashFlow >= 0 && rate && rate + ' saved'}</span>
           </div>
         </Card>
         <Card title="Where the money went">
@@ -287,6 +381,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
             <p className="mut">Net credits of {m(sum - s.spending)} are excluded from the ribbons.</p>
           )}
         </Card>
+        {monthlyChart}
         {worth}
       </>
     );
@@ -428,6 +523,8 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
               <Row
                 key={n}
                 name={n}
+                width={portion(Math.abs(v), Math.max(...Array.from(merchants.values(), Math.abs)))}
+                color="var(--v)"
                 value={m(v)}
                 open={open(
                   n,
@@ -441,35 +538,90 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     );
   }
   function trends() {
-    const series = cashFlowSeries(state, months, base);
-    const best = series
-      .filter((p) => p.income || p.spending)
-      .sort((a, b) => b.netCashFlow - a.netCashFlow)[0];
-    const points = series.map((p) => {
-      const detail = fmt.date(p.period.start, 'month') + ' · ' + m(p.netCashFlow) + ' kept';
-      return {
-        label: month(p.period.start),
-        value: p.income,
-        out: p.spending,
-        detail,
-        open: open(
-          detail,
-          within(all, p.period).filter((r) => r.income || r.expense),
-          p.income || p.spending ? 'Income ' + m(p.income) + ' · Spending ' + m(p.spending) : undefined,
-        ),
-      };
+    const rates = points
+      .filter((p) => p.value > 0)
+      .map((p) => {
+        const value = Math.round((1000 * (p.value - p.out)) / p.value) / 10;
+        return { ...p, value, detail: p.label + ' · ' + value + '% saved' };
+      });
+    const breakdown = series.map((p) => within(all, p.period).filter((r) => r.expense));
+    const groups = new Map<string, number>();
+    for (const r of breakdown.flat())
+      for (const part of r.parts) groups.set(part.id, (groups.get(part.id) ?? 0) + part.amount);
+    const top = [...groups]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([id]) => id);
+    const stacks = breakdown.map((items) => {
+      const amounts = new Map<string, number>();
+      for (const r of items)
+        for (const part of r.parts) amounts.set(part.id, (amounts.get(part.id) ?? 0) + part.amount);
+      const values = Array<number>(5).fill(0);
+      for (const [id, v] of amounts) {
+        const index = top.includes(id) ? top.indexOf(id) : 4;
+        values[index] = values[index]! + Math.max(0, v);
+      }
+      return { values, total: values.reduce((n, v) => n + v, 0) };
+    });
+    const max = Math.max(...stacks.map((s) => s.total));
+    const recurring = breakdown.map((rs, i) => {
+      const items = rs.filter((r) => r.item.entry.recurringOccurrenceId);
+      const value = items.reduce((n, r) => n + r.expense, 0);
+      const label = points[i]!.label,
+        detail = label + ' · ' + m(value);
+      return { value, label, detail, open: open(detail, items) };
     });
     return (
       <>
-        <Card
-          title={best ? 'Highest cash flow · ' + fmt.date(best.period.start, 'month') : 'Last six months'}
-        >
-          <Bars points={points} />
-          <p className="mut">Green is income. Coral is spending.</p>
-        </Card>
-        <Card title="Kept each month">
-          <Line points={points.map((p) => ({ ...p, value: p.value - p.out }))} />
-        </Card>
+        {monthlyChart}
+        {rates.length >= 2 && (
+          <Card title={'Savings rate · ' + rates.at(-1)!.value + '% in ' + rates.at(-1)!.label}>
+            <Line points={rates} color="var(--g)" />
+          </Card>
+        )}
+        {max > 0 && (
+          <Card title="Monthly spending by category">
+            <div className="ana-stack">
+              {stacks.map(({ values, total }, i) => (
+                <button
+                  key={i}
+                  disabled={!total}
+                  onClick={open(
+                    points[i]!.label + ' · Spending',
+                    breakdown[i]!,
+                    m(total) + ' before net category credits',
+                  )}
+                  aria-label={points[i]!.label + ' · ' + m(total)}
+                >
+                  <span>
+                    {values.map(
+                      (v, k) =>
+                        v > 0 && (
+                          <i key={k} style={{ background: colors[k], height: portion(v, max) + '%' }} />
+                        ),
+                    )}
+                  </span>
+                  {points[i]!.label}
+                </button>
+              ))}
+            </div>
+            <div className="ana-legend">
+              {[...top.map(name), ...(groups.size > 4 ? ['Other'] : [])].map((label, i) => (
+                <span key={i}>
+                  <i style={{ background: colors[i] }} />
+                  {label}
+                </span>
+              ))}
+            </div>
+          </Card>
+        )}
+        {recurring.length > 1 && recurring.some((r) => r.value) && (
+          <Card
+            title={'Recurring spending · ' + m(recurring.at(-1)!.value) + ' in ' + recurring.at(-1)!.label}
+          >
+            <Line points={recurring} />
+          </Card>
+        )}
         <Card title={'Category changes vs ' + day(previous.start) + ' – ' + day(previous.end)}>
           {changes.length ? changes : 'No comparable changes yet.'}
         </Card>
@@ -479,9 +631,42 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
   function insights() {
     const diff = s.spending - (before?.spending ?? 0);
     const pct = before && before.spending > 0 ? Math.round((Math.abs(diff) * 100) / before.spending) : 0;
+    const peaks = [...daily]
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+    const peak = peaks[0];
     const watch = moves.findIndex((c) => c.delta > 0);
     return (
       <>
+        {current.start <= L.today && period.end >= L.today && <Outlook base={base} />}
+        {peak && (
+          <Card title={'Peak day · ' + day(peak[0]) + ' · ' + m(peak[1])}>
+            <div className="ana-peaks">
+              {peaks.map(([date, v]) => (
+                <button
+                  key={date}
+                  aria-label={day(date) + ' · ' + m(v)}
+                  onClick={open(
+                    day(date),
+                    expenses.filter((r) => r.item.date === date),
+                    m(v),
+                  )}
+                >
+                  <span>
+                    <i
+                      style={{
+                        height: portion(v, peak[1]) + '%',
+                        background: date === peak[0] ? 'var(--r)' : 'var(--v)',
+                      }}
+                    />
+                  </span>
+                  {day(date)}
+                </button>
+              ))}
+            </div>
+          </Card>
+        )}
         <Card title="What changed">
           {before ? (
             <Row
@@ -504,10 +689,10 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
             'Waiting for a comparable period.'
           )}
         </Card>
-        <Card title="Watch">{watch >= 0 ? changes[watch] : 'No category increases to flag.'}</Card>
-        <Card title="Outstanding balances">
-          {debts.some((a) => (balances.get(a.id) ?? 0) < 0) ? accountRows(true) : 'No outstanding debt.'}
-        </Card>
+        {watch >= 0 && <Card title="Spending increase">{changes[watch]}</Card>}
+        {debts.some((a) => (balances.get(a.id) ?? 0) < 0) && (
+          <Card title="Outstanding balances">{accountRows(true)}</Card>
+        )}
         <div className="two">
           <Card title="Average day">
             <Big value={Math.round(s.spending / days)} base={base} />
@@ -532,6 +717,40 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
       ) : view === 'worth' ? (
         <>
           {worth}
+          {history.length > 1 && history.some((p) => p.liabilities > 0) && (
+            <Card
+              title={
+                'Debt ' +
+                (latest!.liabilities > history[0]!.liabilities
+                  ? 'up '
+                  : latest!.liabilities < history[0]!.liabilities
+                    ? 'down '
+                    : 'unchanged · ') +
+                m(Math.abs(latest!.liabilities - history[0]!.liabilities)) +
+                ' since ' +
+                month(history[0]!.asOf)
+              }
+            >
+              <Line
+                color="var(--r)"
+                points={history.map((p) => {
+                  const detail = day(p.asOf) + ' · ' + m(p.liabilities);
+                  return {
+                    label: month(p.asOf),
+                    value: p.liabilities,
+                    detail,
+                    open: open(
+                      detail,
+                      within(all, p.period).filter((r) =>
+                        r.item.accountIds.some((id) => debts.some((a) => a.id === id)),
+                      ),
+                      'Liabilities ' + m(p.liabilities) + ' · Debt activity this month',
+                    ),
+                  };
+                })}
+              />
+            </Card>
+          )}
           {accounts.length > debts.length && (
             <Card title={'Assets · ' + m(latest?.assets ?? 0)}>{accountRows(false)}</Card>
           )}

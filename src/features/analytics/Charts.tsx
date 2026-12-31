@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type KeyboardEvent } from 'react';
+import { useRef, useId, useEffect, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { AmountText } from '@/components/HeroAmount';
 import { useFmt } from '@/app/ledger';
 export function Big({ value, base, suffix = '' }: { value: number; base: string; suffix?: string }) {
@@ -59,6 +59,10 @@ function tap(label: string, open: (() => void) | undefined) {
 }
 type Point = { label: string; value: number; detail: string; open: (() => void) | undefined; pace?: number };
 export function Line({ points, color = 'var(--v)' }: { points: Point[]; color?: string }) {
+  const gradient = useId();
+  const [active, select] = useState<number>();
+  const drag = useRef<{ x: number; index: number; moved: boolean } | null>(null);
+  const focus = active === undefined ? undefined : points[active];
   if (!points.length) return <p>No history yet</p>;
   const values = points.flatMap((p) => [p.value, p.pace ?? p.value]);
   const lo = Math.min(...values),
@@ -69,64 +73,140 @@ export function Line({ points, color = 'var(--v)' }: { points: Point[]; color?: 
     'M' + points.map((p, i) => x(i) + ' ' + y(pace ? (p.pace ?? 0) : p.value)).join(' L');
   return (
     <>
-      <svg viewBox="0 0 320 118">
-        {points.length > 1 && (
-          <>
-            <path d={path() + ' L320 118 L0 118Z'} fill={color} opacity=".13" />
-            {points[0]?.pace !== undefined && (
-              <path d={path(true)} fill="none" stroke="var(--mute)" strokeDasharray="4 4" />
-            )}
-            <path d={path()} fill="none" stroke={color} strokeWidth="3" pathLength="1" />
-          </>
-        )}
-        {points.map((p, i) => (
-          <g key={i} {...tap(p.detail, p.open)}>
-            <rect
-              x={x(i) - Math.min(22, 158 / points.length)}
-              y={0}
-              height={118}
-              width={Math.min(44, 316 / points.length)}
-              fill="transparent"
-            />
-            <circle cx={x(i)} cy={y(p.value)} r="3" fill="var(--ink)" />
-          </g>
-        ))}
-      </svg>
-      <div className="spread mut">
-        {points.map((p, i) => (
-          <span key={i}>{p.label}</span>
-        ))}
+      <div className="ana-trace">
+        {focus && <output>{focus.detail}</output>}
+        <svg
+          viewBox="0 0 320 118"
+          style={{ touchAction: 'pan-y pinch-zoom' }}
+          onPointerDown={(e) => {
+            drag.current = { x: e.clientX, index: -1, moved: false };
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d || !e.buttons) return;
+            if (!d.moved && Math.abs(e.clientX - d.x) < 5) return;
+            d.moved = true;
+            const box = e.currentTarget.getBoundingClientRect();
+            const index = Math.round(
+              Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * (points.length - 1),
+            );
+            if (d.index === index) return;
+            d.index = index;
+            select(index);
+            try {
+              navigator.vibrate?.(6);
+            } catch {
+              /* Optional device feedback. */
+            }
+          }}
+          onClickCapture={(e) => {
+            if (e.detail && drag.current?.moved) e.stopPropagation();
+            drag.current = null;
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+            select(undefined);
+          }}
+          onPointerUp={() => select(undefined)}
+          onPointerLeave={() => select(undefined)}
+        >
+          <defs>
+            <linearGradient id={gradient} x2="0" y2="1">
+              <stop stopColor={color} stopOpacity=".34" />
+              <stop offset="1" stopColor={color} stopOpacity=".015" />
+            </linearGradient>
+          </defs>
+          {[15, 62, 110].map((v) => (
+            <path key={v} d={'M0 ' + v + 'h320'} stroke="var(--al)" strokeDasharray="3 5" />
+          ))}
+          {lo < 0 && lo + span > 0 && <path d={'M0 ' + y(0) + 'h320'} stroke="var(--mute)" />}
+          {points.length > 1 && (
+            <>
+              <path d={path() + ' L320 118 L0 118Z'} fill={`url(#${gradient})`} />
+              {points[0]?.pace !== undefined && (
+                <path d={path(true)} fill="none" stroke="var(--mute)" strokeDasharray="4 4" />
+              )}
+              <path d={path()} fill="none" stroke={color} strokeWidth="3" pathLength="1" />
+            </>
+          )}
+          {points.map((p, i) => (
+            <g key={i} {...tap(p.detail, p.open)}>
+              <rect
+                x={x(i) - Math.min(22, 158 / points.length)}
+                y={0}
+                height={118}
+                width={Math.min(44, 316 / points.length)}
+                fill="transparent"
+              />
+              <circle
+                cx={x(i)}
+                cy={y(p.value)}
+                r={points.length > 12 ? 0 : 3}
+                fill={color}
+                stroke="var(--ac)"
+                strokeWidth="1.5"
+              />
+            </g>
+          ))}
+          {focus && active !== undefined && (
+            <g className="ana-cursor" pointerEvents="none">
+              <path d={'M' + x(active) + ' 0v118'} stroke={color} strokeDasharray="3 3" />
+              <circle
+                cx={x(active)}
+                cy={y(focus.value)}
+                r="5"
+                fill={color}
+                stroke="var(--ac)"
+                strokeWidth="2"
+              />
+            </g>
+          )}
+        </svg>
       </div>
+      <div className="spread mut">{points.map((p, i) => p.label && <span key={i}>{p.label}</span>)}</div>
     </>
   );
 }
 export function Bars({ points }: { points: (Point & { out: number })[] }) {
-  const vals = points.flatMap((p) => [p.value, p.out]);
+  const [hidden, hide] = useState<number>();
+  const slot = 320 / points.length;
+  const vals = points.flatMap((p) => [p.value, p.out].filter((_, i) => hidden !== i));
   const lo = Math.min(0, ...vals),
     hi = Math.max(0, ...vals),
     scale = 100 / (hi - lo || 1);
   return (
-    <svg viewBox="0 0 320 130">
-      {points.map((p, i) => (
-        <g key={i} {...tap(p.detail, p.open)}>
-          <rect x={i * 54} width="50" height="130" fill="transparent" />
-          {[p.value, p.out].map((v, k) => (
-            <rect
-              key={k}
-              x={i * 54 + 9 + k * 17}
-              y={10 + (hi - Math.max(v, 0)) * scale}
-              width="14"
-              height={Math.abs(v) * scale}
-              rx="4"
-              fill={k ? '#ff8a75' : '#4fe0a0'}
-            />
-          ))}
-          <text x={i * 54 + 25} textAnchor="middle" y="126">
-            {p.label}
-          </text>
-        </g>
-      ))}
-    </svg>
+    <>
+      <div className="ana-legend">
+        {['Income', 'Spending'].map((label, i) => (
+          <button key={label} aria-pressed={hidden !== i} onClick={() => hide(hidden === i ? undefined : i)}>
+            <i style={{ background: i ? '#ff8a75' : '#4fe0a0' }} />
+            {label}
+          </button>
+        ))}
+      </div>
+      <svg viewBox="0 0 320 130">
+        {points.map((p, i) => (
+          <g key={i} {...tap(p.detail, p.open)}>
+            <rect x={i * slot} width={slot} height="130" fill="transparent" />
+            {[p.value, p.out].map((v, k) => (
+              <rect
+                key={k}
+                display={hidden === k ? 'none' : undefined}
+                x={slot * (i + 0.5) + (hidden === undefined ? -16 + k * 18 : -7)}
+                y={10 + (hi - Math.max(v, 0)) * scale}
+                width="14"
+                height={Math.abs(v) * scale}
+                rx="4"
+                fill={k ? '#ff8a75' : '#4fe0a0'}
+              />
+            ))}
+            <text x={slot * (i + 0.5)} textAnchor="middle" y="126">
+              {p.label}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </>
   );
 }
 type Slice = { name: string; color: string; amount: number; money: string; open: (() => void) | undefined };

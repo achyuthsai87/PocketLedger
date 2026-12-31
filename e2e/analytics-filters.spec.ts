@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { dismissPopup, exploreSample } from './helpers';
+import { addAccount, dismissPopup, exploreSample } from './helpers';
 
 test('filtered totals, merchant detail and saved reports use matching splits', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -59,4 +59,50 @@ test('cash flow and calendar open ledger activity on a narrow screen', async ({ 
   await expect(sheet).toBeVisible();
   await sheet.getByText('Done', { exact: true }).click();
   expect(await page.locator('#main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('visual analytics support narrow screens, legend toggles and touch-style scrubbing',async ({page})=>{
+  await page.setViewportSize({width:320,height:740});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
+  await exploreSample(page);
+  await page.goto('/#/analytics');
+  const view=page.locator('.analysis-view');
+  const income=view.locator('.ana-legend button').first();
+  await expect(income).toHaveAttribute('aria-pressed','true');
+  await income.click();
+  await expect(income).toHaveAttribute('aria-pressed','false');
+  await income.click();
+  for(const name of ['Overview','Net worth','Trends','Insights','Spending']){
+    await page.getByRole('radio',{name,exact:true}).click();
+    await expect(view.locator('.panel').first()).toBeVisible();
+    expect(await page.locator('#main').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    if(name==='Net worth') await expect(view.locator('.ana-ratio')).toBeVisible();
+    if(name==='Trends') await expect(view.locator('.ana-stack')).toBeVisible();
+    if(name==='Insights') await expect(view.locator('.ana-peaks')).toBeVisible();
+  }
+  const trace=view.locator('.ana-trace svg').first();
+  await trace.scrollIntoViewIfNeeded();
+  const rect=(await trace.boundingBox())!;
+  await page.mouse.move(rect.x+20,rect.y+40);
+  await page.mouse.down();
+  await page.mouse.move(rect.x+rect.width/2,rect.y+40,{steps:5});
+  await expect(view.locator('.ana-trace output')).toBeVisible();
+  await page.mouse.up();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('new ledger shows a balance split without inventing a trend', async ({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-15T12:00:00'));
+  await page.goto('/');
+  await page.getByRole('radio',{name:/Together/}).check();
+  await page.getByLabel('First currency').selectOption('USD');
+  await page.getByLabel('Other currencies').selectOption('INR');
+  await page.getByRole('button',{name:'Add my first account'}).click();
+  await addAccount(page,{type:'checking',name:'Checking',amount:'100'});
+  await page.goto('/#/analytics');
+  await page.getByRole('radio',{name:'Net worth',exact:true}).click();
+  await expect(page.locator('.worth-snapshot')).toContainText('100.00');
+  await expect(page.locator('.ana-ratio i').first()).toHaveCSS('width',/^[1-9]/);
+  await expect(page.locator('.analysis-view .ana-trace')).toHaveCount(0);
 });

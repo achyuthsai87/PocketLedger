@@ -326,3 +326,207 @@
   color: var(--v);
   vertical-align: middle;
 }
+
+.analysis-view {
+  .panel > .mut:first-child {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.4;
+  }
+  .ana-result,
+  .ana-legend,
+  .ana-ratio {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .ana-result {
+    justify-content: space-between;
+    margin: 8px 0 14px;
+  }
+  .ana-result .big {
+    min-width: 0;
+    flex: 1;
+  }
+  .ana-ring {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    width: clamp(62px, 19vw, 86px);
+    aspect-ratio: 1;
+    flex: none;
+  }
+  .ana-ring b {
+    display: grid;
+    place-items: center;
+    background: var(--ac);
+    border-radius: 50%;
+    width: 80%;
+    aspect-ratio: 1;
+    font-size: clamp(12px, 3.3vw, 16px);
+  }
+  .ana-ratio {
+    grid-column: 1/-1;
+    overflow: hidden;
+    border-radius: 9px;
+    gap: 0;
+    background: var(--al);
+  }
+  .ana-ratio i {
+    height: 11px;
+    background: var(--g);
+  }
+  .ana-ratio i + i {
+    background: var(--r);
+  }
+  .ana-ratio + span small {
+    color: var(--g);
+  }
+  .ana-ratio + span + span small {
+    color: var(--r);
+  }
+  .ana-legend {
+    flex-wrap: wrap;
+    font-size: 12px;
+    margin-top: 10px;
+    gap: 6px;
+  }
+  .ana-legend :is(button, span) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px;
+    border-radius: 20px;
+    background: var(--al);
+  }
+  .ana-legend button {
+    min-height: 36px;
+  }
+  .ana-legend [aria-pressed='false'] {
+    opacity: 0.55;
+    text-decoration: line-through;
+  }
+  .ana-legend i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .ana-trace {
+    position: relative;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: crosshair;
+  }
+  .ana-trace output {
+    position: absolute;
+    inset: 0 auto auto 50%;
+    translate: -50% -40%;
+    pointer-events: none;
+    background: var(--ink);
+    color: var(--ac);
+    border-radius: 14px;
+    font-weight: 600;
+    font-size: 12px;
+    padding: 6px 10px;
+    width: max-content;
+    max-width: 98%;
+    z-index: 1;
+  }
+  .ana-trace svg > g.ana-cursor {
+    animation: none;
+  }
+  .ana-stack,
+  .ana-peaks {
+    display: flex;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  :is(.ana-stack, .ana-peaks) button {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--mute);
+    text-align: center;
+  }
+  :is(.ana-stack, .ana-peaks) span {
+    display: flex;
+    flex-direction: column-reverse;
+    margin: 0 auto 7px;
+    height: 126px;
+    max-width: 32px;
+    border-radius: 7px;
+    background: var(--al);
+    overflow: hidden;
+  }
+  .ana-peaks i {
+    border-radius: 7px;
+  }
+  .ana-lead {
+    display: block;
+    font-size: 20px;
+    margin: 5px 0 12px;
+    letter-spacing: -0.02em;
+  }
+  .ana-timeline {
+    margin: 12px 0;
+    font-size: 13px;
+  }
+  .ana-timeline div {
+    display: grid;
+    grid-template-columns: 55px 1fr auto;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 0;
+    border-top: 1px solid var(--al);
+  }
+  .ana-timeline small {
+    color: var(--mute);
+  }
+  summary {
+    cursor: pointer;
+    padding: 8px 0;
+  }
+  .ana-timeline b {
+    color: var(--r);
+  }
+  .spread {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduce']) .analysis-view :is(.ana-stack, .ana-peaks) button span {
+    transform-origin: bottom;
+    animation: ana-grow 0.52s ease-out backwards;
+  }
+  html:not([data-motion='reduce']) .analysis-view .ana-ratio {
+    transform-origin: left;
+    animation: ana-wide 0.6s ease-out backwards;
+  }
+  html:not([data-motion='reduce']) .analysis-view .ana-legend button {
+    transition: opacity 0.2s;
+  }
+}
+.analysis-view .panel details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+}
+.analysis-view .panel details summary::-webkit-details-marker {
+  display: none;
+}
+.analysis-view .panel details summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+  margin: 0 5px 3px;
+}
+.analysis-view .panel details[open] summary::after {
+  transform: rotate(225deg);
+}
