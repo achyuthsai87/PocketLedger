@@ -134,6 +134,10 @@ export function ActivityHeader({
           {type !== 'pending' && items.some((i) => i.pending || i.date > today) ? ' · Posted totals' : ''}
         </span>
       </div>
+      {dates.length > 0 && <p className="text-center text-xs text-white/80">
+        {counts ? 'Transactions' : type === 'all' ? 'Spending' : caption} · {fmt.date(dates[0]!, 'short')}
+        {dates.length > 1 && ' – ' + fmt.date(end, 'short')}
+      </p>}
       <div
         className="activity-bars"
         role="group"

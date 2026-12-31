@@ -90,3 +90,28 @@ test('a currency without its own sign shows its code clear of the amount', async
   expect(amount.x + amount.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });
+test('changing account currency clears entered amounts', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: /Together/ }).check();
+  await page.getByLabel('First currency').selectOption('USD');
+  await page.getByLabel('Other currencies').selectOption('INR');
+  await page.getByRole('button', { name: 'Add my first account' }).click();
+  await addAccount(page, { type: 'checking', name: 'Bank', amount: '100' });
+  await page.goto('/#/accounts');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByLabel('Currency', { exact: true }).selectOption('INR');
+  await addAccount(page, { type: 'cash', name: 'Wallet', amount: '2000' });
+  await openAdd(page);
+  const sheet = page.getByRole('dialog');
+  for (const mode of ['Expense','Income']) {
+    await page.getByRole('radio',{name:mode,exact:true}).click();
+    const source = sheet.getByRole('button',{name:mode==='Expense'?/^Paid from /:/^Received in /});
+    await source.click();
+    await sheet.getByRole('button').filter({hasText:'Bank'}).first().click();
+    const amount = page.getByLabel('Amount',{exact:true});
+    await amount.fill('100000.00');
+    await source.click();
+    await sheet.getByRole('button').filter({hasText:'Wallet'}).first().click();
+    await expect(amount).toHaveValue('');
+  }
+});

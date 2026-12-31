@@ -167,6 +167,23 @@ export function Activity() {
     setMerchant(v.merchant??'');setTag(v.tag??'');setFrom(v.from??'');setTo(v.to??'');
     setMin(v.min??'');setMax(v.max??'');setCustomDates(false);
   }
+  const [beforeEdit, rememberFilters] = useState(snapshot);
+  const dateError = from && to && from > to ? 'Choose an end date on or after the start date.' : '';
+  const unit = currency || L.base;
+  const lower = min ? parse(min, unit) : null;
+  const upper = max ? parse(max, unit) : null;
+  const amountError = min && lower === null ? 'Enter a valid minimum amount.'
+    : max && upper === null ? 'Enter a valid maximum amount.'
+    : lower !== null && upper !== null && lower > upper ? 'Maximum must be at least the minimum.' : '';
+  const filterError = dateError || amountError;
+  function dismissFilters() {
+    if (periodOnly ? dateError : filterError) {
+      applyView(beforeEdit);
+      toast('Invalid filters discarded. Previous filters restored.');
+    }
+    choosePeriod(false);
+    setShowFilters(false);
+  }
   const dateControls=(
           <ChipGroup title="When" value={when} options={WHEN_OPTIONS} onChange={pickWhen}>
             {when === 'custom' && (
@@ -196,7 +213,7 @@ export function Activity() {
     <div className="activity-page">
       <ActivityHeader {...{from,to,monthly,items,matches,type,day,pickDay}} selecting={selecting!==null}
         select={()=>setSelecting(selecting===null?'':null)}
-        filters={()=>choosePeriod(true)}
+        filters={()=>{rememberFilters(snapshot); choosePeriod(true)}}
         change={p=>{setFrom(p.start);setTo(p.end);pickDay('');setCustomDates(false);setSelecting(null)}}/>
       <div className="activity-body">
       <div className="activity-search">
@@ -205,7 +222,7 @@ export function Activity() {
         <Search className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-ink2" aria-hidden />
         <input type="search" className="h-11 w-full pl-10 text-base" placeholder={activeFilters?'Search':'Search transactions'} value={q} onChange={(e) => {pickDay('');setQ(e.target.value)}} />
       </label>
-        <button type="button" className="flex min-h-11 items-center gap-1 px-3" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)}>
+        <button type="button" className="flex min-h-11 items-center gap-1 px-3" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => {rememberFilters(snapshot); setShowFilters(true)}}>
           <SlidersHorizontal className="size-[18px]" aria-hidden /><span className="sr-only">Filters{activeFilters ? `, ${activeFilters} on` : ''}</span>
           {activeFilters > 0 && <span aria-hidden className="filter-count">{activeFilters}</span>}
         </button>
@@ -219,13 +236,15 @@ export function Activity() {
           ...chips.filter(([,label])=>label).map(([key,label,clear])=>({label,clear,removeLabel:key==='tag'?'Remove tag filter '+tag:'Remove '+label}))
         ]}
         reset={activeFilters ? clear : ()=>pickDay('')} resetLabel="Reset filters"/>}
-      {periodOnly&&<Sheet open title="Activity period" done onClose={()=>choosePeriod(false)}>{dateControls}</Sheet>}
-      <Sheet open={showFilters} onClose={() => setShowFilters(false)} title="Filters" done
+      {periodOnly&&<Sheet open title="Activity period" done onClose={dismissFilters}>{dateError && <p role="alert">{dateError}</p>}{dateControls}</Sheet>}
+      <Sheet open={showFilters} onClose={dismissFilters} title="Filters" done
         footer={
+          <div>
+          {filterError && <p role="alert" className="pb-2 text-sm font-semibold">{filterError}</p>}
           <div className="filter-footer">
             {(activeFilters > 0 || day || type!=='all') && <button type="button" className="btn" aria-label="Clear filters" onClick={clear}>Reset</button>}
-            <button type="button" className="btn btn-primary flex-1" onClick={() => setShowFilters(false)}>Show {items.length} {items.length === 1 ? 'transaction' : 'transactions'}</button>
-          </div>
+            <button type="button" className="btn btn-primary flex-1" disabled={!!filterError} onClick={dismissFilters}>{filterError ? "Check filters" : <>Show {items.length} {items.length === 1 ? 'transaction' : 'transactions'}</>}</button>
+          </div></div>
         }>
         <div id="filters" className="filter-form"><CurrencySwitch />
           <details className="saved-views">
@@ -236,7 +255,7 @@ export function Activity() {
             </div>)}
             <div className="filter-save">
               <input className="input min-w-0 flex-1" aria-label="Filter name" placeholder="Name this view" maxLength={48} value={viewName} onChange={e=>nameView(e.target.value)}/>
-              <button className="btn" disabled={!viewName.trim()||activityViews.some(v=>v.name===viewName.trim())} onClick={()=>storeViews([...activityViews,{name:viewName.trim(),filters:snapshot}])}>Save filters</button>
+              <button className="btn" disabled={!!filterError||!viewName.trim()||activityViews.some(v=>v.name===viewName.trim())} onClick={()=>storeViews([...activityViews,{name:viewName.trim(),filters:snapshot}])}>Save filters</button>
             </div>
             <p className="muted text-xs">On this device, including search and exact dates. Use a unique name.</p>
           </details>
