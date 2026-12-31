@@ -1,9 +1,10 @@
+import { useBackDismiss } from '@/app/backDismiss';
 import { AppliedFilters } from '@/components/AppliedFilters';
 import { getDb } from '@/data/db';
 import { updateSettings } from '@/data/repo';
 import { addMonths } from '@/domain/dates';
 import { comparisonWindow } from '@/domain/analytics';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, useRef, type ReactNode } from 'react';
 import { useLedger } from '@/app/ledger';
 import { useSessionState } from '@/app/sessionState';
 import { useTools, updateTools } from '@/app/deviceTools';
@@ -54,7 +55,7 @@ export function ReportPanel({
   currency: string;
   period: Period;
   setPeriod: (p: Period) => void;
-  tabs: ReactNode;
+  tabs: (leaveReport: () => void, showing: boolean) => ReactNode;
   controls: ReactNode;
   children: ReactNode;
 }) {
@@ -71,7 +72,20 @@ export function ReportPanel({
   const [group, setGroup] = useSessionState<string>('analytics.group', 'Categories');
   const [income, setIncome] = useSessionState<boolean>('analytics.income', false);
   const active = optionsFor(f);
-  const filtered = compare || !!active.length;
+  const [visible, setVisible] = useSessionState<boolean>('analytics.results.' + currency, true);
+  const hasReport = compare || !!active.length;
+  const filtered = hasReport && visible;
+  const dashboardY = useRef(0);
+  const reportY = useRef(0);
+  function switchReport(next: boolean) {
+    const main = document.getElementById('main');
+    if (filtered === next && visible === next) return;
+    if (filtered) reportY.current = main?.scrollTop ?? 0;
+    else dashboardY.current = main?.scrollTop ?? 0;
+    setVisible(next);
+    requestAnimationFrame(() => main?.scrollTo(0, next ? reportY.current : dashboardY.current));
+  }
+  useBackDismiss(filtered, () => switchReport(false));
   const needsRows = filtered || !!draft;
   const items = useMemo(() => (needsRows ? buildItems(L) : []), [L, needsRows]);
   const accounts = L.state.accounts.filter((a) => a.currencyCode === currency);
@@ -104,7 +118,7 @@ export function ReportPanel({
     if (filters.range) return customPeriod(addDays(L.today, 1 - Number(filters.range)), L.today);
     return period;
   }
-  const current = windowFor(f);
+  const current = filtered ? windowFor(f) : period;
   const scopedAccounts = accounts.filter(
     (a) =>
       (!f.accounts?.length || f.accounts.includes(a.id)) &&
@@ -138,6 +152,7 @@ export function ReportPanel({
     }
   }
   function reset() {
+    switchReport(false);
     store('{}');
     setCompare(false);
     setGroup('Categories');
@@ -212,7 +227,7 @@ export function ReportPanel({
     -((Number(current.start.slice(5, 7)) - 1) % 3),
   );
   const label =
-    f.range === 'all'
+    filtered && f.range === 'all'
       ? 'All time'
       : current.kind === 'month' && L.prefs.monthStartDay === 1
         ? L.fmt.date(current.start, 'monthShort') + ' ' + current.start.slice(0, 4)
@@ -240,22 +255,24 @@ export function ReportPanel({
         <button className="ana-period" aria-label={'Choose period, ' + label} onClick={() => show('period')}>
           {label} ⌄
         </button>
-        {filtered ? (
-          <button className="return-tabs" onClick={reset}>
-            ‹ Back to analytics
+        {tabs(() => setVisible(false), filtered)}
+        {hasReport && (
+          <button className="return-tabs" aria-expanded={filtered} onClick={() => switchReport(!filtered)}>
+            {filtered ? '‹ Back to analytics' : 'Open filtered report ›'}
           </button>
-        ) : (
-          tabs
         )}
       </header>
       {menu === 'period' && (
         <Sheet open title="Choose period" done onClose={() => show(undefined)}>
           <PeriodPicker
             period={current}
-            lifetime={f.range === 'all'}
-            onLifetime={() => store(JSON.stringify({ ...f, range: 'all' }))}
+            lifetime={filtered && f.range === 'all'}
+            onLifetime={() => {
+              switchReport(true);
+              store(JSON.stringify({ ...f, range: 'all' }));
+            }}
             onChange={(p) => {
-              store(JSON.stringify({ ...f, range: undefined }));
+              if (filtered) store(JSON.stringify({ ...f, range: undefined }));
               setPeriod(p);
             }}
           />
@@ -263,7 +280,7 @@ export function ReportPanel({
           <button
             className="btn w-full"
             onClick={() => {
-              store(JSON.stringify({ ...f, range: undefined }));
+              if (filtered) store(JSON.stringify({ ...f, range: undefined }));
               setPeriod(customPeriod(quarter, addDays(addMonths(quarter, 3), -1)));
               show(undefined);
             }}
@@ -303,6 +320,7 @@ export function ReportPanel({
               aria-expanded={compare}
               onClick={() => {
                 show(undefined);
+                switchReport(true);
                 setCompare(!compare);
               }}
             >
@@ -313,6 +331,7 @@ export function ReportPanel({
       )}
       {filtered && (
         <div className="flex flex-col gap-2">
+          <h2 className="font-semibold">{compare ? 'Account comparison' : 'Filtered report'}</h2>
           <AppliedFilters filters={tags} reset={reset} resetLabel="Clear all" />
           {compare && (
             <>
@@ -372,6 +391,8 @@ export function ReportPanel({
                 className="btn btn-primary flex-1"
                 disabled={!valid}
                 onClick={() => {
+                  reportY.current = 0;
+                  switchReport(true);
                   store(JSON.stringify(applied));
                   setIncome(applied.kinds?.length === 1 && applied.kinds[0] === 'income');
                   close();
@@ -546,6 +567,8 @@ export function ReportPanel({
                 <button
                   className="min-h-11 flex-1 break-words text-left font-semibold"
                   onClick={() => {
+                    reportY.current = 0;
+                    switchReport(true);
                     store(JSON.stringify(s.filters));
                     setPeriod(
                       s.relative && s.period.kind !== 'custom'

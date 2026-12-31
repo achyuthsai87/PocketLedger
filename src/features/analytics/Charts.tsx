@@ -176,7 +176,16 @@ export function Line({ points, color = 'var(--v)' }: { points: Point[]; color?: 
     </>
   );
 }
-export function Bars({ points }: { points: (Point & { out: number })[] }) {
+export function Bars({
+  points,
+}: {
+  points: {
+    label: string;
+    value: number;
+    out: number;
+    bars: { detail: string; open: (() => void) | undefined }[];
+  }[];
+}) {
   const [hidden, hide] = useState<number>();
   const slot = 320 / points.length;
   const vals = points.flatMap((p) => [p.value, p.out].filter((_, i) => hidden !== i));
@@ -195,20 +204,31 @@ export function Bars({ points }: { points: (Point & { out: number })[] }) {
       </div>
       <svg viewBox="0 0 320 130">
         {points.map((p, i) => (
-          <g key={i} {...tap(p.detail, p.open)}>
-            <rect x={i * slot} width={slot} height="130" fill="transparent" />
-            {[p.value, p.out].map((v, k) => (
-              <rect
-                key={k}
-                display={hidden === k ? 'none' : undefined}
-                x={slot * (i + 0.5) + (hidden === undefined ? -16 + k * 18 : -7)}
-                y={10 + (hi - Math.max(v, 0)) * scale}
-                width="14"
-                height={Math.abs(v) * scale}
-                rx="4"
-                fill={k ? '#ff8a75' : '#4fe0a0'}
-              />
-            ))}
+          <g key={i}>
+            {[p.value, p.out].map((v, k) => {
+              const bar = p.bars[k];
+              if (!bar || !v || hidden === k) return null;
+              const center = slot * (i + 0.5);
+              const left = hidden === undefined ? center + (k ? 2 : -16) : center - 7;
+              return (
+                <g key={k} {...tap(bar.detail, bar.open)}>
+                  <rect
+                    x={slot * i + (hidden === undefined ? (k * slot) / 2 : 0)}
+                    width={hidden === undefined ? slot / 2 : slot}
+                    height={112}
+                    fill="transparent"
+                  />
+                  <rect
+                    x={left}
+                    y={10 + (hi - Math.max(v, 0)) * scale}
+                    width="14"
+                    height={Math.abs(v) * scale}
+                    rx="4"
+                    fill={k ? '#ff8a75' : '#4fe0a0'}
+                  />
+                </g>
+              );
+            })}
             <text x={slot * (i + 0.5)} textAnchor="middle" y="126">
               {p.label}
             </text>

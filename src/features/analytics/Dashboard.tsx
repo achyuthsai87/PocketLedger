@@ -1,7 +1,7 @@
 import { Outlook } from './Outlook';
 import { useMemo, useState } from 'react';
-import { rememberView } from '@/app/sessionState';
-import { Link, useNavigate } from 'react-router';
+import { useSessionState, rememberView } from '@/app/sessionState';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useLedger } from '@/app/ledger';
 import { Sheet } from '@/components/ui';
 import { throughToday, type periodInsights } from '@/domain/analytics';
@@ -70,11 +70,17 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     categories?: Set<string>;
     compare?: boolean;
   }>();
-  const [spendView, setSpendView] = useState('Categories');
-  const [metric, setMetric] = useState<'netWorth' | 'assets' | 'liabilities'>('netWorth');
-  const [windowMonths, setWindowMonths] = useState(6);
-  const [category, setCategory] = useState('');
-  const [page, change] = useState(0);
+  const scope = 'analytics.' + base + '.';
+  const [spendView, setSpendView] = useSessionState<string>(scope + 'spending', 'Categories');
+  const [metric, setMetric] = useSessionState<'netWorth' | 'assets' | 'liabilities'>(
+    scope + 'metric',
+    'netWorth',
+  );
+  const [windowMonths, setWindowMonths] = useSessionState<number>(scope + 'months', 6);
+  const [category, setCategory] = useSessionState<string>(scope + 'category.' + period.end, '');
+  const [page, change] = useSessionState<number>(scope + 'page.' + period.start + period.end, 0);
+  const route = useLocation();
+  const [snapshotDate, inspect] = useSessionState<string>(scope + 'snapshot.' + route.key, '');
   const open = (title: string, rows: Match[], summary?: string, categories?: Set<string>, compare = false) =>
     rows.length || summary ? () => set({ title, rows, summary, categories, compare }) : undefined;
   const m = (v: number) => fmt.money(v, base);
@@ -92,6 +98,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
   const months = useMemo(() => lastMonths(6, asOf, prefs).map((p) => throughToday(p, asOf)), [asOf, prefs]);
   const history = useMemo(() => wealthHistory(state, months, base, asOf), [state, months, base, asOf]);
   const latest = history.at(-1);
+  const snapshot = view === 'worth' ? history.find((p) => p.asOf === snapshotDate) : undefined;
   const balances = balancesByAccount(state, { asOf });
   const accounts = L.state.accounts.filter((a) => a.currencyCode === base && balances.get(a.id) != null);
   const debts = accounts.filter((a) => ACCOUNT_TYPES[a.accountType].liability);
@@ -130,26 +137,11 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
                 color={metric === 'assets' ? 'var(--g)' : metric === 'liabilities' ? 'var(--r)' : 'var(--v)'}
                 points={history.map((p) => {
                   const title = fmt.date(p.asOf) + ' · ' + m(p[metric]);
-                  const relevant = within(all, p.period).filter(
-                    (r) =>
-                      metric === 'netWorth' ||
-                      r.item.accountIds.some((id) =>
-                        accounts.some(
-                          (a) =>
-                            a.id === id &&
-                            ACCOUNT_TYPES[a.accountType].liability === (metric === 'liabilities'),
-                        ),
-                      ),
-                  );
                   return {
                     label: month(p.asOf),
                     detail: title,
                     value: p[metric],
-                    open: open(
-                      title,
-                      relevant,
-                      'Assets ' + m(p.assets) + ' · Liabilities ' + m(p.liabilities),
-                    ),
+                    open: () => inspect(p.asOf),
                   };
                 })}
               />
@@ -234,20 +226,59 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     return first < 0 ? [] : data.slice(first);
   }, [state, months, base]);
   const points = series.map((p) => {
-    const detail =
-      fmt.date(p.period.start, 'month') + ' · ' + 'In ' + m(p.income) + ' · Out ' + m(p.spending);
+    const activity = within(all, p.period);
     return {
       label: month(p.period.start),
       value: p.income,
       out: p.spending,
-      detail,
-      open: open(
-        detail,
-        within(all, p.period).filter((r) => r.income || r.expense),
-        p.income || p.spending ? 'Income ' + m(p.income) + ' · Spending ' + m(p.spending) : undefined,
-      ),
+      bars: ['Income', 'Spending'].map((name, i) => {
+        const title = name + ' · ' + fmt.date(p.period.start, 'month');
+        const amount = m(i ? p.spending : p.income);
+        return {
+          detail: title + ' · ' + amount,
+          open: open(
+            title,
+            activity.filter((r) => (i ? r.expense : r.income)),
+            amount,
+          ),
+        };
+      }),
     };
   });
+  function balanceSheet(point: (typeof history)[number]) {
+    const values = balancesByAccount(state, { asOf: point.asOf });
+    return (
+      <Sheet open title={'Net worth · ' + fmt.date(point.asOf)} done onClose={() => inspect('')}>
+        <strong className="text-2xl">{m(point.netWorth)}</strong>
+        {[false, true].map((owed) => {
+          const group = state.accounts.filter(
+            (a) =>
+              a.currencyCode === base &&
+              values.get(a.id) != null &&
+              ACCOUNT_TYPES[a.accountType].liability === owed,
+          );
+          if (!group.length) return null;
+          return (
+            <section key={String(owed)} className="mt-4">
+              <h3 className="font-semibold">
+                {owed ? 'Liabilities' : 'Assets'} · {m(owed ? point.liabilities : point.assets)}
+              </h3>
+              {group.map((a) => (
+                <button
+                  key={a.id}
+                  className="flex w-full justify-between gap-2 py-3 text-left"
+                  onClick={() => navigate('/accounts/' + encodeURIComponent(a.id))}
+                >
+                  <span>{a.name}</span>
+                  <b>{m((values.get(a.id) ?? 0) * (owed ? -1 : 1))} ›</b>
+                </button>
+              ))}
+            </section>
+          );
+        })}
+      </Sheet>
+    );
+  }
   function overview() {
     const rate = s.savingsRate == null ? '' : Math.round(s.savingsRate * 100) + '%';
     return (
@@ -466,6 +497,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
                   open={open(
                     n,
                     expenses.filter((r) => r.merchant === n),
+                    m(v) + ' · ' + day(current.start) + ' – ' + day(asOf),
                   )}
                 />
               ))}
@@ -636,6 +668,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
       ) : (
         insights()
       )}
+      {snapshot && balanceSheet(snapshot)}
       {detail && (
         <Sheet open title={detail.title} onClose={() => set(undefined)} done>
           {detail.summary && <strong>{detail.summary}</strong>}

@@ -1,3 +1,4 @@
+import { Sheet } from '@/components/ui';
 import { useMemo, useState } from 'react';
 import { useSafeToSpendInput } from '@/app/useSafeToSpend';
 import { useFmt } from '@/app/ledger';
@@ -28,35 +29,48 @@ export function Outlook({ base }: { base: string }) {
             value: p.balanceMinor,
             detail: date(p.date) + ' · ' + money(p.balanceMinor),
             marker: payments.length > 0,
-            open: payments.length ? () => select(selected === p.date ? '' : p.date) : undefined,
+            open: payments.length ? () => select(p.date) : undefined,
           };
         })}
       />
       {bills.length > 0 && (
-        <details className="ana-timeline" open={!!selected || bills.length <= 4}>
+        <details className="ana-timeline" open={bills.length <= 4}>
           <summary>
-            {selected
-              ? 'Payments · ' + date(selected)
-              : bills.length + ' planned outflow' + (bills.length === 1 ? '' : 's')}
+            {bills.length} planned outflow{bills.length === 1 ? '' : 's'}
           </summary>
-          {selected && (
-            <button className="mut" onClick={() => select('')}>
-              Show all dates
+          {bills.map((event, i) => (
+            <button type="button" key={i} onClick={() => select(event.date)}>
+              <small>{date(event.date)}</small>
+              <span>{event.label}</span>
+              <b>
+                {event.estimated ? '≈ ' : ''}
+                {money(event.amountMinor!)} ›
+              </b>
             </button>
-          )}
-          {bills
-            .filter((e) => !selected || e.date === selected)
-            .map((event, i) => (
-              <div key={i}>
-                <small>{date(event.date)}</small>
-                <span>{event.label}</span>
-                <b>
-                  {event.estimated ? '≈ ' : ''}
-                  {money(event.amountMinor!)}
-                </b>
-              </div>
-            ))}
+          ))}
         </details>
+      )}
+      {selected && (
+        <Sheet open title={'Payments · ' + fmt.date(selected)} done onClose={() => select('')}>
+          {bills
+            .filter((e) => e.date === selected)
+            .map((event, i) => (
+              <section key={i} className="py-3">
+                <h3 className="font-semibold">{event.label}</h3>
+                <strong className="text-2xl">{money(event.amountMinor!)}</strong>
+                <p>
+                  {event.estimated ? 'Estimated' : 'Scheduled'}
+                  {event.overdue ? ' · Overdue' : ''}
+                </p>
+                {event.note && <p>{event.note}</p>}
+              </section>
+            ))}
+          {points
+            .filter((p) => p.date === selected)
+            .map((p) => (
+              <p key={p.date}>Projected end-of-day cash · {money(p.balanceMinor)}</p>
+            ))}
+        </Sheet>
       )}
       {limitations.length > 0 && (
         <details className="mut">

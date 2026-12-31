@@ -19,6 +19,10 @@ test('filtered totals, merchant detail and saved reports use matching splits', a
   await button('Show 1 transaction').click();
   const expense = page.getByRole('button', { name: /Expenses.*42\.00/ });
   await expect(expense).toBeVisible();
+  await page.getByRole('radio',{name:'Spending',exact:true}).click();
+  await expect(page.locator('.analysis-view')).toBeVisible();
+  await page.getByRole('button',{name:/Open filtered report/}).click();
+  await expect(expense).toBeVisible();
   await button('Merchants').click();
   await page.getByRole('button', { name: /Big Box Store.*42\.00/ }).click();
   await expect(sheet.getByText('Big Box Store', { exact: true }).first()).toBeVisible();
@@ -93,7 +97,9 @@ test('visual analytics support narrow screens, legend toggles and touch-style sc
     }
     if(name==='Insights'){
       await view.locator('.ana-trace [role=button]').first().click();
-      await expect(view.getByText('Show all dates')).toBeVisible();
+      const payments=page.getByRole('dialog',{name:/Payments/});
+      await expect(payments).toContainText('Projected end-of-day cash');
+      await payments.getByText('Done',{exact:true}).click();
     }
   }
   await view.getByRole('button',{name:'Pace',exact:true}).click();
@@ -122,4 +128,34 @@ test('new ledger shows a balance split without inventing a trend', async ({page}
   await expect(page.locator('.worth-snapshot')).toContainText('100.00');
   await expect(page.locator('.ana-ratio i').first()).toHaveCSS('width',/^[1-9]/);
   await expect(page.locator('.analysis-view .ana-trace')).toHaveCount(0);
+});
+
+test('Analytics hierarchy separates monthly flows, balances and report navigation',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
+  await exploreSample(page);
+  await page.goto('/#/analytics');
+  const chart=page.locator('.analysis-view');
+  const sheet=page.getByRole('dialog');
+  for(const kind of ['Income','Spending']){
+    await chart.getByRole('button',{name:new RegExp('^'+kind+' · December')}).click();
+    await expect(sheet).toContainText(kind+' · December');
+    if(kind==='Spending') await expect(sheet).toContainText('Big Box Store');
+    else await expect(sheet).not.toContainText('Big Box Store');
+    await sheet.getByText('Done',{exact:true}).click();
+  }
+  await page.getByRole('radio',{name:'Net worth',exact:true}).click();
+  await chart.getByRole('button',{name:'Liabilities',exact:true}).click();
+  await chart.locator('.ana-trace [role=button]').first().click();
+  await expect(sheet).toContainText('Assets ·');
+  await expect(sheet).toContainText('Liabilities ·');
+  await expect(sheet).toContainText('Sample Visa');
+  await sheet.getByRole('button',{name:/Sample Visa/}).click();
+  await expect(page).toHaveURL(/accounts\//);
+  await page.getByRole('button',{name:'Back to Analytics'}).click();
+  await expect(sheet).toContainText('Sample Visa');
+  await sheet.getByText('Done',{exact:true}).click();
+  await page.getByText('More reports',{exact:true}).click();
+  await expect(chart).toHaveCount(0);
+  await page.getByRole('button',{name:/Back to Net worth/}).click();
+  await expect(chart.getByRole('button',{name:'Liabilities',exact:true})).toHaveAttribute('aria-pressed','true');
 });

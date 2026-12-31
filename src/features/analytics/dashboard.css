@@ -430,7 +430,8 @@
     margin: 12px 0;
     font-size: 13px;
   }
-  .ana-timeline div {
+  .ana-timeline > button {
+    width:100%;text-align:left;
     display: grid;
     grid-template-columns: 55px 1fr auto;
     gap: 8px;
