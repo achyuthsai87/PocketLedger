@@ -60,7 +60,7 @@
 }
 .ana-tabs [aria-checked='true'] {
   color: var(--ink);
-  box-shadow: inset 0 -2px var(--v);
+  box-shadow: none;
 }
 .analysis-view {
   .panel {
@@ -431,7 +431,8 @@
     font-size: 13px;
   }
   .ana-timeline > button {
-    width:100%;text-align:left;
+    width: 100%;
+    text-align: left;
     display: grid;
     grid-template-columns: 55px 1fr auto;
     gap: 8px;
@@ -507,4 +508,70 @@
   background: var(--ac);
   color: var(--ink);
   box-shadow: 0 1px 4px #0001;
+}
+.ana-tabs {
+  position: relative;
+}
+.ana-tabs::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 3px;
+  background: var(--v);
+  width: var(--tab-width, 0px);
+  transform: translateX(var(--tab-x, 0px));
+  pointer-events: none;
+}
+.ana-tabs:not(:has([aria-checked='true']))::after {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduce']) .analytics-board {
+    .ana-tabs::after {
+      transition:
+        transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+        width 0.24s,
+        opacity 0.15s;
+    }
+    .ana-donut circle {
+      transition:
+        stroke-width 0.2s,
+        stroke-dasharray 0.32s,
+        stroke-dashoffset 0.32s,
+        stroke 0.24s;
+    }
+    .ana-donut circle:active {
+      stroke-width: 31px;
+    }
+    .ana-trace output {
+      transition:
+        left 85ms ease-out,
+        translate 85ms ease-out;
+      animation: ana-fade 0.1s ease-out;
+    }
+    .ana-trace path,
+    .ana-trace circle {
+      transition:
+        stroke 0.28s,
+        fill 0.28s;
+    }
+    .ana-legend + svg rect {
+      transition:
+        y 0.32s,
+        height 0.32s,
+        x 0.25s;
+    }
+    .analysis-view .panel {
+      transition: opacity 0.2s;
+    }
+    .analysis-view[data-inspecting='true'] .panel {
+      opacity: 0.82;
+    }
+    .report-extras,
+    .filtered-results {
+      animation: ana-rise 0.22s ease-out backwards;
+    }
+  }
 }

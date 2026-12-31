@@ -133,7 +133,6 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
                 ))}
               </div>
               <Line
-                key={metric}
                 color={metric === 'assets' ? 'var(--g)' : metric === 'liabilities' ? 'var(--r)' : 'var(--v)'}
                 points={history.map((p) => {
                   const title = fmt.date(p.asOf) + ' · ' + m(p[metric]);
@@ -176,6 +175,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     </Card>
   );
   const cats = report.spending.map((c, i) => ({
+    id: c.categoryId,
     name: name(c.categoryId),
     amount: c.amountMinor,
     money: m(c.amountMinor),
@@ -423,7 +423,13 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
                 : 'Spending by category'
             }
           >
-            {sum > 0 && <Donut rows={positive} total={m(sum)} />}
+            {sum > 0 && (
+              <Donut
+                selected={positive.findIndex((c) => detail?.categories?.has(c.id))}
+                rows={positive}
+                total={m(sum)}
+              />
+            )}
             {sum !== s.spending && <p>After credits · {m(s.spending)}</p>}
             {cats.map((c, i) => (
               <Row
@@ -646,7 +652,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
     );
   }
   return (
-    <div className="analysis-view">
+    <div className="analysis-view" data-inspecting={!!detail || !!snapshot}>
       {days <= 0 ? (
         <Card title="Future period">Choose a period with posted activity.</Card>
       ) : view === 'overview' ? (

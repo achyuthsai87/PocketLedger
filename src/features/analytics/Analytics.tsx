@@ -12,7 +12,7 @@ import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { possibleDuplicates } from '@/domain/leaks';
 import { ChangesCard, FlowHero, LongView, RecordsSection, RegularsCard, Story, WeekCard } from './MonthStory';
 import { ReportPanel } from './ReportPanel';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Segmented } from '@/components/ui';
 import { CategoryBars } from '@/components/CategoryBars';
@@ -36,6 +36,28 @@ export function Analytics() {
   const currencies = useMemo(() => reportCurrencies(L.state.accounts, L.base), [L.state.accounts, L.base]);
   const base = !L.settings.tracking && picked && currencies.includes(picked) ? picked : L.base;
   const [view, setView] = useAnalyticsView();
+  const tabStrip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const strip = tabStrip.current;
+    if (!strip) return;
+    function measure() {
+      if (!strip) return;
+      const tab = strip.querySelector<HTMLElement>('[aria-checked=true]');
+      if (!tab) return;
+      strip.style.setProperty('--tab-x', tab.offsetLeft + 'px');
+      strip.style.setProperty('--tab-width', tab.offsetWidth + 'px');
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(strip);
+    for (const button of strip.children) observer.observe(button);
+    const selection = new MutationObserver(measure);
+    selection.observe(strip, { subtree: true, attributes: true, attributeFilter: ['aria-checked'] });
+    measure();
+    return () => {
+      observer.disconnect();
+      selection.disconnect();
+    };
+  }, [base]);
   const items = useInsightItems(base);
 
   const report = useMemo(
@@ -116,7 +138,7 @@ export function Analytics() {
           </>
         }
         tabs={(leaveReport, showing) => (
-          <div role="radiogroup" aria-label="Analytics view" className="ana-tabs">
+          <div ref={tabStrip} role="radiogroup" aria-label="Analytics view" className="ana-tabs">
             {(
               [
                 ['overview', 'Overview'],
@@ -151,7 +173,7 @@ export function Analytics() {
       >
         {!selected && (
           <Dashboard
-            key={view + period.start + period.end}
+            key={view}
             view={view}
             base={base}
             period={period}

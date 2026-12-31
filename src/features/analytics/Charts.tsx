@@ -1,27 +1,51 @@
-import { useRef, useId, useEffect, useState, type ReactNode, type KeyboardEvent } from 'react';
+import { useRef, useId, useLayoutEffect, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { AmountText } from '@/components/HeroAmount';
 import { useFmt } from '@/app/ledger';
+function reduced() {
+  return (
+    matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    document.documentElement.dataset.motion === 'reduce'
+  );
+}
+
+// Interpolate the rendered positions, even when the new period has a different
+// scale or sample count. A second change starts at the visible frame.
+function useTween(values: number[], duration: number) {
+  const signature = JSON.stringify(values);
+  const [frame, paint] = useState(values);
+  const last = useRef(values);
+  useLayoutEffect(() => {
+    const target = JSON.parse(signature) as number[];
+    const origin = last.current;
+    if (JSON.stringify(origin) === signature) return;
+    const start = performance.now();
+    let raf = 0;
+    function tick(now: number) {
+      const t = reduced() ? 1 : Math.min(1, Math.max(0, (now - start) / duration));
+      last.current =
+        t === 1
+          ? target
+          : target.map((v, i) => {
+              const pos = (i * (origin.length - 1)) / Math.max(1, target.length - 1);
+              const left = Math.floor(pos);
+              const a = origin[left] ?? v;
+              const from = a + ((origin[left + 1] ?? a) - a) * (pos - left);
+              return v + (from - v) * (1 - t) ** 3;
+            });
+      paint(last.current);
+      if (t < 1) raf = requestAnimationFrame(tick);
+    }
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [signature, duration]);
+  return frame;
+}
 export function Big({ value, base, suffix = '' }: { value: number; base: string; suffix?: string }) {
   const fmt = useFmt();
-  const [progress, set] = useState(1);
-  useEffect(() => {
-    if (
-      matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      document.documentElement.dataset.motion === 'reduce'
-    )
-      return;
-    const start = performance.now();
-    let frame = requestAnimationFrame(step);
-    function step(time: number) {
-      const p = Math.max(0, Math.min(1, (time - start) / 800));
-      set(1 - (1 - p) ** 3);
-      if (p < 1) frame = requestAnimationFrame(step);
-    }
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
+  const [shown] = useTween([value], 300);
   return (
     <b className="big">
-      <AmountText text={fmt.money(Math.round(value * progress), base)} currency={base} />
+      <AmountText text={fmt.money(Math.round(shown ?? value), base)} currency={base} />
       {suffix}
     </b>
   );
@@ -70,23 +94,34 @@ export function Line({ points, color = 'var(--v)' }: { points: Point[]; color?: 
   const [active, select] = useState<number>();
   const drag = useRef<{ x: number; index: number; moved: boolean } | null>(null);
   const focus = active === undefined ? undefined : points[active];
-  if (!points.length) return <p>No history yet</p>;
+
   const values = points.flatMap((p) => [p.value, p.pace ?? p.value]);
   const lo = Math.min(...values),
     span = Math.max(...values) - lo;
   const x = (i: number) => (points.length === 1 ? 160 : (i * 320) / (points.length - 1));
   const y = (n: number) => (span ? 110 - ((n - lo) / span) * 95 : 60);
+  const heights = useTween(
+    points.map((p) => y(p.value)),
+    340,
+  );
+  const lineY = (i: number) =>
+    active === undefined ? (heights[i] ?? y(points[i]!.value)) : y(points[i]!.value);
+  if (!points.length) return <p>No history yet</p>;
   const markers = points.flatMap((p, i) => (p.marker ? [i] : []));
   const hitWidth = (i: number) =>
     points[i]?.marker
       ? Math.min(28, ...markers.filter((j) => j !== i).map((j) => Math.abs(x(i) - x(j))))
       : Math.min(44, 316 / points.length);
   const path = (pace = false) =>
-    'M' + points.map((p, i) => x(i) + ' ' + y(pace ? (p.pace ?? 0) : p.value)).join(' L');
+    'M' + points.map((p, i) => x(i) + ' ' + (pace ? y(p.pace ?? 0) : lineY(i))).join(' L');
   return (
     <>
       <div className="ana-trace">
-        {focus && <output>{focus.detail}</output>}
+        {focus && (
+          <output style={{ left: x(active!) / 3.2 + '%', translate: '-' + x(active!) / 3.2 + '% -40%' }}>
+            {focus.detail}
+          </output>
+        )}
         <svg
           viewBox="0 0 320 118"
           style={{ touchAction: 'pan-y pinch-zoom' }}
@@ -149,7 +184,7 @@ export function Line({ points, color = 'var(--v)' }: { points: Point[]; color?: 
                 <rect x={x(i) - hitWidth(i) / 2} y={0} height={118} width={hitWidth(i)} fill="transparent" />
                 <circle
                   cx={x(i)}
-                  cy={y(p.value)}
+                  cy={lineY(i)}
                   r={p.marker ? 5 : points.length > 12 ? 0 : 3}
                   fill={p.marker ? 'var(--r)' : color}
                   stroke="var(--ac)"
@@ -239,25 +274,26 @@ export function Bars({
   );
 }
 type Slice = { name: string; color: string; amount: number; money: string; open: (() => void) | undefined };
-export function Donut({ rows, total }: { rows: Slice[]; total: string }) {
+export function Donut({ rows, total, selected }: { rows: Slice[]; total: string; selected: number }) {
   const sum = rows.reduce((n, r) => n + r.amount, 0);
   const offsets = [0];
   for (const row of rows) offsets.push(offsets[offsets.length - 1]! + row.amount / sum);
   return (
-    <svg viewBox="0 0 320 180">
+    <svg className="ana-donut" viewBox="0 0 320 180">
       {rows.map((r, i) => {
         const p = (r.amount / sum) * 100,
           start = offsets[i]! * 100;
         const width = p - Math.min(p * 0.1, 0.8);
         return (
           <circle
-            key={i}
+            key={r.name + i}
             cx="160"
             cy="90"
             r="70"
             fill="none"
             stroke={r.color}
-            strokeWidth="24"
+            data-picked={selected === i}
+            strokeWidth={selected === i ? 31 : 24}
             pathLength="100"
             strokeDasharray={width + ' ' + (100 - width)}
             strokeDashoffset={-start}

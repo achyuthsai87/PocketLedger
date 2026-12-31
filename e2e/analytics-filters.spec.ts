@@ -159,3 +159,28 @@ test('Analytics hierarchy separates monthly flows, balances and report navigatio
   await page.getByRole('button',{name:/Back to Net worth/}).click();
   await expect(chart.getByRole('button',{name:'Liabilities',exact:true})).toHaveAttribute('aria-pressed','true');
 });
+
+test('Analytics motion tracks tabs, donut detail and balance changes and respects reduced motion',async({page})=>{
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
+  await exploreSample(page);
+  await page.goto('/#/analytics');
+  const tabs=page.locator('.ana-tabs');
+  const duration=()=>tabs.evaluate(el=>getComputedStyle(el,'::after').transitionDuration);
+  await expect.poll(duration).toContain('0.28s');
+  await tabs.getByText('Spending',{exact:true}).click();
+  await expect.poll(()=>tabs.evaluate(el=>parseFloat(getComputedStyle(el).getPropertyValue('--tab-x')))).toBeGreaterThan(0);
+  const ring=page.locator('.ana-donut circle').first();
+  await ring.press('Enter');
+  await expect(ring).toHaveAttribute('data-picked','true');
+  await page.getByRole('dialog').getByText('Done',{exact:true}).click();
+  await expect(ring).toHaveAttribute('data-picked','false');
+  await tabs.getByText('Net worth',{exact:true}).click();
+  const line=page.locator('.ana-trace path[stroke-width="3"]');
+  const start=await line.getAttribute('d');
+  await page.getByRole('button',{name:'Liabilities',exact:true}).click();
+  await expect.poll(()=>line.getAttribute('d')).not.toBe(start);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect.poll(duration).not.toContain('0.28s');
+  await expect(line).toHaveCSS('animation-name','none');
+});
