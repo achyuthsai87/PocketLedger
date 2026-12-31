@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 
 // A card's billing-cycle and due days come from a picker of the days of the month, never typed.
 test('card statement and due days are picked, saved and shown again', async ({ page }) => {
+  // Keep the 31st away from today so the payment reminder doesn't cover the editor.
+  await page.clock.setFixedTime(new Date('2026-12-15T12:00:00'));
   await page.goto('/');
   await page.getByRole('radio', { name: /Together/ }).check();
   await page.getByLabel('First currency').selectOption('USD');

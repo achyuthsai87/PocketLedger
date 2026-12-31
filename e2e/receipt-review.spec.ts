@@ -53,6 +53,8 @@ test('PDF pages retain repeated items and preserve the user’s entered merchant
   pdf.addPage();
   pdf.text(['Milk 2.00', 'Total 4.00'], 12, 20);
   const merchant = page.getByLabel('Merchant (optional)');
+  // Camera permission failure remounts the file inputs. Upload to the settled picker.
+  await expect(page.getByText(/Live camera unavailable/)).toBeVisible();
   await page.getByLabel('Read PDF').setInputFiles({
     name: 'two-pages.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf.output('arraybuffer')),
   });

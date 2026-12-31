@@ -27,7 +27,6 @@ export async function addAccount(page: Page, a: { type: string; name: string; am
 export async function entry(page: Page, e: { mode: 'Expense' | 'Income' | 'Transfer'; amount: string; account: string; to?: string; category?: string; submit: string }) {
   await openAdd(page);
   await page.getByRole('radio', { name: e.mode, exact: true }).click();
-  await page.getByLabel('Amount', { exact: true }).fill(e.amount.includes('.') ? e.amount : e.amount + '.00');
   const dialog = page.getByRole('dialog');
   async function pick(label: RegExp, name: string) {
     await dialog.getByRole('button', { name: label }).click();
@@ -42,6 +41,7 @@ export async function entry(page: Page, e: { mode: 'Expense' | 'Income' | 'Trans
     if (!await category.isVisible()) await dialog.getByRole('button', { name: 'All categories' }).click();
     if (await category.getAttribute('aria-pressed') !== 'true') await category.click();
   }
+  await page.getByLabel('Amount', { exact: true }).fill(e.amount.includes('.') ? e.amount : e.amount + '.00');
   await dialog.getByRole('button', { name: e.submit }).click();
   await closed(page);
 }

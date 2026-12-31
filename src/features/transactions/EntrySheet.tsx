@@ -431,14 +431,22 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const price = amountMinor > 0 ? fmt.money(amountMinor, cur) : '';
   const yesterday = addDays(today, -1);
   const dateLabel = displayDate === today ? 'Today' : displayDate === yesterday ? 'Yesterday' : displayDate ? fmt.date(displayDate) : 'Choose date';
+  function currencyChanged(id: string) {
+    const next = accountsById.get(id)?.currencyCode ?? scope ?? settings.baseCurrency;
+    if (next === cur) return false;
+    setExpression('');
+    if (f.amount || expression || f.splits.some(row => row.amount)) {
+      toast(`Currency changed to ${next}. Enter the amount again.`);
+    }
+    return true;
+  }
   const pick = (id: string) => {
     if (keypad) setErrors({});
-    if (picker === 'accountId' && accountsById.get(id)?.currencyCode !== cur) setExpression('');
     if (picker === 'toAccountId' && id !== f.toAccountId) {
       setF(p => ({ ...p, toAccountId: id, statementId: '', toAmount: '', interest: '', extraPrincipal: '' }));
-    } else if (picker === 'accountId' && id !== f.accountId && f.mode === 'transfer' && acc && accountsById.get(id)?.currencyCode !== cur) {
+    } else if (picker === 'accountId' && id !== f.accountId && currencyChanged(id)) {
       // Never reinterpret a payment shortcut as an amount in another currency.
-      setF(p => ({ ...p, accountId: id, amount: '', toAmount: '', fee: '', interest: '', extraPrincipal: '' }));
+      setF(p => ({ ...p, accountId: id, amount: '', splits: p.splits.map(row => ({...row, amount:''})), toAmount: '', fee: '', interest: '', extraPrincipal: '' }));
     } else if (picker) set(picker, id);
     back();
   };
@@ -470,10 +478,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             setRepeat(null);
             const last = readLastUsed()[m];
             const accountId = (m==='expense' ? active.find(a=>a.id===tools.primary)?.id : undefined) ?? active.find(a => a.id === last?.accountId)?.id ?? (active.length === 1 ? active[0]?.id : '') ?? '';
-            if ((accountsById.get(accountId)?.currencyCode ?? scope ?? settings.baseCurrency) !== cur) setExpression('');
+            const resetAmount = currencyChanged(accountId);
             const categoryId = state.categories.find(c => !c.isArchived && c.id === last?.categoryId && c.type === m)?.id ?? '';
             setErrors({});
-            setF(p => ({ ...p, mode: m, iou: undefined, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', splitOn: false, splits: [] }));
+            setF(p => ({ ...p, mode: m, amount: resetAmount ? '' : p.amount, iou: undefined, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', splitOn: false, splits: [] }));
           }} />;
   const transferTypes = <Segment label="Transfer type" value={iou ?? 'between'}
               options={[{value:'between',label:'Accounts'}, {value:'lent',label:'Lent'}, {value:'borrowed',label:'Borrowed'}]}
@@ -632,7 +640,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           <datalist id="merchant-list">{merchants.slice(0, 50).map(m => <option key={m.name} value={m.name} />)}</datalist>
           <datalist id="payer-list">{payers.slice(0, 50).map(m => <option key={m.name} value={m.name} />)}</datalist>
           {f.mode==='expense' && !f.splitOn && preferred && (preferred.id!==f.accountId || (preferredCategory && preferredCategory.id!==f.categoryId)) &&
-            <button type="button" className="btn" onClick={()=>setF(p=>({...p,accountId:preferred.id,categoryId:preferredCategory?.id??p.categoryId,amount:cur===preferred.currencyCode?p.amount:'',statementId:''}))}>
+            <button type="button" className="btn" onClick={()=>{currencyChanged(preferred.id); setF(p=>({...p,accountId:preferred.id,categoryId:preferredCategory?.id??p.categoryId,amount:cur===preferred.currencyCode?p.amount:'',statementId:''}))}}>
               Use {preferred.name}{preferredCategory?' · '+preferredCategory.name:''} · {rule?'Merchant rule':'Last used'}
             </button>}
           {(errors.merchant || errors.payer) && <p role="alert" className="text-bad">{errors.merchant || errors.payer}</p>}
