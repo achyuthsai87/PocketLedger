@@ -22,8 +22,10 @@ test('the Add sheet keeps the page still, stays inside the visible area, and giv
   const vp = page.viewportSize()!;
   const short = Math.round(vp.height * 0.55);
   await page.setViewportSize({ width: vp.width, height: short });
-  await expect.poll(async () => (await dialog.boundingBox())!.y + (await dialog.boundingBox())!.height).toBeLessThanOrEqual(short + 1);
-  expect((await dialog.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+  await expect.poll(async () => {
+    const box = await dialog.boundingBox();
+    return !!box && box.y >= 0 && box.y + box.height <= short + 1;
+  }).toBe(true);
   await page.setViewportSize(vp);
 
   // Nothing but vertical panning on the sheet and the page.

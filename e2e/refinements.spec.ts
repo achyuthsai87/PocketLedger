@@ -16,6 +16,7 @@ test('Analytics explains a split, skips empty days and opens the actual account'
   await expect(sheet.getByRole('button', { name: /Big Box Store.*42\.00/ })).toBeVisible();
   await sheet.getByText('Done', { exact: true }).click();
   await page.getByRole('radio', { name: 'Spending', exact: true }).click();
+  await page.getByRole('button',{name:'Calendar',exact:true}).click();
   await expect(view.locator('.heat button').first()).toBeDisabled();
   await expect(view.locator('.heat button').nth(17)).toBeEnabled();
   await expect(view.locator('.panel').first()).toHaveCSS('animation-name', 'none');

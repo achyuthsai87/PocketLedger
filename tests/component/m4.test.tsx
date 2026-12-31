@@ -46,11 +46,14 @@ describe('Analytics insight cards', () => {
     const before = (await db.entries.count()) + (await db.postings.count());
     shell(<Analytics />);
     const user = userEvent.setup();
+    await userEvent.setup().click(await screen.findByText('More reports'));
     expect(await screen.findAllByText('Monthly report')).toHaveLength(1);
     await user.click(screen.getByRole('radio', { name: 'Insights' }));
     expect(screen.queryByText('Monthly report')).toBeNull();
     expect(screen.queryByRole('radiogroup', { name: 'Period length' })).toBeNull();
     expect(screen.queryByText('Charges to review')).toBeNull();
+    await userEvent.setup().click(await screen.findByText('More reports'));
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Report' }), 'What if');
     expect(screen.getByText('What if…')).toBeInTheDocument();
     expect((await db.entries.count()) + (await db.postings.count())).toBe(before);
   }, 20_000);
@@ -65,7 +68,9 @@ describe('Investments card and SIP calculator', () => {
     await repo.addEntry(db, { type: 'income', accountId: checking, amountMinor: 1_000, date: addDays(today, -35), categoryId: 'sys-salary' });
     shell(<Analytics />);
     await userEvent.setup().click(await screen.findByRole('radio', { name: 'Net worth' }));
-    expect(await screen.findByText('Investments')).toBeInTheDocument();
+    await userEvent.setup().click(await screen.findByText('More reports'));
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Report' }), 'Investments');
+    expect(await screen.findByText('Investments', {selector: ':not(option)'})).toBeInTheDocument();
     expect(screen.getByText('ETF')).toBeInTheDocument();
     expect(screen.getByText(/a month in SIPs/)).toBeInTheDocument();
     expect(screen.getByText(/scheduled so far/)).toBeInTheDocument();
