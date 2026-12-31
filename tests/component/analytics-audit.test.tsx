@@ -29,6 +29,8 @@ it('shows Average day for payment interest without inventing a purchase', async 
   const card = await repo.createAccount(db, { ...common, name: 'Card', accountType: 'credit_card', openingBalanceMinor: -50_000 });
   await repo.addTransfer(db, { fromAccountId: bank, toAccountId: card, date: today, amountMinor: 10_000, interestMinor: 500 });
   shell(<Analytics />);
+  await userEvent.setup().click(await screen.findByText('More reports'));
+  await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Report' }), 'Records');
   expect(await screen.findByText('Average day')).toBeInTheDocument();
   expect(screen.queryByText('Largest purchase')).not.toBeInTheDocument();
   expect(screen.queryByText('Biggest day')).not.toBeInTheDocument();
@@ -60,10 +62,13 @@ describe('refunds larger than purchases', () => {
     await repo.addEntry(db, { type: 'refund', accountId: acc, amountMinor: 10_000, date: today, categoryId: 'sys-shopping', refundOfId: typeof buy === 'string' ? buy : (buy as { id: string }).id });
     await repo.addEntry(db, { type: 'expense', accountId: acc, amountMinor: 500, date: today, categoryId: 'sys-shopping' });
     shell(<Analytics />);
+    await userEvent.setup().click(await screen.findByText('More reports'));
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Report' }), 'Records');
     expect(await screen.findByText('Biggest day')).toBeInTheDocument();
     expect(screen.getByText('Largest purchase')).toBeInTheDocument();
     expect(screen.getByText('Average day')).toBeInTheDocument();
-    expect(await screen.findByText('Net refund', { selector: 'span' })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Spending' }));
+    expect(await screen.findByText('Net credit')).toBeInTheDocument();
   }, 20_000);
 });
 
@@ -95,6 +100,8 @@ describe('What if: savings you already have', () => {
     const user = userEvent.setup();
     shell(<Analytics />);
     await user.click(await screen.findByRole('radio', { name: 'Insights' }));
+    await userEvent.setup().click(await screen.findByText('More reports'));
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Report' }), 'What if');
     await user.click(await screen.findByText('What if…'));
     const change = screen.getByLabelText(/Change in monthly income/);
     await user.type(change, '-100');
@@ -145,6 +152,7 @@ describe('possible double charge', () => {
     const user = userEvent.setup();
     shell(<Analytics />);
     await user.click(await screen.findByRole('radio', { name: 'Insights' }));
+    await userEvent.setup().click(await screen.findByText('More reports'));
     expect(await screen.findByText('Cafe: $12.50 twice.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Both are real' }));
     await waitFor(() => expect(screen.queryByText('Cafe: $12.50 twice.')).not.toBeInTheDocument());
@@ -180,6 +188,7 @@ it('keeps suggestions in Bills while preserving Home matches and genuine Insight
   for (let i = 0; i < 2; i++) {
     await repo.addEntry(db, { type: 'expense', accountId, amountMinor: 500, date: today, categoryId: 'sys-dining', merchant: 'Cafe' });
   }
+  await userEvent.setup().click(await screen.findByText('More reports'));
   await screen.findByText('Cafe: $5.00 twice.');
   expect(screen.getByRole('radio', { name: 'Insights' })).toHaveTextContent(/^Insights1$/);
 });
@@ -192,15 +201,14 @@ it('keeps the shorter cash flow summary specific to Month', async () => {
   await repo.addEntry(db, { type: 'expense', accountId, amountMinor: 3_500, date: today, categoryId: 'sys-shopping' });
   shell(<Analytics />);
   const hero = () => screen.getByRole('region', { name: /you kept \$65/ });
-  await screen.findByText('Monthly report');
-  await user.click(screen.getByText('More reports'));
+  await userEvent.setup().click(await screen.findByText('More reports'));
   expect(hero()).not.toHaveTextContent(/Net cash flow|Savings rate|Income exceeded spending/);
   for (const name of ['Day', 'Week', 'Year', 'Custom']) {
     await user.click(screen.getByRole('button', { name: /Choose period/ }));
     await user.click(screen.getByRole('button', { name: /Change period/ }));
     await user.click(screen.getByRole('radio', { name }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
-    if (!screen.getByText('More reports').closest('details')?.open) await user.click(screen.getByText('More reports'));
+    if (screen.queryByText('More reports')) await user.click(screen.getByText('More reports'));
     expect(hero()).toHaveTextContent('Net cash flow');
     expect(hero()).toHaveTextContent('Savings rate');
     expect(hero()).toHaveTextContent('Income exceeded spending by $65.00');

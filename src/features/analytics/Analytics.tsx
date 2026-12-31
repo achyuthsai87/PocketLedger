@@ -47,14 +47,14 @@ export function Analytics() {
       strip.style.setProperty('--tab-x', tab.offsetLeft + 'px');
       strip.style.setProperty('--tab-width', tab.offsetWidth + 'px');
     }
-    const observer = new ResizeObserver(measure);
-    observer.observe(strip);
-    for (const button of strip.children) observer.observe(button);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(strip);
+    for (const button of strip.children) observer?.observe(button);
     const selection = new MutationObserver(measure);
     selection.observe(strip, { subtree: true, attributes: true, attributeFilter: ['aria-checked'] });
     measure();
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
       selection.disconnect();
     };
   }, [base]);

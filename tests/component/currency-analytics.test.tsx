@@ -22,7 +22,8 @@ describe('Analytics in other currencies', () => {
     const usd = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
     await repo.addEntry(db, { type: 'expense', accountId: usd, amountMinor: 2_500, date: todayIn(), categoryId: 'sys-groceries' });
     const { unmount } = render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Analytics /></LedgerProvider></UIProvider></MemoryRouter>);
-    expect(await screen.findByText('Spending by category')).toBeInTheDocument();
+    await userEvent.setup().click(await screen.findByRole('radio', { name: 'Spending' }));
+    expect(await screen.findByText(/Groceries · 100%/)).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'EUR' })).toBeNull();
     unmount();
 
@@ -30,7 +31,7 @@ describe('Analytics in other currencies', () => {
     await repo.addEntry(db, { type: 'expense', accountId: eur, amountMinor: 4_000, date: todayIn(), categoryId: 'sys-dining' });
     const user = userEvent.setup();
     render(<MemoryRouter><UIProvider><LedgerProvider fallback={<p>loading</p>}><Analytics /></LedgerProvider></UIProvider></MemoryRouter>);
-    await screen.findByText('Spending by category');
+    await user.click(await screen.findByRole('radio', { name: 'Spending' }));
     expect((await screen.findAllByText('$25.00')).length).toBeGreaterThan(0);
     await user.click(await screen.findByRole('button', { name: 'Filters and reports' }));
     await user.click(await screen.findByRole('radio', { name: 'EUR' }));

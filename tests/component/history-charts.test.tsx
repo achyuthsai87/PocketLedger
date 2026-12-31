@@ -23,6 +23,7 @@ describe('history charts', () => {
     await repo.createAccount(getDb(), { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
     wrap(<Analytics />);
     await userEvent.setup().click(await screen.findByRole('radio', { name: 'Net worth' }));
+    await userEvent.setup().click(await screen.findByText('More reports'));
     expect(await screen.findByText('Net worth, month by month')).toBeInTheDocument();
     const chart = await screen.findByRole('img', { name: /Net worth by month: .*\$1,000\.00/ });
     expect(chart).toBeInTheDocument();
