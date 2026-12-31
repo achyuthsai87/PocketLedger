@@ -50,6 +50,7 @@ export interface EntryForm {
   categoryId: string;
   splitOn: boolean;
   itemized?:boolean;
+  removeItems?:boolean;
   splits: SplitRow[];
   date: string;
   transactionTime?: string;

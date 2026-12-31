@@ -253,6 +253,24 @@ describe('two devices', () => {
     await adoptSheet(b.db, b.conn, b.f);
     return { script, a, b, ...ids };
   }
+  it('protects items from stale drafts and legacy sync edits but accepts explicit removal', async () => {
+    const { a, b, chk } = await pair();
+    const draft = { type: 'expense' as const, accountId: chk, date: '2026-12-13', amountMinor: 450 };
+    const categoryId = 'sys-dining';
+    const note = 'Item 1: Tea\nTags: Work';
+    const id = await repo.addEntry(a.db, { ...draft, splits: [{ categoryId, amountMinor: 450, note }] });
+    await a.sync();
+    await b.sync();
+    await expect(repo.updateEntry(b.db, id, { ...draft, categoryId })).rejects.toThrow();
+    await b.db.postings.where('entryId').equals(id).modify({ memo: null });
+    await b.sync();
+    await a.sync();
+    expect(await a.db.syncConflicts.count()).toBe(1);
+    expect((await a.db.postings.where('entryId').equals(id).toArray()).some(p => p.memo === note)).toBe(true);
+    await repo.updateEntry(a.db, id, { ...draft, categoryId, removeItems: true });
+    expect((await a.db.entries.get(id))?.itemsRemoved).toBe(true);
+  });
+
 
   it('keeps concurrent budget edits until resolution and preserves the prior monthly limit', async () => {
     const { a, b } = await pair();

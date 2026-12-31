@@ -1,3 +1,4 @@
+import { readItem } from '@/domain/itemMemo';
 import { getDriveState, patchDriveState } from './driveBackup';
 import { expiredHistory, RECOVERY_DAYS } from '@/domain/historyRetention';
 import { nowISO } from '@/domain/dates';
@@ -463,7 +464,13 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
     const localChanged = s ? (l ? l.jsonHash !== s.jsonHash : true) : !!l;
     const remoteChanged = r.del || !s || rHash !== s.jsonHash;
     if (!remoteChanged && s) { rebased.push({ ...s, rev: r.rev }); continue; }
-    if (!localChanged) {
+    // Older editors rebuild postings without their memos. Keep both versions
+    // unless the sender explicitly converted the purchase to Single.
+    const incoming = r.tab === TABS.entries && !r.del ? value as EntryRecord : null;
+    const lostItems = incoming && l && !incoming.entry.itemsRemoved &&
+      !incoming.lines.some(p => readItem(p.memo)) &&
+      (JSON.parse(l.json) as EntryRecord).lines.some(p => readItem(p.memo));
+    if (!localChanged && !lostItems) {
       toApply.push({ key, tab: r.tab, id: r.id, del: r.del, value, rev: r.rev, expect: l?.jsonHash ?? null });
       if (r.del) down.removed++;
       else if (l) down.changed++;

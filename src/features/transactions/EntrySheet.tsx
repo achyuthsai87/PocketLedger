@@ -366,6 +366,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           : null;
         if (Object.keys(errs).length) throw new ValidationError({});
         const draft: EntryDraft = {
+          removeItems: f.removeItems,
           type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle,
           status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
           description: titleOf && ![f.merchant.trim(), f.payer.trim()].includes(titleOf) ? null : edited?.description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
@@ -701,7 +702,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             <Switch label="Itemized" checked={itemized} onChange={on=>{
               if(!on && f.splits.length && !window.confirm('Keep only the total and discard item details?'))return;
               setRepeat(null);
-              setF(p=>({...p,splitOn:on,itemized:on,categoryId:p.categoryId||p.splits[0]?.categoryId||'',amount:on?'':p.amount,splits:[]}));
+              setF(p=>({...p,splitOn:on,itemized:on,removeItems:!on && editing,categoryId:p.categoryId||p.splits[0]?.categoryId||'',amount:on?'':p.amount,splits:[]}));
             }}/>}
           {!keypad && !itemized && f.mode === 'expense' && (
             <Switch label="Split across categories" checked={f.splitOn} onChange={(on) => {setRepeat(null); setF((p) => ({ ...p, splitOn: on, categoryId: on ? '' : p.categoryId, splits: on && p.splits.length < 2 ? [{ key: ++keySeq.current, categoryId: p.categoryId, amount: '' }, { key: ++keySeq.current, categoryId: '', amount: '' }] : p.splits }))}} />

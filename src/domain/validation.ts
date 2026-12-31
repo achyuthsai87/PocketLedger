@@ -174,6 +174,7 @@ interface SplitDraft {
 }
 
 export interface EntryDraft {
+  removeItems?: boolean;
   type: EntryType;
   accountId: string;
   amountMinor: number;
@@ -347,6 +348,7 @@ export function buildEntry(d: EntryDraft, ctx: Ctx, meta: BuildMeta & { id?: str
   const entry: JournalEntry = {
     id,
     kind: d.type,
+    ...((d.removeItems || meta.existing?.itemsRemoved) && !d.splits?.some(s => readItem(s.note)) ? { itemsRemoved: true as const } : {}),
     status,
     date: d.date,
     transactionTime: d.transactionTime,
