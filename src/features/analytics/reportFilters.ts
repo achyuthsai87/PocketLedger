@@ -1,3 +1,5 @@
+import {readItem} from '@/domain/itemMemo';
+import {parseTags} from '@/domain/tags';
 import type { ActivityItem } from '../transactions/items';
 import type { LedgerState } from '@/domain/types';
 import { linesByEntry } from '@/domain/journal';
@@ -30,7 +32,7 @@ export type Match = {
   income: number;
   expense: number;
   moved: number;
-  parts: { id: string; amount: number }[];
+  parts: { id: string; amount: number; tags?:string }[];
 };
 export const vendor = (i: ActivityItem) => i.entry.merchant?.trim() || i.entry.payer?.trim() || 'Unspecified';
 export function bounds(f: Filters, currency: string, locale: string) {
@@ -74,7 +76,8 @@ export function matchReport(
       !accepts('days', String(new Date(e.date + 'T00:00:00Z').getUTCDay()))
     )
       continue;
-    if (f.tags?.length && !e.tags?.some((t) => f.tags?.includes(t.toLowerCase()))) continue;
+    const needItemTag=f.tags?.length && !e.tags?.some(t=>f.tags?.includes(t.toLowerCase()));
+    if (needItemTag && !item.lines) continue;
     if (f.search && !item.search.includes(f.search.trim().toLowerCase())) continue;
     const account = item.accountIds.find((id) => scope.has(id));
     if (!account) continue;
@@ -89,8 +92,9 @@ export function matchReport(
       (p) => !incoming && p.ledgerKind === 'category' && p.currencyCode === currency,
     );
     const parts = categories
+      .filter(p=>!needItemTag || parseTags(readItem(p.memo)?.tags).some(t=>f.tags?.includes(t.toLowerCase())))
       .filter((p) => (!f.categories?.length || has(f.categories, p.ledgerId)) && !has(f.exclude, p.ledgerId))
-      .map((p) => ({ id: p.ledgerId, amount: e.kind === 'income' ? -p.amountMinor : p.amountMinor }));
+      .map((p) => ({ id: p.ledgerId, ...(item.lines?{tags:readItem(p.memo)?.tags}:{}), amount: e.kind === 'income' ? -p.amountMinor : p.amountMinor }));
     if (!parts.length && (categories.length || f.categories?.length)) continue;
     const value = parts.reduce((n, p) => n + p.amount, 0);
     const moved = f.categories?.length ? 0 : incoming ? amount : item.movedMinor;

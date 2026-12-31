@@ -1,3 +1,4 @@
+import {parseTags} from '@/domain/tags';
 import { AppliedFilters } from '@/components/AppliedFilters';
 import './activity.css';
 import { ActivityHeader } from './ActivityHeader';
@@ -83,9 +84,6 @@ export function Activity() {
   const [savedCurrency, setCurrency] = useSessionState<string>('activity.currency', '');
   const currency = L.settings.tracking?.mode === 'separate' ? '' : savedCurrency;
   const [savedTag, setTag] = useSessionState<string>('activity.tag', '');
-  const tagOptions = useMemo(() => [...new Set(L.state.entries.flatMap(e =>
-    e.deletedAt ? [] : (e.tags ?? []).map(t => t.toLowerCase())))].sort(), [L.state.entries]);
-  const tag = tagOptions.includes(savedTag) ? savedTag : '';
   const [savedCategoryId, setCategoryId] = useSessionState<string>('activity.categoryId', '');
   const month = periodContaining('month', L.today, L.prefs);
   const [day,pickDay]=useState('');
@@ -106,6 +104,9 @@ export function Activity() {
     setExtra(JSON.stringify(next.slice(1)));
   }
   const all = useMemo(() => buildItems(L, { accountId: accountId || undefined }).filter(i => !separate || i.currency === L.base), [L, accountId, separate]);
+  const tagOptions = useMemo(() => [...new Set(all.flatMap(i =>
+    [...(i.entry.tags??[]),...(i.lines??[]).flatMap(l=>parseTags(l.tags))].map(t => t.toLowerCase())))].sort(), [all]);
+  const tag = tagOptions.includes(savedTag) ? savedTag : '';
   const calendarItems = useMemo(() => accountId ? buildItems(L).filter(i => !separate || i.currency === L.base) : all,
     [L, accountId, all, separate]);
   const parse = (s: string, cur: string) => {
@@ -120,7 +121,9 @@ export function Activity() {
       if (currency && i.currency !== currency) return false;
       if (!matchesType(i, type)) return false;
       if (needle && !i.search.includes(needle)) return false;
-      if (tag && !i.entry.tags?.some(t => t.toLowerCase() === tag)) return false;
+      if (tag && !i.entry.tags?.some(t => t.toLowerCase() === tag) &&
+        !i.lines?.some(l=>(!ids.length || ids.includes(l.categoryId) || ids.includes(L.categoriesById.get(l.categoryId)?.parentCategoryId??'')) &&
+        parseTags(l.tags).some(t=>t.toLowerCase()===tag))) return false;
       if (ids.length && !i.categoryIds.some(id=>ids.includes(id)||ids.includes(L.categoriesById.get(id)?.parentCategoryId??''))) return false;
       if (frequency && !!i.entry.recurringOccurrenceId !== (frequency==='recurring')) return false;
       if (review && !!i.entry.reviewed !== (review==='reviewed')) return false;

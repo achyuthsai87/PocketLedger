@@ -1,3 +1,4 @@
+import { readItem, itemOrder } from './itemMemo';
 import { isReceiptPage, isReceiptRef } from './receiptRef';
 import { validTags } from './tags';
 import { isClockTime, isISODate, type ISODate } from './dates';
@@ -173,6 +174,7 @@ interface SplitDraft {
 }
 
 export interface EntryDraft {
+  removeItems?: boolean;
   type: EntryType;
   accountId: string;
   amountMinor: number;
@@ -218,7 +220,7 @@ export function refundableRemaining(expense: JournalEntry, state: Pick<LedgerSta
 }
 
 function validateSplits(splits: SplitDraft[], totalMinor: number, ctx: Pick<Ctx, 'categories'>): string | null {
-  if (splits.length < 2) return 'A split needs at least two parts.';
+  if (splits.length < 2 && !readItem(splits[0]?.note)) return 'A split needs at least two parts.';
   let sum = 0;
   for (const s of splits) {
     const c = ctx.categories.get(s.categoryId);
@@ -346,6 +348,7 @@ export function buildEntry(d: EntryDraft, ctx: Ctx, meta: BuildMeta & { id?: str
   const entry: JournalEntry = {
     id,
     kind: d.type,
+    ...((d.removeItems || meta.existing?.itemsRemoved) && !d.splits?.some(s => readItem(s.note)) ? { itemsRemoved: true as const } : {}),
     status,
     date: d.date,
     transactionTime: d.transactionTime,
@@ -377,7 +380,7 @@ export function entryDraftFromEntry(entry: JournalEntry, lines: readonly Posting
   const acct = accountLine(lines);
   if (!acct) return null;
   const cats = categoryLines(lines);
-  const split = entry.kind === 'expense' && cats.length > 1;
+  const split = entry.kind === 'expense' && (cats.length > 1 || !!readItem(cats[0]?.memo));
   return {
     type: entry.kind,
     accountId: acct.ledgerId,
@@ -387,7 +390,7 @@ export function entryDraftFromEntry(entry: JournalEntry, lines: readonly Posting
     transactionTitle: entry.transactionTitle,
     status: entry.status === 'pending' ? 'pending' : 'posted',
     categoryId: split ? null : cats[0]?.ledgerId ?? null,
-    splits: split ? cats.map((c) => ({ categoryId: c.ledgerId, amountMinor: c.amountMinor, note: c.memo ?? null })) : null,
+    splits: split ? [...cats].sort((a,b)=>itemOrder(a.memo,b.memo)).map((c) => ({ categoryId: c.ledgerId, amountMinor: c.amountMinor, note: c.memo ?? null })) : null,
     merchant: entry.merchant ?? null,
     payer: entry.payer ?? null,
     description: entry.description ?? null,

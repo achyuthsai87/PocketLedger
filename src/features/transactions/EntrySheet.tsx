@@ -1,3 +1,6 @@
+import {readItem} from '@/domain/itemMemo';
+import {ItemList,ItemEditor} from './ExpenseItems';
+import type {SplitRow} from './entryForm';
 import { useSyncIfAvailable } from '@/app/sync';
 import { ReceiptExport } from './ReceiptExport';
 import { prepareUpload, saveWithReceipt, type PendingReceipt } from '@/data/receiptDrive';
@@ -71,6 +74,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       refundOfId: init?.refundOfId ?? '',
       statementId: init?.statementId ?? '',
       amount: init?.amount ?? '',
+      ...(init?.items ? {splitOn:true,itemized:true,splits:init.items} : {}),
       transactionTitle: init?.transactionTitle,
       merchant: init?.merchant ?? '',
       payer: init?.payer ?? '',
@@ -200,6 +204,9 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const singleAmount=useRef('');
+  const [itemIndex,openItem]=useState<number|null>(null);
+  const itemized=f.mode==='expense' && f.splitOn && (keypad || !!f.itemized || f.splits.some(r=>readItem(r.memo)));
   const keySeq = useRef(f.splits.reduce((max, row) => Math.max(max, row.key), 100));
   const set = <K extends keyof EntryForm>(k: K, v: EntryForm[K]) => {
     if (keypad) setErrors({});
@@ -263,6 +270,9 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const paidMinor = amountMinor + (amountOf(f.interest, cur, settings.locale, { optional: true }).minor ?? 0);
 
   async function submit(another = false) {
+    if(itemized && (!f.splits.length || f.splits.some(row=>!row.amount))){
+      toast('Enter an amount for every item.');return;
+    }
     if (checkingPhoto || submitting.current) return; // no double submission from repeated taps
     submitting.current = true;
     recovery.submitting();
@@ -351,11 +361,12 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           ? f.splits.map((r) => {
             const s = amountOf(r.amount, cur, settings.locale);
             if (s.error) errs.splits = `Split parts: ${s.error}`;
-            return { categoryId: r.categoryId, amountMinor: s.minor ?? 0 };
+            return { categoryId: r.categoryId, note:r.memo, amountMinor: s.minor ?? 0 };
           })
           : null;
         if (Object.keys(errs).length) throw new ValidationError({});
         const draft: EntryDraft = {
+          removeItems: f.removeItems,
           type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle,
           status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
           description: titleOf && ![f.merchant.trim(), f.payer.trim()].includes(titleOf) ? null : edited?.description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
@@ -434,6 +445,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   function currencyChanged(id: string) {
     const next = accountsById.get(id)?.currencyCode ?? scope ?? settings.baseCurrency;
     if (next === cur) return false;
+    singleAmount.current='';
     setExpression('');
     if (f.amount || expression || f.splits.some(row => row.amount)) {
       toast(`Currency changed to ${next}. Enter the amount again.`);
@@ -471,17 +483,18 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
     </div>
     {(errors.date || errors.transactionTime) && <p role="alert" className="text-sm text-bad">{errors.date || errors.transactionTime}</p>}
   </>;
-  const extra = [f.pending && 'Pending', f.splitOn && 'Split', tags.length > 0 && tags.length + ' tags', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
+  const extra = [f.pending && 'Pending', f.splitOn && !itemized && 'Split', tags.length > 0 && tags.length + ' tags', f.mode === 'transfer' && f.fee && 'Fee'].filter(Boolean).join(' · ');
   const Segment=keypad?PadSegment:Segmented;
   const types = <Segment label="Entry type" value={f.mode} options={modeOptions} onChange={m => {
             if (m === f.mode) return;
+            if ((f.itemized || itemized) && f.splits.length && !window.confirm('Switch transaction type and discard these items?')) return;
             setRepeat(null);
             const last = readLastUsed()[m];
             const accountId = (m==='expense' ? active.find(a=>a.id===tools.primary)?.id : undefined) ?? active.find(a => a.id === last?.accountId)?.id ?? (active.length === 1 ? active[0]?.id : '') ?? '';
             const resetAmount = currencyChanged(accountId);
             const categoryId = state.categories.find(c => !c.isArchived && c.id === last?.categoryId && c.type === m)?.id ?? '';
             setErrors({});
-            setF(p => ({ ...p, mode: m, amount: resetAmount ? '' : p.amount, iou: undefined, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', splitOn: false, splits: [] }));
+            setF(p => ({ ...p, mode: m, amount: resetAmount ? '' : p.amount, iou: undefined, categoryId, accountId, toAccountId: '', statementId: '', toAmount: '', interest: '', extraPrincipal: '', fee: '', merchant: '', payer: '', itemized:undefined, splitOn: false, splits: [] }));
           }} />;
   const transferTypes = <Segment label="Transfer type" value={iou ?? 'between'}
               options={[{value:'between',label:'Accounts'}, {value:'lent',label:'Lent'}, {value:'borrowed',label:'Borrowed'}]}
@@ -492,6 +505,14 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
                   accountId: acc && ['cash','checking','savings'].includes(acc.accountType) ? acc.id : '',
                   toAccountId:'', toAmount:'', fee:'', interest:'', extraPrincipal:'', statementId:'', pending:false}));
               }} />;
+  function updateItems(rows:SplitRow[],next=false){
+    rows=rows.map((row,i)=>({...row,memo:row.memo?.replace(/^Item \d+:/,'Item '+(i+1)+':')}));
+    const total=rows.reduce((sum,r)=>sum+(amountOf(r.amount,cur,settings.locale).minor??0),0);
+    setErrors({});
+    setF(p=>({...p,itemized:true,splits:rows,amount:rows.length?toInputString(total,cur):''}));
+    openItem(next?rows.length:null);
+  }
+  const list=<ItemList rows={f.splits} cats={cats} open={openItem} money={s=>fmt.money(amountOf(s,cur,settings.locale).minor??0,cur)}/>;
   const editor = (
       <form ref={form} data-pad-details={keypad?f.mode:undefined} hidden={!!picker} className={picker ? 'hidden' : trigger ? 'entry-form sheet-pop' : 'entry-form'} onSubmit={e => { e.preventDefault(); if (keypad) setMore(false); else if (!picker) void submit(); }} noValidate>
 
@@ -505,7 +526,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <div className="entry-hero">
           {canCategorize ? <button type="button" className="entry-symbol" aria-label="All categories" onClick={()=>openPicker('categoryId')}>{createElement(SymbolIcon, {'aria-hidden':true})}</button> : <span className="entry-symbol">{createElement(SymbolIcon, {'aria-hidden':true})}</span>}
           <div className="min-w-0 flex-1">
-            <MoneyField big autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing && !init?.receiptPhotos} />
+            {itemized?<output className="tnum text-2xl font-bold">{fmt.money(splitTotal,cur)}</output>:<MoneyField big autoCents={!editing} label="Amount" value={f.amount} onChange={(v) => set('amount', v)} currency={cur} error={errors.amount} autoFocus={!editing && !init?.receiptPhotos} />}
             {canCategorize && (selectedCategory
               ? <CategoryTile compact selected c={selectedCategory} pick={()=>openPicker('categoryId')} />
               : <button type="button" className="entry-choice" onClick={()=>openPicker('categoryId')}>Choose category<ChevronRight aria-hidden className="size-4" /></button>)}
@@ -569,7 +590,8 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             {f.mode === 'adjustment' && (
               <Segmented label="Direction" value={f.direction} onChange={(v) => set('direction', v)} options={[{ value: 'in', label: 'Increase balance' }, { value: 'out', label: 'Decrease balance' }]} />
             )}
-            {f.mode === 'expense' && f.splitOn && (
+            {itemized && !keypad && (f.splits.length?list:<button type="button" className="btn" onClick={()=>openItem(0)}>Add first item</button>)}
+            {f.mode === 'expense' && f.splitOn && !itemized && (
               <fieldset className="flex flex-col gap-2">
                 <legend className="label">Split across categories</legend>
                 {f.splits.map((r, i) => (
@@ -628,7 +650,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {showSchedule && repeat && <p className="muted px-4 pb-2 text-xs">After saving, review the next date and frequency.</p>}
           {showSchedule && f.pending && <p className="muted px-4 pb-2 text-xs">Excluded from balances and reports until posted.</p>}
           {!keypad && accountRow('accountId', sourceLabel)}
-          {f.mode !== 'adjustment' && (
+          {f.mode !== 'adjustment' && !(keypad && itemized) && (
             <label className="entry-row entry-text">
               {keypad && <span>{f.mode==='income'?'Payer':'Merchant'}</span>}
               {f.mode === 'income' ?
@@ -676,7 +698,13 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
             <MoneyField label="Fee (optional)" value={f.fee} onChange={(v) => set('fee', v)} currency={cur} error={errors.fee} hint="Charged by your bank for this transfer; counted as spending." />
           )}
           <div className={keypad?"pad-options":"flex flex-col divide-y divide-line rounded-2xl border border-line px-3"}>
-          {f.mode === 'expense' && (
+          {!keypad && f.mode==='expense' && (!f.splitOn || itemized) &&
+            <Switch label="Itemized" checked={itemized} onChange={on=>{
+              if(!on && f.splits.length && !window.confirm('Keep only the total and discard item details?'))return;
+              setRepeat(null);
+              setF(p=>({...p,splitOn:on,itemized:on,removeItems:!on && editing,categoryId:p.categoryId||p.splits[0]?.categoryId||'',amount:on?'':p.amount,splits:[]}));
+            }}/>}
+          {!keypad && !itemized && f.mode === 'expense' && (
             <Switch label="Split across categories" checked={f.splitOn} onChange={(on) => {setRepeat(null); setF((p) => ({ ...p, splitOn: on, categoryId: on ? '' : p.categoryId, splits: on && p.splits.length < 2 ? [{ key: ++keySeq.current, categoryId: p.categoryId, amount: '' }, { key: ++keySeq.current, categoryId: '', amount: '' }] : p.splits }))}} />
           )}
           {!showSchedule && f.mode !== 'adjustment' && <Switch label="Pending" hint="Not yet cleared by the bank. Left out of balances and reports until posted." checked={f.pending} onChange={(v) => set('pending', v)} />}
@@ -715,7 +743,13 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
         <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
   );
+  if(itemIndex!==null) return <ItemEditor key={itemIndex} index={itemIndex} cats={ranked} initial={f.categoryId} rows={f.splits} currency={cur} locale={settings.locale}
+    cancel={()=>openItem(null)} remove={()=>updateItems(f.splits.filter((_,i)=>i!==itemIndex))}
+    commit={(row,next)=>{const rows=f.splits.slice();rows[itemIndex]={...row,key:row.key||++keySeq.current};updateItems(rows,next)}}/>;
   if (keypad && !picker) {
+    const first=itemized && !f.splits.length;
+    const ids=[...new Set(f.splits.map(r=>r.categoryId))];
+    const categoryText=ids.length>1?ids.length+' categories':cats.find(c=>c.id===ids[0])?.name||'From items';
     const query = f.transactionTitle?.trim().toLowerCase();
     const income = f.mode === 'income';
     const matches = (income ? payers : merchants).filter(({name, count}) =>
@@ -727,22 +761,30 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
       <EntryPad title={title} mode={f.mode} currency={cur} locale={settings.locale}
         amount={f.amount} expression={expression} setAmount={(v,x)=>{set('amount',v);setExpression(x)}} types={types}
         busy={busy||checkingPhoto} dirty={dirty} cancel={close} details={showDetails}
-        summary={summary} error={Object.values(errors)[0]} action={action}
-        save={()=>void submit(false)} attach={file=>void attach(file)}
+        summary={summary} error={Object.values(errors)[0]} list={itemized?list:undefined} first={first}
+        action={first?'Add first item':itemized?action+', '+f.splits.length+(f.splits.length===1?' item':' items'):action}
+        save={()=>first?openItem(0):void submit(false)} attach={file=>void attach(file)}
         attachment={typeof photos[0]==='string'?'Receipt':photos[0]?.name??''}
         chips={<>
           {f.mode==='transfer' ? <button type="button" onClick={()=>openPicker('accountId')}><small>{sourceLabel}</small><span>{acc?.name||'Choose'}</span></button> :
-            <button type="button" onClick={()=>f.splitOn?showDetails('fieldset'):openPicker('categoryId')}><small>Category</small>
-              <span>{selectedCategory && !f.splitOn && createElement(SymbolIcon,{size:15,'aria-hidden':true})}{f.splitOn?'Split':selectedCategory?.name||'Choose'}</span></button>}
+            itemized ? <div className="category-summary"><small>Category</small><span>{categoryText}</span></div> :
+            <button type="button" onClick={()=>openPicker('categoryId')}><small>Category</small>
+              <span>{selectedCategory && !f.splitOn && createElement(SymbolIcon,{size:15,'aria-hidden':true})}{selectedCategory?.name||'Choose'}</span></button>}
           {iou ? <button type="button" onClick={()=>showDetails('[aria-label="Person"]')}><small>Person</small><span>{f.person||'Choose'}</span></button> :
             f.mode==='transfer' ? <button type="button" onClick={()=>openPicker('toAccountId')}><small>{destLabel}</small><span>{toAcc?.name||'Choose'}</span></button> :
             <button type="button" onClick={()=>openPicker('accountId')}><small>{sourceLabel}</small><span>{acc?.name||'Choose'}</span></button>}
           <button type="button" aria-label={'Date '+dateLabel} onClick={()=>openPicker('date')}><small>{dateLabel}</small><span>{time||'Set time'}</span></button>
         </>}>
-        <input aria-label="Title" placeholder="Add title" maxLength={120} autoComplete="off" enterKeyHint="done"
+        {itemized?<input aria-label="Merchant" placeholder="Add merchant" value={f.merchant} maxLength={80} onChange={e=>set('merchant',e.target.value)}/>:<input aria-label="Title" placeholder="Add title" maxLength={120} autoComplete="off" enterKeyHint="done"
           value={f.transactionTitle??''} onFocus={()=>setSuggesting(true)} onBlur={()=>setSuggesting(false)}
           onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)e.currentTarget.blur()}}
-          onChange={e=>set('transactionTitle',e.target.value||undefined)}/>
+          onChange={e=>set('transactionTitle',e.target.value||undefined)}/>}
+        {f.mode==='expense' && <PadSegment label="Expense format" value={itemized?'items':'single'} options={[{value:'single',label:'Single'},{value:'items',label:'Itemized'}]} onChange={v=>{
+          if((v==='items')===itemized)return;
+          if(v==='items')singleAmount.current=f.amount;
+          setErrors({});setRepeat(null);setExpression('');
+          setF(p=>({...p,itemized:v==='items'?true:undefined,splitOn:v==='items',amount:v==='items'?(p.splits.length?toInputString(splitTotal,cur):''):p.amount||singleAmount.current,categoryId:p.categoryId||p.splits[0]?.categoryId||''}));
+        }}/>}
         {f.mode==='transfer' && transferTypes}
       {suggesting && f.mode!=='transfer' && !f.merchant && !f.payer && matches.length > 0 &&
         <div role="group" aria-label="From your ledger" className="pad-matches">

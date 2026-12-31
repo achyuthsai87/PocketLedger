@@ -692,6 +692,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
                 .reduce((n, p) => n + p.amount, 0);
               return {
                 ...item,
+                lines: item.lines?.filter(line=>detail.categories?.has(line.categoryId)),
                 amountMinor: Math.abs(portion),
                 sign: portion < 0 ? ('+' as const) : ('−' as const),
               };

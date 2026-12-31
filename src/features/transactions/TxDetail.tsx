@@ -1,3 +1,4 @@
+import {readItem,itemOrder} from '@/domain/itemMemo';
 import { MerchantBadge } from '../activity/MerchantBadge';
 import { DriveReceipt } from './DriveReceipt';
 import { TemplateButton } from '../home/Dashboard';
@@ -92,8 +93,11 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
     if (st) rows.push(['Statement', `Closed ${fmt.date(st.statementDate)}, due ${fmt.date(st.dueDate)}`]);
   } else if (acct) {
     rows.push(['Account', acc(acct.ledgerId)]);
-    if (cats.length === 1) rows.push(['Category', cat(cats[0]?.ledgerId)]);
-    if (cats.length > 1) for (const c of cats) rows.push([`Part · ${cat(c.ledgerId)}`, fmt.money(c.amountMinor, c.currencyCode)]);
+    if (cats.length === 1 && !readItem(cats[0]?.memo)) rows.push(['Category', cat(cats[0]?.ledgerId)]);
+    if (cats.length > 1 || readItem(cats[0]?.memo)) for (const c of [...cats].sort((a,b)=>itemOrder(a.memo,b.memo))) {
+      const item=readItem(c.memo);
+      rows.push([[item?.name || 'Part',cat(c.ledgerId),item?.tags,item?.note].filter(Boolean).join(' · '), fmt.money(c.amountMinor, c.currencyCode)]);
+    }
 
     if (original) rows.push(['Refund of', `${shownName(original) || cat(categoryLines(L.state.postings.filter((p) => p.entryId === original.id))[0]?.ledgerId)} · ${fmt.date(original.date)}`]);
     if (refunds.length) {

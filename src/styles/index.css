@@ -790,3 +790,15 @@ body:has(> .quick-layer) #root {filter:blur(6px)}
   .home-page .tab-heading:has(select) { gap: 3px; }
   .home-page .tab-heading select { max-width: 68px; padding-inline: 4px; }
 }
+
+.tx-items {padding:0 14px;font-size:14px;background:var(--card)}
+.tx-items > button {display:flex;min-height:44px;align-items:center;gap:5px;width:100%;font-weight:600;color:var(--accent);padding-left:46px;border-top:1px solid var(--line)}
+.tx-items > button[aria-expanded=true] svg {transform:rotate(180deg)}
+.tx-lines {display:grid;grid-template-rows:1fr}
+.tx-lines > div {overflow:hidden;min-height:0}
+.tx-lines[aria-hidden=true] {grid-template-rows:0fr}
+.activity-row:is([data-open=true],[data-dragging=true]) .tx-items {visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduce]) .tx-lines {transition:grid-template-rows .26s cubic-bezier(.2,.8,.2,1)}
+ html:not([data-motion=reduce]) .tx-items svg {transition:transform .24s}
+}

@@ -1,3 +1,4 @@
+import { readItem } from '@/domain/itemMemo';
 import { validTracking } from '@/domain/tracking';
 import { defaultCategories } from '@/domain/categories';
 import { nowISO, todayIn, type ISODate } from '@/domain/dates';
@@ -265,6 +266,10 @@ export async function updateEntry(db: PocketLedgerDB, id: string, draft: EntryDr
     if (expectedUpdatedAt && existing.updatedAt !== expectedUpdatedAt) fail({ form: 'This transaction changed. Reopen it before editing.' });
     const ctx = await ctxFor(db);
     const errors = validateEntry(draft, ctx, { editingId: id });
+    if (!draft.removeItems && ctx.lines.get(id)?.some(p => readItem(p.memo)) &&
+        !draft.splits?.some(s => readItem(s.note))) {
+      fail({ form: 'This draft is missing the saved items. Reopen the purchase before editing.' });
+    }
     if (existing.kind === 'expense' && draft.type !== 'expense' && (await db.entries.where('refundOfId').equals(id).filter((e) => !e.deletedAt).count())) {
       errors.type = 'This purchase has refunds, so it must stay an expense.';
     }
