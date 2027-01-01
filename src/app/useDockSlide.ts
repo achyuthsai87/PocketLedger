@@ -6,8 +6,8 @@ type DockPointer = PointerEvent<HTMLElement>;
 // only on release. Pointer capture belongs to the original link so taps still work.
 export function useDockSlide() {
   const gesture = useRef<{
-    source: HTMLAnchorElement; id: number; start: number; y: number; left: number; width: number;
-    tabs: { link: HTMLAnchorElement; rect: DOMRect }[];
+    source: HTMLElement; id: number; start: number; left: number; width: number;
+    tabs: HTMLAnchorElement[];
     target?: HTMLAnchorElement; preview?: HTMLAnchorElement;
     frame?: number; x: number;
     sliding: boolean; cancelled: boolean;
@@ -23,27 +23,16 @@ export function useDockSlide() {
     const g = gesture.current;
     if (!g || g.id !== event.pointerId || g.cancelled) return;
     const dock = event.currentTarget;
-    const dx = Math.abs(event.clientX - g.start);
-    const dy = Math.abs(event.clientY - g.y);
     if (!g.sliding) {
-      if (Math.max(dx, dy) < 7) return;
+      if (Math.abs(event.clientX - g.start) <= 8) return;
       suppressClick.current = true;
-      dock.removeAttribute('data-pressed');
-      if (dx < dy * 1.4) {
-        // Let an ambiguous start settle into a horizontal slide, but never
-        // turn a vertical gesture or a diagonal release into a tap.
-        if (dy >= dx || event.type === 'pointerup') g.cancelled = true;
-        return;
-      }
       g.sliding = true;
     }
-    const { clientX, clientY } = event;
-    const target = g.tabs.find(({ rect }) =>
-      clientX >= rect.left && clientX < rect.right && clientY >= rect.top && clientY < rect.bottom
-    )?.link;
-    // Resolve release synchronously even if the last frame hasn't painted.
+    // Follow the pointer continuously. Slot 2 belongs to Add, so the
+    // nearest tab jumps from slot 1 to 3 just after the midpoint.
+    g.x = Math.min(4, Math.max(0, (event.clientX - g.left) / g.width));
+    const target = g.tabs[g.x <= .5 ? 0 : g.x <= 2 ? 1 : g.x <= 3.5 ? 2 : 3];
     if (event.type === 'pointerup') return target;
-    g.x = Math.min(4, Math.max(0, (clientX - g.left) / g.width));
     g.target = target;
     if (g.frame !== undefined) return;
     g.frame = requestAnimationFrame(() => {
@@ -66,8 +55,6 @@ export function useDockSlide() {
     gesture.current = null;
     const dock = event.currentTarget;
     if (g.frame !== undefined) cancelAnimationFrame(g.frame);
-    dock.removeAttribute('data-pressed');
-    dock.style.removeProperty('--press-offset');
     dock.removeAttribute('data-sliding');
     dock.style.removeProperty('--slide');
     g.preview?.removeAttribute('data-preview');
@@ -78,7 +65,7 @@ export function useDockSlide() {
       if (g.source.contains(document.elementFromPoint(event.clientX, event.clientY))) g.source.click();
       return;
     }
-    if (link && link !== g.source && !link.hasAttribute('aria-current')) link.click();
+    link?.click();
   }
 
   return {
@@ -90,18 +77,15 @@ export function useDockSlide() {
       }
       if (!event.isPrimary || event.button !== 0) return;
       suppressClick.current = false;
-      const source = (event.target as Element).closest<HTMLAnchorElement>('.dock-tab');
-      if (!source || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if ((event.target as Element).closest('[data-add]')) return;
+      const source = (event.target as Element).closest<HTMLAnchorElement>('.dock-tab') ?? event.currentTarget;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const dock = event.currentTarget;
-      const tabs = Array.from(dock.querySelectorAll<HTMLAnchorElement>('.dock-tab'),
-        link => ({ link, rect: link.getBoundingClientRect() }));
-      const first = tabs[0]!.rect;
-      const index = Array.from(dock.children).indexOf(source);
-      dock.style.setProperty('--press-offset', index * 100 + '%');
-      dock.setAttribute('data-pressed', '');
+      const tabs = Array.from(dock.querySelectorAll<HTMLAnchorElement>('.dock-tab'));
+      const { left, width } = dock.getBoundingClientRect();
       source.setPointerCapture(event.pointerId);
-      gesture.current = { source, id: event.pointerId, start: event.clientX, y: event.clientY,
-        tabs, x: index, left: first.left + first.width / 2, width: first.width, sliding: false, cancelled: false };
+      gesture.current = { source, id: event.pointerId, start: event.clientX,
+        tabs, x: 0, left: left + width / 10, width: width / 5, sliding: false, cancelled: false };
     },
     onPointerMove: move,
     onPointerUp: finish,

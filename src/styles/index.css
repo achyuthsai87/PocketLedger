@@ -17,7 +17,7 @@
   --radius-control: 14px;
   --amount-size: clamp(30px, 9.4vw, 38px);
   --ease-settle: cubic-bezier(.2,.72,.24,1);
-  --dock-inset: max(14px, env(safe-area-inset-bottom, 0px) - 6px);
+  --dock-inset: max(8px, env(safe-area-inset-bottom, 0px) - 14px);
   --dock-gap: 12px;
   --radius-sheet: 24px;
   --type-hero: 700 52px/1 var(--font-sans);
@@ -249,7 +249,7 @@
 :root[data-ios-app] .dock { bottom: auto !important; top: calc(var(--app-h) - var(--dock-height) - var(--dock-inset)); }
 :root[data-ios-app] .toaster { bottom: auto !important; top: calc(var(--app-h) - env(safe-area-inset-bottom) - 112px); transform: translateY(-100%); }
 #main { padding-top: var(--safe-top); }
-:root { --dock-height: 62px; }
+:root { --dock-height: 64px; }
 @media (width < 64rem) {
   .app-frame:has(+ .dock) > #main {
     height: calc(100% - var(--dock-height) - var(--dock-inset) - var(--dock-gap));
@@ -370,77 +370,63 @@
 
 /* Keep one moving surface behind the four links and the independent add button. */
 .dock {
-  bottom: var(--dock-inset);
-  height: var(--dock-height);
-  isolation: isolate;
-  background: var(--card);
-  box-shadow: inset 0 1px 0 var(--glass-shine), inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--glass-rim), 0 10px 30px rgb(0 0 0 / 14%);
+  --surface:#fff; --tab-muted:#77738c;
+  bottom:var(--dock-inset);
+  height:var(--dock-height);
+  isolation:isolate;
+  touch-action:none;
+  background:var(--surface);
+  box-shadow:inset 0 0 0 1px #8884,0 10px 30px #0003;
 }
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  @media not (prefers-reduced-transparency: reduce) {
-    /* Frosted glass like the iOS tab bar, the page blurred through it. */
+[data-theme=dark] .dock {--surface:#1b182a;--tab-muted:#9d99b4}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  @media not (prefers-reduced-transparency:reduce) {
     .dock {
-      background: var(--dock-glass);
-      -webkit-backdrop-filter: blur(22px) saturate(190%);
-      backdrop-filter: blur(22px) saturate(190%);
+      background:color-mix(in srgb,var(--surface) 82%,transparent);
+      -webkit-backdrop-filter:blur(18px);
+      backdrop-filter:blur(18px);
     }
   }
 }
 .dock-tab {
-  touch-action: none;
-  -webkit-touch-callout: none;
-  user-select: none;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: calc(var(--dock-height) - 10px);
-  gap: 3px;
-  border-radius: 30px;
-  font-size: clamp(11px, 3.1vw, 12px);
-  font-weight: 500;
-  color: var(--ink2);
-  transition: color 160ms;
+  touch-action:none;
+  -webkit-touch-callout:none;
+  user-select:none;
+  position:relative;
+  display:grid;
+  justify-items:center;
+  align-content:center;
+  height:52px;
+  gap:2px;
+  font:600 11px -apple-system,system-ui,sans-serif;
+  color:var(--tab-muted);
 }
-.dock-tab svg { transition: transform 220ms ease-out; }
-.dock-tab[aria-current] { background: var(--selection); color: var(--selected-ink); font-weight: 700; }
-.dock-tab[aria-current] svg { transform: scale(1.06); }
-@supports selector(:has(*)) {
-  .dock-tab[aria-current] { background: transparent; }
-  .dock:has([aria-current])::before, .dock[data-pressed]::before, .dock[data-sliding]::before {
-    content: '';
-    position: absolute;
-    inset: 5px auto 5px 6px;
-    width: calc((100% - 12px) / 5);
-    border-radius: 30px;
-    background: var(--selection);
-    box-shadow: inset 0 1px 1px rgb(255 255 255 / 35%);
-    transform: translateX(var(--offset, 0%));
-    transition: transform 300ms cubic-bezier(.2,.88,.3,1.1);
-    pointer-events: none;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .dock[data-pressed]::before {
-      transform: translateX(var(--press-offset)) scale(1.08, 1.04);
-      transition: transform 180ms ease-out 100ms;
-    }
-  }
-  .dock[data-sliding]::before {
-    transform: translateX(var(--slide)) scale(1.08, 1.04);
-    transition: none;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .dock[data-sliding]::before { transform: translateX(var(--slide)); }
-  }
-  .dock[data-sliding] .dock-tab { color: var(--ink2); font-weight: 500; }
-  .dock[data-sliding] .dock-tab svg { transform: none; }
-  .dock[data-sliding] .dock-tab[data-preview] { color: var(--selected-ink); font-weight: 700; }
-  .dock[data-sliding] .dock-tab[data-preview] svg { transform: scale(1.1); }
-  .dock:has(:nth-child(2)[aria-current]) { --offset: 100%; }
-  .dock:has(:nth-child(4)[aria-current]) { --offset: 300%; }
-  .dock:has(:nth-child(5)[aria-current]) { --offset: 400%; }
+.dock-tab svg,.dock [data-add] svg {width:26px;height:26px;stroke-width:2}
+.dock:not([data-sliding]) [aria-current],.dock [data-preview] {color:#6a4be0}
+.dock:not([data-sliding]) [aria-current] svg,.dock [data-preview] svg {fill:#6a4be033}
+.dock:has([aria-current])::before,.dock[data-sliding]::before {
+  content:'';
+  position:absolute;
+  inset:6px auto 6px 0;
+  width:20%;
+  border-radius:26px;
+  background:#6a4be022;
+  transform:translateX(var(--offset,0%));
+  transition:transform .35s cubic-bezier(.3,1.3,.5,1);
+  pointer-events:none;
 }
+.dock[data-sliding]::before {transform:translateX(var(--slide));transition:none}
+.dock:has(:nth-child(2)[aria-current]) {--offset:100%}
+.dock:has(:nth-child(4)[aria-current]) {--offset:300%}
+.dock:has(:nth-child(5)[aria-current]) {--offset:400%}
+.dock [data-add] {
+  top:-14px;
+  background:linear-gradient(160deg,#8b6cf6,#5635c9);
+  box-shadow:0 10px 26px #5635c977,inset 0 1px #fff5;
+  color:white;
+  transition:scale .2s;
+}
+.dock [data-add]:active {scale:.92}
 
 .activity-row { position: relative; overflow: hidden; isolation: isolate; }
 .activity-row + .activity-row { border-top: 1px solid var(--line); }
@@ -684,14 +670,14 @@
 .quick-popup [data-shortcut=scan] {--action:#8257e5}
 .quick-popup i {display:grid;place-items:center;width:64px;height:64px;margin:0 auto 8px;border-radius:50%;background:white;color:var(--action);box-shadow:0 12px 28px #0006}
 .quick-popup [data-shortcut]:is(:focus-visible,:active,[data-highlight=true]) i {background:var(--action);color:white;transform:scale(1.22);box-shadow:0 0 0 7px #ffffff26,0 14px 34px var(--action)}
-.quick-close {position:absolute;left:-33px;top:-33px;width:66px;height:66px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(160deg,#8b6cf6,#5635c9);color:white;box-shadow:0 10px 26px #5635c977,inset 0 1px #fff5}
+.quick-close {position:absolute;left:-28px;top:-28px;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(160deg,#8b6cf6,#5635c9);color:white;box-shadow:0 10px 26px #5635c977,inset 0 1px #fff5}
 .quick-close:active {scale:.92}
 @media(prefers-reduced-motion:no-preference){
   :root:not([data-motion=reduce]) .quick-popup i {transition:transform .2s cubic-bezier(.3,1.5,.5,1),background .2s,color .2s,box-shadow .2s}
 }
-body:has(> .quick-layer) #root {filter:blur(6px)}
+body:has(> .quick-layer) #main {filter:blur(6px)}
 @media(prefers-reduced-motion:no-preference){
-  :root:not([data-motion=reduce]) body:has(> .quick-layer) #root {scale:.965;transition:scale .35s,filter .35s}
+  :root:not([data-motion=reduce]) body:has(> .quick-layer) #main {scale:.965;transition:scale .35s,filter .35s}
 }
 .quick-popup [data-shortcut] span {position:relative;text-shadow:0 1px 4px #120d2a}
 

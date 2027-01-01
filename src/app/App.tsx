@@ -177,6 +177,7 @@ function AddButton({ className = '', dock = false }: { className?: string; dock?
   };
   const timer = useRef<number | undefined>(undefined);
   const held = useRef(false);
+  const start = useRef({x:0,y:0});
   const cancel = () => window.clearTimeout(timer.current);
   useEffect(() => cancel, []);
   return (
@@ -194,6 +195,7 @@ function AddButton({ className = '', dock = false }: { className?: string; dock?
         const button = e.currentTarget;
         const pointer = {id:e.pointerId,x:e.clientX,y:e.clientY};
         button.setPointerCapture(pointer.id);
+        start.current = pointer;
         held.current = false;
         const show = () => {
           held.current = true;
@@ -203,11 +205,15 @@ function AddButton({ className = '', dock = false }: { className?: string; dock?
         if (dock) timer.current = window.setTimeout(show, 300);
         else show();
       }}
+      onPointerMove={e=>{
+        if (dock && e.currentTarget.hasPointerCapture(e.pointerId) &&
+          Math.hypot(e.clientX-start.current.x,e.clientY-start.current.y)>10) held.current = true;
+      }}
       onPointerUp={cancel} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onContextMenu={e=>e.preventDefault()}
       onClick={e=>{
         if (e.detail && held.current) return;
-        if (!dock || e.shiftKey) return quick(e.currentTarget);
+        if (!dock || e.shiftKey || !e.detail) return quick(e.currentTarget);
         if (!state.accounts.some(a=>!a.isArchived && (settings.tracking?.mode!=='separate'||a.currencyCode===base)))
           return openSheet({kind:'account'});
         openSheet({kind:'entry',init:{mode:'expense',manual:true}});
@@ -457,9 +463,9 @@ function Shell() {
       </div>
       {!needsOnboarding && !hideDock && (
         <>
-          <nav ref={dock} {...dockSlide} aria-label="Main" className="dock fixed inset-x-[20px] z-20 mx-auto grid max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">
+          <nav ref={dock} {...dockSlide} aria-label="Main" className="dock fixed inset-x-[14px] z-20 mx-auto grid max-w-[402px] grid-cols-5 items-center rounded-full lg:hidden">
             {ordered.slice(0, 2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
-            <AddButton dock className="relative mx-auto size-[52px]" />
+            <AddButton dock className="relative mx-auto size-[56px]" />
             {ordered.slice(2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
           </nav>
         </>
