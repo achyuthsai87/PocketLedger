@@ -139,7 +139,9 @@ export async function driveBackupNow(db: PocketLedgerDB, conn: Connection, opts:
       meta: { device: conn.deviceLabel, appVersion: backup.appVersion, schemaVersion: backup.schemaVersion, keyId: k.keyId, encrypted: true, transactions: c.transactions ?? 0, accounts: c.accounts ?? 0 },
     }, opts.fetchImpl);
     const f = res.file;
-    const confirmed = !!f && (f.sha256 ? f.sha256 === sha : f.size === byteLength(text));
+    // Older deployments can return only a byte count. Confirm the actual encrypted bytes.
+    const confirmed = !!f?.id && (f.sha256 ? f.sha256 === sha :
+      f.size === byteLength(text) && (await downloadDriveBackup(conn, f.id, opts.fetchImpl)).text === text);
     if (!confirmed) throw new ScriptError('script', 'Google Drive didn’t confirm the backup. Nothing old was removed; it will try again.');
     await recordBackup(db, { destination: 'google-drive', status: 'success', recordCounts: c });
     await patchDriveState(db, { lastSuccessAt: nowISO(), lastFile: f, lastError: null, lastErrorCode: null, retryable: undefined, attempt: 0 });
@@ -177,9 +179,10 @@ export async function listDriveBackups(conn: Connection, fetchImpl?: typeof fetc
 /** Download one backup and confirm it matches Drive's own checksum. */
 export async function downloadDriveBackup(conn: Connection, id: string, fetchImpl?: typeof fetch): Promise<{ text: string; file: DriveFileInfo }> {
   const r = await scriptCall<{ content: string; file: DriveFileInfo; sha256: string }>(conn, { action: 'fetchBackup', id }, fetchImpl);
-  const sha = await sha256Hex(String(r.content ?? ''));
-  if (r.file?.sha256 && r.file.sha256 !== sha) throw new ScriptError('script', 'The downloaded backup doesn’t match Drive’s checksum. Try again.');
-  return { text: String(r.content), file: r.file };
+  if (r.file?.id !== id || typeof r.content !== 'string' || !r.content) throw new ScriptError('script', 'Drive didn’t return the requested backup.');
+  const sha = await sha256Hex(r.content);
+  if ((r.sha256 && r.sha256 !== sha) || (r.file.sha256 && r.file.sha256 !== sha)) throw new ScriptError('script', 'The downloaded backup doesn’t match Drive’s checksum. Try again.');
+  return { text: r.content, file: r.file };
 }
 
 /** Check (and decrypt) a downloaded backup with the saved key, or with the password if it was made with another one. */

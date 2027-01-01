@@ -2,8 +2,8 @@ import { nowISO } from '@/domain/dates';
 import Dexie from 'dexie';
 import { holdAfterRestore } from './sync';
 import { getDatasetId } from './dataset';
-import { backupFileFor, readData, readBackup, restoreBackup, type BackupFile } from './backup';
-import type { PocketLedgerDB } from './db';
+import { canonicalJSON, problemsOf, backupFileFor, readData, readBackup, restoreBackup, type BackupFile } from './backup';
+import { PocketLedgerDB } from './db';
 import { getMeta, setMeta } from './repo';
 
 /**
@@ -58,4 +58,34 @@ export async function undoFromSafetySnapshot(db: PocketLedgerDB): Promise<void> 
     if ((await getMeta<SafetySnapshot>(db, KEY))?.text !== s.text) throw new Error('The safety copy changed. Review it again.');
     await restoreWithSafetyCopy(db, check.backup, `Before undoing “${s.reason}”`);
   });
+}
+
+/** Exercise the real restore and read-back path without committing any financial
+ * rows, even to the temporary database. The input has already passed readBackup. */
+export async function rehearseRestore(backup: BackupFile): Promise<void> {
+  const scratch = new PocketLedgerDB('recovery-check-' + crypto.randomUUID());
+  const rollback = new Error('Recovery check complete');
+  try {
+    await scratch.open();
+    await scratch.transaction('rw', scratch.tables, async () => {
+      await restoreBackup(scratch, backup);
+      const restored = await readData(scratch);
+      const problems = problemsOf(restored);
+      if (problems.length) throw new Error(problems[0]);
+      // Settings are normalized during restore. IndexedDB returns rows in key order.
+      for (const name of Object.keys(restored) as (keyof typeof restored)[]) {
+        if (name === 'settings') continue;
+        const expected = new Map(backup.data[name].map(row => [row.id, row] as const));
+        if (restored[name].length !== backup.data[name].length ||
+            restored[name].some(row => canonicalJSON(row) !== canonicalJSON(expected.get(row.id)))) {
+          throw new Error('The recovery check found a difference in ' + name + '.');
+        }
+      }
+      throw rollback;
+    });
+  } catch (error) {
+    if (error !== rollback) throw error;
+  } finally {
+    await scratch.delete();
+  }
 }

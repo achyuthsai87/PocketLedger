@@ -1,17 +1,20 @@
+import { useEntryForm, type EntrySource } from './useEntryForm';
+import { useEntrySuggestions } from './useEntrySuggestions';
+import { useEntryNavigation } from './useEntryNavigation';
+import { useEntryPayment } from './useEntryPayment';
+import { useEntryAttachments } from './useEntryAttachments';
+import { EntryAttachments } from './EntryAttachments';
+import { useEntrySubmission, TITLES } from './useEntrySubmission';
 import {readItem} from '@/domain/itemMemo';
 import {ItemList,ItemEditor} from './ExpenseItems';
 import type {SplitRow} from './entryForm';
-import { useSyncIfAvailable } from '@/app/sync';
-import { ReceiptExport } from './ReceiptExport';
-import { prepareUpload, saveWithReceipt, type PendingReceipt } from '@/data/receiptDrive';
 import {convertMinor} from '@/app/rates';
 import { useTools } from '@/app/deviceTools';
 import { TagPicker } from './TagPicker';
-import { Receipt, compressReceipt } from './Receipt';
-import { parseTags, tagUsage } from '@/domain/tags';
-import { entryDate, useEntryDraft, type EntryDraftSnapshot } from '@/app/draft';
+import { parseTags } from '@/domain/tags';
+import { entryDate, useEntryDraft } from '@/app/draft';
 import { useDirty } from '@/app/modalLayer';
-import { createElement, useContext, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createElement, useContext, useRef, useState } from 'react';
 import { ArrowLeftRight, CalendarDays, ChevronRight, LayoutGrid, FileText, Plus, SlidersHorizontal, Store, Trash2, Type, User } from 'lucide-react';
 import { CategoryEditor } from '@/components/CategoryEditor';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -21,189 +24,49 @@ import { KeypadPreference } from '@/components/AmountInput';
 import { MoneyField } from '@/components/MoneyField';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
-import { cardSnapshot, statementProgress, statementsFor, upcomingPayments } from '@/domain/debt';
 import { toInputString } from '@/domain/money';
 import { ACCOUNT_TYPES } from '@/domain/types';
-import { accountLine } from '@/domain/journal';
-import { matchName, nameSuggestions, shownName } from '@/domain/merchants';
-import { refundableRemaining, ValidationError, type EntryDraft, type TransferDraft } from '@/domain/validation';
-import { amountOf, emptyForm, FIELD_MAP, formFromRecords, readLastUsed, rememberLastUsed, type EntryForm, type EntryFormInit, type EntryMode } from './entryForm';
+import { accountLine, entriesById, linesByEntry } from '@/domain/journal';
+import { matchName } from '@/domain/merchants';
+import { refundableRemaining } from '@/domain/validation';
+import { amountOf, readLastUsed, type EntryForm, type EntryMode } from './entryForm';
 
 import { AccountSheet } from '@/features/accounts/AccountSheet';
 import { AccountPicker, accountIcon, CategoryPicker, CategoryTile, categoryIcon, useRankedCategories } from './EntryPickers';
-import { addDays, clockTimeIn, displayClockTime, todayIn } from '@/domain/dates';
+import { addDays, displayClockTime } from '@/domain/dates';
 import { EntryPad, PadSegment } from './EntryPad';
 import './entry.css';
 
-type Picker = 'accountId' | 'toAccountId' | 'categoryId' | 'date';
-const TITLES: Record<EntryMode, string> = { expense: 'Expense', income: 'Income', transfer: 'Transfer', refund: 'Refund', adjustment: 'Balance adjustment' };
 
-export function EntrySheet({ init, editId, restored, onClose }: { restored?: EntryDraftSnapshot; init?: EntryFormInit; editId?: string; onClose: () => void }) {
+export function EntrySheet({ init, editId, restored, onClose }: EntrySource & { onClose: () => void }) {
   const L = useLedger();
   const fmt = useFmt();
-  const { toast, openSheet } = useUI();
+  const { toast } = useUI();
   const { state, settings, today, accountsById } = L;
   const editing = !!editId;
   const tools=useTools();
   const [repeat,setRepeat] = useState<'recurring' | 'subscription' | null>(null);
-  // A reminder or refund may explicitly target a different tracked currency.
-  const targetId = init?.toAccountId ?? init?.accountId;
-  const scope = !editing && !restored && settings.tracking?.mode === 'separate'
-    ? (targetId && accountsById.get(targetId)?.currencyCode) || L.base : null;
-  const edited = editId ? state.entries.find(e => e.id === editId) : undefined;
-  // An imported title is shown as the merchant or payer. Changing it there replaces the title too.
-  const titleOf = edited && !edited.merchant && !edited.payer ? shownName(edited).slice(0, 80) : '';
-
-  const [baseUpdatedAt] = useState(() => restored?.baseUpdatedAt ?? (editId ? state.entries.find(e => e.id === editId)?.updatedAt : undefined));
-  const [dateTouched, setDateTouched] = useState(restored?.dateTouched ?? !!init?.date);
-  const [f, setF] = useState<EntryForm>(() => {
-    if (restored) return restored.form;
-    if (editing) return formFromRecords(state, today, editId) ?? emptyForm(today);
-    const mode = init?.mode ?? 'expense';
-    const last = readLastUsed()[mode] ?? {};
-    const active = state.accounts.filter(a => !a.isArchived && (!scope || a.currencyCode === scope));
-    const okAcc = (id?: string) => (id && active.some((a) => a.id === id) ? id : '');
-    const okCat = (id?: string) => (id && state.categories.some((c) => c.id === id && !c.isArchived) ? id : '');
-    const only = active.length === 1 ? active[0]?.id : '';
-    const source = okAcc(init?.accountId) || (mode==='expense' ? okAcc(tools.primary) : '') || okAcc(last.accountId) || only || '';
-    return {
-      ...emptyForm(init?.date ?? today), mode, receipt:init?.receipt, transactionTime:init?.transactionTime ?? clockTimeIn(settings.timeZone),
-      accountId: mode === 'transfer' && source === init?.toAccountId ? '' : source,
-      toAccountId: okAcc(init?.toAccountId) || (mode === 'transfer' ? okAcc(last.toAccountId) : ''),
-      categoryId: okCat(init?.categoryId) || (init?.receiptPhotos ? '' : okCat(last.categoryId)),
-      refundOfId: init?.refundOfId ?? '',
-      statementId: init?.statementId ?? '',
-      amount: init?.amount ?? '',
-      ...(init?.items ? {splitOn:true,itemized:true,splits:init.items} : {}),
-      transactionTitle: init?.transactionTitle,
-      merchant: init?.merchant ?? '',
-      payer: init?.payer ?? '',
-      tags: init?.tags?.join(', ') ?? '',
-      notes: init?.notes ?? '',
-    };
-  });
-  // Keep originals in this sheet only, outside the persisted draft.
+  const { form: f, setForm: setF, edited, titleOf, baseUpdatedAt, scope, dateTouched, setDateTouched } =
+    useEntryForm({ init, editId, restored }, tools.primary);
   const [expression,setExpression]=useState('');
-  const [photos, setPhotos] = useState<(File | string)[]>(() => init?.receiptPhotos ? init.receiptPhotos : init?.sharedPhoto ? [init.sharedPhoto] : f.receipt ? [f.receipt] : []);
-  const sync = useSyncIfAvailable();
-  const canUpload = !!(sync?.hasBackupKey && sync.drive?.enabled && sync.connection?.key && sync.sync?.sheetId);
-  const [destination, setDestination] = useState<string>();
-  const storage = destination ?? (canUpload ? 'drive' : 'none');
-  const [exportPages, setExportPages] = useState<string[]>([]);
-  const [checkingPhoto, setCheckingPhoto] = useState(false);
-  async function attach(file:File){
-    setCheckingPhoto(true);
-    try{
-      const pages=file.type==='application/pdf'||/\.pdf$/i.test(file.name)
-        ? await (await import('./receiptPdf')).attachmentPages(file) : [file];
-      setPhotos(pages);
-      setExportPages([]);
-      setDestination(canUpload?'drive':'local');
-      if(!canUpload && pages.length>1){
-        showDetails('.entry-scanner');
-        toast('Only the first page can be saved locally. Review the pages before saving.');
-      }
-    }catch{
-      toast('Could not open this attachment. Try an unlocked PDF with up to 100 pages or a photo.',{tone:'error'});
-    }finally{setCheckingPhoto(false)}
-  }
-  const [unlink, setUnlink] = useState(false);
+  const { picker, trigger, panel, form, back, openPicker, more, setMore, showDetails } = useEntryNavigation();
+  const attachments = useEntryAttachments(init, f.receipt, showDetails);
+  const { photos, unlink, storage, checkingPhoto, attach } = attachments;
   const tags = parseTags(f.tags);
-  const suggestions = useMemo(() => tagUsage(state.entries).filter(t=>t.count).map(t=>t.name), [state.entries]);
   const displayDate = entryDate(f, today, editing || dateTouched);
-  const [picker, setPicker] = useState<Picker | null>(null);
   const calculator = useContext(KeypadPreference);
   const [keypad,setKeypad] = useState(calculator && !editing && !restored && !init?.amount && !init?.receipt &&
     !init?.receiptPhotos && !init?.sharedPhoto && !init?.statementId && !init?.toAccountId &&
     ['expense','income','transfer'].includes(f.mode));
-  const [more,setMore]=useState(false);
-  const detailTarget=useRef<string|undefined>(undefined);
-  function showDetails(target?:string){
-    detailTarget.current=target;
-    setMore(true);
-  }
   const [suggesting,setSuggesting]=useState(false);
   const [details, setDetails] = useState(!!init?.receiptPhotos);
   // A new account made from the picker opens over this sheet and comes back selected.
   const [newPart, setNewPart] = useState<number | null>(null);
   const [addingAccount, setAddingAccount] = useState(false);
-  const [trigger, setTrigger] = useState<HTMLElement | null>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const form = useRef<HTMLFormElement>(null);
-  useLayoutEffect(()=>{
-    if(!more || !detailTarget.current)return;
-    const field=form.current?.querySelector<HTMLElement>(detailTarget.current);
-    if(!field)return;
-    const frame=requestAnimationFrame(()=>{
-      field.scrollIntoView({block:'nearest'});
-      if(field.matches('input'))field.focus({preventScroll:true});
-      detailTarget.current=undefined;
-    });
-    return ()=>cancelAnimationFrame(frame);
-  },[more]);
-  const offsets = useRef<Partial<Record<Picker | 'form', number>>>({});
-  const back = useCallback(() => {
-    if (picker) offsets.current[picker] = panel.current?.parentElement?.scrollTop ?? 0;
-    setPicker(null);
-  }, [picker]);
-  useLayoutEffect(() => {
-    if (picker !== 'accountId' || f.mode !== 'expense' || addingAccount) return;
-    const sheet = panel.current?.closest<HTMLElement>('[role="dialog"]');
-    if (!sheet) return;
-    let start: Touch | undefined;
-    function begin(e: TouchEvent) {
-      start = e.touches.length === 1 && !(e.target as Element).closest('input,textarea,select,[contenteditable]') ? e.touches[0] : undefined;
-    }
-    function cancel() { start = undefined; }
-    function move(e: TouchEvent) {
-      const t = e.touches[0];
-      if (!start || !t) return;
-      const dx = t.clientX - start.clientX;
-      const dy = Math.abs(t.clientY - start.clientY);
-      if (dx < -10 || (dy > 10 && dy > dx)) cancel();
-    }
-    function finish(e: TouchEvent) {
-      const t = e.changedTouches[0];
-      const origin = start;
-      cancel();
-      if (!origin || !t || t.identifier !== origin.identifier || e.touches.length) return;
-      const dx = t.clientX - origin.clientX;
-      if (dx < 65 || dx < 2 * Math.abs(t.clientY - origin.clientY)) return;
-      if (e.cancelable) e.preventDefault();
-      back();
-    }
-    sheet.addEventListener('touchstart', begin, { passive: true });
-    sheet.addEventListener('touchmove', move, { passive: true });
-    sheet.addEventListener('touchcancel', cancel);
-    sheet.addEventListener('touchend', finish, { passive: false });
-    return () => {
-      sheet.removeEventListener('touchstart', begin);
-      sheet.removeEventListener('touchmove', move);
-      sheet.removeEventListener('touchcancel', cancel);
-      sheet.removeEventListener('touchend', finish);
-    };
-  }, [picker, f.mode, addingAccount, back]);
-  const openPicker=useCallback((which: Picker)=>{
-    offsets.current.form = form.current?.parentElement?.scrollTop ?? 0;
-    setTrigger(document.activeElement as HTMLElement);
-    setPicker(which);
-  },[]);
-  useLayoutEffect(() => {
-    if (picker) {
-      panel.current?.focus({ preventScroll: true });
-      if (panel.current?.parentElement) panel.current.parentElement.scrollTop = offsets.current[picker] ?? 0;
-    } else if (form.current?.parentElement && offsets.current.form !== undefined) {
-      if (trigger && form.current.contains(trigger) && trigger.tagName === 'BUTTON') trigger.focus({ preventScroll: true });
-      form.current.parentElement.scrollTop = offsets.current.form;
-    }
-  }, [picker, trigger]);
   const changed = useDirty(f);
   const dirty = unlink || !!restored || changed || photos[0] !== f.receipt || photos.length > 1;
   const recovery = useEntryDraft(f, dirty, dateTouched, editId, baseUpdatedAt, restored);
   const close = () => { recovery.clear(); onClose(); };
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const submitting = useRef(false);
   const singleAmount=useRef('');
   const [itemIndex,openItem]=useState<number|null>(null);
   const itemized=f.mode==='expense' && f.splitOn && (keypad || !!f.itemized || f.splits.some(r=>readItem(r.memo)));
@@ -220,40 +83,17 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const iou = !editing && f.mode === 'transfer' ? f.iou : undefined;
   const toAcc = accountsById.get(f.toAccountId);
   const cur = acc?.currencyCode ?? scope ?? settings.baseCurrency;
-  const merchantKey=f.merchant.trim().toLowerCase();
-  const rule=tools.rules?.find(r=>r.merchant.toLowerCase()===merchantKey);
-  const recent=useMemo(()=>merchantKey && !rule ? state.entries.filter(e=>!e.deletedAt && e.status==='posted' && e.kind==='expense' && e.merchant?.trim().toLowerCase()===merchantKey).sort((a,b)=>b.date.localeCompare(a.date))[0]:undefined,[state,merchantKey,rule]);
-  const usualAccount=rule?.account ?? (recent && accountLine(state.postings.filter(p=>p.entryId===recent.id))?.ledgerId);
-  const preferred=active.find(a=>a.id===usualAccount && !a.isArchived);
-  const preferredCategory=state.categories.find(c=>c.id===rule?.category && !c.isArchived && c.type==='expense');
+  const { merchants, payers, suggestions, preferred, preferredCategory, rule } =
+    useEntrySuggestions(state, f.merchant, active, tools.rules);
   const other = picker === 'toAccountId' ? acc : f.mode === 'transfer' ? toAcc : undefined;
   const hasCash = state.accounts.some(a => a.accountType === 'cash' && !a.isArchived);
   const catType = f.mode === 'income' ? 'income' : 'expense';
-  const merchants = useMemo(() => nameSuggestions(state, 'merchant'), [state]);
-  const payers = useMemo(() => nameSuggestions(state, 'payer'), [state]);
   const cats = state.categories.filter((c) => c.type === catType && (!c.isArchived || c.id === f.categoryId)).sort((a, b) => a.sortOrder - b.sortOrder);
   const ranked = useRankedCategories(catType, f.categoryId);
-  const original = f.refundOfId ? state.entries.find((e) => e.id === f.refundOfId) : undefined;
-  const originalCurrency = original ? accountLine(state.postings.filter((p) => p.entryId === original.id))?.currencyCode ?? cur : cur;
+  const original = f.refundOfId ? entriesById(state.entries).get(f.refundOfId) : undefined;
+  const originalCurrency = original ? accountLine(linesByEntry(state.postings).get(original.id) ?? [])?.currencyCode ?? cur : cur;
 
-  // Card payment helpers: what is owed, and what the latest statement still needs.
-  const cardHelp = useMemo(() => {
-    if (f.mode !== 'transfer' || !toAcc || toAcc.accountType !== 'credit_card') return null;
-    const bal = L.balances.get(toAcc.id) ?? 0;
-    const snap = cardSnapshot(toAcc, bal, today);
-    const sts = statementsFor(toAcc.id, state.statements);
-    const progress = sts.map((s) => statementProgress(s, state, today, settings.reminderLeadDays));
-    return { snap, progress };
-  }, [f.mode, toAcc, L.balances, today, state, settings.reminderLeadDays]);
-  // A card payment pays the latest bill closed on or before its date, as the issuer applies it.
-  const payingBill = cardHelp?.progress.find((p) => !!displayDate && p.statement.statementDate <= displayDate);
-
-  // What the loan's next payment still needs, to ask what anything above it is for.
-  const loanDue = useMemo(() => {
-    if (editId || f.mode !== 'transfer' || !toAcc || !ACCOUNT_TYPES[toAcc.accountType].liability || toAcc.accountType === 'credit_card' || !toAcc.debt?.nextPaymentDate) return null;
-    const next = upcomingPayments({ ...state, accounts: [toAcc] }, today, settings.reminderLeadDays, 366)[0];
-    return next?.amountMinor ? { amountMinor: next.amountMinor, dueDate: next.dueDate } : null;
-  }, [editId, f.mode, toAcc, today, state, settings.reminderLeadDays]);
+  const { cardHelp, payingBill, loanDue } = useEntryPayment(f.mode, toAcc, displayDate, editId);
 
   const splitTotal = (() => {
     let s = 0;
@@ -269,148 +109,10 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
   const suggested=toAcc && convertMinor(amountMinor,cur,toAcc.currencyCode,quote?.value??(inverse?1/inverse.value:0));
   const paidMinor = amountMinor + (amountOf(f.interest, cur, settings.locale, { optional: true }).minor ?? 0);
 
-  async function submit(another = false) {
-    if(itemized && (!f.splits.length || f.splits.some(row=>!row.amount))){
-      toast('Enter an amount for every item.');return;
-    }
-    if (checkingPhoto || submitting.current) return; // no double submission from repeated taps
-    submitting.current = true;
-    recovery.submitting();
-    setBusy(true);
-    setErrors({});
-    let queued: PendingReceipt | undefined;
-    const pages: string[] = [];
-    const errs: Record<string, string> = {};
-    const db = getDb();
-    try {
-      const withReceipt = <T,>(write: () => Promise<T>) => saveWithReceipt(db, queued, write);
-      const prepareReceipt = async () => {
-        const original = photos[0];
-        if (typeof original === 'string') return { receipt: original };
-        if (!original || storage === 'none') return { receiptRef: unlink ? undefined : edited?.receiptRef };
-        if (storage === 'local') {
-          pages.push(await compressReceipt(original));
-          return { receipt: pages[0] };
-        }
-        if (!canUpload) throw new Error('Reconnect Drive or choose another storage option.');
-        if (photos.length > 100) throw new Error('Drive receipts support up to 100 photos.');
-        for (const file of photos) pages.push(typeof file === 'string' ? file : await compressReceipt(file));
-        queued = await prepareUpload(db, pages);
-        return { receiptRef: 'drive1:' + queued.sha256 };
-      };
-      // The ledger clock may still be between ticks just after local midnight.
-      const date = entryDate(f, todayIn(settings.timeZone), editing || dateTouched);
-      if (iou) {
-        const person = f.person?.trim();
-        if (!person) {if(keypad)showDetails('[aria-label="Person"]');throw Error('Enter a person’s name.');}
-        if (!acc || !['cash','savings','checking'].includes(acc.accountType)) throw Error('Choose a cash, checking or savings account.');
-        if (f.due && f.due < date) throw Error('The due date must be on or after the loan date.');
-        const amount = amountOf(f.amount, cur, settings.locale);
-        if (amount.error || !amount.minor) throw Error(amount.error || 'Enter a positive amount.');
-        const attachment = await prepareReceipt();
-        const lent = iou === 'lent';
-        // Create the IOU and its first posting together so a failed transfer leaves no account behind.
-        await withReceipt(() => db.transaction('rw', [db.accounts, db.entries, db.postings, db.categories, db.statements], async () => {
-          const id = await repo.createAccount(db, {
-            name: person, accountType: lent ? 'other_asset' : 'other_debt',
-            currencyCode: cur, openingBalanceMinor: 0, openingDate: date,
-          }, { iou: f.due ? { due: f.due } : {} });
-          await repo.addTransfer(db, {
-            fromAccountId: lent ? acc.id : id, toAccountId: lent ? id : acc.id,
-            amountMinor: amount.minor!, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle,
-            notes: f.notes || (lent ? 'Money lent' : 'Money borrowed'), ...attachment, tags,
-          });
-        }));
-        toast('Loan recorded in People & IOUs');
-      } else if (f.mode === 'transfer') {
-        const from = accountsById.get(f.accountId);
-        const to = accountsById.get(f.toAccountId);
-        if (!editing && settings.tracking && from && to && from.currencyCode !== to.currencyCode) {
-          throw new Error('Choose two accounts in the same currency.');
-        }
-        const fc = from?.currencyCode ?? settings.baseCurrency;
-        const a = amountOf(f.amount, fc, settings.locale);
-        const ta = to && from && to.currencyCode !== from.currencyCode ? amountOf(f.toAmount, to.currencyCode, settings.locale) : { minor: null };
-        const fee = amountOf(f.fee, fc, settings.locale, { optional: true });
-        const interest = amountOf(f.interest, fc, settings.locale, { optional: true });
-        if (a.error) errs.amount = a.error;
-        if ('error' in ta && ta.error) errs.toAmount = ta.error;
-        if (fee.error) errs.fee = fee.error;
-        if (interest.error) errs.interest = interest.error;
-        const loan = !!to && !!from && ACCOUNT_TYPES[to.accountType].liability && to.accountType !== 'credit_card' && to.currencyCode === from.currencyCode;
-        const extraPrincipal = loan ? amountOf(f.extraPrincipal ?? '', fc, settings.locale, { optional: true }) : { minor: null };
-        if ('error' in extraPrincipal && extraPrincipal.error) errs.extraPrincipal = extraPrincipal.error;
-        if (Object.keys(errs).length) throw new ValidationError({});
-        const draft: TransferDraft = {
-          fromAccountId: f.accountId, toAccountId: f.toAccountId, amountMinor: a.minor ?? 0, toAmountMinor: ta.minor,
-          feeMinor: fee.minor, interestMinor: interest.minor, extraPrincipalMinor: extraPrincipal.minor, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle, status: f.pending ? 'pending' : 'posted',
-          description: edited?.description, ...await prepareReceipt(), excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, statementId: to?.accountType === 'credit_card' ? payingBill?.statement.id ?? null : null,
-        };
-        if (editId) {
-          await withReceipt(() => repo.updateTransfer(db, editId, draft, baseUpdatedAt));
-          toast('Changes saved');
-        } else {
-          const id = await withReceipt(() => repo.addTransfer(db, draft));
-          toast(to && ACCOUNT_TYPES[to.accountType].liability ? 'Payment recorded' : 'Transfer saved', { action: { label: 'Undo', run: async () => { await repo.deleteEntry(db, id); } } });
-        }
-        rememberLastUsed('transfer', { accountId: f.accountId, toAccountId: f.toAccountId });
-      } else {
-        const a = amountOf(f.amount, cur, settings.locale);
-        if (a.error) errs.amount = a.error;
-        const splits = f.mode === 'expense' && f.splitOn
-          ? f.splits.map((r) => {
-            const s = amountOf(r.amount, cur, settings.locale);
-            if (s.error) errs.splits = `Split parts: ${s.error}`;
-            return { categoryId: r.categoryId, note:r.memo, amountMinor: s.minor ?? 0 };
-          })
-          : null;
-        if (Object.keys(errs).length) throw new ValidationError({});
-        const draft: EntryDraft = {
-          removeItems: f.removeItems,
-          type: f.mode as EntryDraft['type'], accountId: f.accountId, amountMinor: a.minor ?? 0, date, transactionTime: f.transactionTime, transactionTitle: f.transactionTitle,
-          status: f.pending ? 'pending' : 'posted', categoryId: splits ? null : f.categoryId || null, splits,
-          description: titleOf && ![f.merchant.trim(), f.payer.trim()].includes(titleOf) ? null : edited?.description, statementId: f.mode === 'expense' && f.statementId ? f.statementId : null,
-          merchant: f.merchant, payer: f.payer, ...await prepareReceipt(), excludeBudget: f.excludeBudget, assignedBudget: f.assignedBudget, tags, notes: f.notes, refundOfId: f.mode === 'refund' ? f.refundOfId || null : null,
-          direction: f.mode === 'adjustment' ? f.direction : null,
-        };
-        if (editId) {
-          await withReceipt(() => repo.updateEntry(db, editId, draft, baseUpdatedAt));
-          toast('Changes saved');
-        } else {
-          const id = await withReceipt(() => repo.addEntry(db, draft));
-          toast(`${TITLES[f.mode]} saved`, { action: { label: 'Undo', run: async () => { await repo.deleteEntry(db, id); } } });
-        }
-        rememberLastUsed(f.mode, { accountId: f.accountId, categoryId: f.categoryId || undefined });
-      }
-      if (queued) toast('Encrypted receipt saved here. Upload pending. Open the transaction to export compressed photos.');
-      if (repeat && !editing && !another && !f.splitOn && !f.pending && (f.mode==='expense'||f.mode==='income')) {
-        recovery.clear();
-        openSheet({kind:'rule',subscription:repeat==='subscription',seed:{mode:f.mode,amount:f.amount,accountId:f.accountId,merchant:f.merchant||undefined,payer:f.payer,categoryId:f.categoryId,date}});
-      } else if (another) {
-        recovery.clear();
-        openSheet({kind:'entry',init:{mode:f.mode,accountId:f.accountId}});
-      } else close();
-    } catch (e) {
-      recovery.failed();
-      if (e instanceof Error && (e.name === 'QuotaExceededError' || /quota exceeded/i.test(e.message))) {
-        setExportPages(pages);
-        setErrors({ form: 'Device storage is full. Nothing was saved. Free space and retry without clearing PocketLedger data.' });
-      } else if (e instanceof ValidationError) {
-        for (const [k, v] of Object.entries(e.fields)) {
-          const target = FIELD_MAP[k] ?? 'form';
-          errs[target] = errs[target] ?? v;
-        }
-        if (errs.fee || errs.interest || errs.tags) setDetails(true);
-        if(keypad && (errs.splits || errs.fee || errs.toAmount || errs.tags || errs.interest || errs.notes)) setMore(true);
-        setErrors(errs);
-      } else {
-        setErrors({ form: e instanceof Error ? e.message : 'Something went wrong. Nothing was saved.' });
-      }
-    } finally {
-      submitting.current = false;
-      setBusy(false);
-    }
-  }
+  const { errors, setErrors, busy, submit } = useEntrySubmission({
+    form: f, currency: cur, editId, edited, baseUpdatedAt, titleOf, statementId: payingBill?.statement.id,
+    dateTouched, itemized, keypad, repeat, recovery, attachments, showDetails, setDetails, setMore, close,
+  });
 
   const modeOptions = (['expense', 'income', 'transfer'] as EntryMode[]).map((m) => ({ value: m, label: TITLES[m] }));
   const isLiabilityDest = !!toAcc && ACCOUNT_TYPES[toAcc.accountType].liability;
@@ -710,32 +412,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           {!showSchedule && f.mode !== 'adjustment' && <Switch label="Pending" hint="Not yet cleared by the bank. Left out of balances and reports until posted." checked={f.pending} onChange={(v) => set('pending', v)} />}
         </div></>}
         </>}
-        <div className="entry-group entry-scanner">
-          {edited?.receiptRef && <label className="block p-3 text-sm">
-            <input type="checkbox" checked={unlink} disabled={busy} onChange={e => setUnlink(e.target.checked)} /> Unlink existing Drive receipt on save. The encrypted file stays in Drive.
-          </label>}
-          {(!keypad || photos.length > 0) && <Receipt photos={photos} saving={busy || checkingPhoto} working={setCheckingPhoto} change={next => {
-            setPhotos(next);
-            setExportPages([]);
-            setDestination(next.length ? storage : undefined);
-          }} />}
-          {photos[0] && typeof photos[0] !== 'string' && <div className="space-y-2 p-3 text-sm">
-            <label>Receipt photos
-              <select className="input" value={storage} disabled={busy} onChange={e => setDestination(e.target.value)}>
-                <option value="none">Scan only · discard photos</option>
-                <option value="drive" disabled={!canUpload}>Encrypted Drive · all photos</option>
-                <option value="local">Attach first photo to ledger</option>
-              </select>
-            </label>
-            {exportPages.length > 0 && <ReceiptExport pages={exportPages} />}
-            <p className="muted">{storage === 'drive'
-              ? 'Save keeps compressed pages encrypted here until Drive verifies the upload. Only the link goes into the ledger. Keep the backup password.'
-              : storage === 'local' ? 'One compressed image stays on this device and is included in ledger backups and sync.'
-              : 'No new photos will be saved. Only the transaction details you confirm are kept.'}</p>
-            {!canUpload && <p>For cloud photos, connect Sheets and enable encrypted Drive backups in Backup &amp; sync.</p>}
-            {edited?.receiptRef && storage !== 'none' && <p>Saving replaces the old receipt link. The previous file stays in Drive.</p>}
-          </div>}
-        </div>
+        <EntryAttachments attachments={attachments} linked={!!edited?.receiptRef} busy={busy} keypad={keypad} />
         {errors.form && <p role="alert" className="rounded-xl bg-bad-t px-3 py-2 text-sm text-bad">{errors.form}</p>}
         {keypad && <button type="button" className="min-h-11 text-accent font-semibold" onClick={()=>{setKeypad(false);setMore(false)}}>Full editor</button>}
         {!keypad && !editing && !repeat && details && (f.mode === 'expense' || f.mode === 'income') &&
@@ -786,7 +463,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           setF(p=>({...p,itemized:v==='items'?true:undefined,splitOn:v==='items',amount:v==='items'?(p.splits.length?toInputString(splitTotal,cur):''):p.amount||singleAmount.current,categoryId:p.categoryId||p.splits[0]?.categoryId||''}));
         }}/>}
         {f.mode==='transfer' && transferTypes}
-      {suggesting && f.mode!=='transfer' && !f.merchant && !f.payer && matches.length > 0 &&
+      {!init?.manual && suggesting && f.mode!=='transfer' && !f.merchant && !f.payer && matches.length > 0 &&
         <div role="group" aria-label="From your ledger" className="pad-matches">
           <p className="text-sm text-white/80">From your ledger</p>
           {matches.map(({name, categoryId}) => {
@@ -805,7 +482,7 @@ export function EntrySheet({ init, editId, restored, onClose }: { restored?: Ent
           })}
         </div>}
       </EntryPad>
-      {more && <Sheet open title="Details" done busy={checkingPhoto} onClose={()=>setMore(false)}>{editor}</Sheet>}
+      {more && <Sheet open swipeBack title="Details" done busy={checkingPhoto} onClose={()=>setMore(false)}>{editor}</Sheet>}
       {newPart!==null && <CategoryEditor type="expense" onClose={()=>setNewPart(null)}
         onSaved={id=>set('splits',f.splits.map(x=>x.key===newPart?{...x,categoryId:id}:x))}/>}
       {addingAccount && <AccountSheet onClose={()=>setAddingAccount(false)} onSaved={pick}/>}

@@ -75,7 +75,6 @@ test('the diagnostic log flags what a person would see go wrong, and nothing els
   await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Done' }).tap();
   await page.waitForTimeout(600);
   await page.locator('.dock [data-add]').tap();
-  await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).tap();
   await page.waitForTimeout(600);
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).tap();
   await page.waitForTimeout(800);

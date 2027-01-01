@@ -74,6 +74,8 @@ function textScale(): Plugin {
   };
 }
 
+const ocrCacheName = 'paddle-ocr-v6-small-' + pkg.dependencies['@paddleocr/paddleocr-js'];
+
 // base './' keeps every asset path relative, so the same build works on
 // GitHub Pages under any repository name and in a local preview.
 export default defineConfig({
@@ -88,6 +90,20 @@ export default defineConfig({
   plugins: [
     {
       name:'receipt-reader',
+      generateBundle(_, bundle) {
+        const assets = Object.keys(bundle).filter(path => /^assets\/(?:pdf\.worker\.min-|opencv-|paddleReceipt-|worker-entry-|paddleRuntime\.worker-|ort\.bundle\.min-|ort-wasm-)/.test(path));
+        const runtime = ['sdk/receipt-worker.js', 'PP-OCRv6_small_det.tar', 'PP-OCRv6_small_rec.tar',
+          'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'].map(name => 'paddle-ocr/' + name);
+        const files = [...assets, ...Object.keys(bundle).filter(path => path.startsWith('ocr/')), ...runtime].map(path => {
+          const item = bundle[path];
+          const content = item ? (item.type === 'chunk' ? item.code : item.source) : readFileSync('public/' + path);
+          return { path, size: Buffer.byteLength(content), hash: createHash('sha256').update(content).digest('hex') };
+        });
+        this.emitFile({ type: 'asset', fileName: 'scanner-files.json', source: JSON.stringify({ cache: ocrCacheName, files }) });
+        const cleanup = readFileSync('scripts/ocr-cache.js', 'utf8');
+        this.emitFile({ type: 'asset', fileName: 'ocr-cache.js',
+          source: `((worker, current, assets) => {\n${cleanup}\n})(self, ${JSON.stringify(ocrCacheName)}, ${JSON.stringify(assets)});` });
+      },
       apply:'build',
       buildStart(){
         for(const path of ['tesseract.js/dist/worker.min.js','tesseract.js-core/tesseract-core-lstm.wasm.js',...['eng','hin','spa'].map(lang => `@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`)]){
@@ -135,18 +151,18 @@ export default defineConfig({
         ],
       },
       workbox: {
-        importScripts: ['share.js','morning.js', 'reminder-push.js'],
+        importScripts: ['ocr-cache.js', 'share.js','morning.js', 'reminder-push.js'],
         // Only the app's own files are cached. Financial data lives in
         // IndexedDB and is never stored in, or served from, this cache.
         // Large OCR code and runtime are fetched only when scanning, not at app installation.
         globIgnores:['ocr/**','paddle-ocr/**','assets/opencv-*.js','assets/paddleReceipt-*.js','assets/worker-entry-*.js','assets/paddleRuntime.worker-*.js','assets/ort.bundle.min-*.js','assets/ort-wasm-*','**/node_modules/**'],
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ttf,wasm}'],
+        globPatterns: ['scanner-files.json', '**/*.{js,css,html,svg,png,webmanifest,ttf,wasm}'],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
         runtimeCaching: [{
-          urlPattern: ({url}) => url.origin === self.location.origin && (url.pathname.includes('/paddle-ocr/') || /\/assets\/(?:opencv-|paddleReceipt-|worker-entry-|paddleRuntime\.worker-|ort\.bundle\.min-|ort-wasm-)/.test(url.pathname)),
+          urlPattern: ({url}) => url.origin === self.location.origin && !url.searchParams.has('prepare-ocr') && (url.pathname.includes('/ocr/') || url.pathname.includes('/paddle-ocr/') || /\/assets\/(?:pdf\.worker\.min-|opencv-|paddleReceipt-|worker-entry-|paddleRuntime\.worker-|ort\.bundle\.min-|ort-wasm-)/.test(url.pathname)),
           handler: 'CacheFirst',
-          options: { cacheName: 'paddle-ocr-v6-small-0.4.2', cacheableResponse: { statuses: [200] } },
+          options: { cacheName: ocrCacheName, cacheableResponse: { statuses: [200] } },
         }],
       },
     }),

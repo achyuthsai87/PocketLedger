@@ -248,3 +248,20 @@ label.entry-row:focus-within::after, button.entry-row:focus-visible::after,
 }
 
 .entry-amount-fit > :is(input, span) { font-size: inherit; }
+
+/* Cover the gap below the visual viewport while iOS moves its keyboard.
+   Keep the editor controls inside the smaller visible area. */
+[data-keyboard-fill] { display:none }
+@container entry (max-width: 36rem) {
+  [data-keyboard-fill] {
+    display:block;
+    position:absolute;
+    inset:100% 0 auto;
+    height:100vh;
+    pointer-events:auto;
+    background:var(--bg);
+  }
+  :root[data-theme=dark] [data-keyboard-fill] {background:#000}
+  [data-keyboard-fill]:has(+ [data-entry=form] .ledger-pad) {background:#f6f5fa}
+  :root[data-theme=dark] [data-keyboard-fill]:has(+ [data-entry=form] .ledger-pad) {background:#0f0d19}
+}

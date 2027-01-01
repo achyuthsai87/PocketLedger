@@ -259,3 +259,28 @@ describe('card estimate and payments already made', () => {
     expect(upcomingPayments(small.state, '2026-12-12', 10)[0]).toMatchObject({ amountMinor: 1_000 });
   });
 });
+
+describe('debt payments across currencies', () => {
+  it('keeps source charges separate from the card’s own charges', () => {
+    const b = new Book();
+    const checking = b.account('Checking', 'checking', 100_000);
+    const card = b.account('Visa', 'credit_card', -500_000, { currencyCode: 'INR' });
+    b.transfer({ fromAccountId: checking.id, toAccountId: card.id, amountMinor: 1000,
+      toAmountMinor: 84_500, interestMinor: 200, feeMinor: 50, date: '2026-12-02' });
+    expect(accountBalance(checking, b.state)).toBe(98_750);
+    expect(accountBalance(card, b.state)).toBe(-415_500);
+    expect(chargesForDebt(card, b.state)).toEqual({ interestMinor: 0, feesMinor: 0 });
+  });
+
+  it('does not let foreign fees or interest clear a partially paid installment', () => {
+    const b = new Book();
+    const checking = b.account('Checking', 'checking', 100_000);
+    const loan = b.account('Loan', 'auto_loan', -300_000, { currencyCode: 'INR',
+      debt: { nextPaymentDate: '2026-11-30', paymentFrequency: 'monthly', minimumPaymentMinor: 15_000 } });
+    b.transfer({ fromAccountId: checking.id, toAccountId: loan.id, amountMinor: 175,
+      toAmountMinor: 14_950, interestMinor: 25, feeMinor: 25, date: '2026-11-29' });
+    expect(upcomingPayments(b.state, '2026-12-01', 5)[0]).toMatchObject({
+      dueDate: '2026-11-30', amountMinor: 50, currency: 'INR', status: 'overdue',
+    });
+  });
+});

@@ -1,3 +1,4 @@
+import { activeOccurrenceLinks } from '@/domain/recurring';
 import { categoryIconKey } from '@/components/categoryIcons';
 import { categoryTones, type Tone } from '@/components/categoryTone';
 import { trackedPlans, trackedState, viewSettings } from '@/domain/tracking';
@@ -6,7 +7,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { defaultSettings, getDb } from '@/data/db';
 import { formatMoney, type FormatOptions } from '@/domain/money';
 import { todayIn, type ISODate, type PeriodPrefs } from '@/domain/dates';
-import { balancesByAccount, totalsByCurrency, type Totals } from '@/domain/ledger';
+import { ledgerSummary, type Totals } from '@/domain/ledger';
 import type { Account, Category, LedgerState, Holding, PlanState, RecurringRule, SavedFilter, Settings } from '@/domain/types';
 
 export interface Ledger {
@@ -82,49 +83,67 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
     getDb().open().catch((e: unknown) => { if (live) setOpenFailed(new StorageOpenError(e)); });
     return () => { live = false; };
   }, []);
-  const data = useLiveQuery(async () => {
-    const db = getDb();
-    const [accounts, entries, postings, categories, statements, budgets, goals, contributions, savedFilters, recurring, holdings, settings] = await Promise.all([
-      db.accounts.toArray(), db.entries.toArray(), db.postings.toArray(), db.categories.toArray(), db.statements.toArray(),
-      db.budgets.toArray(), db.goals.toArray(), db.goalContributions.toArray(), db.savedFilters.toArray(), db.recurring.toArray(), db.holdings.toArray(), db.settings.get('app'),
-    ]);
-    const { key: _key, ...s } = { ...defaultSettings(), ...(settings ?? {}) };
-    return {
-      state: { accounts, entries, postings, categories, statements } as LedgerState,
-      plans: { budgets, goals, contributions } as PlanState,
-      savedFilters: savedFilters.sort((a, b) => a.sortOrder - b.sortOrder),
-      recurring,
-      holdings,
-      settings: s as Settings,
-    };
+  // Settings and saved searches change independently of the financial snapshot.
+  const settings = useLiveQuery(async () => {
+    const { key: _key, ...row } = { ...defaultSettings(), ...await getDb().settings.get('app') };
+    return viewSettings(row);
   }, []);
+  const savedFilters = useLiveQuery(() => getDb().savedFilters.toCollection().sortBy('sortOrder'), []);
+  // Keep journal rows and their postings in one consistent read. Editing a plan,
+  // holding or recurring rule should never reload the transaction history.
+  const journal = useLiveQuery(() => {
+    const db = getDb();
+    return db.transaction('r', [db.accounts, db.entries, db.postings, db.categories, db.statements], async () => {
+      const [accounts, entries, postings, categories, statements] = await Promise.all([
+        db.accounts.toArray(), db.entries.toArray(), db.postings.toArray(), db.categories.toArray(), db.statements.toArray(),
+      ]);
+      return { accounts, entries, postings, categories, statements };
+    });
+  }, []);
+  const planData = useLiveQuery(async () => {
+    const db = getDb();
+    const [budgets, goals, contributions] = await Promise.all([
+      db.budgets.toArray(), db.goals.toArray(), db.goalContributions.toArray(),
+    ]);
+    return { budgets, goals, contributions };
+  }, []);
+  const rules = useLiveQuery(() => getDb().recurring.toArray(), []);
+  const allHoldings = useLiveQuery(() => getDb().holdings.toArray(), []);
+  const fullRecurring = useMemo(() => journal && rules && activeOccurrenceLinks(rules, journal.entries), [journal, rules]);
+  const fmt = useMemo(() => settings && createFormatters(settings), [settings]);
   const now = useClock();
-  const settings = useMemo(() => (data ? viewSettings(data.settings) : null), [data]);
   // The clock ticks every minute, but balances and totals only need recomputing when the date changes.
   const today = settings ? todayIn(settings.timeZone, new Date(now)) : null;
 
-  const value = useMemo<Ledger | null>(() => {
-    if (!data || !settings || !today) return null;
-    const tracking = settings.tracking;
-    const tracked = tracking ? trackedState(data.state, tracking) : data.state;
+  const tracking = settings?.tracking;
+  const state = useMemo(() => {
+    if (!journal) return null;
+    const tracked = tracking ? trackedState(journal, tracking) : journal;
     // Every screen shows the same icon; what is saved doesn't change.
-    const state = { ...tracked, categories: tracked.categories.map((c) => ({ ...c, iconKey: categoryIconKey(c) })) };
-    const plans = tracking ? trackedPlans(data.plans, tracking) : data.plans;
-    const ids = new Set(state.accounts.map(a => a.id));
-    const recurring = !tracking ? data.recurring : data.recurring.filter(r => ids.has(r.accountId) && (!r.toAccountId || ids.has(r.toAccountId)));
-    const holdings = !tracking ? data.holdings : data.holdings.filter(h => ids.has(h.accountId));
-    const savedFilters = data.savedFilters;
+    return { ...tracked, categories: tracked.categories.map((c) => ({ ...c, iconKey: categoryIconKey(c) })) };
+  }, [journal, tracking]);
+  const summary = useMemo(() => state && today ? ledgerSummary(state, today) : null, [state, today]);
+
+  const ids = useMemo(() => new Set(state?.accounts.map(a => a.id)), [state]);
+  const recurring = useMemo(() => !tracking ? fullRecurring : fullRecurring?.filter(
+    r => ids.has(r.accountId) && (!r.toAccountId || ids.has(r.toAccountId)),
+  ), [fullRecurring, tracking, ids]);
+  const value = useMemo<Ledger | null>(() => {
+    if (!journal || !planData || !allHoldings || !fullRecurring || !recurring || !fmt ||
+        !settings || !today || !savedFilters || !state || !summary) return null;
+    const plans = tracking ? trackedPlans(planData, tracking) : planData;
+    const holdings = !tracking ? allHoldings : allHoldings.filter(h => ids.has(h.accountId));
     const tones = categoryTones(state.categories);
     return {
       state,
-      fullState: data.state,
+      fullState: journal,
       plans,
       savedFilters,
       recurring,
-      fullRecurring: data.recurring,
+      fullRecurring,
       holdings,
       settings,
-      fmt: createFormatters(settings),
+      fmt,
       today,
       prefs: { weekStartsOn: settings.weekStartsOn, monthStartDay: settings.monthStartDay },
       base: settings.baseCurrency,
@@ -133,12 +152,10 @@ export function LedgerProvider({ children, fallback }: { children: ReactNode; fa
       categoryTones: tones,
       toneOf: (id) => (id && tones.get(id)) || 'grey',
       // Balances run through today: an entry dated later counts from its own date.
-      balances: balancesByAccount(state, { asOf: today }),
-      available: balancesByAccount(state, { asOf: today, includePending: true }),
-      totals: totalsByCurrency(state, { asOf: today }),
+      ...summary,
       sampleActive: state.accounts.some((a) => a.isSample),
     };
-  }, [data, settings, today]);
+  }, [journal, planData, allHoldings, fullRecurring, recurring, fmt, ids, settings, today, savedFilters, state, summary, tracking]);
 
   if (openFailed) throw openFailed;
   if (!value) return <>{fallback}</>;

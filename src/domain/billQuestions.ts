@@ -46,7 +46,7 @@ export interface BillMatch {
 }
 
 /** One simple expense or income: an account line and a category line. */
-function simpleExpense(e: JournalEntry, lines: ReadonlyMap<string, readonly Posting[]>) {
+export function simpleExpense(e: JournalEntry, lines: ReadonlyMap<string, readonly Posting[]>) {
   if (e.kind !== 'expense' && e.kind !== 'income') return null;
   const ps = lines.get(e.id) ?? [];
   const account = ps.find((p) => p.ledgerKind === 'account');

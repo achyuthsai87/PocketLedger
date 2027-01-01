@@ -1,3 +1,4 @@
+import { groupKeys } from '@/components/groupKeys';
 import { Dashboard } from './Dashboard';
 import './dashboard.css';
 import { Sheet } from '@/components/ui';
@@ -138,7 +139,7 @@ export function Analytics() {
           </>
         }
         tabs={(leaveReport, showing) => (
-          <div ref={tabStrip} role="radiogroup" aria-label="Analytics view" className="ana-tabs">
+          <div ref={tabStrip} role="radiogroup" onKeyDown={groupKeys} aria-label="Analytics view" className="ana-tabs">
             {(
               [
                 ['overview', 'Overview'],
@@ -152,6 +153,7 @@ export function Analytics() {
                 key={id}
                 type="button"
                 role="radio"
+                tabIndex={(showing ? id === 'overview' : view === id) ? 0 : -1}
                 aria-checked={!showing && view === id}
                 onClick={() => {
                   leaveReport();

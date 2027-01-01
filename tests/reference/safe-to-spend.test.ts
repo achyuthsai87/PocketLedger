@@ -82,3 +82,27 @@ describe('Safe to spend reference scenario', () => {
     expect(r.shortfallMinor).toBe(320_000 - 199_500);
   });
 });
+
+describe('pending holds across the payday cutoff', () => {
+  it.each(['checking', 'card'] as const)('reserves a pending %s charge now even if dated after payday', source => {
+    const { b, chk, card, input } = scenario();
+    const charge = b.entry({ type: 'expense', accountId: source === 'checking' ? chk.id : card.id,
+      amountMinor: 2_500, date: '2026-12-16', categoryId: 'sys-groceries', status: 'pending' });
+    expect(safeToSpend(input).restOfMonthMinor).toBe(197_000);
+    charge.status = 'posted';
+    expect(safeToSpend(input).restOfMonthMinor).toBe(199_500);
+  });
+
+  it('reserves a linked payment once and keeps a pending card charge separate', () => {
+    const { b, chk, card, st, input } = scenario();
+    b.transfer({ fromAccountId: chk.id, toAccountId: card.id, statementId: st.id,
+      amountMinor: 2_000, date: TODAY, status: 'pending' });
+    b.entry({ type: 'expense', accountId: card.id, amountMinor: 2_500,
+      date: '2026-12-16', categoryId: 'sys-groceries', status: 'pending' });
+    const result = safeToSpend(input);
+    expect(line(result, 'pending')).toBe(6_000);
+    expect(line(result, 'payments')).toBe(3_000);
+    expect(line(result, 'cards')).toBe(2_500);
+    expect(result.restOfMonthMinor).toBe(197_000);
+  });
+});

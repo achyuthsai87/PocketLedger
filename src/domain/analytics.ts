@@ -1,3 +1,4 @@
+import { addMinor } from './money';
 import { addDays, diffDays, inPeriod, shiftPeriod, type ISODate, type Period, type PeriodPrefs } from './dates';
 import { entriesById, isCounted } from './journal';
 import { categoryTotals, periodSummary } from './reports';
@@ -35,7 +36,7 @@ export function periodInsights(state: Books, period: Period, today: ISODate, cur
     const then = new Map(prior.map(r => [r.categoryId, r.amountMinor]));
     const changes = compare ? [...new Set([...now.keys(), ...then.keys()])].map(id => {
       const amount = now.get(id) ?? 0, old = then.get(id) ?? 0;
-      return { id, kind, amount, old, delta: amount - old };
+      return { id, kind, amount, old, delta: addMinor(amount, -old) };
     }).filter(r => r.delta !== 0) : [];
     return { rows, changes };
   };
@@ -53,7 +54,7 @@ export function categoryEvidence(state: Books, period: Period, currency: string,
     if (line.ledgerKind !== 'category' || line.ledgerId !== id || line.currencyCode !== currency) continue;
     const entry = entries.get(line.entryId);
     if (!entry || !isCounted(entry) || !inPeriod(entry.date, period)) continue;
-    amounts.set(entry.id, (amounts.get(entry.id) ?? 0) + direction * line.amountMinor);
+    amounts.set(entry.id, addMinor(amounts.get(entry.id) ?? 0, direction * line.amountMinor));
   }
   return [...amounts].map(([entryId, amount]) => ({ entry: entries.get(entryId)!, amount }))
     .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));

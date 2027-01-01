@@ -310,7 +310,7 @@ function pushItem(l: LocalRecord | null, tab: SyncTab, id: string, base: string 
   return { key: recordKey(tab, id), tab, id, base, del, local: l, rev: revisionFor(base, device, l?.jsonHash ?? '', l?.cellsHash ?? '', del) };
 }
 
-async function pushAll(db: PocketLedgerDB, conn: Connection, items: PushItem[], lastSeq: number, opts: { force?: boolean; fetchImpl?: Fetch }): Promise<PushOutcome> {
+async function pushAll(db: PocketLedgerDB, conn: Connection, items: PushItem[], lastSeq: number, opts: { force?: boolean; fetchImpl?: Fetch; resolution?: SyncConflictRow }): Promise<PushOutcome> {
   const conflicts: SyncConflictRow[] = [];
   const counts = zero();
   const dataset = await getDatasetId(db);
@@ -335,12 +335,21 @@ async function pushAll(db: PocketLedgerDB, conn: Connection, items: PushItem[], 
     }, opts.fetchImpl);
     if (!Array.isArray(res.results) || res.results.length !== batch.length) throw new ScriptError('script', 'The sheet sent an incomplete reply. Nothing is lost; sync will try again.');
     if (Number(res.prevSeq) === seq) seq = Number(res.seq);
-    await db.transaction('rw', db.syncRecords, db.syncConflicts, async () => {
+    await db.transaction('rw', db.syncRecords, db.syncConflicts, db.syncHistory, async () => {
       for (let k = 0; k < batch.length; k++) {
         const it = batch[k] as PushItem, r = res.results[k] as Res;
         if (r.s === 'ok' || r.s === 'same') {
           if (it.del) await db.syncRecords.delete(it.key);
           else if (it.local) await db.syncRecords.put({ key: it.key, tab: it.tab, id: it.id, rev: it.rev, jsonHash: it.local.jsonHash, cellsHash: it.local.cellsHash });
+          const c = opts.resolution;
+          if (c && c.key === it.key) {
+            // Never clear the last local copy of the discarded version without
+            // committing the recovery log in the same transaction.
+            await logHistory(db, {
+              kind: 'resolution', result: 'ok', note: `Kept this device’s version (${c.tab})`,
+              recovery: { tab: c.tab, id: c.id, kept: 'device', discardedJson: c.remote.damaged || c.remote.del ? null : c.remote.json },
+            });
+          }
           await db.syncConflicts.delete(it.key);
           pushed++;
           if (it.del) counts.removed++;
@@ -510,6 +519,12 @@ export async function syncNow(db: PocketLedgerDB, opts: SyncOptions = {}): Promi
     for (const r of rebased) await db.syncRecords.put(r);
     for (const k of dropped) await db.syncRecords.delete(k);
     for (const c of conflicts) await db.syncConflicts.put(c);
+    // An offline edit may change only the local side of an unresolved conflict.
+    // Refresh it even when the sheet has no newer revision to pull.
+    for (const c of existing.values()) {
+      const localJson = local.get(c.key)?.json ?? null;
+      if (localJson !== c.localJson) await db.syncConflicts.update(c.key, { localJson });
+    }
   });
   st = await patchSyncState(db, { lastSeq: remote.seq, sheetId: remote.sheetId, sheetDatasetId: remote.datasetId });
 
@@ -690,30 +705,47 @@ export async function replaceSheet(db: PocketLedgerDB, conn: Connection, opts: {
 
 /* ---------------- conflicts ---------------- */
 
-/** Keep this device's version. The sheet's version is kept in history first, so it can be brought back. */
-export async function keepLocalVersion(db: PocketLedgerDB, key: string, opts: { fetchImpl?: Fetch } = {}): Promise<void> {
-  const conn = await getConnection(db);
+// A conflict can remain on screen while another tab edits the transaction or syncs.
+async function reviewedConflict(db: PocketLedgerDB, key: string, reviewed?: SyncConflictRow) {
   const c = await db.syncConflicts.get(key);
-  if (!conn || !c) return;
+  if (!c || (reviewed && (reviewed.remote.rev !== c.remote.rev || reviewed.localJson !== c.localJson))) {
+    throw new Error('The versions changed. Review them again before choosing.');
+  }
   const local = localRecords(await readData(db)).get(key) ?? null;
+  const localJson = local?.json ?? null;
+  if (c.localJson !== localJson) {
+    await db.syncConflicts.put({ ...c, localJson });
+    return null; // Commit the refreshed comparison before reporting the change.
+  }
+  return { c, local };
+}
+
+const reviewAgain = 'This device’s version changed. Review both versions again before choosing.';
+
+/** Keep this device's version. The sheet's version is kept in history first, so it can be brought back. */
+export async function keepLocalVersion(db: PocketLedgerDB, key: string, opts: { fetchImpl?: Fetch; reviewed?: SyncConflictRow } = {}): Promise<void> {
+  const conn = await getConnection(db);
+  if (!conn) throw new Error('Reconnect to the sheet first.');
+  const choice = await db.transaction('rw', [...DATA_TABLES(db), db.syncConflicts], () => reviewedConflict(db, key, opts.reviewed));
+  if (!choice) throw new Error(reviewAgain);
+  const { c, local } = choice;
   const st = await getSyncState(db);
   const item = pushItem(local, c.tab as SyncTab, c.id, c.remote.rev || null, conn.deviceId);
-  const discarded = c.remote.damaged ? null : c.remote.del ? null : c.remote.json;
-  const out = await pushAll(db, conn, [item], st.lastSeq, { fetchImpl: opts.fetchImpl });
+  const out = await pushAll(db, conn, [item], st.lastSeq, { fetchImpl: opts.fetchImpl, resolution: c });
   await patchSyncState(db, { lastSeq: out.seq });
   if (out.conflicts.length) throw new ScriptError('script', 'The sheet changed again. Look at the newest version and choose again.');
-  await logHistory(db, { kind: 'resolution', result: 'ok', note: `Kept this device’s version (${c.tab})`, recovery: { tab: c.tab, id: c.id, kept: 'device', discardedJson: c.remote.damaged ? null : discarded } });
 }
 
 /** Use the sheet's version here (checked like any change from the sheet). This device's version is kept in history first. */
-export async function takeRemoteVersion(db: PocketLedgerDB, key: string): Promise<void> {
-  const c = await db.syncConflicts.get(key);
-  if (!c) return;
-  if (c.remote.damaged) throw new ScriptError('script', 'The sheet’s version is damaged, so it can’t be used. Keep this device’s version instead.');
-  const r: RemoteRecord = { tab: c.tab, id: c.id, rev: c.remote.rev, base: null, device: c.remote.device, del: c.remote.del, updated: c.remote.updated, seq: 0, json: c.remote.json ?? '' };
-  const value = parseRemote(r);
-  if (!r.del && value === null) throw new ScriptError('script', 'The sheet’s version is damaged, so it can’t be used.');
-  await db.transaction('rw', [...DATA_TABLES(db), db.syncRecords, db.syncHistory, db.syncConflicts], async () => {
+export async function takeRemoteVersion(db: PocketLedgerDB, key: string, reviewed?: SyncConflictRow): Promise<void> {
+  const applied = await db.transaction('rw', [...DATA_TABLES(db), db.syncRecords, db.syncHistory, db.syncConflicts], async () => {
+    const choice = await reviewedConflict(db, key, reviewed);
+    if (!choice) return false;
+    const { c } = choice;
+    if (c.remote.damaged) throw new ScriptError('script', 'The sheet’s version is damaged, so it can’t be used. Keep this device’s version instead.');
+    const r: RemoteRecord = { tab: c.tab, id: c.id, rev: c.remote.rev, base: null, device: c.remote.device, del: c.remote.del, updated: c.remote.updated, seq: 0, json: c.remote.json ?? '' };
+    const value = parseRemote(r);
+    if (!r.del && value === null) throw new ScriptError('script', 'The sheet’s version is damaged, so it can’t be used.');
     await logHistory(db, { kind: 'resolution', result: 'ok', note: `Used the sheet’s version (${c.tab})`, recovery: { tab: c.tab, id: c.id, kept: 'sheet', discardedJson: c.localJson } });
     try {
       await applyItems(db, [{ key, tab: c.tab, id: c.id, del: c.remote.del, value, rev: c.remote.rev }]);
@@ -724,7 +756,9 @@ export async function takeRemoteVersion(db: PocketLedgerDB, key: string): Promis
         : 'This needs an account, category or purchase that isn’t on this device. Keep this device’s version, or bring that record back first.', { cause: e });
     }
     await db.syncConflicts.delete(key);
+    return true;
   });
+  if (!applied) throw new Error(reviewAgain);
 }
 
 /**

@@ -1,7 +1,7 @@
 import { addDays, customPeriod, diffDays, isISODate, periodContaining, shiftPeriod, type ISODate, type Period, type PeriodPrefs } from './dates';
 import { throughToday } from './analytics';
-import { entriesById, isCounted } from './journal';
-import { isMinor, isSupportedCurrency } from './money';
+import { entriesById, isCounted, linesByEntry } from './journal';
+import { addMinor, sumMinor, isMinor, isSupportedCurrency } from './money';
 
 import { occurrencesBetween } from './recurring';
 import type { Budget, BudgetPeriod, Category, LedgerState, RecurringRule } from './types';
@@ -63,7 +63,7 @@ export function budgetRows(budgets: readonly Budget[], state: ReportState, today
     // Keep the full period for the limit and projection, but stop actuals at today.
     const p = budgetProgress(b, state, period, b.rules ? undefined : amounts, today);
     if (!p) continue;
-    if (period.end > today) p.laterMinor = budgetSpent(b, state, period, b.rules ? undefined : lookup(period, b.currencyCode)) - p.spentMinor;
+    if (period.end > today) p.laterMinor = addMinor(budgetSpent(b, state, period, b.rules ? undefined : lookup(period, b.currencyCode)), -p.spentMinor);
     if (b.period === 'monthly') monthlySpending.set(b.currencyCode, amounts);
     rows.push(p);
   }
@@ -89,7 +89,7 @@ export function spendingByCategory(state: Pick<LedgerState, 'categories' | 'entr
     if (l.ledgerKind !== 'category' || l.currencyCode !== currency || !expense.has(l.ledgerId)) continue;
     const e = entries.get(l.entryId);
     if (!e || e.kind === 'opening' || !isCounted(e) || e.date < period.start || e.date > period.end) continue;
-    out.set(l.ledgerId, (out.get(l.ledgerId) ?? 0) + l.amountMinor);
+    out.set(l.ledgerId, addMinor(out.get(l.ledgerId) ?? 0, l.amountMinor));
   }
   return out;
 }
@@ -135,11 +135,11 @@ function budgetSpent(b: Budget, state: ReportState, period: Period, byCategory?:
   if (!byCategory || b.rules) byCategory = spendingByCategory({ ...state, entries: eligibleEntries(state, b) }, period, b.currencyCode);
   if (b.categoryId === null) {
     let total = 0;
-    for (const [id, amount] of byCategory) if (includesCategory(b, id, state.categories.find(c=>c.id===id)?.parentCategoryId)) total += amount;
+    for (const [id, amount] of byCategory) if (includesCategory(b, id, state.categories.find(c=>c.id===id)?.parentCategoryId)) total = addMinor(total, amount);
     return total;
   }
   let total = byCategory.get(b.categoryId) ?? 0;
-  for (const c of state.categories) if (c.parentCategoryId === b.categoryId) total += byCategory.get(c.id) ?? 0;
+  for (const c of state.categories) if (c.parentCategoryId === b.categoryId) total = addMinor(total, byCategory.get(c.id) ?? 0);
   return total;
 }
 
@@ -155,7 +155,7 @@ export function budgetDays(state: ReportState, p: BudgetProgress, today: ISODate
     if (!cat || !(b.categoryId ? cat.id===b.categoryId || cat.parentCategoryId===b.categoryId : includesCategory(b,cat.id,cat.parentCategoryId))) continue;
     const e = entries.get(l.entryId);
     if (!e || !isCounted(e) || e.kind==='opening' || e.date>today || e.date<p.period.start || e.date>p.period.end) continue;
-    days.set(e.date,(days.get(e.date) ?? 0)+l.amountMinor);
+    days.set(e.date,addMinor(days.get(e.date) ?? 0, l.amountMinor));
   }
   return days;
 }
@@ -167,7 +167,7 @@ export function budgetProgress(b: Budget, state: ReportState, period: Period, by
   return {
     parentId: state.categories.find(c=>c.id===b.categoryId)?.parentCategoryId ?? undefined,
     budget: b, period, amountMinor, spentMinor, laterMinor: 0,
-    remainingMinor: amountMinor - spentMinor,
+    remainingMinor: addMinor(amountMinor, -spentMinor),
     ratio: amountMinor > 0 ? Math.max(spentMinor, 0) / amountMinor : 0,
     status: statusFor(spentMinor, amountMinor),
   };
@@ -301,16 +301,42 @@ export function budgetBillsDue(p: BudgetProgress, { state, recurring }: Projecti
   // Bills still due in the period that haven't been confirmed or skipped.
   const accountCurrency = new Map(state.accounts.map((a) => [a.id, a.currencyCode]));
   let billsDue = 0;
+  const entries = entriesById(state.entries);
+  const linkedPending = new Set<string>();
   for (const r of recurring) {
+    // A linked pending payment replaces the estimate but is absent from posted
+    // spending. Use its actual date, accounts and splits, even on a paused rule.
+    if (r.kind !== 'expense') continue;
+    for (const h of r.handled) {
+      if (h.outcome !== 'posted' || !h.entryId) continue;
+      const entry = entries.get(h.entryId);
+      if (entry?.status === 'pending' && !entry.deletedAt && entry.kind === 'expense'
+        && entry.date >= p.period.start && entry.date <= p.period.end) linkedPending.add(entry.id);
+    }
     if (b.rules?.manual || (b.rules?.accounts.length && !b.rules.accounts.includes(r.accountId)) ||
-      !includesCategory(b, r.categoryId ?? '', state.categories.find(c=>c.id===r.categoryId)?.parentCategoryId) || r.isPaused || r.kind !== 'expense' || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
+      !includesCategory(b, r.categoryId ?? '', state.categories.find(c=>c.id===r.categoryId)?.parentCategoryId) || r.isPaused || !matches(r.categoryId) || accountCurrency.get(r.accountId) !== b.currencyCode) continue;
     const handled = new Set(r.handled.map((h) => h.date));
     for (const d of occurrencesBetween(r, p.period.start, p.period.end)) {
       if (handled.has(d)) continue;
-      billsDue += r.amountMinor;
+      billsDue = addMinor(billsDue, r.amountMinor);
     }
   }
 
+  if (linkedPending.size) {
+    const lines = linesByEntry(state.postings);
+    for (const id of linkedPending) {
+      const entry = entries.get(id)!;
+      const postings = lines.get(id) ?? [];
+      if (entry.excludeBudget || (b.rules?.manual && entry.assignedBudget !== b.id)) continue;
+      const accounts = b.rules?.accounts;
+      if (accounts?.length && !postings.some(l => l.ledgerKind === 'account' && accounts.includes(l.ledgerId))) continue;
+      for (const l of postings) {
+        if (l.ledgerKind !== 'category' || l.currencyCode !== b.currencyCode || !expense.has(l.ledgerId)) continue;
+        const parent = state.categories.find(c => c.id === l.ledgerId)?.parentCategoryId;
+        if (includesCategory(b, l.ledgerId, parent)) billsDue = addMinor(billsDue, l.amountMinor);
+      }
+    }
+  }
   return billsDue;
 }
 
@@ -350,26 +376,26 @@ export function projectBudget(p: BudgetProgress, today: ISODate, ctx: Projection
     if (l.ledgerKind !== 'category' || l.currencyCode !== b.currencyCode || !expense.has(l.ledgerId) || !includesCategory(b, l.ledgerId, state.categories.find(c=>c.id===l.ledgerId)?.parentCategoryId) || !matches(l.ledgerId)) continue;
     const e = entries.get(l.entryId);
     if (!e || e.kind === 'opening' || !isCounted(e) || e.date < p.period.start || e.date > p.period.end) continue;
-    net.set(l.entryId, (net.get(l.entryId) ?? 0) + l.amountMinor);
+    net.set(l.entryId, addMinor(net.get(l.entryId) ?? 0, l.amountMinor));
   }
   let billsSoFar = 0, oneOff = 0, everyday = 0;
   for (const [id, amount] of net) {
     const e = entries.get(id);
     const source = e?.refundOfId && net.has(e.refundOfId) ? e.refundOfId : id;
-    if (fromRule.has(source)) billsSoFar += amount;
-    else if ((net.get(source) ?? 0) >= p.amountMinor * ONE_OFF_SHARE || (e && e.date > today)) oneOff += amount;
-    else everyday += amount;
+    if (fromRule.has(source)) billsSoFar = addMinor(billsSoFar, amount);
+    else if ((net.get(source) ?? 0) >= p.amountMinor * ONE_OFF_SHARE || (e && e.date > today)) oneOff = addMinor(oneOff, amount);
+    else everyday = addMinor(everyday, amount);
   }
   // A net credit reduces the final total once. It is not a daily source of income.
-  oneOff += Math.min(everyday, 0);
-  const bills = billsSoFar + billsDue;
+  oneOff = addMinor(oneOff, Math.min(everyday, 0));
+  const bills = addMinor(billsSoFar, billsDue);
   const everydaySoFar = Math.max(everyday, 0);
-  if (bills + oneOff + everydaySoFar <= 0) return null;
+  if (sumMinor([bills, oneOff, everydaySoFar]) <= 0) return null;
   const total = diffDays(p.period.start, p.period.end) + 1;
   const elapsed = diffDays(p.period.start, today) + 1;
   if (everydaySoFar > 0 && elapsed < 5 && elapsed / total < 0.15) return null;
   const everydayProjected = Math.round((everydaySoFar / elapsed) * total);
-  const projectedMinor = bills + oneOff + everydayProjected;
+  const projectedMinor = sumMinor([bills, oneOff, everydayProjected]);
   const exceedByMinor = Math.max(projectedMinor - p.amountMinor, 0);
   return { projectedMinor, willExceed: exceedByMinor > 0, exceedByMinor, parts: { billsMinor: bills, oneOffMinor: oneOff, everydaySoFarMinor: everydaySoFar, everydayProjectedMinor: everydayProjected } };
 }
@@ -406,11 +432,11 @@ export function budgetTotals(rows: readonly BudgetProgress[], currency: string, 
   const use = overallRow ? [overallRow] : monthly;
   const first = use[0];
   if (!first) return null;
-  const amountMinor = use.reduce((s, r) => s + r.amountMinor, 0);
-  const spentMinor = use.reduce((s, r) => s + r.spentMinor, 0);
-  const remainingMinor = amountMinor - spentMinor;
-  const billsDue = use.reduce((sum, row) => sum + (due.get(row.budget.id) ?? 0), 0);
-  const laterMinor = use.reduce((sum, row) => sum + Math.max(row.laterMinor, 0), 0);
+  const amountMinor = use.reduce((s, r) => addMinor(s, r.amountMinor), 0);
+  const spentMinor = use.reduce((s, r) => addMinor(s, r.spentMinor), 0);
+  const remainingMinor = addMinor(amountMinor, -spentMinor);
+  const billsDue = use.reduce((sum, row) => addMinor(sum, due.get(row.budget.id) ?? 0), 0);
+  const laterMinor = use.reduce((sum, row) => addMinor(sum, Math.max(row.laterMinor, 0)), 0);
   const left = daysLeft(first.period, today);
   return {
     currency, amountMinor, spentMinor, remainingMinor, billsDue, laterMinor, daysLeft: left,
@@ -432,7 +458,7 @@ export function unbudgetedSpending(byCategory: ReadonlyMap<string, number>, budg
   const categories = [...byCategory].filter(([id, amount]) => !covered.has(id) && amount > 0)
     .map(([categoryId, amountMinor]) => ({ categoryId, amountMinor }))
     .sort((a, b) => b.amountMinor - a.amountMinor);
-  const totalMinor = categories.reduce((s, c) => s + c.amountMinor, 0);
+  const totalMinor = categories.reduce((s, c) => addMinor(s, c.amountMinor), 0);
   return totalMinor > 0 ? { totalMinor, categories } : null;
 }
 

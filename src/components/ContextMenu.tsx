@@ -1,3 +1,4 @@
+import { groupKeys } from '@/components/groupKeys';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -158,6 +159,12 @@ function MenuLayer({ open, close, choose, onPreview }: { open: Open; choose: () 
   }, [open]);
 
   const picked = useRef(false);
+  // The menu is hidden until measured, so initial focus may have been ignored.
+  const positioned = !!place;
+  useLayoutEffect(() => {
+    if (positioned) menuRef.current?.querySelector<HTMLElement>('[data-initial]')?.focus({ preventScroll: true });
+  }, [positioned]);
+
   const pick = (item: MenuItem) => {
     if (picked.current) return;
     picked.current = true;
@@ -179,7 +186,7 @@ function MenuLayer({ open, close, choose, onPreview }: { open: Open; choose: () 
         onClick={() => { if (onPreview) pick({ label: '', icon: null, onSelect: onPreview }); else close(); }}>
         <div ref={previewHost} className="pointer-events-none" />
       </motion.div>
-      <motion.div ref={menuRef} role="menu" aria-label={open.label}
+      <motion.div ref={menuRef} role="menu" onKeyDown={groupKeys} aria-label={open.label}
         className="context-menu absolute overflow-y-auto overscroll-contain rounded-[var(--radius-control)] shadow-[0_12px_40px_rgb(0_0_0/0.22)]"
         style={{ top: place?.menuTop ?? r.bottom + GAP, left: place?.left ?? r.left, width: place?.width ?? 260, visibility: place ? 'visible' : 'hidden', transformOrigin: `${open.alignRight ? 'right' : 'left'} ${place?.below === false ? 'bottom' : 'top'}` }}
         initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }}

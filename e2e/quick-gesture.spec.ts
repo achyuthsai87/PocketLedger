@@ -21,6 +21,7 @@ test('hold and slide opens the highlighted action on release',async({page})=>{
 });
 
 test('reduced motion and keyboard shortcuts preserve dismissal', async({page})=>{
+  await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:'reduce'});
   await exploreSample(page);
   const add=page.getByRole('button',{name:'Add a transaction'});
@@ -30,7 +31,8 @@ test('reduced motion and keyboard shortcuts preserve dismissal', async({page})=>
   await menu.getByRole('button',{name:'Cancel'}).click();
   await expect(menu).toHaveCount(0);
   await add.click();
-  await menu.getByRole('button',{name:'Expense'}).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Save expense'})).toBeVisible();
   await expect(page.getByRole('group',{name:'Keypad'})).toBeVisible();
 });
 
@@ -96,7 +98,7 @@ test('switch fallback leaves no controls behind and blocked feedback cannot prev
         document.documentElement.dataset.switched='yes';
     });
   });
-  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('button',{name:'Add a transaction'}).click({delay:400});
   await expect(page.locator('html')).toHaveAttribute('data-switched','yes');
   await expect(page.locator('body > label input[switch]')).toHaveCount(0);
   await page.evaluate(()=>{Object.defineProperty(navigator,'vibrate',{value:()=>{throw new Error('blocked')}})});

@@ -1,12 +1,27 @@
 import { addDays, addMonths, diffDays, isISODate, parts, type ISODate } from './dates';
+import { entriesById, isLive } from './journal';
 import { isMinor } from './money';
-import { ACCOUNT_TYPES, type Account, type Category, type PaymentFrequency, type RecurringRule } from './types';
+import { ACCOUNT_TYPES, type HandledOccurrence, type JournalEntry, type Account, type Category, type PaymentFrequency, type RecurringRule } from './types';
 
 /**
  * Recurring rules propose entries; they never write any. A due date is "open"
  * until you confirm it (which records an ordinary entry) or skip it. Pausing a
  * rule or ending it simply stops new dates from appearing.
  */
+
+export function stillHandled(h: HandledOccurrence, entry?: JournalEntry): boolean {
+  return h.outcome === 'skipped' || !h.entryId || (!!entry && isLive(entry));
+}
+
+// Keep persisted links for Undo. Derive due dates from the unfiltered ledger
+// so switching currencies cannot make a payment look deleted.
+export function activeOccurrenceLinks(rules: RecurringRule[], entries: readonly JournalEntry[]): RecurringRule[] {
+  const byId = entriesById(entries);
+  return rules.map(rule => {
+    const handled = rule.handled.filter(h => stillHandled(h, h.entryId ? byId.get(h.entryId) : undefined));
+    return handled.length === rule.handled.length ? rule : { ...rule, handled };
+  });
+}
 
 /** The n-th due date of a rule (n = 0 is the start date). */
 export function occurrenceDate(start: ISODate, frequency: PaymentFrequency, n: number): ISODate {

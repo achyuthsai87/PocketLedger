@@ -42,7 +42,7 @@ test('Activity opens dates directly and preserves the day when inspecting filter
 });
 
 test('Keypad only enables useful operators and opens the person field for a loan', async ({ page }) => {
-  await page.getByRole('button', { name: 'Add a transaction' }).click();
+  await page.getByRole('button', { name: 'Add a transaction' }).click({delay:400});
   await page.getByRole('dialog', { name: 'Quick actions' }).getByRole('button', { name: 'Transfer' }).click();
   const pad = page.locator('.ledger-pad');
   await expect(pad.getByRole('button', { name: 'Equals' })).toBeDisabled();

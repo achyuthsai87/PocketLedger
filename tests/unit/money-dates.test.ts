@@ -8,6 +8,16 @@ const ok = (s: string, cur = 'USD', loc = 'en-US') => {
 };
 
 describe('money parsing uses integer minor units and currency precision', () => {
+  it('validates pasted currency and grouping before interpreting digits', () => {
+    for (const input of ['abc100', 'EUR 100', '100 EUR', '€100', 'CA$100', 'USD100$', '1 2 3', '12’34', '1 234,567', '1,23,456', '1.2 3']) {
+      expect(ok(input), input).toBe('invalid');
+    }
+    expect(ok('usd 100')).toBe(10000);
+    expect(ok('1 234,50 €', 'EUR', 'fr-FR')).toBe(123450);
+    expect(ok('￥500', 'JPY', 'ja-JP')).toBe(500);
+    expect(ok('1,23,456', 'USD', 'en-IN')).toBe(12345600);
+  });
+
   it('parses common inputs exactly', () => {
     expect(ok('12.5')).toBe(1250);
     expect(ok('0.1')).toBe(10);
@@ -133,6 +143,7 @@ describe('currency list', () => {
     for (const c of SUPPORTED_CURRENCIES) {
       expect(c).toMatch(/^[A-Z]{3}$/);
       expect(parseMoneyInput(toInputString(1234567,c),c,'en-US')).toEqual({ ok: true, minor: 1234567 });
+      expect(parseMoneyInput(formatMoney(1234567,c,'en-US'),c,'en-US')).toEqual({ ok: true, minor: 1234567 });
       const shown = formatMoney(1234567,c,'en-US').replace(/[^\d.]/g,'').replace(/^\.+/,'');
       expect(shown).toBe(toInputString(1234567,c));
     }
@@ -144,4 +155,26 @@ it('keeps local transaction times independent of the device zone', () => {
   expect(displayClockTime('18:16', 'en-US')).toMatch(/6:16\sPM/);
   expect(isClockTime('23:59')).toBe(true);
   for (const value of ['24:00', '12:60', '6:16 PM', null]) expect(isClockTime(value)).toBe(false);
+});
+
+describe('exact proportional allocation', () => {
+  it('does not invent a unit near the safe integer limit', () => {
+    const total = Number.MAX_SAFE_INTEGER - 2;
+    for (const sign of [1, -1]) {
+      const shares = allocate(sign * total, [3, 3, 3]);
+      expect(sumMinor(shares)).toBe(sign * total);
+      expect(shares[0]).toBe(shares[2]! + sign);
+    }
+  });
+
+  it('breaks exact ties consistently when weights are scaled up', () => {
+    const total = 200_000_002;
+    expect(allocate(total, [100_000_001, 300_000_003])).toEqual([50_000_001, 150_000_001]);
+    expect(allocate(total, [1, 3])).toEqual(allocate(total, [1e-7, 3e-7]));
+  });
+
+  it('rejects non-finite weights and preserves zero shares', () => {
+    expect(() => allocate(5, [1, Infinity])).toThrow();
+    expect(allocate(-5, [0, 0.2, 0.3])).toEqual([0, -2, -3]);
+  });
 });

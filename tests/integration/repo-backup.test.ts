@@ -427,3 +427,20 @@ describe('tag management', () => {
     expect((await db.entries.get(id))?.tags).toEqual(['work']);
   });
 });
+
+it('validates purchases, transfers and partial refunds without reading the entire journal', async () => {
+  const { db, chk, sav } = await seeded();
+  const entries = vi.spyOn(db.entries, 'toArray');
+  const postings = vi.spyOn(db.postings, 'toArray');
+  const expense = { type: 'expense' as const, accountId: chk, amountMinor: 1000, categoryId: 'sys-dining', date: '2026-03-01' };
+  const purchase = await repo.addEntry(db, expense);
+  await repo.addTransfer(db, { fromAccountId: chk, toAccountId: sav, amountMinor: 500, date: expense.date });
+  const refund = { ...expense, type: 'refund' as const, refundOfId: purchase, amountMinor: 600 };
+  const first = await repo.addEntry(db, refund);
+  await expect(repo.addEntry(db, refund)).rejects.toThrow(/original purchase/);
+  await expect(repo.updateEntry(db, purchase, { ...expense, amountMinor: 500 })).rejects.toThrow(/refunds/i);
+  await repo.updateEntry(db, first, { ...refund, amountMinor: 400 });
+  await repo.addEntry(db, refund);
+  expect(entries).not.toHaveBeenCalled();
+  expect(postings).not.toHaveBeenCalled();
+});

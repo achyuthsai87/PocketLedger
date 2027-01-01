@@ -76,6 +76,14 @@ const run = (b: Book, o: Partial<SafeToSpendInput> = {}) => safeToSpend({
 });
 
 describe('safe to spend with a payday', () => {
+  it('refuses to round an unsafe combined cash balance', () => {
+    const b = new Book();
+    const cash = b.account('Checking', 'checking', 100);
+    b.account('Wallet', 'cash', 1);
+    b.state.postings.find(p => p.ledgerId === cash.id)!.amountMinor = Number.MAX_SAFE_INTEGER;
+    expect(() => run(b)).toThrow(/too large/);
+  });
+
   it('runs to the next payday: the money only has to last the days before it', () => {
     const { b } = setup();
     const r = run(b, { payday: monthly(20) });
@@ -162,5 +170,41 @@ describe('safe to spend with a payday', () => {
     const r = run(b, { payday: { frequency: 'varies' } });
     expect(r.payday).toBeNull();
     expect(r.period.end).toBe('2026-12-31');
+  });
+});
+
+it('rounds the essential share once when a custom budget extends past month end', () => {
+  const { b } = setup();
+  const groceries: Budget = {
+    id: 'winter', categoryId: 'sys-groceries', currencyCode: 'USD', period: 'custom',
+    startDate: '2026-12-01', endDate: '2027-01-30',
+    amounts: [{ effectiveFrom: '2026-12-01', amountMinor: 10_000 }], createdAt: NOW, updatedAt: NOW,
+  };
+  const reserve = (payday?: PaySchedule) => run(b, { budgets: [groceries], payday }).reservedMinor;
+  expect(reserve()).toBe(4230); // 22 of 52 days, rounded down for the month.
+  expect(reserve(monthly(20))).toBe(1924); // 10 of 52 days, rounded up until payday.
+});
+
+describe('essential budgets and future purchases', () => {
+  const groceries: Budget = {
+    id: 'food', categoryId: 'sys-groceries', currencyCode: 'USD', period: 'monthly',
+    amounts: [{ effectiveFrom: '2026-12-01', amountMinor: 22_000 }], createdAt: NOW, updatedAt: NOW,
+  };
+
+  it.each(['monthly', 'custom'] as const)('ignores purchases after payday in a %s budget', period => {
+    const { b, chk } = setup();
+    const budget = period === 'monthly' ? groceries : { ...groceries, period, startDate: TODAY, endDate: '2027-01-10' };
+    const options = { payday: monthly(20), budgets: [budget] };
+    const before = run(b, options);
+    b.entry({ type: 'expense', accountId: chk.id, categoryId: 'sys-groceries', amountMinor: 11_000, date: '2026-12-21' });
+    expect(run(b, options).reservedMinor).toBe(before.reservedMinor);
+  });
+
+  it.each([true, false])('counts payday purchases once while honoring budget exclusion %s', excludeBudget => {
+    const { b, chk } = setup();
+    b.entry({ type: 'expense', accountId: chk.id, categoryId: 'sys-groceries', amountMinor: 11_000,
+      date: '2026-12-20', excludeBudget });
+    const result = run(b, { payday: monthly(20), budgets: [groceries] });
+    expect(result.reservedMinor).toBe(11_000 + (excludeBudget ? 10_000 : 5_000));
   });
 });

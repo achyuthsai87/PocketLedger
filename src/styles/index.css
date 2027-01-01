@@ -238,8 +238,8 @@
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
-:root[data-motion=reduce] *, :root[data-motion=reduce] *::before, :root[data-motion=reduce] *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; } }
+:root[data-motion=reduce] *, :root[data-motion=reduce] *::before, :root[data-motion=reduce] *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
 
 /* Full screen: reserve the inset once at rest. Scrolling content paints all the way to the edge. */
 .app-frame { overflow: clip; }
@@ -802,3 +802,8 @@ body:has(> .quick-layer) #root {filter:blur(6px)}
  html:not([data-motion=reduce]) .tx-lines {transition:grid-template-rows .26s cubic-bezier(.2,.8,.2,1)}
  html:not([data-motion=reduce]) .tx-items svg {transition:transform .24s}
 }
+
+/* Keep enlarged segment labels inside their own controls. */
+.segmented > button, .period-options > button { min-width: 0; overflow-wrap: anywhere; }
+.period-options { grid-template-columns: repeat(5, minmax(max-content, 1fr)); overflow-x: auto; }
+.period-options button:focus-visible { outline-offset: -3px; }

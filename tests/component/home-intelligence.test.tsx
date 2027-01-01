@@ -27,7 +27,7 @@ describe('Home: safe to spend and priorities', () => {
     const db = getDb();
     const chk = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 100_000, openingDate: '2020-01-01' });
     await repo.createAccount(db, { name: 'Savings', accountType: 'savings', currencyCode: 'USD', openingBalanceMinor: 900_000, openingDate: '2020-01-01' });
-    await saveRule(db, { name: 'Phone', kind: 'expense', accountId: chk, amountMinor: 6_000, categoryId: 'sys-utilities', frequency: 'monthly', startDate: addDays(today, -1) }, { today });
+    await saveRule(db, { name: 'Phone', kind: 'expense', accountId: chk, amountMinor: 6_000, categoryId: 'sys-utilities', frequency: 'monthly', startDate: addDays(today, -1), endDate: today }, { today });
     renderHome();
     const card = (await screen.findByRole('heading', { name: 'Safe to spend' })).closest('section')!;
     expect(amount(card)).toBe('$940.00'); // 1,000 checking − 60 bill; savings are not spendable
@@ -53,7 +53,7 @@ describe('Home: safe to spend and priorities', () => {
   it('shows a shortfall rather than a positive number when bills exceed the money', async () => {
     const db = getDb();
     const chk = await repo.createAccount(db, { name: 'Checking', accountType: 'checking', currencyCode: 'USD', openingBalanceMinor: 10_000, openingDate: '2020-01-01' });
-    await saveRule(db, { name: 'Rent', kind: 'expense', accountId: chk, amountMinor: 50_000, categoryId: 'sys-housing', frequency: 'monthly', startDate: addDays(today, -1) }, { today });
+    await saveRule(db, { name: 'Rent', kind: 'expense', accountId: chk, amountMinor: 50_000, categoryId: 'sys-housing', frequency: 'monthly', startDate: addDays(today, -1), endDate: today }, { today });
     renderHome();
     const card = (await screen.findByRole('heading', { name: 'Safe to spend' })).closest('section')!;
     expect(amount(card)).toBe('−$400.00');

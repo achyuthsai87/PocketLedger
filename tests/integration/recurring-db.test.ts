@@ -1,3 +1,4 @@
+import { activeOccurrenceLinks, dueOccurrences } from '@/domain/recurring';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PocketLedgerDB } from '@/data/db';
 import * as repo from '@/data/repo';
@@ -192,6 +193,50 @@ describe('answering the bill questions', () => {
     expect((await db.recurring.get(id))!.notMatched).toEqual([paid]);
   });
 
+  async function suggestedBill(db: PocketLedgerDB, accountId: string) {
+    const charges = [];
+    for (const date of ['2026-10-17', '2026-11-17', '2026-12-14']) {
+      charges.push({ id: await spend(db, accountId, date, 9500, { categoryId: 'sys-utilities' }), date });
+    }
+    return { name: 'City Power', accountId, categoryId: 'sys-utilities', amountMinor: 9500, charges };
+  }
+
+  it('links a payment made before this month’s projected due date', async () => {
+    const { db, chk } = await seeded();
+    const bill = await suggestedBill(db, chk);
+    const id = await rec.addBillFromCharges(db, bill, TODAY);
+    await expect(rec.confirmOccurrence(db, id, '2026-12-17')).rejects.toThrow(/already/);
+    expect((await db.recurring.get(id))!.handled).toHaveLength(3);
+  });
+
+  it('lets only one tab accept the same suggestion or confirm the next payment', async () => {
+    const { db, chk } = await seeded();
+    const bill = await suggestedBill(db, chk);
+    const second = new PocketLedgerDB(db.name);
+    await second.open();
+    try {
+      const tabs = [db, second];
+      const added = await Promise.allSettled(tabs.map(tab => rec.addBillFromCharges(tab, bill, TODAY)));
+      expect(added.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await db.recurring.count()).toBe(1);
+      const rule = (await db.recurring.toArray())[0]!;
+      const before = await db.entries.count();
+      const paid = await Promise.allSettled(tabs.map(tab => rec.confirmOccurrence(tab, rule.id, '2027-01-17')));
+      expect(paid.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await db.entries.count()).toBe(before + 1);
+    } finally {
+      second.close();
+    }
+  });
+
+  it('rejects stale suggestions without creating a partially linked rule', async () => {
+    const { db, chk } = await seeded();
+    const bill = await suggestedBill(db, chk);
+    await repo.deleteEntry(db, bill.charges[1]!.id);
+    await expect(rec.addBillFromCharges(db, bill, TODAY)).rejects.toThrow(ValidationError);
+    expect(await db.recurring.count()).toBe(0);
+  });
+
   it('add to Bills makes a monthly bill and links each charge to its month', async () => {
     const { db, chk } = await seeded();
     const charges = [];
@@ -227,4 +272,55 @@ describe('restoring settings from a file', () => {
     expect(bad).toMatchObject({ notBills: [], notDuplicates: [], cushions: {} });
     expect(cleanSettings('nonsense')).toEqual({});
   });
+});
+
+describe('recurring payments removed from the ledger', () => {
+  it('allows only one replacement after deleting a confirmed payment', async () => {
+    const { db, chk } = await seeded();
+    const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+    const date = '2026-11-01';
+    const old = await rec.confirmOccurrence(db, id, date);
+    await repo.deleteEntry(db, old);
+    const results = await Promise.allSettled([rec.confirmOccurrence(db, id, date), rec.confirmOccurrence(db, id, date)]);
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect((await db.recurring.get(id))!.handled).toHaveLength(1);
+    expect(balancesByAccount(await state(db)).get(chk)).toBe(380_000);
+  });
+});
+
+it('reopens a removed bill, honors undo and keeps an explicit skip', async () => {
+  const { db, chk } = await seeded();
+  const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+  const date = '2026-11-01';
+  const entryId = await rec.confirmOccurrence(db, id, date);
+  const due = async () => dueOccurrences(activeOccurrenceLinks(await db.recurring.toArray(), await db.entries.toArray()), date);
+  const ids = await repo.deleteEntry(db, entryId);
+  expect(await due()).toHaveLength(1);
+  await repo.restoreEntries(db, ids);
+  expect(await due()).toHaveLength(0);
+  await expect(rec.skipOccurrence(db, id, date)).rejects.toBeInstanceOf(ValidationError);
+  await db.entries.update(entryId, { status: 'void' });
+  expect(await due()).toHaveLength(1);
+  await rec.skipOccurrence(db, id, date);
+  expect(await due()).toHaveLength(0);
+  expect((await db.recurring.get(id))!.handled).toEqual([{ date, outcome: 'skipped' }]);
+});
+
+it.each(['confirm', 'link'])('prevents a second charge on restore after a replacement via %s', async mode => {
+  const { db, chk } = await seeded();
+  const id = await rec.saveRule(db, rent(chk), { today: TODAY });
+  const date = '2026-11-01';
+  const old = await rec.confirmOccurrence(db, id, date);
+  await repo.deleteEntry(db, old);
+  const replacement = mode === 'confirm' ? await rec.confirmOccurrence(db, id, date)
+    : await repo.addEntry(db, { type: 'expense', date, accountId: chk, categoryId: 'sys-housing', amountMinor: 120_000 });
+  if (mode === 'link') await rec.linkOccurrence(db, id, date, replacement);
+  await expect(repo.restoreEntries(db, [old])).rejects.toThrow(/already has a payment/);
+  expect(balancesByAccount(await state(db)).get(chk)).toBe(380_000);
+  await repo.deleteEntry(db, replacement);
+  await expect(repo.restoreEntries(db, [old, replacement])).rejects.toThrow(/one payment/);
+  expect(balancesByAccount(await state(db)).get(chk)).toBe(500_000);
+  await repo.restoreEntries(db, [old]);
+  expect((await db.recurring.get(id))!.handled[0]?.entryId).toBe(old);
+  await expect(repo.restoreEntries(db, [replacement])).rejects.toThrow(/already has a payment/);
 });

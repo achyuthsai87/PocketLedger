@@ -10,7 +10,6 @@ test('itemized purchases save once and reopen with editable item details', async
   await addAccount(page, { type: 'cash', name: 'Wallet', amount: '100' });
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click({ timeout: 10000 });
   await click('Add a transaction');
-  await page.getByRole('dialog', { name: 'Quick actions' }).getByRole('button', { name: 'Expense' }).click();
   await page.getByRole('radio', { name: 'Itemized' }).click({ timeout: 10000 });
   await page.getByLabel('Merchant', { exact: true }).fill('Test Market');
   await click('Add first item');
@@ -25,6 +24,32 @@ test('itemized purchases save once and reopen with editable item details', async
   await click('3');
   await click('Done');
   await expect(page.locator('.ledger-pad output')).toHaveText('$5.55');
+  const list=page.locator('.ledger-pad .item-list');
+  // Force overflow with two real items even in a tall test viewport.
+  const compact=await page.addStyleTag({content:'.ledger-pad .item-list {max-height:130px}'});
+  await expect.poll(()=>list.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await expect(page.locator('[data-entry=form]')).toHaveCSS('transform','none');
+  await page.locator('.ledger-pad output').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  const total=page.locator('.ledger-pad output');
+  const before=(await total.boundingBox())!.y;
+  for(const offset of [80,0]){
+    const captured=await list.evaluate((el,scroll)=>{
+      el.scrollTop=scroll;
+      const card=el.querySelector('.item-card')!;
+      for(const type of ['touchstart','touchmove','touchend']){
+        const point={identifier:1,clientX:110,clientY:type==='touchstart'?230:380};
+        const event=new Event(type,{bubbles:true,cancelable:true});
+        Object.assign(event,{touches:type==='touchend'?[]:[point],changedTouches:[point]});
+        card.dispatchEvent(event);
+        if(event.defaultPrevented)return true;
+      }
+      return false;
+    },offset);
+    expect(captured).toBe(false);
+    expect((await total.boundingBox())!.y).toBeCloseTo(before,0);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  }
+  await compact.evaluate(el=>el.parentNode?.removeChild(el));
   await click('Save expense, 2 items');
   await expect(page.locator('.ledger-pad')).toHaveCount(0);
   await page.goto('/#/');

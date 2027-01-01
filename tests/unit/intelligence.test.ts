@@ -682,6 +682,50 @@ describe('Safe to Spend overlapping cash reservations', () => {
     expect(r.discretionaryBudgetMinor).toBe(17_000);
   });
 
+  it('counts a parent and its child once across monthly and custom windows', () => {
+    const { b } = setup();
+    b.state.categories.find(c => c.id === 'sys-groceries')!.parentCategoryId = 'sys-housing';
+    const dates = { period: 'custom' as const, startDate: '2026-12-01', endDate: '2026-12-31' };
+    for (const customParent of [true, false]) {
+      const budgets = [budget('sys-housing', 50_000, customParent ? dates : {}),
+        budget('sys-groceries', 20_000, customParent ? {} : dates)];
+      expect(line(run(b, { budgets }), 'budgets')).toBe(50_000);
+      expect(line(run(b, { budgets: budgets.reverse() }), 'budgets')).toBe(50_000);
+    }
+  });
+
+  it('keeps an essential child inside a discretionary parent without reserving it twice', () => {
+    const { b } = setup();
+    b.state.categories.find(c => c.id === 'sys-groceries')!.parentCategoryId = 'sys-dining';
+    const budgets = [budget('sys-dining', 50_000), budget('sys-groceries', 20_000,
+      { period: 'custom', startDate: TODAY, endDate: '2026-12-20' })];
+    const r = run(b, { budgets });
+    expect(line(r, 'budgets')).toBe(20_000);
+    expect(r.discretionaryBudgetMinor).toBe(30_000);
+  });
+
+  it('holds all of a shorter essential budget when it ends before payday', () => {
+    const { b } = setup();
+    const budgets = [budget('sys-groceries', 20_000, { period: 'custom', startDate: TODAY, endDate: '2026-12-14' }),
+      budget('sys-groceries', 22_000)];
+    const payday = { frequency: 'monthly' as const, days: [20], weekend: 'same' as const };
+    expect(line(run(b, { budgets, payday }), 'budgets')).toBe(20_000);
+  });
+
+  it('uses the latest closed statement for unbilled purchases and keeps pending charges separate', () => {
+    const { b } = setup();
+    const card = b.account('Second card', 'credit_card');
+    const purchase = { type: 'expense' as const, accountId: card.id, categoryId: 'sys-groceries', amountMinor: 8000 };
+    b.entry({ ...purchase, date: '2026-10-01' });
+    expect(line(run(b), 'cards')).toBe(0);
+    b.statement({ accountId: card.id, statementDate: '2026-09-30', dueDate: '2026-10-20', statementBalanceMinor: 0, minimumPaymentMinor: 0 });
+    expect(line(run(b), 'cards')).toBe(8000);
+    b.statement({ accountId: card.id, statementDate: '2026-11-30', dueDate: '2026-12-20', statementBalanceMinor: 8000, minimumPaymentMinor: 500 });
+    b.entry({ ...purchase, status: 'pending', date: '2026-11-29', amountMinor: 1200 });
+    b.entry({ ...purchase, date: '2026-12-02', amountMinor: 3000 });
+    expect(line(run(b), 'cards')).toBe(4200);
+  });
+
   it('counts the largest active room once per category after proration', () => {
     const { b } = setup();
     const dates = { period: 'custom' as const, startDate: '2026-12-01', endDate: '2026-12-31' };
@@ -833,4 +877,135 @@ describe('budget and Home reconciliation', () => {
     expect(o.rows[0]!.projection?.projectedMinor).toBe(9000);
     expect(o.needs).toHaveLength(0);
   });
+});
+
+describe('pending budget reservations', () => {
+  it('limits the offset to cash held after a card overpayment', () => {
+    const { b, card, chk } = setup();
+    b.transfer({ fromAccountId: chk.id, toAccountId: card.id, date: TODAY, amountMinor: 5_000 });
+    b.entry({ type: 'expense', accountId: card.id, amountMinor: 12_000,
+      date: TODAY, categoryId: 'sys-groceries', status: 'pending' });
+    const result = run(b, { budgets: [budget('sys-groceries', 50_000)] });
+    expect(line(result, 'cards')).toBe(7_000);
+    expect(line(result, 'budgets')).toBe(43_000);
+  });
+
+  it('reserves groceries once as a card purchase moves from pending to posted', () => {
+    const { b, card } = setup();
+    const budgets = [budget('sys-groceries', 50_000)];
+    const charge = b.entry({ type: 'expense', accountId: card.id, amountMinor: 12_000,
+      date: TODAY, categoryId: 'sys-groceries', status: 'pending' });
+    const pending = run(b, { budgets });
+    expect(line(pending, 'cards')).toBe(12_000);
+    expect(line(pending, 'budgets')).toBe(38_000);
+    charge.status = 'posted';
+    expect(run(b, { budgets }).restOfMonthMinor).toBe(pending.restOfMonthMinor);
+  });
+
+  it.each(['chk', 'card'] as const)('keeps excluded pending expenses outside the budget on %s', key => {
+    const accounts = setup();
+    const { b } = accounts;
+    b.entry({ type: 'expense', accountId: accounts[key].id, amountMinor: 12_000,
+      date: TODAY, categoryId: 'sys-groceries', status: 'pending', excludeBudget: true });
+    const result = run(b, { budgets: [budget('sys-groceries', 50_000)] });
+    expect(line(result, 'budgets')).toBe(50_000);
+    expect(result.restOfMonthMinor).toBe(238_000);
+  });
+});
+
+describe('partial holds on pending card purchases', () => {
+  it.each([true, false])('shares the hold proportionally regardless of sync order (split %s)', split => {
+    const { b, chk, card } = setup();
+    b.transfer({ fromAccountId: chk.id, toAccountId: card.id, date: TODAY, amountMinor: 4_000 });
+    const purchase = { type: 'expense', accountId: card.id, date: TODAY, status: 'pending' } as const;
+    const splits = [
+      { categoryId: 'sys-groceries', amountMinor: 6_000 },
+      { categoryId: 'sys-dining', amountMinor: 2_000 },
+    ];
+    if (split) b.entry({ ...purchase, amountMinor: 8_000, splits });
+    else for (const part of splits) b.entry({ ...purchase, ...part });
+    const calculate = () => run(b, { budgets: [budget('sys-groceries', 50_000), budget('sys-dining', 20_000)] });
+    const first = calculate();
+    b.state.entries = [...b.state.entries].reverse();
+    b.state.postings = [...b.state.postings].reverse();
+    const second = calculate();
+    expect(first.restOfMonthMinor).toBe(second.restOfMonthMinor);
+    expect(line(first, 'cards')).toBe(4_000);
+    expect(line(first, 'budgets')).toBe(47_000);
+    expect(first.discretionaryBudgetMinor).toBe(19_000);
+  });
+});
+
+it('assigns an indivisible cent consistently across equal card charges', () => {
+  const { b, chk, card } = setup();
+  b.transfer({ fromAccountId: chk.id, toAccountId: card.id, date: TODAY, amountMinor: 199 });
+  for (const categoryId of ['sys-groceries', 'sys-dining']) {
+    b.entry({ type: 'expense', accountId: card.id, date: TODAY, status: 'pending', categoryId, amountMinor: 100 });
+  }
+  const budgets = [budget('sys-groceries', 100), budget('sys-dining', 100)];
+  for (let i = 0; i < 2; i++) {
+    const result = run(b, { budgets });
+    expect(line(result, 'cards')).toBe(1);
+    expect(line(result, 'budgets')).toBe(100);
+    expect(result.discretionaryBudgetMinor).toBe(99);
+    b.state.entries = [...b.state.entries].reverse();
+  }
+});
+
+describe('Safe to spend budget activation', () => {
+  const nextMonth = { amounts: [{ effectiveFrom: '2027-01-01', amountMinor: 20_000 }] };
+
+  it('keeps the overall reserve until a category budget takes effect', () => {
+    const { b } = setup();
+    const budgets = [budget(null, 50_000), budget('sys-groceries', 20_000, nextMonth)];
+    expect(line(run(b, { budgets }), 'budgets')).toBe(50_000);
+    expect(line(run(b, { budgets, today: '2027-01-01' }), 'budgets')).toBe(20_000);
+  });
+
+  it('does not let a future parent hide a current discretionary child', () => {
+    const { b } = setup();
+    b.state.categories.find(c => c.id === 'sys-dining')!.parentCategoryId = 'sys-groceries';
+    const budgets = [budget('sys-groceries', 20_000, nextMonth), budget('sys-dining', 8_000,
+      { period: 'custom', startDate: TODAY, endDate: '2026-12-14' })];
+    const payday = { frequency: 'monthly' as const, days: [20], weekend: 'same' as const };
+    expect(run(b, { budgets, payday }).discretionaryBudgetMinor).toBe(8_000);
+  });
+
+  it('still respects an active category budget with no room left', () => {
+    const { b, chk } = setup();
+    b.entry({ type: 'expense', date: TODAY, accountId: chk.id, categoryId: 'sys-groceries', amountMinor: 20_000 });
+    const budgets = [budget(null, 50_000), budget('sys-groceries', 20_000)];
+    expect(line(run(b, { budgets }), 'budgets')).toBe(0);
+  });
+});
+
+it('keeps linked pending bill splits in the budget forecast until posted', () => {
+  const { b, chk } = setup();
+  const bill = rule({ accountId: chk.id, categoryId: 'sys-groceries', startDate: TODAY, amountMinor: 10_000 });
+  const payment = b.entry({ type: 'expense', accountId: chk.id, date: TODAY, status: 'pending',
+    amountMinor: 9_000, splits: [
+      { categoryId: 'sys-groceries', amountMinor: 7_000 },
+      { categoryId: 'sys-dining', amountMinor: 2_000 },
+    ] });
+  const budgets = [budget('sys-groceries', 20_000), budget('sys-dining', 10_000)];
+  const view = () => budgetOverview(budgets, { state: b.state, recurring: [bill] }, TODAY, PREFS, 'USD');
+  expect(view().totals?.billsDue).toBe(10_000);
+  bill.handled = [{ date: TODAY, outcome: 'posted', entryId: payment.id }];
+  const pending = view();
+  expect(pending.totals).toMatchObject({ spentMinor: 0, billsDue: 9_000 });
+  expect(pending.rows.find(r => r.budget.categoryId === 'sys-groceries')?.projection?.projectedMinor).toBe(7_000);
+  payment.excludeBudget = true;
+  expect(view().totals?.billsDue).toBe(0);
+  payment.excludeBudget = false;
+  payment.status = 'posted';
+  expect(view().totals).toMatchObject({ spentMinor: 9_000, billsDue: 0 });
+});
+
+it('reserves December arrears and January’s next occurrence on New Year’s Day', () => {
+  const { b, chk } = setup();
+  const recurring = [rule({ accountId: chk.id, categoryId: 'sys-utilities', amountMinor: 6_000,
+    frequency: 'monthly', startDate: '2026-12-31' })];
+  const result = run(b, { recurring, today: '2027-01-01' });
+  expect(line(result, 'bills')).toBe(12_000);
+  expect(result.restOfMonthMinor).toBe(288_000);
 });

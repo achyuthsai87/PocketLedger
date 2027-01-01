@@ -1,4 +1,5 @@
 import { addDays, addMonths, daysInMonth, diffDays, inPeriod, makeDate, parts, type ISODate, type Period } from './dates';
+import { addMinor } from './money';
 import { accountBalance, balancesByAccount } from './ledger';
 import { accountLine, isCounted, isLive, linesByEntry, transferParts, type Books } from './journal';
 import { projectedMinimum, type DebtTerms } from './payoff';
@@ -30,7 +31,7 @@ export function cardSnapshot(account: Account, balanceMinor: number, asOf: ISODa
   return {
     owedMinor,
     limitMinor,
-    availableMinor: limitMinor === null ? null : limitMinor - owedMinor,
+    availableMinor: limitMinor === null ? null : addMinor(limitMinor, -owedMinor),
     utilization: limitMinor && limitMinor > 0 ? Math.max(owedMinor, 0) / limitMinor : null,
   };
 }
@@ -54,8 +55,8 @@ export function overallUtilization(cards: readonly CardSnapshot[]): OverallUtili
   let excluded = 0;
   for (const c of cards) {
     if (!c.limitMinor || c.limitMinor <= 0) { excluded += 1; continue; }
-    owed += Math.max(c.owedMinor, 0);
-    limit += c.limitMinor;
+    owed = addMinor(owed, Math.max(c.owedMinor, 0));
+    limit = addMinor(limit, c.limitMinor);
   }
   return { utilization: limit > 0 ? owed / limit : null, owedMinor: owed, limitMinor: limit, excludedCards: excluded };
 }
@@ -69,7 +70,8 @@ export interface DebtPayment {
   /** Principal that reached the debt, in the debt's currency. */
   amountMinor: number;
   currencyCode: string;
-  /** Interest and fee paid in the same operation (expenses, not principal). */
+  /** Fees and interest are charged in the paying account’s currency. */
+  chargeCurrencyCode: string;
   interestMinor: number;
   feeMinor: number;
   fromAccountId: string;
@@ -112,7 +114,7 @@ function paymentsByAccountFor(state: Books, accountId: string): DebtPayment[] {
     if (!isLive(e)) continue;
     const t = transferParts(lines);
     if (!t || t.destination.ledgerId !== accountId) continue;
-    out.push({ entry: e, amountMinor: t.toAmountMinor, currencyCode: t.destination.currencyCode, interestMinor: t.interestMinor, feeMinor: t.feeMinor, fromAccountId: t.source.ledgerId });
+    out.push({ entry: e, amountMinor: t.toAmountMinor, currencyCode: t.destination.currencyCode, chargeCurrencyCode: t.source.currencyCode, interestMinor: t.interestMinor, feeMinor: t.feeMinor, fromAccountId: t.source.ledgerId });
   }
   return out;
 }
@@ -167,8 +169,8 @@ export function statementProgress(st: CardStatement, state: Books & { statements
     ? e.date > st.statementDate && (!nextClose || e.date <= nextClose)
     : e.statementId === st.id);
   const payments = paymentsByAccountFor(state, st.accountId).filter((p) => isCounted(p.entry) && p.entry.date <= today && pays(p.entry)).sort(newestFirst);
-  const paid = payments.reduce((a, p) => a + p.amountMinor, 0);
-  const paidByDue = payments.filter((p) => p.entry.date <= st.dueDate).reduce((a, p) => a + p.amountMinor, 0);
+  const paid = payments.reduce((a, p) => addMinor(a, p.amountMinor), 0);
+  const paidByDue = payments.filter((p) => p.entry.date <= st.dueDate).reduce((a, p) => addMinor(a, p.amountMinor), 0);
   const remaining = Math.max(st.statementBalanceMinor - paid, 0);
   const remainingMinimum = Math.max(st.minimumPaymentMinor - paid, 0);
   const daysUntilDue = diffDays(today, st.dueDate);
@@ -194,7 +196,7 @@ export function statementsFor(accountId: string, statements: readonly CardStatem
 /**
  * Interest (and separately fees) charged on one debt: expenses charged to
  * the card or loan itself, plus the interest and fee parts of payments made
- * to it.
+ * to it in its own currency. Foreign charges remain in the paying account’s reports.
  */
 export function chargesForDebt(account: Account, state: Pick<LedgerState, 'entries' | 'postings' | 'categories'>, period?: Period): { interestMinor: number; feesMinor: number } {
   const keys = new Map(state.categories.map((c) => [c.id, c.systemKey ?? null]));
@@ -210,15 +212,16 @@ export function chargesForDebt(account: Account, state: Pick<LedgerState, 'entri
       for (const l of ls) {
         if (l.ledgerKind !== 'category') continue;
         const key = keys.get(l.ledgerId);
-        if (key === 'interest') interest += l.amountMinor;
-        else if (key === 'fees') fees += l.amountMinor;
+        if (key === 'interest') interest = addMinor(interest, l.amountMinor);
+        else if (key === 'fees') fees = addMinor(fees, l.amountMinor);
       }
     }
   }
   for (const p of paymentsByAccountFor(state, account.id)) {
     if (!isCounted(p.entry) || (period && !inPeriod(p.entry.date, period))) continue;
-    interest += p.interestMinor;
-    fees += p.feeMinor;
+    if (p.chargeCurrencyCode !== account.currencyCode) continue;
+    interest = addMinor(interest, p.interestMinor);
+    fees = addMinor(fees, p.feeMinor);
   }
   return { interestMinor: interest, feesMinor: fees };
 }
@@ -333,8 +336,8 @@ export function recentEstimateReview(card: Account, state: Books & Pick<LedgerSt
   for (const p of paymentsToDebt(card.id, state)) {
     const e = p.entry;
     if (!isCounted(e) || e.statementId || e.date <= since || e.date > today) continue;
-    if (e.date <= dueDate) onTime += p.amountMinor;
-    else late += p.amountMinor;
+    if (e.date <= dueDate) onTime = addMinor(onTime, p.amountMinor);
+    else late = addMinor(late, p.amountMinor);
   }
   const amountMinor = minimum == null ? null : Math.min(owedNow, Math.min(owedThen, minimum - onTime) - late);
   return amountMinor !== null && amountMinor <= 0 ? null : { dueDate, amountMinor };
@@ -407,9 +410,9 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
         for (const pay of payments) {
           const e = pay.entry;
           if (!isCounted(e) || e.statementId || e.date <= since || e.date > today) continue;
-          paidSince += pay.amountMinor;
+          paidSince = addMinor(paidSince, pay.amountMinor);
         }
-        const usual = cardMinimum(d, owed + paidSince);
+        const usual = cardMinimum(d, addMinor(owed, paidSince));
         const minLeft = usual !== null ? Math.min(Math.max(usual - paidSince, 0), owed) : null;
         if (due <= horizon) out.push({ accountId: a.id, currency: a.currencyCode, dueDate: due, amountMinor: minLeft, source: 'estimate', label: 'minimum', status: reminderStatus(today, due, leadDays) });
       }
@@ -425,10 +428,11 @@ export function upcomingPayments(state: Pick<LedgerState, 'accounts' | 'entries'
       for (const pay of payments) {
         const e = pay.entry;
         if (!isCounted(e) || e.date > today || e.date <= windowStart) continue;
-        const towardSchedule = pay.amountMinor + pay.interestMinor + pay.feeMinor - Math.max(e.extraPrincipalMinor ?? 0, 0);
+        const charges = pay.chargeCurrencyCode === pay.currencyCode ? addMinor(pay.interestMinor, pay.feeMinor) : 0;
+        const towardSchedule = addMinor(pay.amountMinor, charges) - Math.max(e.extraPrincipalMinor ?? 0, 0);
         if (towardSchedule <= 0) continue;
         count += 1;
-        totalMinor += towardSchedule;
+        totalMinor = addMinor(totalMinor, towardSchedule);
       }
       // With a known installment, only whole installments' worth of money moves the schedule on.
       let paid = amounts.length ? 0 : count;

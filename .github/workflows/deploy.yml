@@ -7,45 +7,27 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Refuse committed financial data
-        run: node scripts/check-no-financial-data.mjs
-      - run: npm run typecheck
-      - uses: actions/cache@v6
-        with:
-          path: node_modules/.cache/eslint
-          key: ${{ runner.os }}-eslint-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-eslint-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: dist
+  verify:
+    uses: ./.github/workflows/ci.yml
+    with:
+      upload_pages: true
 
   deploy:
-    needs: build
+    needs: verify
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

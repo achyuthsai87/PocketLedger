@@ -50,7 +50,7 @@ test('the same calculator works in activity filters and budget limits', async ({
 test('quick entry calculates live, rejects division by zero and saves the preview', async ({page})=>{
   await page.setViewportSize({width:375,height:812});
   await exploreSample(page);
-  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('button',{name:'Add a transaction'}).click({delay:400});
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
   const pad=page.locator('.ledger-pad');
   const tap=(name:string)=>pad.getByRole('button',{name,exact:true}).click();
@@ -80,7 +80,7 @@ test('paperclip renders PDF pages and notes grow in Details', async ({page})=>{
   const doc = new jsPDF({format:[140,200]});
   doc.text('Sample receipt $12.50',12,20);
   await exploreSample(page);
-  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('button',{name:'Add a transaction'}).click({delay:400});
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
   const pad=page.locator('.ledger-pad');
   await pad.getByLabel('Add attachment').setInputFiles({

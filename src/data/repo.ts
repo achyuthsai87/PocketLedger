@@ -238,23 +238,40 @@ export async function postStatementCharge(db: PocketLedgerDB, statementId: strin
 
 /* ---------------- entries ---------------- */
 
-async function ctxFor(db: PocketLedgerDB) {
-  return makeCtx(await loadState(db));
+// Entry validation needs the edited lines and the purchase/refund family only.
+// Keep the indexed reads inside the same write transaction as validation.
+async function ctxFor(db: PocketLedgerDB, draft?: EntryDraft, existing?: JournalEntry) {
+  const [accounts, categories, statements] = await Promise.all([
+    db.accounts.toArray(), db.categories.toArray(), db.statements.toArray(),
+  ]);
+  const related = new Map<string, JournalEntry>();
+  if (existing) related.set(existing.id, existing);
+  const purchaseId = draft?.type === 'refund' ? draft.refundOfId
+    : draft?.type === 'expense' && existing?.kind === 'expense' ? existing.id : null;
+  if (purchaseId) {
+    const purchase = related.get(purchaseId) ?? await db.entries.get(purchaseId);
+    if (purchase) related.set(purchaseId, purchase);
+    const refunds = await db.entries.where('refundOfId').equals(purchaseId).toArray();
+    for (const refund of refunds) related.set(refund.id, refund);
+  }
+  const entries = [...related.values()];
+  const postings = entries.length ? await db.postings.where('entryId').anyOf([...related.keys()]).toArray() : [];
+  return makeCtx({ accounts, categories, statements, entries, postings });
 }
 
-async function addEntryInTx(db: PocketLedgerDB, draft: EntryDraft): Promise<string> {
-  const ctx = await ctxFor(db);
+async function addEntryInTx(db: PocketLedgerDB, draft: EntryDraft, creationId?: string): Promise<string> {
+  const ctx = await ctxFor(db, draft);
   const errors = validateEntry(draft, ctx);
   if (Object.keys(errors).length) fail(errors);
-  const { entry, postings } = buildEntry(draft, ctx, { now: nowISO(), newId });
+  const { entry, postings } = buildEntry(draft, ctx, { now: nowISO(), newId, id: creationId });
   await db.entries.add(entry);
   await db.postings.bulkAdd(postings);
   return entry.id;
 }
 
-export async function addEntry(db: PocketLedgerDB, draft: EntryDraft): Promise<string> {
+export async function addEntry(db: PocketLedgerDB, draft: EntryDraft, creationId?: string): Promise<string> {
   // The callback must itself be async so Dexie keeps every await inside the transaction.
-  return db.transaction('rw', JOURNAL_TABLES(db), async () => await addEntryInTx(db, draft));
+  return db.transaction('rw', JOURNAL_TABLES(db), async () => await addEntryInTx(db, draft, creationId));
 }
 
 export async function updateEntry(db: PocketLedgerDB, id: string, draft: EntryDraft, expectedUpdatedAt?: string): Promise<void> {
@@ -264,7 +281,7 @@ export async function updateEntry(db: PocketLedgerDB, id: string, draft: EntryDr
     if (existing.kind === 'transfer') fail({ id: 'Edit transfers and payments as a whole.' });
     if (existing.kind === 'opening') fail({ id: 'Change an opening balance from the account’s settings.' });
     if (expectedUpdatedAt && existing.updatedAt !== expectedUpdatedAt) fail({ form: 'This transaction changed. Reopen it before editing.' });
-    const ctx = await ctxFor(db);
+    const ctx = await ctxFor(db, draft, existing);
     const errors = validateEntry(draft, ctx, { editingId: id });
     if (!draft.removeItems && ctx.lines.get(id)?.some(p => readItem(p.memo)) &&
         !draft.splits?.some(s => readItem(s.note))) {
@@ -289,12 +306,12 @@ export async function updateEntry(db: PocketLedgerDB, id: string, draft: EntryDr
 
 /* ---------------- transfers and payments ---------------- */
 
-export async function addTransfer(db: PocketLedgerDB, draft: TransferDraft): Promise<string> {
+export async function addTransfer(db: PocketLedgerDB, draft: TransferDraft, creationId?: string): Promise<string> {
   return db.transaction('rw', JOURNAL_TABLES(db), async () => {
     const ctx = await ctxFor(db);
     const errors = validateTransfer(draft, ctx);
     if (Object.keys(errors).length) fail(errors);
-    const { entry, postings } = buildTransfer(draft, ctx, { now: nowISO(), newId });
+    const { entry, postings } = buildTransfer(draft, ctx, { now: nowISO(), newId, id: creationId });
     await db.entries.add(entry);
     await db.postings.bulkAdd(postings);
     return entry.id;
@@ -335,11 +352,34 @@ export async function deleteEntry(db: PocketLedgerDB, id: string): Promise<strin
 }
 
 export async function restoreEntries(db: PocketLedgerDB, ids: string[]): Promise<void> {
-  await db.transaction('rw', db.entries, db.postings, db.accounts, db.categories, db.statements, async () => {
+  await db.transaction('rw', [db.entries, db.postings, db.accounts, db.categories, db.statements, db.recurring], async () => {
     // Restoring goes through the same checks as adding: a refund can't return before its purchase, and so on.
-    const problem = validateRestore(ids, await loadState(db));
+    const state = await loadState(db);
+    const problem = validateRestore(ids, state);
     if (problem) fail({ id: problem });
     const now = nowISO();
+    // Serialize with confirm/link so restoring and replacing cannot both win.
+    const restoring = new Set(ids);
+    const entries = new Map(state.entries.map(e => [e.id, e]));
+    for (const rule of await db.recurring.toArray()) {
+      let changed = false;
+      for (const h of rule.handled) {
+        if (!h.entryId || !h.replacedEntryIds?.length) continue;
+        const requested = h.replacedEntryIds.filter(id => restoring.has(id));
+        if (!requested.length) continue;
+        if (requested.length > 1 || restoring.has(h.entryId)) {
+          fail({ id: 'Restore only one payment for the same recurring date.' });
+        }
+        const current = entries.get(h.entryId);
+        if (current && !current.deletedAt && current.status !== 'void') {
+          fail({ id: `${rule.name} already has a payment for ${h.date}. Delete that payment before restoring this one.` });
+        }
+        h.replacedEntryIds = [...h.replacedEntryIds.filter(id => !restoring.has(id)), h.entryId];
+        h.entryId = requested[0]!;
+        changed = true;
+      }
+      if (changed) await db.recurring.update(rule.id, { handled: rule.handled, updatedAt: now });
+    }
     await Promise.all(ids.map((x) => db.entries.update(x, { deletedAt: null, updatedAt: now })));
   });
 }

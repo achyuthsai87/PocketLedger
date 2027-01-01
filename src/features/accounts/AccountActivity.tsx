@@ -14,12 +14,13 @@ import { rowFlow, type ActivityItem } from '../transactions/items';
 
 export function AccountActivity({ id, currency, items }: { id: string; currency: string; items: ActivityItem[] }) {
   const L = useLedger();
-  const activityTitle = useRef<HTMLSpanElement>(null);
+  const activityTitle = useRef<HTMLElement>(null);
   const { period: chosen, setPeriod } = usePeriod(`account.${id}`);
-  const [lifetime, setLifetime] = useSessionState<boolean>('account.' + id + '.lifetime', true);
+  const [days, setDays] = useSessionState<number>('account.' + id + '.range', 30);
+  const lifetime = days === -1;
   const [direction, setDirection] = useState<'expense' | 'income'>('expense');
   const opening = L.accountsById.get(id)!.openingDate;
-  const period = lifetime ? customPeriod(opening, L.today) : chosen;
+  const period = lifetime ? customPeriod(opening, L.today) : days > 0 ? customPeriod(addDays(L.today,1-days), L.today) : chosen;
   const hidden = L.fmt.money(0, currency) === '••••';
   const [all, setAll] = useState(false);
   const [category, setCategory] = useState('');
@@ -49,33 +50,40 @@ export function AccountActivity({ id, currency, items }: { id: string; currency:
   const end = period.end > L.today ? L.today : period.end;
   return (
     <>
-      <div className="flex flex-col gap-3" role="region" aria-label="Account analytics">
+      <div className="account-overview" role="region" aria-label="Account analytics">
+      <div className="account-range" role="group" aria-label="Balance history range">
+        {[7,30,90,365].map(days=>{
+          const from=addDays(L.today,1-days);
+          return <button key={days} aria-pressed={!lifetime && period.start===from && period.end===L.today}
+            onClick={()=>{setDays(days);setAll(false);setCategory('');}}>
+            {days===365?'1Y':days+'D'}
+          </button>;
+        })}
+        <button aria-pressed={lifetime} onClick={()=>{setDays(-1);setAll(false);setCategory('');}}>All</button>
+      </div>
+      {!hidden && <BalanceHistory key={range} id={id} start={start} end={end} />}
+      <section className="account-rows" ref={activityTitle} aria-label="Account activity" tabIndex={-1}>
+        {activity.length ? <TxList accountRows items={activity} pageKey={'account:' + (all ? id : range)} />
+          : <p className="account-chart muted">{items.length ? 'No transactions in this period.' : 'No entries for this account yet.'}</p>}
+        {!lifetime && <button className="min-h-11 text-sm font-semibold text-accent" onClick={() => setAll(!all)}>
+          {all ? 'Selected period' : 'All dates'}
+        </button>}
+      </section>
       <div className="rounded-2xl bg-accent/15 p-1.5">
         <PeriodPicker
           period={period}
           lifetime={lifetime}
           onLifetime={() => {
-            setLifetime(true);
+            setDays(-1);
             setAll(false);
           }}
           onChange={(next) => {
-            setLifetime(false);
+            setDays(0);
             setPeriod(next);
             setAll(false);
           }}
         />
       </div>
-      <div className="lens-tabs" role="group" aria-label="Balance history range">
-        {[7,30,90,365].map(days=>{
-          const from=addDays(L.today,1-days);
-          return <button key={days} aria-pressed={!lifetime && period.start===from && period.end===L.today}
-            onClick={()=>{setLifetime(false);setPeriod(customPeriod(from,L.today));setAll(false);setCategory('');}}>
-            {days===365?'1Y':days+'D'}
-          </button>;
-        })}
-        <button aria-pressed={lifetime} onClick={()=>{setLifetime(true);setAll(false);setCategory('');}}>All</button>
-      </div>
-      {!hidden && <BalanceHistory key={range} id={id} start={start} end={end} />}
       <Card className="!py-2">
         {(['expense', 'income'] as const).map((kind) => {
           const expense = kind === 'expense';
@@ -169,34 +177,6 @@ export function AccountActivity({ id, currency, items }: { id: string; currency:
         </button>
       </Card>
       </div>
-      <Card
-        title={
-          <span ref={activityTitle} tabIndex={-1}>
-            Activity
-          </span>
-        }
-        action={
-          !lifetime && (
-            <button className="min-h-11 text-sm font-semibold text-accent" onClick={() => setAll(!all)}>
-              {all ? 'Selected period' : 'All dates'}
-            </button>
-          )
-        }
-      >
-        <p className="muted text-sm">
-          {all || lifetime
-            ? 'All dates'
-            : L.fmt.date(period.start, 'short') + ' – ' + L.fmt.date(period.end, 'short')}{' '}
-          · {activity.length} {activity.length === 1 ? 'transaction' : 'transactions'}
-        </p>
-        {activity.length ? (
-          <TxList hideTime items={activity} pageKey={'account:' + (all ? id : range)} />
-        ) : (
-          <p className="muted text-sm">
-            {items.length ? 'No transactions in this period.' : 'No entries for this account yet.'}
-          </p>
-        )}
-      </Card>
       {category && (
         <Sheet open title={L.categoriesById.get(category)?.name ?? 'Purchases'} onClose={() => setCategory('')}>
           <TxList hideTime

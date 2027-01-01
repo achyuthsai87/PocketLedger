@@ -1,3 +1,5 @@
+import { groupKeys } from '@/components/groupKeys';
+import { useSwipeBack } from './useSwipeBack';
 import { isEditor } from '@/app/formViewport';
 import { usePullDown } from './usePullDown';
 import { trace, traceFrames } from '@/app/trace';
@@ -30,7 +32,7 @@ const labelFor = (path: string) => BACK_LABEL[path] ?? (path.startsWith('/accoun
  * Back returns to the screen you came from, by its name. Only when this app instance never saw an
  * earlier screen (a direct link or a fresh launch) does it replace this one with the screen's parent.
  */
-function BackButton({ back, compact }: { back: string; compact?: boolean }) {
+export function BackButton({ back, compact }: { back: string; compact?: boolean }) {
   const previousRef = useContext(PreviousRoute);
   const [previous, setPrevious] = useState<string | undefined>(undefined);
   // The tracker's layout effect has run by now; update before paint so the label never flickers.
@@ -263,9 +265,9 @@ export function Field({ label, error, hint, children, htmlFor }: { label: string
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="segmented grid auto-cols-fr grid-flow-col gap-1 rounded-full p-[3px]">
-      {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
+    <div role="radiogroup" onKeyDown={groupKeys} aria-label={label} className="segmented grid auto-cols-fr grid-flow-col gap-1 rounded-full p-[3px]">
+      {options.map((o, index) => (
+        <button key={o.value} type="button" role="radio" tabIndex={o.value === value || (index === 0 && !options.some(option => option.value === value)) ? 0 : -1} aria-checked={o.value === value} onClick={() => onChange(o.value)}
           className={`flex min-h-10 items-center justify-center gap-1.5 rounded-full px-3 text-[15px] text-ink transition-colors ${o.value === value ? 'segmented-on font-semibold' : 'font-medium'}`}>
           {o.label}
         </button>
@@ -370,7 +372,7 @@ function lockPage(main: HTMLElement) {
   };
 }
 
-export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done, returning, pushing, fullScreen = false }: { returning?: boolean; pushing?: boolean; fullScreen?: boolean; dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode | ((close:()=>void)=>ReactNode); footer?: ReactNode; done?: boolean }) {
+export function Sheet({ dirty = false, busy = false, open: openProp, onClose, title, children, footer, entry, done, returning, pushing, fullScreen = false, historyStep = false, swipeBack = false }: { historyStep?: boolean; swipeBack?: boolean; returning?: boolean; pushing?: boolean; fullScreen?: boolean; dirty?: boolean; busy?: boolean; entry?: "form" | "picker"; open: boolean; onClose: () => void; title: string; children: ReactNode | ((close:()=>void)=>ReactNode); footer?: ReactNode; done?: boolean }) {
   const ctxOpen = useContext(SheetOpen);
   const open = openProp && ctxOpen;
   const ref = useRef<HTMLDivElement>(null);
@@ -385,13 +387,13 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   };
   // Animate a complete transform so WebKit can run the slide on the compositor.
   // MotionConfig only auto-reduces individual axes such as y.
-  const reduce = document.documentElement.dataset.motion === 'reduce'
-    || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  // Every sheet closes with a drag down, as on iOS; a picker inside a sheet goes back with its Back button.
-  const vertical = open && !pushing && entry !== 'picker';
+  const reduce = reduceMotion();
+  const horizontal = fullScreen || !!entry || swipeBack;
+  useSwipeBack(ref, open && !pushing && horizontal, requestClose);
+  const vertical = open && !pushing && !horizontal;
   const scrollBody = usePullDown(ref, vertical, requestClose, dirty);
   useModalLayer(ref, open, requestClose, dirty, busy);
-  useBackDismiss(open && !pushing, requestClose, dirty || busy);
+  useBackDismiss(open && !pushing, requestClose, dirty || busy, historyStep);
   useBackDismiss(open && entry === 'picker', requestClose, busy);
   const [view, setView] = useState<{ top: number; height: number } | null>(null);
   // While a sheet is open the page behind it stays put. On iPhone the keyboard doesn't shrink the page, so Safari
@@ -426,6 +428,11 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
       settle = window.setTimeout(() => { dismissed = true; sync(); }, 320);
     };
     sync();
+    // A newly mounted transaction can inherit a closing keyboard from the
+    // previous editor without ever receiving that editor's focusout.
+    if (installed && entry && vv && vv.height < document.documentElement.clientHeight - 100 && !isEditor(document.activeElement)) {
+      settle = window.setTimeout(() => { dismissed = true; sync(); }, 320);
+    }
     document.addEventListener('focusin', focusChanged);
     document.addEventListener('focusout', focusChanged);
     vv?.addEventListener('resize', sync);
@@ -438,7 +445,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
       vv?.removeEventListener('scroll', sync);
       unlock?.();
     };
-  }, [open, fullScreen]);
+  }, [open, fullScreen, entry]);
   useEffect(() => {
     if (!open) return;
     const el = ref.current;
@@ -464,11 +471,12 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
     <AnimatePresence>
       {open && (
         <div data-overlay className="fixed inset-0 z-40 overflow-hidden" role="presentation">
-          {!fullScreen && <motion.div data-entry-backdrop={entry ? true : undefined} className="sheet-backdrop absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: entry ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={requestClose} />}
+          {!fullScreen && <motion.div data-entry-backdrop={entry ? true : undefined} className="sheet-backdrop absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: entry ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.2 }} onClick={requestClose} />}
           {/* Only the panel follows the keyboard. Keep the scrim on the entire layout viewport. */}
           <div data-sheet-viewport data-full-screen={fullScreen || undefined} role="presentation"
             className="pointer-events-none absolute inset-x-0"
             style={view ? sheetBounds(view) : { top: 0, bottom: 0 }}>
+            {entry === 'form' && <div data-keyboard-fill aria-hidden="true" />}
             <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-entry={entry}
               style={{ '--sheet-offset': `${view?.top ?? 0}px`, '--sheet-inset': `max(0px, var(--safe-top) - ${view?.top ?? 0}px)` } as CSSProperties}
               className="pointer-events-auto absolute inset-x-0 bottom-0 mx-auto flex max-h-[92%] max-w-xl flex-col rounded-t-[var(--radius-sheet)] bg-bg shadow-2xl lg:bottom-auto lg:top-[8vh] lg:rounded-[24px]"
@@ -477,12 +485,12 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
               initial={returning ? false : { transform: reduce ? 'none' : 'translateY(100%)' }}
               animate={{ transform: returning ? 'none' : 'translateY(0%)', transitionEnd: { transform: 'none' }, // A measured rise without a spring overshoot at the status bar.
                 transition: reduce ? { duration: 0 } : { type: 'tween', duration: fullScreen || entry ? 0.46 : 0.38, ease: [0.3, 0.64, 0.24, 1] } }}
-              exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : 'translateY(100%)',
+              exit={{ transform: reduce ? 'none' : pushing ? 'translateX(-100%)' : horizontal ? 'translateX(100%)' : 'translateY(100%)',
                 // Dismissals are a short ease, as in Dime (easeInOut 0.2–0.3 s). When a screen slide carries
                 // the new screen in, the outgoing layer already holds this sheet: leave at once.
                 transition: { type: 'tween', duration: reduce || (pushing && !!document.documentElement.dataset.vt) ? 0 : 0.26, ease: pushing ? [0.2, 0.72, 0.24, 1] : [0.42, 0, 0.58, 1] } }}>
               {typeof children !== 'function' && <div className="flex-none touch-none">
-                <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />
+                {!horizontal && <span className="mx-auto mt-2 block h-[5px] w-9 rounded-full bg-line" aria-hidden />}
                 {done ? (
                   <div className="flex min-h-12 items-center justify-between gap-2 px-5">
                     <h2 className="min-w-0 text-[17px] font-semibold [overflow-wrap:anywhere]">{title}</h2>
@@ -508,12 +516,18 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   );
 }
 
+function reduceMotion() {
+  return document.documentElement.dataset.motion === 'reduce'
+    || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
 export function ConfirmHost() {
   const { confirmSpec: c } = useUI();
   return c && <ConfirmDialog key={c.id} c={c} />;
 }
 
 function ConfirmDialog({ c }: { c: NonNullable<ReturnType<typeof useUI>['confirmSpec']> }) {
+  const reduce = reduceMotion();
   const { resolveConfirm } = useUI();
   const ref = useRef<HTMLDivElement>(null);
   useModalLayer(ref, true, () => resolveConfirm(false));
@@ -521,9 +535,9 @@ function ConfirmDialog({ c }: { c: NonNullable<ReturnType<typeof useUI>['confirm
   const [typed, setTyped] = useState('');
   return (
     <div data-overlay className="fixed inset-0 z-[90] grid place-items-center p-6" role="presentation">
-      <motion.div className="absolute inset-0 bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => resolveConfirm(false)} />
+      <motion.div className="absolute inset-0 bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduce ? { duration: 0 } : undefined} onClick={() => resolveConfirm(false)} />
       <motion.div ref={ref} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg"
-        className="relative w-full max-w-sm rounded-[28px] bg-card p-5 shadow-2xl" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.16 }}>
+        className="relative w-full max-w-sm rounded-[28px] bg-card p-5 shadow-2xl" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: reduce ? 0 : 0.16 }}>
         <h2 id="confirm-title" className="text-lg font-semibold">{c.title}</h2>
         <p id="confirm-msg" className="muted mt-1 text-[15px]">{c.message}</p>
         {c.requireText && (
@@ -561,7 +575,7 @@ function Notice({ item }: { item: ToastSpec }) {
   }, [focused, id, dismissToast, blocked, action]);
 
   return (
-    <motion.div inert={blocked && !!action} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}
+    <motion.div inert={blocked && !!action} initial={reduceMotion() ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}
       onFocus={() => setFocused(true)}
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
       className={`pointer-events-auto flex min-h-12 max-w-md items-center gap-3 rounded-2xl px-4 py-1 shadow-xl text-btn-ink ${tone === 'error' ? 'bg-bad' : 'bg-btn'}`}>

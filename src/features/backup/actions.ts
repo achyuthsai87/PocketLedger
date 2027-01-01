@@ -1,5 +1,5 @@
 import { getDb } from '@/data/db';
-import { createCheckedBackup, encryptBackup, recordBackup } from '@/data/backup';
+import { createCheckedBackup, encryptBackup, readBackup, recordBackup } from '@/data/backup';
 import { transactionsToCsv } from '@/data/csv';
 import { saveFile, saveTextFile, type SaveResult } from '@/data/files';
 import type { Period } from '@/domain/dates';
@@ -26,8 +26,12 @@ export async function downloadBackup(today: string): Promise<SaveResult> {
 export async function downloadEncryptedBackup(today: string, password: string): Promise<SaveResult> {
   const db = getDb();
   const b = await createCheckedBackup(db, __APP_VERSION__);
-  const enc = await encryptBackup(b, password);
-  const r = await saveTextFile(`pocketledger-backup-${today}.encrypted.json`, JSON.stringify(enc), 'application/json');
+  const text = JSON.stringify(await encryptBackup(b, password));
+  const check = await readBackup(text, password);
+  if (!check.ok || !check.encrypted || check.backup.integrity.sha256 !== b.integrity.sha256) {
+    throw new Error('Couldn’t verify the encrypted backup. No file was saved.');
+  }
+  const r = await saveTextFile(`pocketledger-backup-${today}.encrypted.json`, text, 'application/json');
   if (r === 'saved') await recordBackup(db, { destination: 'json-encrypted', status: 'success', recordCounts: b.integrity.counts });
   return r;
 }

@@ -1,3 +1,4 @@
+import { groupKeys } from '@/components/groupKeys';
 import { useState, useMemo, useRef } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useSessionState } from '@/app/sessionState';
@@ -30,6 +31,12 @@ export function usePeriod(screen: 'home' | 'analytics' | `account.${string}`) {
 export function PeriodPicker({ period, onChange, lifetime, onLifetime }: { lifetime?: boolean; onLifetime?: () => void; period: Period; onChange: (p: Period) => void }) {
   const { today, prefs } = useLedger();
   const fmt = useFmt();
+  const keyboard = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
   const swipe=useRef<{x:number;y:number}|null>(null);
   const [open, setOpen] = useState(false);
   const label = lifetime ? 'All Time' : period.kind === 'custom' && period.start === period.end ? fmt.date(period.start, 'medium') :
@@ -38,7 +45,13 @@ export function PeriodPicker({ period, onChange, lifetime, onLifetime }: { lifet
         : period.kind === 'year' ? period.start.slice(0, 4)
           : `${fmt.date(period.start, period.kind === 'custom' ? 'medium' : 'short')} – ${fmt.date(period.end, period.kind === 'custom' ? 'medium' : 'short')}`;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" onKeyDown={event => {
+      if (open && event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
+    }}>
       <div className="flex touch-pan-y items-center gap-1"
         onTouchStart={e=>{const t=e.touches[0];swipe.current=t && e.touches.length===1?{x:t.clientX,y:t.clientY}:null;}}
         onTouchEnd={e=>{
@@ -50,19 +63,22 @@ export function PeriodPicker({ period, onChange, lifetime, onLifetime }: { lifet
         }}>
         {!lifetime && period.kind !== 'custom' && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Previous period" onClick={() => onChange(shiftPeriod(period, -1, prefs))}><ChevronLeft className="size-5" aria-hidden /></button>}
         <button type="button" className="flex min-h-11 flex-1 items-center justify-center gap-1 text-[17px] font-semibold"
-          aria-label={`Change period, ${label}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+          ref={trigger} aria-label={`Change period, ${label}`} aria-expanded={open} onClick={() => setOpen(!open)}>
           {label}<ChevronDown aria-hidden className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
         {!lifetime && period.kind !== 'custom' && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Next period" onClick={() => onChange(shiftPeriod(period, 1, prefs))}><ChevronRight className="size-5" aria-hidden /></button>}
       </div>
       {open && <>
-        {onLifetime && <button type="button" aria-pressed={lifetime} className="btn" onClick={() => { onLifetime(); setOpen(false); }}>All Time</button>}
-        <div className="grid grid-cols-5 gap-1 rounded-full bg-chip p-1" role="radiogroup" aria-label="Period length">
+        {onLifetime && <button type="button" aria-pressed={lifetime} className="btn" onClick={() => { onLifetime(); close(); }}>All Time</button>}
+        <div className="period-options grid grid-cols-5 gap-1 rounded-full bg-chip p-1" role="radiogroup" onKeyDown={event => {
+          keyboard.current = true;
+          try { groupKeys(event); } finally { keyboard.current = false; }
+        }} aria-label="Period length">
           {KINDS.map((k) => (
-            <button key={k.value} type="button" role="radio" aria-checked={!lifetime && period.kind === k.value}
+            <button key={k.value} type="button" role="radio" tabIndex={(lifetime ? k.value === 'day' : period.kind === k.value) ? 0 : -1} aria-checked={!lifetime && period.kind === k.value}
               className={`min-h-9 rounded-full px-1 text-[13px] font-semibold transition-colors ${!lifetime && period.kind === k.value ? 'bg-btn text-btn-ink' : 'text-ink2'}`}
               onClick={() => {
-                setOpen(k.value === 'custom');
+                if (k.value !== 'custom' && !keyboard.current) close();
                 onChange(k.value === 'custom' ? customPeriod(period.start, period.end) : periodContaining(k.value, today, prefs));
               }}>
               {k.label}
@@ -79,7 +95,7 @@ export function PeriodPicker({ period, onChange, lifetime, onLifetime }: { lifet
           <button type="button" className="min-h-11 text-sm font-semibold text-accent"
             onClick={() => {
               if (period.kind !== 'custom') onChange(periodContaining(period.kind, today, prefs));
-              setOpen(false);
+              close();
             }}>Return to current {period.kind}</button>
         )}
       </>}

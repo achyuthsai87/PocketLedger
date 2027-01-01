@@ -1,8 +1,10 @@
+import { addMinor, allocate, sumMinor } from './money';
+import { throughToday } from './analytics';
 import { billMatches } from './billQuestions';
 import { linesByEntry, transferParts } from './journal';
 import { addDays, diffDays, periodContaining, type ISODate, type Period, type PeriodPrefs } from './dates';
 import { paymentListed, paymentRequired, payInFullNote, statementProgress, statementsFor, upcomingPayments, type UpcomingPayment } from './debt';
-import { budgetPeriod, spendingLookup, budgetProgress, daysLeft } from './budgets';
+import { budgetAmountFor, budgetPeriod, spendingLookup, budgetProgress, daysLeft } from './budgets';
 import { goalSchedule } from './goalSchedule';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
@@ -159,10 +161,10 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
   const add = (key: ReserveKey, label: string, amountMinor: number | null, date?: ISODate) => {
     const l = line(key);
     l.items.push({ label, date, amountMinor });
-    if (amountMinor) l.amountMinor += amountMinor;
+    if (amountMinor) l.amountMinor = addMinor(l.amountMinor, amountMinor);
   };
 
-  const spendableMinor = spendable.reduce((s, a) => s + (balances.get(a.id) ?? 0), 0);
+  const spendableMinor = spendable.reduce((s, a) => addMinor(s, (balances.get(a.id) ?? 0)), 0);
   // Future posted entries are outside today's balance. Reserve cash leaving
   // this period without treating a future paycheck as available.
   const scheduled: { accountId: string; date: ISODate; left: number; statementId?: string | null }[] = [];
@@ -174,7 +176,7 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
   // These amounts already reserve cash but are absent from posted budget progress.
   // Cash held back that goes to each card, so its purchases aren't held back a second time.
   const heldForCard = new Map<string, number>();
-  const holdForCard = (id: string, amountMinor: number) => heldForCard.set(id, (heldForCard.get(id) ?? 0) + amountMinor);
+  const holdForCard = (id: string, amountMinor: number) => heldForCard.set(id, addMinor((heldForCard.get(id) ?? 0), amountMinor));
   const reservedExpenses: { categoryId?: string | null; date: ISODate; amountMinor: number }[] = [];
   const expenseIds = new Set(state.categories.filter(c => c.type === 'expense').map(c => c.id));
   let pendingInMinor = 0;
@@ -187,13 +189,13 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     let incoming = 0;
     for (const p of entryLines) {
       if (p.ledgerKind !== 'account' || !spendableIds.has(p.ledgerId)) continue;
-      if (p.amountMinor < 0) out -= p.amountMinor;
-      else incoming += p.amountMinor;
+      if (p.amountMinor < 0) out = addMinor(out, -p.amountMinor);
+      else incoming = addMinor(incoming, p.amountMinor);
     }
     // Both legs must be in this currency's spendable pool. Never net a
     // separate deposit against a withdrawal, even when the amounts match.
     if (transfer && out && incoming) out = Math.max(0, out - incoming);
-    else if (!future) pendingInMinor += incoming;
+    else if (!future) pendingInMinor = addMinor(pendingInMinor, incoming);
     if (!out) continue;
     if (transfer && transfer.destination.currencyCode === currency) holdForCard(transfer.destination.ledgerId, transfer.toAmountMinor);
     if (future) {
@@ -205,15 +207,15 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     }
     add('pending', e.description || e.merchant || 'Pending entry', out, e.date);
     for (const p of entryLines) {
-      if (p.ledgerKind === 'category' && expenseIds.has(p.ledgerId) && p.currencyCode === currency && p.amountMinor > 0) {
+      if (!e.excludeBudget && p.ledgerKind === 'category' && expenseIds.has(p.ledgerId) && p.currencyCode === currency && p.amountMinor > 0) {
         reservedExpenses.push({ categoryId: p.ledgerId, date: e.date, amountMinor: p.amountMinor });
       }
     }
     // Only the linked principal overlaps a minimum. Fees stay reserved in full.
     if (e.statementId && transfer && transfer.destination.currencyCode === currency) {
-      pendingByStatement.set(e.statementId, (pendingByStatement.get(e.statementId) ?? 0) + transfer.toAmountMinor);
+      pendingByStatement.set(e.statementId, addMinor((pendingByStatement.get(e.statementId) ?? 0), transfer.toAmountMinor));
     } else if (transfer && transfer.destination.currencyCode === currency) {
-      pendingByAccount.set(transfer.destination.ledgerId, (pendingByAccount.get(transfer.destination.ledgerId) ?? 0) + transfer.toAmountMinor);
+      pendingByAccount.set(transfer.destination.ledgerId, addMinor((pendingByAccount.get(transfer.destination.ledgerId) ?? 0), transfer.toAmountMinor));
     }
   }
 
@@ -245,7 +247,7 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     const later = date > end;
     if (rule.kind === 'income') {
       if (later || overdue) continue;
-      if (spendableIds.has(rule.accountId)) expectedIncomeMinor += rule.amountMinor;
+      if (spendableIds.has(rule.accountId)) expectedIncomeMinor = addMinor(expectedIncomeMinor, rule.amountMinor);
     } else if (rule.kind === 'expense') {
       if (!spendableIds.has(rule.accountId)) continue; // on a card: counted when the card is paid
       // A payment you recorded that looks like this bill is never assumed to be it: both are held back
@@ -299,7 +301,7 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
     const linkedPending = p.statementId ? pendingByStatement.get(p.statementId) ?? 0 : 0;
     const loose = p.amountMinor === null ? 0 : Math.min(pendingByAccount.get(p.accountId) ?? 0, Math.max(p.amountMinor - linkedPending, 0));
     if (loose) pendingByAccount.set(p.accountId, (pendingByAccount.get(p.accountId) ?? 0) - loose);
-    const pending = linkedPending + loose;
+    const pending = addMinor(linkedPending, loose);
     let reserve = p.amountMinor === null ? null : Math.max(p.amountMinor - pending, 0);
     // Consume each planned dollar once, earliest deadline first. A later
     // transfer cannot cover an earlier obligation. Reminders remain unpaid.
@@ -309,9 +311,9 @@ export function cashReserves(input: SafeToSpendInput, end: ISODate, listUntil = 
       if (plan.accountId !== p.accountId || plan.date > p.dueDate || !plan.left) continue;
       if (plan.statementId && plan.statementId !== p.statementId) continue;
       const used = Math.min(plan.left, reserve);
-      plan.left -= used;
-      reserve -= used;
-      covered += used;
+      plan.left = addMinor(plan.left, -used);
+      reserve = addMinor(reserve, -used);
+      covered = addMinor(covered, used);
     }
     const remainingLabel = covered ? label + ' after planned transfers' : label;
     if (!required) {
@@ -356,23 +358,57 @@ const CARD_PURCHASE_DAYS = 55;
  * the oldest debt first, so an old carried balance is not mistaken for new purchases.
  */
 function recentCardPurchases(state: SafeToSpendInput['state'], card: Account, r: ReturnType<typeof cashReserves>, today: ISODate, end: ISODate, leadDays: number): number {
-  const since = addDays(today, -CARD_PURCHASE_DAYS);
+  const billed = statementsFor(card.id, state.statements).find((s) => s.statementDate <= today);
+  // A closed statement covers posted activity through its date. Pending charges are still unbilled.
+  const since = billed ? addDays(billed.statementDate, 1) : addDays(today, -CARD_PURCHASE_DAYS);
   let recent = 0;
   let notInBalance = 0;
+  const pendingExpenses: typeof r.reservedExpenses = [];
   for (const e of state.entries) {
-    if (e.deletedAt || e.status === 'void' || e.kind === 'opening' || e.kind === 'adjustment' || e.date < since || e.date > end) continue;
-    const change = (r.postings.get(e.id) ?? []).reduce((n, p) => (p.ledgerKind === 'account' && p.ledgerId === card.id ? n + p.amountMinor : n), 0);
+    if (e.deletedAt || e.status === 'void' || e.kind === 'opening' || e.kind === 'adjustment') continue;
+    // Pending holds already commit money, just as they do on checking accounts.
+    // Only posted activity is bounded by the statement and forecast dates.
+    if (e.status !== 'pending' && (e.date < since || e.date > end)) continue;
+    const change = (r.postings.get(e.id) ?? []).reduce((n, p) => (p.ledgerKind === 'account' && p.ledgerId === card.id ? addMinor(n, p.amountMinor) : n), 0);
     const later = e.status === 'pending' || e.date > today;
     // Purchases (and cash taken out) raise what is owed. A refund counts once it is posted; payments are in the balance.
     if (!change || (change > 0 && (e.kind === 'transfer' || later))) continue;
-    recent -= change;
-    if (later) notInBalance -= change;
+    recent = addMinor(recent, -change);
+    if (later) notInBalance = addMinor(notInBalance, -change);
+    // Posted expenses already count in budgetProgress. Pending purchases do not.
+    if (e.status === 'pending' && e.kind === 'expense' && !e.excludeBudget) {
+      for (const line of r.postings.get(e.id) ?? []) {
+        if (line.ledgerKind === 'category' && line.amountMinor > 0 && line.currencyCode === card.currencyCode) {
+          pendingExpenses.push({ categoryId: line.ledgerId, date: e.date, amountMinor: line.amountMinor });
+        }
+      }
+    }
   }
   if (recent <= 0) return 0;
-  const owed = notInBalance - (r.balances.get(card.id) ?? 0);
-  const billed = statementsFor(card.id, state.statements).find((s) => s.statementDate <= today);
+  const owed = addMinor(notInBalance, -(r.balances.get(card.id) ?? 0));
   const onStatement = billed ? statementProgress(billed, state, today, leadDays).remainingMinor : 0;
-  return Math.max(0, Math.min(recent, owed - Math.max(onStatement, r.heldForCard.get(card.id) ?? 0)));
+  const reserve = Math.max(0, Math.min(recent, addMinor(owed, -Math.max(onStatement, r.heldForCard.get(card.id) ?? 0))));
+  // Credit balances and payments can reduce the actual hold. Offset only cash held here.
+  if (reserve && pendingExpenses.length) {
+    const total = sumMinor(pendingExpenses.map(p => p.amountMinor));
+    if (reserve >= total) {
+      for (const expense of pendingExpenses) r.reservedExpenses.push(expense);
+    } else {
+      // Allocate partial holds proportionally. Stable date and category ordering
+      // breaks equal remainder ties the same way on every device.
+      pendingExpenses.sort((a, b) => {
+        const first = a.date + (a.categoryId ?? '');
+        const second = b.date + (b.categoryId ?? '');
+        return first < second ? -1 : first > second ? 1 : 0;
+      });
+      const shares = allocate(reserve, pendingExpenses.map(p => p.amountMinor));
+      pendingExpenses.forEach((expense, i) => {
+        const amountMinor = shares[i]!;
+        if (amountMinor) r.reservedExpenses.push({ ...expense, amountMinor });
+      });
+    }
+  }
+  return reserve;
 }
 
 export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
@@ -414,50 +450,71 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
   // Before a payday inside this month, only that share of what is left of the month's essentials is held back
   // (rounded up); the pay covers the rest. A payday after the month ends holds back all of it.
   const windowDays = payday ? Math.max(diffDays(today, payday), 1) : monthLeftDays;
-  const essentialShare = (room: number) => (windowDays >= monthLeftDays ? room : Math.ceil((room * windowDays) / monthLeftDays));
   const categoryOf = (id: string | null) => state.categories.find((c) => c.id === id);
   const catName = (id: string | null) => categoryOf(id)?.name ?? 'Category';
   const lookup = spendingLookup(state);
   let discretionaryBudgetMinor = 0;
-  const monthly = input.budgets.filter((b) => !b.rules && b.period === 'monthly' && b.currencyCode === currency);
+  // Only effective limits can supersede an overall or child budget. An exhausted
+  // budget still applies, unlike one whose first limit starts next month.
+  const monthly = input.budgets.filter((b) => !b.rules && b.period === 'monthly'
+    && b.currencyCode === currency && budgetAmountFor(b, month) !== null);
   // A custom-date budget counts while it is running, and only the share of what is left that falls in this month.
-  const custom = input.budgets.filter((b) => !b.rules && b.period === 'custom' && b.currencyCode === currency && b.startDate && b.endDate && b.startDate <= today && b.endDate >= today);
+  const custom = input.budgets.filter((b) => !b.rules && b.period === 'custom' && b.currencyCode === currency && b.startDate && b.endDate && b.startDate <= today && b.endDate >= today
+    && budgetAmountFor(b, budgetPeriod(b, today, input.prefs)) !== null);
   const byCategory = [...monthly.filter((b) => b.categoryId), ...custom.filter((b) => b.categoryId)];
   const overall = monthly.filter((b) => !b.categoryId);
   const overallCustom = custom.filter((b) => !b.categoryId);
-  const roomFor = (b: Budget): number => {
-    const period = budgetPeriod(b, today, input.prefs);
-    const p = budgetProgress(b, state, period, lookup(period, currency));
+  const roomFor = (b: Budget, essential: boolean): number => {
+    const budgetWindow = budgetPeriod(b, today, input.prefs);
+    // Only outflows through the cash cutoff can offset this reserve. Keep the
+    // original budget dates for the limit, recurring holds and proration.
+    const spendingWindow = throughToday(budgetWindow, period.end);
+    const p = budgetProgress(b, state, budgetWindow, lookup(spendingWindow, currency));
     if (!p) return 0;
-    const { start, end } = period;
+    const { start, end } = budgetWindow;
     const alreadyReserved = reservedExpenses
       .filter(x => (!b.categoryId || x.categoryId === b.categoryId || (x.categoryId && categoryOf(x.categoryId)?.parentCategoryId === b.categoryId)) && x.date >= start && x.date <= end)
-      .reduce((total, x) => total + x.amountMinor, 0);
-    const room = Math.max(p.remainingMinor - alreadyReserved, 0);
-    if (b.period === 'monthly') return room;
-    const budgetLeft = Math.max(endsInDays(end), 1);
-    return budgetLeft > monthLeftDays ? Math.floor((room * monthLeftDays) / budgetLeft) : room;
+      .reduce((total, x) => addMinor(total, x.amountMinor), 0);
+    const room = Math.max(addMinor(p.remainingMinor, -alreadyReserved), 0);
+    const budgetDays = b.period === 'monthly' ? monthLeftDays : Math.max(endsInDays(end), 1);
+    // Round only once. A shorter payday window rounds up for essentials,
+    // while the month-end share of a longer budget still rounds down.
+    const untilPayday = essential && windowDays < Math.min(monthLeftDays, budgetDays);
+    const days = untilPayday ? windowDays : monthLeftDays;
+    if (days >= budgetDays) return room;
+    const divisor = BigInt(budgetDays);
+    return Number((BigInt(room) * BigInt(days) + (untilPayday ? divisor - 1n : 0n)) / divisor);
   };
   if (byCategory.length) {
     // Every active window contains today. The same purchase draws down
     // each overlapping limit, so use the largest remaining share per category.
     const rooms = new Map<string, number>();
     for (const b of byCategory) {
-      const parent = b.categoryId && categoryOf(b.categoryId)?.parentCategoryId;
-      if (parent && byCategory.some(other=>other.categoryId===parent && other.period===b.period)) continue;
-      if (b.categoryId) rooms.set(b.categoryId, Math.max(rooms.get(b.categoryId) ?? 0, roomFor(b)));
+      if (!b.categoryId) continue;
+      const category = categoryOf(b.categoryId);
+      const share = roomFor(b, !!category && isEssentialCategory(category));
+      rooms.set(b.categoryId, Math.max(rooms.get(b.categoryId) ?? 0, share));
+    }
+    // Parent limits cover their children. Keep explicit essential needs even under
+    // a discretionary parent, subtracting them from the parent's remaining share.
+    for (const [id, room] of rooms) {
+      const child = categoryOf(id);
+      const parent = child?.parentCategoryId;
+      if (!parent || !rooms.has(parent)) continue;
+      if (isEssentialCategory(child)) rooms.set(parent, Math.max(0, addMinor(rooms.get(parent)!, -room)));
+      else rooms.delete(id);
     }
     if (rooms.size < byCategory.length) limitations.push('For overlapping budgets in one category, only the largest remaining share this month counts.');
     for (const [id, room] of rooms) {
       if (room <= 0) continue;
       const c = categoryOf(id);
-      if (c && isEssentialCategory(c)) add('budgets', catName(id), essentialShare(room));
-      else discretionaryBudgetMinor += room;
+      if (c && isEssentialCategory(c)) add('budgets', catName(id), room);
+      else discretionaryBudgetMinor = addMinor(discretionaryBudgetMinor, room);
     }
     if (overall.length) limitations.push('A budget for all spending is shown on the Budget tab but isn’t used here, because your category budgets already cover it.');
   } else if (overall[0]) {
     // One budget for everything can't be split into needs and extras, so all of its room is held back.
-    const room = essentialShare(roomFor(overall[0]));
+    const room = roomFor(overall[0], true);
     if (room > 0) add('budgets', 'All spending', room);
     limitations.push('Your budget covers all spending at once, so the whole of what is left in it is held back. Budgets by category let essentials be held back and extras be left free.');
   } else {
@@ -491,12 +548,13 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
 
   const order: ReserveKey[] = ['future', 'pending', 'goals', 'payments', 'cards', 'bills', 'savings', 'budgets'];
   const ordered = order.map((k) => lines.find((l) => l.key === k)).filter((l): l is ReserveLine => !!l && (l.amountMinor > 0 || l.items.length > 0));
-  const beforeCushion = spendableMinor - ordered.reduce((s, l) => s + l.amountMinor, 0);
+  const commitmentsTotal = ordered.reduce((s, l) => addMinor(s, l.amountMinor), 0);
+  const beforeCushion = addMinor(spendableMinor, -commitmentsTotal);
   // The cushion is held back last, so a shortfall is always reported before a cushion being used.
   const cushionMinor = Math.max(0, Math.trunc(input.cushionMinor ?? 0));
   if (cushionMinor > 0) ordered.push({ key: 'cushion', label: RESERVE_LABEL.cushion, amountMinor: cushionMinor, items: [] });
-  const reservedMinor = ordered.reduce((s, l) => s + l.amountMinor, 0);
-  const restOfMonthMinor = spendableMinor - reservedMinor;
+  const reservedMinor = addMinor(commitmentsTotal, cushionMinor);
+  const restOfMonthMinor = addMinor(spendableMinor, -reservedMinor);
   const left = payday ? Math.max(diffDays(today, payday), 1) : daysLeft(period, today);
   commitments.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.label.localeCompare(b.label)));
   return {
@@ -504,6 +562,6 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpend {
     status: beforeCushion < 0 ? 'short' : restOfMonthMinor < 0 ? 'cushion' : 'ok',
     spendableMinor, lines: ordered, reservedMinor, restOfMonthMinor,
     perDayMinor: restOfMonthMinor > 0 && left > 0 ? Math.floor(restOfMonthMinor / left) : 0,
-    shortfallMinor: Math.max(-(beforeCushion < 0 ? beforeCushion : restOfMonthMinor), 0), commitments, expectedIncomeMinor, pendingInMinor, discretionaryBudgetMinor, cautiousRestMinor: restOfMonthMinor - discretionaryBudgetMinor, limitations,
+    shortfallMinor: Math.max(-(beforeCushion < 0 ? beforeCushion : restOfMonthMinor), 0), commitments, expectedIncomeMinor, pendingInMinor, discretionaryBudgetMinor, cautiousRestMinor: addMinor(restOfMonthMinor, -discretionaryBudgetMinor), limitations,
   };
 }

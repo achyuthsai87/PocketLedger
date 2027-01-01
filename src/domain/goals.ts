@@ -1,6 +1,6 @@
 import { goalSchedule, validPlan } from './goalSchedule';
 import { diffDays, isISODate, parts, type ISODate } from './dates';
-import { isMinor, isSupportedCurrency } from './money';
+import { addMinor, isMinor, isSupportedCurrency } from './money';
 import { ACCOUNT_TYPES, type Account, type Goal, type GoalContribution } from './types';
 
 /**
@@ -14,7 +14,7 @@ import { ACCOUNT_TYPES, type Account, type Goal, type GoalContribution } from '.
 /** Saved so far. With `asOf`, contributions dated later aren't counted yet. */
 export function goalSaved(goalId: string, contributions: readonly GoalContribution[], asOf?: ISODate): number {
   let s = 0;
-  for (const c of contributions) if (c.goalId === goalId && (!asOf || c.date <= asOf)) s += c.amountMinor;
+  for (const c of contributions) if (c.goalId === goalId && (!asOf || c.date <= asOf)) s = addMinor(s, c.amountMinor);
   return s;
 }
 
@@ -84,7 +84,7 @@ export function allocatedByAccount(goals: readonly Goal[], contributions: readon
   for (const g of goals) {
     if (!g.accountId || g.isArchived) continue;
     const saved = goalSaved(g.id, contributions, asOf);
-    if (saved) out.set(g.accountId, (out.get(g.accountId) ?? 0) + saved);
+    if (saved) out.set(g.accountId, addMinor(out.get(g.accountId) ?? 0, saved));
   }
   return out;
 }

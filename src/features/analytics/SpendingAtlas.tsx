@@ -6,7 +6,7 @@ import { addDays, diffDays, lastMonths } from '@/domain/dates';
 import { categoryTotals } from '@/domain/reports';
 import { isCounted } from '@/domain/journal';
 import { Sheet } from '@/components/ui';
-import { buildItems } from '../transactions/items';
+import { activityItems } from '../transactions/items';
 import { TxList } from '../transactions/TxList';
 
 const colors=['var(--focus)','#209f93','#ee9849','#5996e8','#d16699','var(--ink2)'];
@@ -51,7 +51,7 @@ export function SpendingAtlas({currency,asOf}:{currency:string;asOf:string}) {
     }
     return totals;
   },[state,current,L.categoriesById,currency]);
-  const activity=date ? buildItems(L).filter(i=>i.date===date&&i.currency===currency&&isCounted(i.entry)&&(i.kind==='expense'||i.kind==='refund'||i.extrasMinor)) : [];
+  const activity=date ? activityItems(L).filter(i=>i.date===date&&i.currency===currency&&isCounted(i.entry)&&(i.kind==='expense'||i.kind==='refund'||i.extrasMinor)) : [];
   const max=Math.max(1,...days.map(Math.abs));
   const money=(v:number)=>fmt.money(v,currency);
   if(chosen<0||money(0)==='••••') return null;

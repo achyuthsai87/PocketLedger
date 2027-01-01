@@ -1,3 +1,4 @@
+import { addMinor } from './money';
 import type { ISODate } from './dates';
 import { entriesById, linesByEntry, transferParts, type Books } from './journal';
 import { ACCOUNT_TYPES, type Account, type JournalEntry, type LedgerState } from './types';
@@ -32,7 +33,7 @@ export function accountBalance(account: Account, state: Books, opts: BalanceOpti
   const entries = entriesById(state.entries);
   let sum = 0;
   for (const p of state.postings) {
-    if (p.ledgerKind === 'account' && p.ledgerId === account.id && included(entries.get(p.entryId), opts)) sum += p.amountMinor;
+    if (p.ledgerKind === 'account' && p.ledgerId === account.id && included(entries.get(p.entryId), opts)) sum = addMinor(sum, p.amountMinor);
   }
   return sum;
 }
@@ -42,11 +43,29 @@ export function balancesByAccount(state: Pick<LedgerState, 'accounts' | 'entries
   const sums = new Map<string, number>();
   for (const p of state.postings) {
     if (p.ledgerKind !== 'account' || !included(entries.get(p.entryId), opts)) continue;
-    sums.set(p.ledgerId, (sums.get(p.ledgerId) ?? 0) + p.amountMinor);
+    sums.set(p.ledgerId, addMinor((sums.get(p.ledgerId) ?? 0), p.amountMinor));
   }
   const out = new Map<string, number | null>();
   for (const a of state.accounts) out.set(a.id, opts.asOf && opts.asOf < a.openingDate ? null : sums.get(a.id) ?? 0);
   return out;
+}
+
+/** Provider snapshot. Accumulate in posting order so overflow checks match individual queries. */
+export function ledgerSummary(state: LedgerState, asOf: ISODate) {
+  const balances = new Map<string, number | null>();
+  for (const a of state.accounts) balances.set(a.id, asOf < a.openingDate ? null : 0);
+  const available = new Map(balances);
+  const entries = entriesById(state.entries);
+  const opts = { asOf, includePending: true };
+  for (const p of state.postings) {
+    if (p.ledgerKind !== 'account') continue;
+    const entry = entries.get(p.entryId);
+    const current = available.get(p.ledgerId);
+    if (current == null || !included(entry, opts)) continue;
+    available.set(p.ledgerId, addMinor(current, p.amountMinor));
+    if (entry.status !== 'pending') balances.set(p.ledgerId, addMinor(balances.get(p.ledgerId)!, p.amountMinor));
+  }
+  return { balances, available, totals: totalsFromBalances(state.accounts, balances) };
 }
 
 export interface BalanceBreakdown {
@@ -72,29 +91,29 @@ export function balanceBreakdown(account: Account, state: Books, opts: BalanceOp
     let touches = false;
     for (const l of ls) {
       if (l.ledgerKind === 'account' && l.ledgerId === account.id) {
-        effect += l.amountMinor;
+        effect = addMinor(effect, l.amountMinor);
         touches = true;
       }
     }
     if (!touches) continue;
-    if (e.status === 'pending' && included(e, { ...opts, includePending: true })) b.pending += effect;
+    if (e.status === 'pending' && included(e, { ...opts, includePending: true })) b.pending = addMinor(b.pending, effect);
     if (!included(e, opts)) continue;
-    b.balance += effect;
+    b.balance = addMinor(b.balance, effect);
     switch (e.kind) {
-      case 'opening': b.opening += effect; break;
-      case 'income': b.income += effect; break;
-      case 'expense': b.spending += effect; break;
-      case 'refund': b.refunds += effect; break;
-      case 'adjustment': b.adjustments += effect; break;
+      case 'opening': b.opening = addMinor(b.opening, effect); break;
+      case 'income': b.income = addMinor(b.income, effect); break;
+      case 'expense': b.spending = addMinor(b.spending, effect); break;
+      case 'refund': b.refunds = addMinor(b.refunds, effect); break;
+      case 'adjustment': b.adjustments = addMinor(b.adjustments, effect); break;
       case 'transfer': {
         if (effect >= 0) {
-          b.transfersIn += effect;
+          b.transfersIn = addMinor(b.transfersIn, effect);
         } else {
           // A fee or interest paid with the transfer is spending, not a transfer.
           const t = transferParts(ls);
-          const charges = t && t.source.ledgerId === account.id ? t.feeMinor + t.interestMinor : 0;
-          b.transfersOut += effect + charges;
-          b.spending -= charges;
+          const charges = t && t.source.ledgerId === account.id ? addMinor(t.feeMinor, t.interestMinor) : 0;
+          b.transfersOut = addMinor(b.transfersOut, addMinor(effect, charges));
+          b.spending = addMinor(b.spending, -charges);
         }
         break;
       }
@@ -135,9 +154,12 @@ function emptyTotals(currency: string): Totals {
  * exchange rates in a later release.
  */
 export function totalsByCurrency(state: Pick<LedgerState, 'accounts' | 'entries' | 'postings'>, opts: BalanceOptions = {}): Map<string, Totals> {
-  const balances = balancesByAccount(state, opts);
+  return totalsFromBalances(state.accounts, balancesByAccount(state, opts));
+}
+
+function totalsFromBalances(accounts: readonly Account[], balances: ReadonlyMap<string, number | null>): Map<string, Totals> {
   const out = new Map<string, Totals>();
-  for (const a of state.accounts) {
+  for (const a of accounts) {
     const bal = balances.get(a.id);
     if (bal === null || bal === undefined) continue;
     const t = out.get(a.currencyCode) ?? emptyTotals(a.currencyCode);
@@ -145,18 +167,18 @@ export function totalsByCurrency(state: Pick<LedgerState, 'accounts' | 'entries'
     t.accountCount += 1;
     if (ACCOUNT_TYPES[a.accountType].liability) t.debtAccountCount += 1;
     switch (ACCOUNT_TYPES[a.accountType].cls) {
-      case 'cash': t.cash += bal; break;
-      case 'investment': t.investments += bal; break;
-      case 'other_asset': t.otherAssets += bal; break;
-      case 'credit_card': t.creditCardDebt += owedFromBalance(bal); break;
-      case 'loan': t.loanDebt += owedFromBalance(bal); break;
-      case 'other_debt': t.otherDebt += owedFromBalance(bal); break;
+      case 'cash': t.cash = addMinor(t.cash, bal); break;
+      case 'investment': t.investments = addMinor(t.investments, bal); break;
+      case 'other_asset': t.otherAssets = addMinor(t.otherAssets, bal); break;
+      case 'credit_card': t.creditCardDebt = addMinor(t.creditCardDebt, owedFromBalance(bal)); break;
+      case 'loan': t.loanDebt = addMinor(t.loanDebt, owedFromBalance(bal)); break;
+      case 'other_debt': t.otherDebt = addMinor(t.otherDebt, owedFromBalance(bal)); break;
     }
   }
   for (const t of out.values()) {
-    t.assets = t.cash + t.investments + t.otherAssets;
-    t.liabilities = t.creditCardDebt + t.loanDebt + t.otherDebt;
-    t.netWorth = t.assets - t.liabilities;
+    t.assets = addMinor(addMinor(t.cash, t.investments), t.otherAssets);
+    t.liabilities = addMinor(addMinor(t.creditCardDebt, t.loanDebt), t.otherDebt);
+    t.netWorth = addMinor(t.assets, -t.liabilities);
   }
   return out;
 }
@@ -177,7 +199,7 @@ export function accountDeleteImpact(accountId: string, state: Pick<LedgerState, 
   const after = balancesByAccount({ ...state, entries: state.entries.filter((e) => !touching.has(e.id)), postings: state.postings.filter((p) => !touching.has(p.entryId)) });
   const others = state.accounts
     .filter((a) => a.id !== accountId)
-    .map((a) => ({ accountId: a.id, currency: a.currencyCode, balanceChangeMinor: (after.get(a.id) ?? 0) - (before.get(a.id) ?? 0) }))
+    .map((a) => ({ accountId: a.id, currency: a.currencyCode, balanceChangeMinor: addMinor((after.get(a.id) ?? 0), -(before.get(a.id) ?? 0)) }))
     .filter((o) => o.balanceChangeMinor !== 0);
   return { entries: entries.length, inTrash: entries.filter((e) => !!e.deletedAt).length, others };
 }

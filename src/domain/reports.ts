@@ -1,3 +1,4 @@
+import { addMinor } from './money';
 import { addDays, inPeriod, type ISODate, type Period } from './dates';
 import { entriesById, isCounted, linesByEntry, transferParts } from './journal';
 import { ACCOUNT_TYPES, type Account, type Category, type LedgerState, type Posting } from './types';
@@ -66,13 +67,13 @@ export function periodSummary(state: ReportState, period: Period, currency: stri
       const cat = ctx.categoriesById.get(l.ledgerId);
       if (!cat) continue;
       if (cat.type === 'income') {
-        s.income -= l.amountMinor;
+        s.income = addMinor(s.income, -l.amountMinor);
       } else if (l.amountMinor > 0) {
-        s.grossSpending += l.amountMinor;
-        if (cat.systemKey === 'interest') s.interest += l.amountMinor;
-        else if (cat.systemKey === 'fees') s.fees += l.amountMinor;
+        s.grossSpending = addMinor(s.grossSpending, l.amountMinor);
+        if (cat.systemKey === 'interest') s.interest = addMinor(s.interest, l.amountMinor);
+        else if (cat.systemKey === 'fees') s.fees = addMinor(s.fees, l.amountMinor);
       } else {
-        s.refunds -= l.amountMinor;
+        s.refunds = addMinor(s.refunds, -l.amountMinor);
       }
     }
     if (e.kind === 'transfer') {
@@ -82,14 +83,14 @@ export function periodSummary(state: ReportState, period: Period, currency: stri
       if (t && src && dst) {
         const srcLiability = ACCOUNT_TYPES[src.accountType].liability;
         const dstLiability = ACCOUNT_TYPES[dst.accountType].liability;
-        if (dstLiability && !srcLiability && t.destination.currencyCode === currency) s.debtRepayments += t.toAmountMinor;
-        if (dst.accountType === 'savings' && src.accountType !== 'savings' && t.destination.currencyCode === currency) s.movedToSavings += t.toAmountMinor;
-        if (src.accountType === 'savings' && dst.accountType !== 'savings' && t.source.currencyCode === currency) s.movedToSavings -= t.principalMinor;
+        if (dstLiability && !srcLiability && t.destination.currencyCode === currency) s.debtRepayments = addMinor(s.debtRepayments, t.toAmountMinor);
+        if (dst.accountType === 'savings' && src.accountType !== 'savings' && t.destination.currencyCode === currency) s.movedToSavings = addMinor(s.movedToSavings, t.toAmountMinor);
+        if (src.accountType === 'savings' && dst.accountType !== 'savings' && t.source.currencyCode === currency) s.movedToSavings = addMinor(s.movedToSavings, -t.principalMinor);
       }
     }
   }
   s.spending = s.grossSpending - s.refunds;
-  s.netCashFlow = s.income - s.spending;
+  s.netCashFlow = addMinor(s.income, -s.spending);
   s.savingsRate = s.income > 0 ? s.netCashFlow / s.income : null;
   return s;
 }
@@ -118,7 +119,7 @@ export function categoryTotals(
     if (cats.get(l.ledgerId)?.type !== kind) continue;
     const e = entries.get(l.entryId);
     if (!e || !isCounted(e) || !inPeriod(e.date, period)) continue;
-    totals.set(l.ledgerId, (totals.get(l.ledgerId) ?? 0) + (kind === 'income' ? -l.amountMinor : l.amountMinor));
+    totals.set(l.ledgerId, addMinor(totals.get(l.ledgerId) ?? 0, kind === 'income' ? -l.amountMinor : l.amountMinor));
   }
   return [...totals.entries()]
     .filter(([, v]) => v !== 0)

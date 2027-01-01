@@ -1,5 +1,6 @@
 import { inPeriod, type Period } from './dates';
 import { isCounted, linesByEntry, transferParts } from './journal';
+import { sumMinor } from './money';
 import { balancesByAccount } from './ledger';
 import { categoryTotals, periodSummary, reportContext, type PeriodSummary } from './reports';
 import { ACCOUNT_TYPES, type LedgerState } from './types';
@@ -32,7 +33,7 @@ export function buildStatement(state: Books, period: Period, currency: string): 
   const accName = (id: string) => ctx.accountsById.get(id)?.name ?? 'Account';
 
   const spent = categoryTotals(state, period, currency, 'expense');
-  const totalSpent = spent.reduce((s, c) => s + Math.max(c.amountMinor, 0), 0);
+  const totalSpent = sumMinor(spent.map(c => Math.max(c.amountMinor, 0)));
   const spending = spent.map((c) => ({ name: catName(c.categoryId), amountMinor: c.amountMinor, share: totalSpent > 0 ? Math.max(c.amountMinor, 0) / totalSpent : 0 }));
   const income = categoryTotals(state, period, currency, 'income').map((c) => ({ name: catName(c.categoryId), amountMinor: c.amountMinor }));
 
@@ -52,14 +53,16 @@ export function buildStatement(state: Books, period: Period, currency: string): 
     .filter((e) => isCounted(e) && e.kind !== 'opening' && inPeriod(e.date, period))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt < b.createdAt ? -1 : 1));
   for (const e of entries) {
-    const ls = (lines.get(e.id) ?? []).filter((l) => l.currencyCode === currency);
+    const postings = lines.get(e.id) ?? [];
+    const ls = postings.filter((l) => l.currencyCode === currency);
     if (!ls.length) continue;
     const cats = ls.filter((l) => l.ledgerKind === 'category');
     const accs = ls.filter((l) => l.ledgerKind === 'account');
     const description = e.description || e.merchant || e.payer || (KIND_LABEL[e.kind] ?? e.kind);
-    const t = transferParts(ls);
+    // A currency filter removes one side of an FX transfer. Resolve the pair first.
+    const t = transferParts(postings);
     if (t) {
-      transactions.push({ date: e.date, description, transfer: true, category: 'Transfer', account: `${accName(t.source.ledgerId)} → ${accName(t.destination.ledgerId)}`, amountMinor: t.principalMinor });
+      transactions.push({ date: e.date, description, transfer: true, category: 'Transfer', account: `${accName(t.source.ledgerId)} → ${accName(t.destination.ledgerId)}`, amountMinor: currency === t.source.currencyCode ? t.principalMinor : t.toAmountMinor });
     }
     if (cats.length) {
       // A debt payment's interest and fees are charges of their own, next to the transfer.
@@ -67,10 +70,10 @@ export function buildStatement(state: Books, period: Period, currency: string): 
         date: e.date, description, transfer: false,
         category: [...new Set(cats.map((l) => catName(l.ledgerId)))].join(', '),
         account: t ? accName(t.source.ledgerId) : [...new Set(accs.map((l) => accName(l.ledgerId)))].join(', '),
-        amountMinor: -cats.reduce((s, l) => s + l.amountMinor, 0),
+        amountMinor: -sumMinor(cats.map(l => l.amountMinor)),
       });
     } else if (!t) {
-      transactions.push({ date: e.date, description, transfer: true, category: 'Transfer', account: [...new Set(accs.map((l) => accName(l.ledgerId)))].join(', '), amountMinor: accs.reduce((s, l) => s + Math.max(l.amountMinor, 0), 0) });
+      transactions.push({ date: e.date, description, transfer: true, category: 'Transfer', account: [...new Set(accs.map((l) => accName(l.ledgerId)))].join(', '), amountMinor: sumMinor(accs.map(l => Math.max(l.amountMinor, 0))) });
     }
   }
   return { period, currency, summary, spending, income, balances, transactions };

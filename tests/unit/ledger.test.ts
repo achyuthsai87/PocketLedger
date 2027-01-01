@@ -11,6 +11,24 @@ const usd = (b: Book) => totalsByCurrency(b.state).get('USD')!;
 const dec = (b: Book) => periodSummary(b.state, DEC, 'USD');
 
 describe('account balances', () => {
+  it('rejects unsafe balances even when each posting is individually valid', () => {
+    const b = new Book();
+    const account = b.account('Checking', 'checking', 100);
+    b.entry({ type: 'income', accountId: account.id, amountMinor: 1, date: '2026-12-01', categoryId: 'sys-salary' });
+    b.state.postings.find(p => p.ledgerId === account.id)!.amountMinor = Number.MAX_SAFE_INTEGER;
+    expect(() => bal(b, account.id)).toThrow(/too large/);
+    expect(() => usd(b)).toThrow(/too large/);
+  });
+
+  it('keeps a card credit after overpayment in net worth', () => {
+    const b = new Book();
+    const cash = b.account('Checking', 'checking', 10000);
+    const card = b.account('Visa', 'credit_card', -2000);
+    b.transfer({ fromAccountId: cash.id, toAccountId: card.id, amountMinor: 2500, date: '2026-12-03' });
+    expect(bal(b, card.id)).toBe(500);
+    expect(usd(b).netWorth).toBe(8000);
+  });
+
   it('opening balance + income - expense +/- transfer', () => {
     const b = new Book();
     const chk = b.account('Checking', 'checking', 100_000);

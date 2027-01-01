@@ -15,7 +15,7 @@ import { MoneyField } from '@/components/MoneyField';
 import { PeriodPicker } from '@/components/PeriodPicker';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { addDays, customPeriod, periodContaining, type Period } from '@/domain/dates';
-import { buildItems } from '../transactions/items';
+import { activityItems } from '../transactions/items';
 import {
   bounds,
   matchReport,
@@ -88,7 +88,7 @@ export function ReportPanel({
   }
   useBackDismiss(filtered, () => switchReport(false));
   const needsRows = filtered || !!draft;
-  const items = useMemo(() => (needsRows ? buildItems(L) : []), [L, needsRows]);
+  const items = useMemo(() => (needsRows ? activityItems(L) : []), [L, needsRows]);
   const accounts = L.state.accounts.filter((a) => a.currencyCode === currency);
   const categories: Options = L.state.categories.map((c) => [
     c.id,

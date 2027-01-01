@@ -1,5 +1,7 @@
-import { nowISO, type ISODate } from '@/domain/dates';
-import { occurrencesThrough, validateRule, type RuleInput } from '@/domain/recurring';
+import { linkedEntryIds, simpleExpense } from '@/domain/billQuestions';
+import { isCounted, linesByEntry } from '@/domain/journal';
+import { addMonths, nowISO, type ISODate } from '@/domain/dates';
+import { stillHandled, occurrencesThrough, validateRule, type RuleInput } from '@/domain/recurring';
 import type { HandledOccurrence, RecurringRule } from '@/domain/types';
 import { ValidationError } from '@/domain/validation';
 import type { PocketLedgerDB } from './db';
@@ -62,9 +64,22 @@ export async function deleteRule(db: PocketLedgerDB, id: string): Promise<void> 
 
 const journalTables = (db: PocketLedgerDB) => [db.recurring, db.accounts, db.entries, db.postings, db.categories, db.statements];
 
-function openDate(rule: RecurringRule, date: ISODate): void {
+function postedOccurrence(rule: RecurringRule, date: ISODate, entryId: string): HandledOccurrence {
+  const previous = rule.handled.find(h => h.date === date);
+  const result: HandledOccurrence = { date, outcome: 'posted', entryId };
+  if (previous?.entryId) result.replacedEntryIds = [...(previous.replacedEntryIds ?? []), previous.entryId];
+  return result;
+}
+
+async function openDate(db: PocketLedgerDB, rule: RecurringRule, date: ISODate) {
   if (!occurrencesThrough(rule, date).includes(date)) fail({ date: 'That isn’t one of this rule’s due dates.' });
-  if (rule.handled.some((h) => h.date === date)) fail({ date: 'That date has already been confirmed or skipped.' });
+  for (const h of rule.handled) {
+    if (h.date !== date) continue;
+    if (stillHandled(h, h.entryId ? await db.entries.get(h.entryId) : undefined)) {
+      fail({ date: 'That date has already been confirmed or skipped.' });
+    }
+  }
+  return rule.handled.filter(h => h.date !== date);
 }
 
 /**
@@ -75,25 +90,25 @@ export async function confirmOccurrence(db: PocketLedgerDB, ruleId: string, date
   return db.transaction('rw', journalTables(db), async () => {
     const rule = await db.recurring.get(ruleId);
     if (!rule) return fail({ id: 'This rule no longer exists.' });
-    openDate(rule, date);
+    const history = await openDate(db, rule, date);
     const amountMinor = opts.amountMinor ?? rule.amountMinor;
     const entryId = rule.kind === 'transfer'
       ? await repo.addTransfer(db, { fromAccountId: rule.accountId, toAccountId: rule.toAccountId as string, amountMinor, date, description: rule.name, notes: rule.notes ?? null })
       : await repo.addEntry(db, { type: rule.kind, accountId: rule.accountId, amountMinor, date, categoryId: rule.categoryId ?? null, merchant: rule.kind === 'expense' ? rule.merchant || rule.name : null, payer: rule.kind === 'income' ? rule.merchant || rule.name : null, description: rule.name, notes: rule.notes ?? null });
-    const h: HandledOccurrence = { date, outcome: 'posted', entryId };
-    await db.recurring.update(rule.id, { handled: [...rule.handled, h].sort((a, b) => (a.date < b.date ? -1 : 1)), updatedAt: nowISO() });
+    const h = postedOccurrence(rule, date, entryId);
+    await db.recurring.update(rule.id, { handled: [...history, h].sort((a, b) => (a.date < b.date ? -1 : 1)), updatedAt: nowISO() });
     return entryId;
   });
 }
 
 /** Mark a due date as not happening this time. Nothing is recorded in your accounts. */
 export async function skipOccurrence(db: PocketLedgerDB, ruleId: string, date: ISODate): Promise<void> {
-  await db.transaction('rw', db.recurring, async () => {
+  await db.transaction('rw', db.recurring, db.entries, async () => {
     const rule = await db.recurring.get(ruleId);
     if (!rule) return fail({ id: 'This rule no longer exists.' });
-    openDate(rule, date);
+    const history = await openDate(db, rule, date);
     const h: HandledOccurrence = { date, outcome: 'skipped' };
-    await db.recurring.update(rule.id, { handled: [...rule.handled, h].sort((a, b) => (a.date < b.date ? -1 : 1)), updatedAt: nowISO() });
+    await db.recurring.update(rule.id, { handled: [...history, h].sort((a, b) => (a.date < b.date ? -1 : 1)), updatedAt: nowISO() });
   });
 }
 
@@ -114,13 +129,13 @@ export async function linkOccurrence(db: PocketLedgerDB, ruleId: string, date: I
   await db.transaction('rw', db.recurring, db.entries, async () => {
     const rule = await db.recurring.get(ruleId);
     if (!rule) return fail({ id: 'This bill no longer exists.' });
-    openDate(rule, date);
+    const history = await openDate(db, rule, date);
     const entry = await db.entries.get(entryId);
     if (!entry || entry.deletedAt || entry.status === 'void') return fail({ entryId: 'That payment no longer exists.' });
     const all = await db.recurring.toArray();
     if (all.some((r) => r.handled.some((h) => h.entryId === entryId))) fail({ entryId: 'That payment is already linked to a bill.' });
-    const h: HandledOccurrence = { date, outcome: 'posted', entryId };
-    await db.recurring.update(rule.id, { handled: [...rule.handled, h].sort((a, b) => (a.date < b.date ? -1 : 1)), updatedAt: nowISO() });
+    const h = postedOccurrence(rule, date, entryId);
+    await db.recurring.update(rule.id, { handled: [...history, h].sort((a, b) => (a.date < b.date ? -1 : 1)), updatedAt: nowISO() });
   });
 }
 
@@ -138,19 +153,36 @@ export async function rejectMatch(db: PocketLedgerDB, ruleId: string, entryId: s
  * Yes, these monthly charges are a bill: a monthly rule is made from them (from the oldest charge, at the
  * latest amount) and each charge is linked to its month's due date, so nothing is recorded twice.
  */
-export async function addBillFromCharges(db: PocketLedgerDB, s: { name: string; accountId: string; categoryId: string; amountMinor: number; charges: readonly { id: string; date: ISODate }[] }, today: ISODate): Promise<string> {
+export async function addBillFromCharges(db: PocketLedgerDB, s: { name: string; accountId: string; categoryId: string; amountMinor: number; charges: readonly { id: string; date: ISODate; amountMinor?: number }[] }, today: ISODate): Promise<string> {
   const charges = [...s.charges].sort((a, b) => (a.date < b.date ? -1 : 1));
   if (!charges.length) return fail({ charges: 'Nothing to add.' });
-  return db.transaction('rw', db.recurring, db.accounts, db.categories, db.entries, async () => {
+  return db.transaction('rw', journalTables(db), async () => {
+    // Recheck the suggestion under the same write lock as rule creation.
+    const linked = linkedEntryIds(await db.recurring.toArray());
+    const ids = charges.map(c => c.id);
+    const entries = await db.entries.bulkGet(ids);
+    const lines = linesByEntry(await db.postings.where('entryId').anyOf(ids).toArray());
+    for (const [i, charge] of charges.entries()) {
+      if (linked.has(charge.id)) return fail({ charges: 'That payment is already linked to a bill.' });
+      const entry = entries[i];
+      const expense = entry && simpleExpense(entry, lines);
+      if (!entry || !isCounted(entry) || entry.recurringOccurrenceId || entry.date !== charge.date || entry.date > today ||
+          expense?.kind !== 'expense' || expense.accountId !== s.accountId || expense.categoryId !== s.categoryId ||
+          (charge.amountMinor !== undefined && charge.amountMinor !== expense.amountMinor) ||
+          (i === charges.length - 1 && s.amountMinor !== expense.amountMinor)) {
+        return fail({ charges: 'These payments have changed. Review the bill again.' });
+      }
+    }
     const name = s.name.trim().slice(0, 60);
     const id = await saveRule(db, { name, kind: 'expense', accountId: s.accountId, amountMinor: s.amountMinor, categoryId: s.categoryId, merchant: name, frequency: 'monthly', startDate: charges[0]!.date }, { today });
     const rule = (await db.recurring.get(id))!;
-    const dates = occurrencesThrough(rule, today);
+    // The current month's charge can arrive before its projected due date.
+    const dates = occurrencesThrough(rule, addMonths(today, 1));
     const handled: HandledOccurrence[] = [];
     for (const c of charges) {
       const date = dates.find((d) => d.slice(0, 7) === c.date.slice(0, 7));
-      const entry = await db.entries.get(c.id);
-      if (date && entry && !entry.deletedAt && !handled.some((h) => h.date === date)) handled.push({ date, outcome: 'posted', entryId: c.id });
+      if (!date || handled.some(h => h.date === date)) return fail({ charges: 'Review the dates of these payments.' });
+      handled.push({ date, outcome: 'posted', entryId: c.id });
     }
     await db.recurring.update(id, { handled, updatedAt: nowISO() });
     return id;

@@ -1,7 +1,7 @@
 import { linesByEntry, transferParts } from './journal';
 import { addDays, addMonths, diffDays, periodContaining, shiftPeriod, type ISODate, type Period } from './dates';
 import { wholePeriods } from './reports';
-import { currencyExponent } from './money';
+import { addMinor, sumMinor, currencyExponent } from './money';
 import { allocatedByAccount } from './goals';
 import { balancesByAccount } from './ledger';
 import { dueOccurrences, upcomingOccurrences } from './recurring';
@@ -119,26 +119,37 @@ export function usualMonth(state: Books, currency: string, today: ISODate, prefs
   // Bills are entries linked to a recurring bill. Payments made by hand count as everyday spending until you
   // add them to Bills (Home suggests it when they repeat monthly).
   const billIds = linkedEntryIds(recurring);
+  for (const e of state.entries) if (e.recurringOccurrenceId) billIds.add(e.id);
   for (const e of state.entries) {
     if (e.deletedAt || e.status === 'void' || e.status === 'pending' || e.date < from || e.date > to) continue;
-    const lines = (postings.get(e.id) ?? []).filter((p) => p.currencyCode === currency);
-    const onCategory = (type: 'income' | 'expense') => lines.filter((p) => p.ledgerKind === 'category' && kind.get(p.ledgerId) === type).reduce((s, p) => s + p.amountMinor, 0);
-    if (e.kind === 'income') inMinor += -onCategory('income');
+    const allLines = postings.get(e.id) ?? [];
+    const lines = allLines.filter((p) => p.currencyCode === currency);
+    const onCategory = (type: 'income' | 'expense') => lines.filter((p) => p.ledgerKind === 'category' && kind.get(p.ledgerId) === type).reduce((s, p) => addMinor(s, p.amountMinor), 0);
+    if (e.kind === 'income') inMinor = addMinor(inMinor, -onCategory('income'));
     else if (e.kind === 'expense') {
       const spent = onCategory('expense');
-      if (e.recurringOccurrenceId || billIds.has(e.id)) billsMinor += spent; else everydayMinor += spent;
-    } else if (e.kind === 'refund') everydayMinor += onCategory('expense');
-    else if (e.kind === 'transfer') {
-      const t = transferParts(lines);
+      if (billIds.has(e.id)) billsMinor = addMinor(billsMinor, spent);
+      else everydayMinor = addMinor(everydayMinor, spent);
+    } else if (e.kind === 'refund') {
+      const refund = onCategory('expense');
+      if (e.refundOfId && billIds.has(e.refundOfId)) billsMinor = addMinor(billsMinor, refund);
+      else everydayMinor = addMinor(everydayMinor, refund);
+    } else if (e.kind === 'transfer') {
+      const t = transferParts(allLines);
       if (!t) continue;
       const src = accounts.get(t.source.ledgerId);
       const dst = accounts.get(t.destination.ledgerId);
       if (!src || !dst || src.currencyCode !== currency) continue;
-      const out = t.paidMinor;
+      // Use the source currency for cash leaving this pool. Loan payments
+      // already include charges. Other transfers only spend their fees/interest.
       const dstType = ACCOUNT_TYPES[dst.accountType];
-      if (!ACCOUNT_TYPES[src.accountType].liability && dstType.liability && dstType.cls !== 'credit_card') billsMinor += out;
-      else if (isSpendable(src) && isSaving(dst)) goalsMinor += out;
-      else if (isSaving(src) && isSpendable(dst)) goalsMinor -= out;
+      if (!ACCOUNT_TYPES[src.accountType].liability && dstType.liability && dstType.cls !== 'credit_card') {
+        billsMinor = addMinor(billsMinor, t.paidMinor);
+      } else {
+        billsMinor = addMinor(billsMinor, onCategory('expense'));
+        if (isSpendable(src) && isSaving(dst)) goalsMinor = addMinor(goalsMinor, t.principalMinor);
+        else if (isSaving(src) && isSpendable(dst)) goalsMinor = addMinor(goalsMinor, -t.principalMinor);
+      }
     }
   }
   const n = months.length;
@@ -146,7 +157,7 @@ export function usualMonth(state: Books, currency: string, today: ISODate, prefs
   const avg = (x: number) => Math.round(x / n);
   const everyday = Math.max(everydayMinor, 0);
   const out = { inMinor: avg(Math.max(inMinor, 0)), billsMinor: avg(Math.max(billsMinor, 0)), goalsMinor: avg(Math.max(goalsMinor, 0)), everydayMinor: avg(everyday) };
-  return { months, ...out, netMinor: out.inMinor - out.billsMinor - out.goalsMinor - out.everydayMinor, everydayPerDayMinor: Math.round(everyday / Math.max(days, 1)) };
+  return { months, ...out, netMinor: sumMinor([out.inMinor, -out.billsMinor, -out.goalsMinor, -out.everydayMinor]), everydayPerDayMinor: Math.round(everyday / Math.max(days, 1)) };
 }
 
 /** The pay recorded into checking and cash within three days of each recent payday, as a range. */
@@ -155,26 +166,26 @@ export function estimatePay(state: Books, currency: string, schedule: PaySchedul
   const postings = linesByEntry(state.postings);
   const income = state.entries.filter((e) => !e.deletedAt && e.status === 'posted' && e.kind === 'income' && e.date <= today).map((e) => ({
     date: e.date,
-    amount: (postings.get(e.id) ?? []).filter((p) => p.ledgerKind === 'account' && spendable.has(p.ledgerId) && p.currencyCode === currency && p.amountMinor > 0).reduce((s, p) => s + p.amountMinor, 0),
+    amount: (postings.get(e.id) ?? []).filter((p) => p.ledgerKind === 'account' && spendable.has(p.ledgerId) && p.currencyCode === currency && p.amountMinor > 0).reduce((s, p) => addMinor(s, p.amountMinor), 0),
   })).filter((x) => x.amount > 0);
   const amounts = paydaysBetween(schedule, addDays(today, -100), addDays(today, -1))
-    .map((d) => income.filter((x) => x.date >= addDays(d, -3) && x.date <= addDays(d, 3) && x.date <= today).reduce((s, x) => s + x.amount, 0))
+    .map((d) => income.filter((x) => x.date >= addDays(d, -3) && x.date <= addDays(d, 3) && x.date <= today).reduce((s, x) => addMinor(s, x.amount), 0))
     .filter((a) => a > 0)
     .sort((a, b) => a - b);
   if (!amounts.length) return null;
   const mid = amounts.length >> 1;
-  const typical = amounts.length % 2 ? amounts[mid]! : Math.round((amounts[mid - 1]! + amounts[mid]!) / 2);
+  const typical = amounts.length % 2 ? amounts[mid]! : amounts[mid - 1]! + Math.round((amounts[mid]! - amounts[mid - 1]!) / 2);
   return { lowMinor: amounts[0]!, typicalMinor: typical, highMinor: amounts[amounts.length - 1]!, count: amounts.length };
 }
 
 /** Balances day by day, today first. `pace` may change after a date; `skip` drops events. */
 function simulate(start: number, events: readonly ForecastEvent[], from: ISODate, to: ISODate, paceOn: (d: ISODate) => number, skip?: ReadonlySet<ForecastEvent>): ForecastPoint[] {
   const byDate = new Map<ISODate, number>();
-  for (const e of events) if (!skip?.has(e) && !e.optional && e.amountMinor) byDate.set(e.date, (byDate.get(e.date) ?? 0) + e.amountMinor);
-  let balance = start + (byDate.get(from) ?? 0);
+  for (const e of events) if (!skip?.has(e) && !e.optional && e.amountMinor) byDate.set(e.date, addMinor(byDate.get(e.date) ?? 0, e.amountMinor));
+  let balance = addMinor(start, byDate.get(from) ?? 0);
   const points: ForecastPoint[] = [{ date: from, balanceMinor: balance }];
   for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) {
-    balance += (byDate.get(d) ?? 0) - paceOn(d);
+    balance = sumMinor([balance, byDate.get(d) ?? 0, -paceOn(d)]);
     points.push({ date: d, balanceMinor: balance });
   }
   return points;
@@ -332,7 +343,7 @@ function waysToStayAbove(state: SafeToSpendInput['state'], input: SafeToSpendInp
     let lo = 0, hi = pace;
     if (ok(pace)) lo = pace;
     else {
-      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ok(mid)) lo = mid; else hi = mid; }
+      while (hi - lo > 1) { const mid = lo + Math.floor((hi - lo) / 2); if (ok(mid)) lo = mid; else hi = mid; }
     }
     const unit = 10 ** currencyExponent(currency);
     const rounded = Math.floor(lo / unit) * unit; // a whole amount a day, rounded down so it still works

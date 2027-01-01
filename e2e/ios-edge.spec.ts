@@ -40,7 +40,6 @@ for (const theme of ['light', 'dark'] as const) {
     await you.getByRole('button', { name: 'Done' }).click();
     await expect(you).toBeHidden();
     await page.locator('.dock [data-add]').click();
-    await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
     const entry = page.getByRole('dialog');
     await expect(entry).toHaveCSS('transform', 'none');
     // The mobile keypad fills the screen. Its safe inset must stay fixed during keyboard pans.
@@ -106,7 +105,6 @@ for (const flip of [false, true]) {
     expect(dock).toMatchObject({ x: 20, width: 362, height: 62 });
     expect(dock.y + dock.height).toBe(874 - 14);
     await page.locator('.dock [data-add]').click();
-    await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
     const overlay = (await page.locator('[data-overlay]').boundingBox())!;
     expect(overlay.y + overlay.height).toBe(874);
     await expect(page.getByRole('dialog')).toHaveCSS('transform', 'none');
