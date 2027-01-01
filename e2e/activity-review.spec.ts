@@ -55,6 +55,7 @@ test('Activity review, touch selection and bulk tags',async({page})=>{
 });
 
 test('selection can be cancelled and deletion requires confirmation',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
   await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await exploreSample(page);
   await page.goto('/#/transactions');

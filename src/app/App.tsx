@@ -213,7 +213,7 @@ function AddButton({ className = '', dock = false }: { className?: string; dock?
       onContextMenu={e=>e.preventDefault()}
       onClick={e=>{
         if (e.detail && held.current) return;
-        if (!dock || e.shiftKey || !e.detail) return quick(e.currentTarget);
+        if (!dock || e.shiftKey) return quick(e.currentTarget);
         if (!state.accounts.some(a=>!a.isArchived && (settings.tracking?.mode!=='separate'||a.currencyCode===base)))
           return openSheet({kind:'account'});
         openSheet({kind:'entry',init:{mode:'expense',manual:true}});
