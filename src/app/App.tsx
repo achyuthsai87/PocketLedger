@@ -332,17 +332,31 @@ function Shell() {
     let frame = 0;
     let tries = 0;
     let cancelled = false;
-    const stop = () => { cancelled = true; memory.current.settle(path); }; // the person took over: just follow their scrolling
+    let pending: MutationObserver | undefined;
+    const stop = () => { pending?.disconnect(); cancelled = true; memory.current.settle(path); }; // the person took over: just follow their scrolling
     // The screen may still be filling in (lazy code, charts, data): wait up to ~2s for it to be tall enough.
     stopRestore.current = stop;
     const apply = () => {
       if (cancelled || !main) return;
       const room = main.scrollHeight - main.clientHeight;
+
       if (target <= room || tries >= 120) {
+        pending?.disconnect();
         main.scrollTo?.(0, Math.min(target, Math.max(room, 0)));
         main.dispatchEvent(new Event('pl-scroll-placed')); // the title bar matches the place before paint
         memory.current.settle(path);
         return;
+      }
+      // Settings rows can finish rendering between commit and the first frame.
+      // Restore immediately when they create enough room for the saved offset.
+      if (path === '/settings' && !pending) {
+        pending = new MutationObserver(() => {
+          if (main.scrollHeight - main.clientHeight >= target) {
+            cancelAnimationFrame(frame);
+            apply();
+          }
+        });
+        pending.observe(main, { childList: true, subtree: true, characterData: true, attributes: true });
       }
       tries += 1;
       frame = requestAnimationFrame(apply);
@@ -356,7 +370,7 @@ function Shell() {
       main?.dispatchEvent(new Event('pl-scroll-placed'));
       memory.current.settle(path);
     }
-    return () => { stopRestore.current = null; cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
+    return () => { stopRestore.current = null; pending?.disconnect(); cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
     // Only a different screen re-runs this. Opening or closing a sheet adds or removes a history entry
     // for the same screen: that must leave its scroll alone (it used to move the page behind the sheet).
   }, [scrollKey]);
