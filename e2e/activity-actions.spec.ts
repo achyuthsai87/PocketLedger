@@ -38,7 +38,8 @@ test('Activity keeps filters visible and a hold offers safe transaction actions'
     const go = history.go.bind(history);
     history.go = delta => { document.body.dataset.rewound = 'yes'; go(delta); };
   });
-  await menu.getByRole('menuitem', { name: 'View details' }).click();
+  await expect(menu.getByRole('menuitem')).toHaveText(['Edit','Duplicate','Select','Delete']);
+  await page.locator('[data-activity-menu] .context-preview').click();
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
   await expect(menu).toHaveCount(0);
   await expect(page.locator('body')).not.toHaveAttribute('data-rewound', 'yes');

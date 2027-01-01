@@ -26,6 +26,5 @@ test('Activity month, bars, types and search filter the same rows',async({page})
   await page.getByRole('searchbox').fill('City Transit');
   await expect(total).toContainText('64.00');
   await page.locator('.activity-row > button').first().click();
-  await button('View details').click();
   await expect(button('Edit')).toBeVisible();
 });

@@ -19,7 +19,6 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
   await setUpLedger(page);
   await page.goto('/#/transactions');
   await page.getByRole('button', { name: /Groceries.*Checking.*85\.40/ }).click();
-  await page.getByRole('button', {name:'View details', exact:true}).click();
   await page.getByRole('button', { name: 'Record refund' }).click();
   await page.getByLabel('Amount', { exact: true }).fill('20.00');
   await page.getByRole('button', { name: 'Save refund' }).click();
@@ -38,7 +37,6 @@ test('refunds reduce spending; editing and deleting a transfer moves both sides 
 
   await page.goto('/#/transactions');
   await page.locator('button:has(.tx-copy)').and(page.getByRole('button', { name: /Checking → Savings/ })).click();
-  await page.getByRole('button', {name:'View details', exact:true}).click();
   await page.getByRole('button', { name: 'Delete transaction' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   // Deletion commits asynchronously, then closing the detail sheet pops its history entry.
@@ -89,7 +87,6 @@ test('every transaction is recorded as equal debits and credits, and the books c
   await page.goto('/#/transactions');
   const recorded = async (row: RegExp, lines: [string, string, string][]) => {
     await page.locator('button:has(.tx-copy)').and(page.getByRole('button', { name: row })).click();
-    await page.getByRole('button', { name:'View details', exact:true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByText('How it’s recorded').click();
     const body = dialog.locator('details tbody tr');

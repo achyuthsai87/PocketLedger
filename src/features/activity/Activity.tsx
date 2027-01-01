@@ -15,7 +15,7 @@ import { Check, Search, SlidersHorizontal, SearchX } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { Card, EmptyState, Sheet } from '@/components/ui';
 import { addDays, addMonths, periodContaining } from '@/domain/dates';
-import { parseMoneyInput } from '@/domain/money';
+import { addMinor, parseMoneyInput } from '@/domain/money';
 import { TxList } from '@/features/transactions/TxList';
 import { activityItems, buildItems, type ActivityItem } from '@/features/transactions/items';
 
@@ -67,6 +67,15 @@ export function Activity() {
   const [q, setQ] = useSessionState<string>('activity.q', '');
   const [type, setType] = useSessionState<TypeFilter>('activity.type', 'all', TYPE_OPTIONS.map(o => o.value));
   const fmt = useFmt();
+  const refunds=useMemo(()=>{
+    const links=new Map(L.state.entries.filter(e=>e.refundOfId && !e.deletedAt && e.status==='posted' && e.date<=L.today).map(e=>[e.id,e.refundOfId!]));
+    const totals=new Map<string,number>();
+    for(const p of L.state.postings){
+      const purchase=links.get(p.entryId);
+      if(purchase && p.ledgerKind==='account') totals.set(purchase,addMinor(totals.get(purchase)??0,Math.abs(p.amountMinor)));
+    }
+    return totals;
+  },[L.state.entries,L.state.postings,L.today]);
   const [selecting,setSelecting]=useState<string|null>(null);
   const [expanded,expand]=useState('');
   const [viewName,nameView]=useState('');
@@ -214,8 +223,9 @@ export function Activity() {
   for(const id of ids) chips.push(['category'+id,L.categoriesById.get(id)!.name,()=>categories(ids.filter(c=>c!==id))]);
   return (
     <div className="activity-page">
-      <ActivityHeader {...{from,to,monthly,items,matches,type,day,pickDay}} selecting={selecting!==null}
-        select={()=>setSelecting(selecting===null?'':null)}
+      {selecting!==null ? <Selection refunds={refunds} initial={selecting} items={items} onClose={()=>setSelecting(null)}/> : <>
+      <ActivityHeader {...{from,to,monthly,items,matches,type,day,pickDay}}
+        select={()=>setSelecting('')}
         filters={()=>{rememberFilters(snapshot); choosePeriod(true)}}
         change={p=>{setFrom(p.start);setTo(p.end);pickDay('');setCustomDates(false);setSelecting(null)}}/>
       <div className="activity-body">
@@ -307,8 +317,7 @@ export function Activity() {
         </div>
       </Sheet>
       <p className="sr-only" aria-live="polite">{items.length} {items.length === 1 ? 'entry' : 'entries'}</p>
-      {selecting!==null && !items.length && <p className="py-5 text-center">No matching transactions</p>}
-      {selecting!==null ? <Selection initial={selecting} items={items} onClose={()=>setSelecting(null)}/> : items.length ? <RowActions.Provider value={{select:setSelecting,expand,expanded,similar:i=>{
+      {items.length ? <RowActions.Provider value={{refunds,select:setSelecting,expand,expanded,similar:i=>{
         clear();setType('all');setQ('');expand('');setMerchant(i.entry.merchant||i.entry.payer||'');
         if(!separate)setCurrency(i.currency);
         document.querySelector('#main')?.scrollTo({top:0});
@@ -318,6 +327,6 @@ export function Activity() {
             <button type="button" className="btn" onClick={() => { setQ(''); setType('all'); clear(); }}>Show all transactions</button>
           ) : undefined}>{calendarItems.length ? 'Try a different search or clear the filters.' : 'Tap + to record your first income, expense or transfer.'}</EmptyState></Card>
       )}
-    </div></div>
+    </div></>} </div>
   );
 }

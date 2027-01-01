@@ -107,6 +107,8 @@ export function TxDetail({ id, onClose }: { id: string; onClose: () => void }) {
   }
   rows.push(['Date', [fmt.date(entry.date, entry.date.slice(0,4)===L.today.slice(0,4)?'weekday':'medium'), entry.transactionTime && displayClockTime(entry.transactionTime,L.settings.locale)].filter(Boolean).join(', ')]);
   rows.push(['Added', fmt.time(entry.createdAt)]);
+  if (entry.description && entry.description !== shownName(entry) && entry.description !== item?.title) rows.push(['Description',entry.description]);
+  if (entry.assignedBudget && !entry.excludeBudget) rows.push(['Budget', L.plans.budgets.find(b=>b.id===entry.assignedBudget)?.rules?.name || 'Unavailable budget']);
   if (entry.tags?.length) rows.push(['Tags', entry.tags.join(', ')]);
   if (entry.notes) rows.push(['Notes', entry.notes]);
   if (entry.updatedAt !== entry.createdAt) rows.push(['Last changed', fmt.time(entry.updatedAt)]);
