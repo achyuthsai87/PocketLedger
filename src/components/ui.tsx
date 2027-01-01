@@ -470,7 +470,7 @@ export function Sheet({ dirty = false, busy = false, open: openProp, onClose, ti
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div data-overlay className="fixed inset-0 z-40 overflow-hidden" role="presentation">
+        <div data-overlay className={entry === "form" ? "fixed inset-0 z-40 overflow-clip" : "fixed inset-0 z-40 overflow-hidden"} role="presentation">
           {!fullScreen && <motion.div data-entry-backdrop={entry ? true : undefined} className="sheet-backdrop absolute inset-0 touch-none bg-[var(--scrim)]" initial={{ opacity: entry ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.2 }} onClick={requestClose} />}
           {/* Only the panel follows the keyboard. Keep the scrim on the entire layout viewport. */}
           <div data-sheet-viewport data-full-screen={fullScreen || undefined} role="presentation"

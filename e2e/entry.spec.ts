@@ -36,6 +36,7 @@ test('entry keeps the draft through category, account and date selection on a na
   const button = (name: RegExp) => dialog.getByRole('button', { name });
   const merchantTop = () => dialog.getByLabel('Merchant (optional)').evaluate(el =>
     el.getBoundingClientRect().top - el.closest('form')!.getBoundingClientRect().top);
+  await expect(dialog).toHaveCSS('transform', 'none');
   const beforeTyping = await merchantTop();
   await dialog.getByLabel('Amount', { exact: true }).pressSequentially('2480');
   expect(await merchantTop()).toBeCloseTo(beforeTyping, 0);

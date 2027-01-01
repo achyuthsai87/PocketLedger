@@ -2,6 +2,7 @@ import {test,expect} from '@playwright/test';
 import {exploreSample} from './helpers';
 
 test('purchase details retain merchant icons and keep refund and edit actions pinned',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await page.setViewportSize({width:390,height:844});
   await exploreSample(page);
   await page.goto('/#/transactions');

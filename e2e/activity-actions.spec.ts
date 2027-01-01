@@ -3,6 +3,7 @@ import { dismissPopup, exploreSample } from './helpers';
 
 test('Activity keeps filters visible and a hold offers safe transaction actions', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await exploreSample(page);
   const dock = page.getByRole('navigation', { name: 'Main' }).last();
   const activity = dock.getByRole('link', { name: 'Activity' });
@@ -49,6 +50,7 @@ test('Activity keeps filters visible and a hold offers safe transaction actions'
 
 test('a hold on an account offers Archive and Delete, and Delete warns before taking its entries', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await exploreSample(page);
   await page.goto('/#/accounts');
   const row = page.getByRole('link', { name: /Sample Savings/ });
@@ -74,6 +76,7 @@ test('a hold on an account offers Archive and Delete, and Delete warns before ta
 
 test('Activity swipe reveals actions without writing, then delete can be undone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await exploreSample(page);
   await page.getByRole('link', { name: 'Activity', exact: true }).click();
   const search = page.getByRole('searchbox');
