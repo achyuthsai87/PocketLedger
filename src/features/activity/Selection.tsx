@@ -69,7 +69,7 @@ export function Selection({items,onClose,initial,refunds}:{refunds:Map<string,nu
         const t=listTotals(group.filter(i=>!i.entry.refundOfId||!linked.has(i.entry.refundOfId)),today);
         if(!t)return <p key={c}>No posted transactions in {c}</p>;
         const spent=purchases.reduce((n,i)=>addMinor(n,-(refunds.get(i.key)??0)),t.spentMinor);
-        return <p key={c}>{[purchases.length||spent?'Spent after refunds '+fmt.money(spent,c):'',t.inMinor?'In '+fmt.money(t.inMinor,c):'',t.movedMinor?'Moved '+fmt.money(t.movedMinor,c):''].filter(Boolean).join(' · ')}</p>;
+        return <p key={c}>{group.some(i=>i.pending||i.date>today) && 'Posted through today · '}{[purchases.length||spent?'Spent after refunds '+fmt.money(spent,c):'',t.inMinor?'In '+fmt.money(t.inMinor,c):'',t.movedMinor?'Moved '+fmt.money(t.movedMinor,c):''].filter(Boolean).join(' · ')}</p>;
       })}
     </header>
     <Sheet open={more} title="Selection options" onClose={()=>show(false)}>
