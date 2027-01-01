@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { trace } from './trace';
 
-type Layer = { close: () => void; guarded: boolean };
+type Layer = { close: () => void; guarded: boolean; historyStep: boolean };
 const stack: Layer[] = [];
 let active = false;
 let expected: number | null = null;
@@ -26,19 +26,22 @@ function marker() {
 // Run after the entire React commit. A detail replaced by Edit or Copy in
 // that commit inherits its slot without an asynchronous Back racing the form.
 function reconcile() {
-  if (!active || touchNavigation() || expected !== null) return;
+  if (!active || expected !== null) return;
+  // You needs its own Back step even on a cold launch with no preceding
+  // in-app URL. Ordinary touch popups still leave history untouched.
+  const target = touchNavigation() ? stack.filter(layer => layer.historyStep).length : stack.length;
   if (!depth || route !== location.href) {
     route = location.href;
     depth = marker();
   }
-  if (depth > stack.length) {
+  if (depth > target) {
     // Serialize programmatic traversals. A new picker may open before this POP.
-    expected = stack.length;
+    expected = target;
     trace('layers', `rewind ${depth} -> ${expected} slots`);
     history.go(expected - depth);
     return;
   }
-  while (depth < stack.length) {
+  while (depth < target) {
     history.pushState({ ...history.state, pocketLedgerLayer: depth + 1 }, '');
     depth++;
   }
@@ -56,7 +59,6 @@ function onPop(event: PopStateEvent) {
       return;
     }
   }
-  if (touchNavigation()) return;
   const next = marker();
   if (route !== location.href || (!depth && !next)) {
     // An actual route change belongs to HashRouter.
@@ -102,9 +104,9 @@ function blockEdgeNavigation(event: TouchEvent) {
   if (x <= 20 || x >= window.innerWidth - 20) event.preventDefault();
 }
 
-export function useBackDismiss(open: boolean, close: () => void, guarded = false) {
-  const layer = useRef<Layer>({ close, guarded });
-  useLayoutEffect(() => { Object.assign(layer.current, { close, guarded }); });
+export function useBackDismiss(open: boolean, close: () => void, guarded = false, historyStep = false) {
+  const layer = useRef<Layer>({ close, guarded, historyStep });
+  useLayoutEffect(() => { Object.assign(layer.current, { close, guarded, historyStep }); });
   useLayoutEffect(() => {
     if (!open) return;
     const item = layer.current;

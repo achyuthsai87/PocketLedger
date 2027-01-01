@@ -1,8 +1,12 @@
 name: Checks
 
-# Runs on every pull request, so a change is tested before it can be merged
-# (and published): the same checks as the deploy, plus the browser tests.
+# Pull requests and Pages releases run the same checks on their own commit.
 on:
+  workflow_call:
+    inputs:
+      upload_pages:
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -11,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -19,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -28,7 +32,7 @@ jobs:
       - name: Refuse committed financial data
         run: node scripts/check-no-financial-data.mjs
       - run: npm run typecheck
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: node_modules/.cache/eslint
           key: ${{ runner.os }}-eslint-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-${{ github.sha }}
@@ -37,6 +41,10 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        if: inputs.upload_pages
+        with:
+          path: dist
 
   browser:
     strategy:
@@ -62,13 +70,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-${{ runner.arch }}-${{ matrix.engine }}-${{ hashFiles('package-lock.json') }}
@@ -80,7 +88,7 @@ jobs:
       - if: failure()
         run: find test-results -name error-context.md -exec sh -c 'echo "::group::$1"; cat "$1"; echo "::endgroup::"' _ {} \;
       # Traces of failed tests, to see what a browser that only runs here actually did.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: traces-${{ matrix.project }}-${{ matrix.shard }}

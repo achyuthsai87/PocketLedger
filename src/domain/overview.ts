@@ -1,3 +1,4 @@
+import { addMinor, sumMinor } from './money';
 import { addDays, customPeriod, diffDays, periodContaining, shiftPeriod, type ISODate, type PeriodPrefs } from './dates';
 import { throughToday } from './analytics';
 import { balancesByAccount } from './ledger';
@@ -39,12 +40,12 @@ export function financialOverview(
     if (a.currencyCode !== currency) continue;
     const b = bal.get(a.id) ?? 0;
     switch (a.accountType) {
-      case 'checking': checking += b; assets += b; break;
-      case 'savings': savings += b; assets += b; break;
-      case 'cash': cash += b; assets += b; break;
-      case 'investment': case 'other_asset': assets += b; break;
-      case 'credit_card': card += -b; debt += -b; break;
-      default: other += -b; debt += -b;
+      case 'checking': checking = addMinor(checking, b); assets = addMinor(assets, b); break;
+      case 'savings': savings = addMinor(savings, b); assets = addMinor(assets, b); break;
+      case 'cash': cash = addMinor(cash, b); assets = addMinor(assets, b); break;
+      case 'investment': case 'other_asset': assets = addMinor(assets, b); break;
+      case 'credit_card': card = addMinor(card, -b); debt = addMinor(debt, -b); break;
+      default: other = addMinor(other, -b); debt = addMinor(debt, -b);
     }
   }
   const month = periodContaining('month', today, prefs);
@@ -53,8 +54,8 @@ export function financialOverview(
   const prevSame = customPeriod(prev.start, addDays(prev.start, Math.min(elapsedDays, diffDays(prev.start, prev.end) + 1) - 1));
   const cur = periodSummary(state, throughToday(month, today), currency);
   return {
-    currency, checkingMinor: checking, savingsMinor: savings, cashOnHandMinor: cash, cashTotalMinor: checking + savings + cash,
-    creditCardDebtMinor: card, otherDebtMinor: other, netWorthMinor: assets - debt,
+    currency, checkingMinor: checking, savingsMinor: savings, cashOnHandMinor: cash, cashTotalMinor: sumMinor([checking, savings, cash]),
+    creditCardDebtMinor: card, otherDebtMinor: other, netWorthMinor: addMinor(assets, -debt),
     month: cur, lastMonthSameDays: periodSummary(state, prevSame, currency), elapsedDays, savedMinor: cur.netCashFlow,
   };
 }

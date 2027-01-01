@@ -275,3 +275,46 @@ describe('cash commitments across payday boundaries', () => {
     expect(f.events.some(e => e.date === '2027-01-01' && e.amountMinor === 3_500)).toBe(true);
   });
 });
+
+it('keeps source amounts and charges in a usual month across foreign transfers', () => {
+  const { b, chk } = setup();
+  const loan = b.account('Loan', 'auto_loan', -1_000_000, { currencyCode: 'INR' });
+  const savings = b.account('Savings', 'savings', 0, { currencyCode: 'INR' });
+  const card = b.account('Card', 'credit_card', -100_000);
+  const date = '2026-11-05';
+  b.transfer({ fromAccountId: chk.id, toAccountId: loan.id, date, amountMinor: 9000,
+    toAmountMinor: 750_000, interestMinor: 300, feeMinor: 60 });
+  b.transfer({ fromAccountId: chk.id, toAccountId: savings.id, date, amountMinor: 6000,
+    toAmountMinor: 500_000, feeMinor: 90 });
+  b.transfer({ fromAccountId: chk.id, toAccountId: card.id, date, amountMinor: 1200, interestMinor: 150 });
+  expect(usualMonth(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS)).toMatchObject({
+    billsMinor: 3200, goalsMinor: 2000, everydayMinor: 93000, netMinor: 101800,
+  });
+});
+
+it('finds a safe daily pace above the signed 32-bit range', () => {
+  const b = new Book();
+  const chk = b.account('Checking', 'checking', 450_000_000_000);
+  b.entry({ type: 'expense', accountId: chk.id, amountMinor: 300_000_000_000,
+    date: '2026-09-01', categoryId: 'sys-dining' });
+  const forecast = run(b);
+  expect(forecast.paceMinor).toBeGreaterThan(2 ** 31);
+  expect(forecast.stayAbove?.slowDown?.paceMinor).toBeGreaterThan(2 ** 31);
+  expect(forecast.stayAbove?.slowDown?.newLowestMinor).toBeGreaterThanOrEqual(0);
+});
+
+it.each(['legacy', 'linked'])('nets a %s recurring refund against bills without lowering the daily spending pace', mode => {
+  const { b, chk } = setup();
+  const categoryId = 'sys-utilities';
+  const date = '2026-10-11';
+  const purchase = b.entry({ type: 'expense', accountId: chk.id, categoryId, amountMinor: 9_000, date });
+  const recurring = [];
+  if (mode === 'legacy') purchase.recurringOccurrenceId = 'power';
+  else recurring.push(rule({ accountId: chk.id, categoryId, startDate: date,
+    handled: [{ date, entryId: purchase.id, outcome: 'posted' }] }));
+  b.entry({ type: 'refund', accountId: chk.id, categoryId, amountMinor: 3_000,
+    date: '2026-11-01', refundOfId: purchase.id });
+  expect(usualMonth(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS, recurring)).toMatchObject({
+    billsMinor: 2_000, everydayMinor: 93_000, everydayPerDayMinor: Math.round(279_000 / 91),
+  });
+});

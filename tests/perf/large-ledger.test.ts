@@ -2,7 +2,7 @@ import { budgetOverview } from '@/domain/budgetOverview';
 import type { Budget } from '@/domain/types';
 import { expect, it } from 'vitest';
 import { Book } from '../helpers';
-import { balancesByAccount, totalsByCurrency } from '@/domain/ledger';
+import { balancesByAccount, ledgerSummary, totalsByCurrency } from '@/domain/ledger';
 import { financialOverview } from '@/domain/overview';
 import { safeToSpend } from '@/domain/safeToSpend';
 import { cashForecast, usualMonth } from '@/domain/cashForecast';
@@ -46,7 +46,7 @@ function make(n: number) {
  */
 const LIMIT_MS = 1_500;
 const time = (label: string, f: () => unknown) => { const t = performance.now(); f(); const ms = performance.now() - t; expect(ms, label).toBeLessThan(LIMIT_MS); };
-for (const n of [5_000, 20_000]) {
+for (const n of [5_000, 20_000, 50_000]) {
   it(`stays quick with ${n} entries`, () => {
     const s = make(n);
     expect(s.entries.length).toBeGreaterThanOrEqual(n);
@@ -125,3 +125,16 @@ it('reuses six months of ledger scans across all budget cards and projections', 
   });
   expect(scans).toBeLessThanOrEqual(8); // six periods, this month through today and one forecast index
 }, 60_000);
+
+it('matches independent balance and currency calculations at 50,000 entries', () => {
+  const state = make(50_000);
+  for (const [i, entry] of state.entries.entries()) {
+    if (i % 13 === 0) entry.status = 'pending';
+    if (i % 17 === 0) entry.status = 'void';
+  }
+  const asOf = '2026-03-01';
+  const snapshot = ledgerSummary(state, asOf);
+  expect(snapshot.balances).toEqual(balancesByAccount(state, { asOf }));
+  expect(snapshot.available).toEqual(balancesByAccount(state, { asOf, includePending: true }));
+  expect(snapshot.totals).toEqual(totalsByCurrency(state, { asOf }));
+});

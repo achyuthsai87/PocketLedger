@@ -17,7 +17,7 @@ import { Card, EmptyState, Sheet } from '@/components/ui';
 import { addDays, addMonths, periodContaining } from '@/domain/dates';
 import { parseMoneyInput } from '@/domain/money';
 import { TxList } from '@/features/transactions/TxList';
-import { buildItems, type ActivityItem } from '@/features/transactions/items';
+import { activityItems, buildItems, type ActivityItem } from '@/features/transactions/items';
 
 /** A wrapping group of single-choice chips with a heading. */
 function ChipGroup<T extends string>({ title, value, options, onChange, children }: {
@@ -103,11 +103,11 @@ export function Activity() {
     setCategoryId(next[0]??'');
     setExtra(JSON.stringify(next.slice(1)));
   }
-  const all = useMemo(() => buildItems(L, { accountId: accountId || undefined }).filter(i => !separate || i.currency === L.base), [L, accountId, separate]);
+  const all = useMemo(() => (accountId ? buildItems(L, { accountId }) : activityItems(L)).filter(i => !separate || i.currency === L.base), [L, accountId, separate]);
   const tagOptions = useMemo(() => [...new Set(all.flatMap(i =>
     [...(i.entry.tags??[]),...(i.lines??[]).flatMap(l=>parseTags(l.tags))].map(t => t.toLowerCase())))].sort(), [all]);
   const tag = tagOptions.includes(savedTag) ? savedTag : '';
-  const calendarItems = useMemo(() => accountId ? buildItems(L).filter(i => !separate || i.currency === L.base) : all,
+  const calendarItems = useMemo(() => accountId ? activityItems(L).filter(i => !separate || i.currency === L.base) : all,
     [L, accountId, all, separate]);
   const parse = (s: string, cur: string) => {
     const r = parseMoneyInput(s, cur, L.settings.locale);
@@ -125,7 +125,7 @@ export function Activity() {
         !i.lines?.some(l=>(!ids.length || ids.includes(l.categoryId) || ids.includes(L.categoriesById.get(l.categoryId)?.parentCategoryId??'')) &&
         parseTags(l.tags).some(t=>t.toLowerCase()===tag))) return false;
       if (ids.length && !i.categoryIds.some(id=>ids.includes(id)||ids.includes(L.categoriesById.get(id)?.parentCategoryId??''))) return false;
-      if (frequency && !!i.entry.recurringOccurrenceId !== (frequency==='recurring')) return false;
+      if (frequency && i.recurring !== (frequency==='recurring')) return false;
       if (review && !!i.entry.reviewed !== (review==='reviewed')) return false;
       if (weekdays && !weekdays.includes(String(new Date(i.date+'T12:00Z').getUTCDay()))) return false;
       if (merchant && (i.entry.merchant||i.entry.payer||'').trim().toLowerCase()!==merchant.trim().toLowerCase()) return false;

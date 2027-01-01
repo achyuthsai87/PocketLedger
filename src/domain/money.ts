@@ -49,14 +49,18 @@ function assertMinor(v: unknown, label = 'amount'): asserts v is number {
   if (!isMinor(v)) throw new MoneyError(`${label} must be a whole number of minor units`);
 }
 
+export function addMinor(a: number, b: number): number {
+  assertMinor(a);
+  assertMinor(b);
+  const result = a + b;
+  if (!Number.isSafeInteger(result)) throw new MoneyError('Total is too large to represent exactly');
+  return result;
+}
+
 /** Sum integer amounts, refusing to lose precision. */
 export function sumMinor(values: Iterable<number>): number {
   let total = 0;
-  for (const v of values) {
-    assertMinor(v);
-    total += v;
-    if (!Number.isSafeInteger(total)) throw new MoneyError('Total is too large to represent exactly');
-  }
+  for (const v of values) total = addMinor(total, v);
   return total;
 }
 
@@ -85,6 +89,34 @@ function separators(locale?: string): { decimal: string; group: string } {
   }
 }
 
+// Indian grouping: the last three digits, then pairs (1,23,456), as en-IN formats them.
+const LAKH = /^\d{1,2}(,\d{2})*,\d{3}$/;
+
+function usesIndianGrouping(locale?: string): boolean {
+  try {
+    return new Intl.NumberFormat(locale).format(123456) === '1,23,456';
+  } catch {
+    return false;
+  }
+}
+
+function matchesCurrency(mark: string, currency: string, locale?: string): boolean {
+  if (mark.toUpperCase() === currency || (currency === 'USD' && mark === 'US$')) return true;
+  for (const region of [locale, 'en-US']) {
+    for (const currencyDisplay of ['symbol', 'narrowSymbol'] as const) {
+      try {
+        const formatter = new Intl.NumberFormat(region, { style: 'currency', currency, currencyDisplay });
+        const symbol = formatter.formatToParts(1).find(part => part.type === 'currency')?.value;
+        if (symbol && symbol.normalize('NFKC') === mark.normalize('NFKC')) return true;
+      } catch {
+        // An invalid device locale still permits the standard fallback.
+        break;
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * Parse what a person typed into an exact minor-unit amount. Accepts the
  * locale's separators and the common alternative ("12,50" in an en-US
@@ -92,23 +124,19 @@ function separators(locale?: string): { decimal: string; group: string } {
  * digits). Rejects more decimals than the currency allows instead of
  * silently rounding.
  */
-// Indian grouping: the last three digits, then pairs (1,23,456), as en-IN formats them.
-const LAKH = /^\d{1,2}(,\d{2})*,\d{3}$/;
-
 export function parseMoneyInput(input: string, currency: string, locale?: string): ParseMoneyResult {
   const exp = currencyExponent(currency);
-  // Spaces and both apostrophes (Swiss 1’234.50) are only ever digit grouping.
-  let s = String(input ?? '').trim().replace(/[\s\u00a0\u202f'\u2019]/g, '');
-  if (!s) return { ok: false, error: 'empty' };
-  if (s.includes('-') || s.includes('−')) return { ok: false, error: 'negative' };
-  // A currency sign or code may lead or trail the number ($5, CHF 5, 5 EUR), but a letter inside
-  // it ("1e3", or the letter O typed for a zero) makes the amount invalid rather than vanishing.
-  // A trailing code needs two or more letters, so "10O" is refused, not read as 10.
-  const m = /^([\p{Sc}A-Za-z]*)([\d.,]*)([\p{Sc}A-Za-z]*)$/u.exec(s);
-  const [, , number = '', suffix = ''] = m ?? [];
-  if (!m || (/[A-Za-z]/.test(suffix) && suffix.replace(/[^A-Za-z]/g, '').length < 2)) return { ok: false, error: 'invalid' };
-  s = number;
-  if (!/^[\d.,]+$/.test(s) || !/\d/.test(s)) return { ok: false, error: 'invalid' };
+  const raw = String(input ?? '').replace(/[\u061c\u200e\u200f]/g, '').trim();
+  if (!raw) return { ok: false, error: 'empty' };
+  if (/[-−]/.test(raw)) return { ok: false, error: 'negative' };
+  const match = /^([^\d.,]*(?:\.\s+)?)([\d.,][\d., '\u2019\u00a0\u202f]*)(\D*)$/u.exec(raw);
+  if (!match) return { ok: false, error: 'invalid' };
+  const prefix = match[1]!.trim();
+  const suffix = match[3]!.trim();
+  const s = match[2]!.trim().replace(/[\u00a0\u202f]/g, ' ').replace(/’/g, "'");
+  if (!/\d/.test(s) || (prefix && suffix) || ((prefix || suffix) && !matchesCurrency(prefix || suffix, currency, locale))) {
+    return { ok: false, error: 'invalid' };
+  }
 
   const { decimal } = separators(locale);
   const lastDot = s.lastIndexOf('.');
@@ -130,17 +158,17 @@ export function parseMoneyInput(input: string, currency: string, locale?: string
     const i = s.lastIndexOf(decimalSep);
     whole = s.slice(0, i);
     frac = s.slice(i + 1);
-    if (/[.,]/.test(frac)) return { ok: false, error: 'invalid' };
+    if (!/^\d*$/.test(frac)) return { ok: false, error: 'invalid' };
   }
-  const groupSep = decimalSep === '.' ? ',' : decimalSep === ',' ? '.' : null;
-  if (groupSep) {
-    if (!/^\d{1,3}([.,]\d{3})*$|^\d*$/.test(whole) && !(groupSep === ',' && LAKH.test(whole))) return { ok: false, error: 'invalid' };
-    whole = whole.split(groupSep).join('');
-  } else if (!decimalSep) {
-    if (!/^\d{1,3}([.,]\d{3})*$|^\d+$/.test(whole) && !LAKH.test(whole)) return { ok: false, error: 'invalid' };
-    whole = whole.replace(/[.,]/g, '');
+  // Check grouping before removing separators, including spaces in pasted amounts.
+  if (!/^\d*$/.test(whole)) {
+    const group = whole.match(/[^\d]/)?.[0];
+    const lakh = whole.split(',').length > 2 && LAKH.test(whole) && (currency === 'INR' || usesIndianGrouping(locale));
+    if (!group || group === decimalSep || (!/^\d{1,3}([., '])\d{3}(?:\1\d{3})*$/.test(whole) && !lakh)) {
+      return { ok: false, error: 'invalid' };
+    }
+    whole = whole.split(group).join('');
   }
-  if (/[.,]/.test(whole)) return { ok: false, error: 'invalid' };
   if (frac.length > exp) return { ok: false, error: 'too_many_decimals' };
 
   const digits = (whole.replace(/^0+(?=\d)/, '') || '0') + frac.padEnd(exp, '0');
@@ -208,20 +236,33 @@ export function toInputString(minor: number, currency: string): string {
 export function allocate(totalMinor: number, weights: readonly number[]): number[] {
   assertMinor(totalMinor, 'total');
   if (!weights.length) throw new MoneyError('Nothing to allocate between');
-  if (weights.some((w) => !(w >= 0)) || weights.every((w) => w === 0)) throw new MoneyError('Weights must be non-negative and not all zero');
-  const sumW = weights.reduce((a, b) => a + b, 0);
-  const sign = totalMinor < 0 ? -1 : 1;
-  const abs = Math.abs(totalMinor);
-  const raw = weights.map((w) => (abs * w) / sumW);
-  const floors = raw.map(Math.floor);
-  let rest = abs - floors.reduce((a, b) => a + b, 0);
-  const order = raw.map((r, i) => ({ i, frac: r - Math.floor(r) })).sort((a, b) => b.frac - a.frac || a.i - b.i);
-  for (const { i } of order) {
-    if (rest <= 0) break;
-    floors[i] = (floors[i] as number) + 1;
-    rest -= 1;
+  if (weights.some(w => !Number.isFinite(w) || w < 0) || weights.every(w => w === 0)) {
+    throw new MoneyError('Weights must be finite, non-negative and not all zero');
   }
-  return floors.map((v) => v * sign);
+  // Keep the product and remainder exact even when total * weight exceeds 2^53.
+  const units = weights.every(Number.isInteger) ? weights.map(BigInt) : decimalWeights(weights);
+  const denominator = units.reduce((sum, w) => sum + w, 0n);
+  const total = BigInt(Math.abs(totalMinor));
+  const products = units.map(w => total * w);
+  const shares = products.map(p => Number(p / denominator));
+  const left = Math.abs(totalMinor) - sumMinor(shares);
+  if (left) {
+    const order = products.map((p, i) => ({ i, remainder: p % denominator }));
+    order.sort((a, b) => a.remainder === b.remainder ? a.i - b.i : a.remainder > b.remainder ? -1 : 1);
+    for (const { i } of order.slice(0, left)) shares[i] = shares[i]! + 1;
+  }
+  return shares.map(v => totalMinor < 0 && v ? -v : v);
+}
+
+// Put fractional weights on a common decimal scale, including scientific notation.
+function decimalWeights(weights: readonly number[]): bigint[] {
+  const parts = weights.map(w => {
+    const [mantissa, exponent = '0'] = String(w).split('e');
+    const [whole, fraction = ''] = mantissa!.split('.');
+    return { digits: BigInt(whole! + fraction), power: Number(exponent) - fraction.length };
+  });
+  const base = parts.reduce((min, p) => Math.min(min, p.power), 0);
+  return parts.map(p => p.digits * 10n ** BigInt(p.power - base));
 }
 
 /** APR is stored as integer basis points (24.99% -> 2499) to stay exact. */

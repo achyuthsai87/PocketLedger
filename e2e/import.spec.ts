@@ -135,7 +135,7 @@ test('account kinds are asked, titles show, and repeating payments reach Plan', 
   const soon = Math.floor(Date.now() / 1000) + 3 * 86400;
   const { bytes } = cashewFile(SQL, [
     tx(1000, { name: 'December pay', category_fk: '2' }),
-    tx(-40, { name: 'Chai', wallet_fk: 'w-eur', date_created: soon - 4 * 86400 }),
+    tx(-40, { name: 'Chai', wallet_fk: 'w-eur', date_created: soon - 3 * 86400 }),
     tx(-900, { name: 'House Rent', type: 2, paid: 0, reoccurrence: 3, period_length: 1, date_created: soon }),
   ]);
   await page.getByLabel('Choose another app’s export').setInputFiles({ name: 'cashew.sql', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });

@@ -131,7 +131,7 @@ function SheetHost() {
     switch (shown.kind) {
       case 'goal': return <GoalSheet key={key} id={shown.id} onClose={closeSheet} />;
       case 'rule': return <RuleSheet subscription={shown.subscription} seed={shown.seed} key={key} onClose={closeSheet} />;
-      case 'scan': return sheet ? <ReceiptScanner key={key} initial={shown.camera} /> : null;
+      case 'scan': return sheet ? <ReceiptScanner key={key} initial={shown.camera} accountId={shown.accountId} /> : null;
       case 'quick': return <QuickActions key={key} anchor={shown.anchor} onClose={closeSheet} />;
       case 'entry': return <EntrySheet key={key} restored={shown.restored} init={shown.init} editId={shown.editId} onClose={closeSheet} />;
       case 'tx': return <TxDetail key={key} id={shown.id} onClose={closeSheet} />;
@@ -166,7 +166,7 @@ function ThemeSync() {
   return null;
 }
 
-function AddButton({ className = '' }: { className?: string }) {
+function AddButton({ className = '', dock = false }: { className?: string; dock?: boolean }) {
   const { openSheet } = useUI();
   const { state, settings, base } = useLedger();
   const path = useLocation().pathname;
@@ -175,17 +175,43 @@ function AddButton({ className = '' }: { className?: string }) {
     const rect = button.getBoundingClientRect();
     openSheet({kind:'quick', anchor:{x:rect.left+rect.width/2,y:rect.top+rect.height/2,pointer,accountId:account?.id}});
   };
+  const timer = useRef<number | undefined>(undefined);
+  const held = useRef(false);
+  const cancel = () => window.clearTimeout(timer.current);
+  useEffect(() => cancel, []);
   return (
     <button data-add type="button" className={`glass-tint grid place-items-center rounded-full transition-transform active:scale-95 ${className}`}
-      aria-label="Add a transaction" aria-description="Tap for quick actions or slide to choose" aria-haspopup="dialog"
+      aria-label="Add a transaction" aria-description={dock ? 'Tap for expense, hold for quick actions' : 'Quick actions'} aria-haspopup="dialog"
+      aria-keyshortcuts={dock ? 'ArrowDown Shift+Enter' : undefined}
+      onKeyDown={e => {
+        if (dock && !e.repeat && (e.key === 'ArrowDown' || (e.key === 'Enter' && e.shiftKey))) {
+          e.preventDefault();
+          quick(e.currentTarget);
+        }
+      }}
       onPointerDown={e=>{
         if (!e.isPrimary || e.button !== 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        quickFeedback('open');
-        quick(e.currentTarget,{id:e.pointerId,x:e.clientX,y:e.clientY});
+        const button = e.currentTarget;
+        const pointer = {id:e.pointerId,x:e.clientX,y:e.clientY};
+        button.setPointerCapture(pointer.id);
+        held.current = false;
+        const show = () => {
+          held.current = true;
+          quickFeedback('open');
+          quick(button, pointer);
+        };
+        if (dock) timer.current = window.setTimeout(show, 300);
+        else show();
       }}
+      onPointerUp={cancel} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onContextMenu={e=>e.preventDefault()}
-      onClick={e=>{if(e.detail===0) quick(e.currentTarget)}}>
+      onClick={e=>{
+        if (e.detail && held.current) return;
+        if (!dock || e.shiftKey) return quick(e.currentTarget);
+        if (!state.accounts.some(a=>!a.isArchived && (settings.tracking?.mode!=='separate'||a.currencyCode===base)))
+          return openSheet({kind:'account'});
+        openSheet({kind:'entry',init:{mode:'expense',manual:true}});
+      }}>
       <Plus className="size-7" aria-hidden />
     </button>
   );
@@ -306,17 +332,31 @@ function Shell() {
     let frame = 0;
     let tries = 0;
     let cancelled = false;
-    const stop = () => { cancelled = true; memory.current.settle(path); }; // the person took over: just follow their scrolling
+    let pending: MutationObserver | undefined;
+    const stop = () => { pending?.disconnect(); cancelled = true; memory.current.settle(path); }; // the person took over: just follow their scrolling
     // The screen may still be filling in (lazy code, charts, data): wait up to ~2s for it to be tall enough.
     stopRestore.current = stop;
     const apply = () => {
       if (cancelled || !main) return;
       const room = main.scrollHeight - main.clientHeight;
+
       if (target <= room || tries >= 120) {
+        pending?.disconnect();
         main.scrollTo?.(0, Math.min(target, Math.max(room, 0)));
         main.dispatchEvent(new Event('pl-scroll-placed')); // the title bar matches the place before paint
         memory.current.settle(path);
         return;
+      }
+      // Settings rows can finish rendering between commit and the first frame.
+      // Restore immediately when they create enough room for the saved offset.
+      if (path === '/settings' && !pending) {
+        pending = new MutationObserver(() => {
+          if (main.scrollHeight - main.clientHeight >= target) {
+            cancelAnimationFrame(frame);
+            apply();
+          }
+        });
+        pending.observe(main, { childList: true, subtree: true, characterData: true, attributes: true });
       }
       tries += 1;
       frame = requestAnimationFrame(apply);
@@ -330,7 +370,7 @@ function Shell() {
       main?.dispatchEvent(new Event('pl-scroll-placed'));
       memory.current.settle(path);
     }
-    return () => { stopRestore.current = null; cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
+    return () => { stopRestore.current = null; pending?.disconnect(); cancelled = true; cancelAnimationFrame(frame); main?.removeEventListener('touchstart', stop); main?.removeEventListener('wheel', stop); };
     // Only a different screen re-runs this. Opening or closing a sheet adds or removes a history entry
     // for the same screen: that must leave its scroll alone (it used to move the page behind the sheet).
   }, [scrollKey]);
@@ -393,7 +433,7 @@ function Shell() {
               <Route path="/budget" element={<Budget />} />
               <Route path="/more" element={<More />} />
               <Route path="/accounts" element={<Accounts />} />
-              <Route path="/accounts/:id" element={<AccountDetail addButton={<AddButton className="size-11 lg:hidden" />} />} />
+              <Route path="/accounts/:id" element={<AccountDetail />} />
               <Route path="/investments" element={<Investments />} />
               <Route path="/cards" element={<CreditCards />} />
               <Route path="/debt" element={<DebtOverview />} />
@@ -419,7 +459,7 @@ function Shell() {
         <>
           <nav ref={dock} {...dockSlide} aria-label="Main" className="dock fixed inset-x-[20px] z-20 mx-auto grid max-w-[420px] grid-cols-5 items-center rounded-full px-1.5 lg:hidden">
             {ordered.slice(0, 2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
-            <AddButton className="relative mx-auto size-[52px]" />
+            <AddButton dock className="relative mx-auto size-[52px]" />
             {ordered.slice(2).map((t) => <TabLink key={t.to} tab={t} onTap={tapTab} />)}
           </nav>
         </>

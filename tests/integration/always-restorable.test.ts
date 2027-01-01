@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackupDataError, createBackup, createCheckedBackup, readBackup, readData } from '@/data/backup';
 import { PocketLedgerDB } from '@/data/db';
 import { newConnection, setConnection } from '@/data/google';
@@ -6,7 +6,7 @@ import { saveHolding } from '@/data/holdings';
 import * as plans from '@/data/plans';
 import { saveRule } from '@/data/recurring';
 import * as repo from '@/data/repo';
-import { restoreWithSafetyCopy, undoFromSafetySnapshot } from '@/data/safety';
+import { getSafetySnapshot, rehearseRestore, restoreWithSafetyCopy, undoFromSafetySnapshot } from '@/data/safety';
 import { adoptSheet, keepLocalVersion, startSync, syncNow, takeRemoteVersion } from '@/data/sync';
 import type { AccountType } from '@/domain/types';
 import type { AccountInput } from '@/domain/validation';
@@ -211,4 +211,27 @@ describe('one phone deletes an account the other still uses', () => {
     expect(await b.db.accounts.get(x)).toBeUndefined();
     await survives(b.db);
   });
+});
+
+it('rehearses in isolation and rolls back interrupted replacements including the prior undo copy', async () => {
+  const db = await freshDb();
+  const accountId = await repo.createAccount(db, input('checking'));
+  const backup = await createCheckedBackup(db, 'test');
+  await repo.addEntry(db, buy(accountId));
+  await restoreWithSafetyCopy(db, backup, 'prior copy');
+  await repo.addEntry(db, buy(accountId, { amountMinor: 3500 }));
+  const before = await readData(db);
+  const undo = await getSafetySnapshot(db);
+  await rehearseRestore(backup);
+  expect(await readData(db)).toEqual(before);
+  const write = vi.spyOn(db.postings, 'bulkAdd').mockRejectedValueOnce(new Error('Interrupted restore'));
+  try {
+    await expect(restoreWithSafetyCopy(db, backup, 'interrupted')).rejects.toThrow('Interrupted restore');
+  } finally {
+    write.mockRestore();
+  }
+  expect(await readData(db)).toEqual(before);
+  expect(await getSafetySnapshot(db)).toEqual(undo);
+  await undoFromSafetySnapshot(db);
+  expect((await readData(db)).postings.some(p => p.amountMinor === 1000)).toBe(true);
 });

@@ -65,3 +65,22 @@ describe('PDF statement', () => {
     expect(raw).toMatch(/NotoSans/);
   });
 });
+
+it.each([0, 125])('reports both sides of a currency transfer with a %i cent fee', feeMinor => {
+  const b = new Book();
+  const usd = b.account('Checking', 'checking', 100_000);
+  const inr = b.account('Savings', 'savings', 0, { currencyCode: 'INR' });
+  b.transfer({ fromAccountId: usd.id, toAccountId: inr.id, date: '2026-05-10',
+    amountMinor: 10_000, toAmountMinor: 845_000, feeMinor });
+  const sent = buildStatement(b.state, may, 'USD');
+  const received = buildStatement(b.state, may, 'INR');
+  const route = { transfer: true, account: 'Checking → Savings' };
+  expect(sent.transactions).toMatchObject([
+    { ...route, amountMinor: 10_000 },
+    ...(feeMinor ? [{ transfer: false, account: 'Checking', amountMinor: -feeMinor }] : []),
+  ]);
+  expect(received.transactions).toMatchObject([{ ...route, amountMinor: 845_000 }]);
+  expect(sent.balances[0]?.amountMinor).toBe(90_000 - feeMinor);
+  expect(sent.summary.spending).toBe(feeMinor);
+  expect(received.summary.spending).toBe(0);
+});

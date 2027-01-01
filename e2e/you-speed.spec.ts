@@ -51,7 +51,7 @@ test('a tapped link opens once and Back returns to You', async ({ browser }) => 
   await exploreSample(touch);
   const initial = await touch.evaluate(() => history.length);
   const sheet = await openYou(touch);
-  expect(await touch.evaluate(() => history.length)).toBe(initial);
+  expect(await touch.evaluate(() => history.length)).toBe(initial + 1);
   const before = await touch.evaluate(() => history.length);
   await sheet.getByRole('link', { name: /^Settings/ }).tap();
   await expect(touch.getByRole('button', { name: 'Back to More' })).toBeVisible();

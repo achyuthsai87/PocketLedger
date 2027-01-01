@@ -1,3 +1,4 @@
+import { useDirty } from '@/app/modalLayer';
 import { useState } from 'react';
 import { ReceiptText, Trash2 } from 'lucide-react';
 import { readItem } from '@/domain/itemMemo';
@@ -83,6 +84,7 @@ export function ItemEditor({
   const [tags, setTags] = useState(item?.tags ?? '');
   const [note, setNote] = useState(item?.note ?? row?.memo ?? '');
   const [id, pick] = useState(row?.categoryId || rows.at(-1)?.categoryId || initial || cats[0]?.id);
+  const dirty = useDirty({ amount, name, tags, note, id });
   const cat = cats.find((c) => c.id === id);
   const memo =
     'Item ' +
@@ -114,7 +116,7 @@ export function ItemEditor({
       attach={() => {}}
       details={() => {}}
       busy={false}
-      dirty={false}
+      dirty={dirty}
       cancel={cancel}
       action={row ? 'Save item' : 'Add and next'}
       save={() => keep(!row)}

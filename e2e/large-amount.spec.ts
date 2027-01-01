@@ -9,7 +9,7 @@ for (const currency of ['INR', 'USD', 'JPY', 'KWD']) {
     await page.getByLabel('Currency', {exact:true}).selectOption(currency);
     await page.getByRole('button', {name:'Add my first account'}).click();
     await addAccount(page, {type:'cash', name:'Wallet', amount:'200000'});
-    await page.getByRole('button',{name:'Add a transaction'}).click();
+    await page.getByRole('button',{name:'Add a transaction'}).click({delay:400});
     await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
     const pad = page.locator('.ledger-pad');
     const amount = pad.locator('output');

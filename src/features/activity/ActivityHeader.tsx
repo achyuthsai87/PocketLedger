@@ -1,3 +1,4 @@
+import { addMinor } from '@/domain/money';
 import { AmountText } from '@/components/HeroAmount';
 import { TabHeading } from "@/components/ui";
 import { useLedger } from '@/app/ledger';
@@ -68,7 +69,7 @@ export function ActivityHeader({
       case 'spending':
         return bar ? spentMinor : -spentMinor;
       default:
-        return bar ? Math.max(0, spentMinor) : inMinor - spentMinor;
+        return bar ? Math.max(0, spentMinor) : addMinor(inMinor, -spentMinor);
     }
   };
   const counts = type === 'pending' || new Set(matches.map((i) => i.currency)).size > 1;

@@ -160,3 +160,15 @@ html[data-motion=reduce] .ledger-pad :is(button,.top,input){transition:none;tran
 @keyframes plItem {from{opacity:0;transform:translateY(16px)}}
 @keyframes plWide {from{transform:scaleX(0)}}
 @keyframes plFloat {50%{transform:translateY(-7px)}}
+/* Keep Cancel and Details reachable when Dynamic Type widens the selector. */
+.ledger-pad .bar > button { flex-shrink: 0; }
+.ledger-pad .seg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.ledger-pad .seg button {
+  flex-shrink: 0;
+  padding-inline: clamp(3px, calc(13px - (var(--ts, 1) - 1) * 28px), 13px);
+}
+@container (width < 370px) {
+  .ledger-pad .seg button { padding-inline: clamp(2px, calc(6px - (var(--ts, 1) - 1) * 12px), 6px); }
+}
+.ledger-pad .seg button:focus-visible { outline-offset: -3px; }
+.ledger-pad .seg button.on:focus-visible { outline-color: #4a2fb0; }

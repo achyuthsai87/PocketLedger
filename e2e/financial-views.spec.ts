@@ -17,6 +17,7 @@ test('Home overview keeps cash guidance visible and switches charts',async({page
 });
 
 test('Trends month selection opens daily activity',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await exploreSample(page);
   await page.goto('/#/analytics');
   await page.getByRole('radio',{name:'Trends',exact:true}).click();
@@ -50,6 +51,7 @@ test('Account history changes the window and restores lifetime',async({page})=>{
 });
 
 test('Analytics keeps the status area clear and replaces the dashboard on tab changes', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await page.setViewportSize({width:390,height:844});
   await exploreSample(page);
   await page.goto('/#/analytics');

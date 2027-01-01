@@ -26,7 +26,7 @@ import { type ReminderStatus } from '@/domain/debt';
 import { addDays, diffDays, periodContaining } from '@/domain/dates';
 import type { Commitment } from '@/domain/safeToSpend';
 import { TxList } from '@/features/transactions/TxList';
-import { buildItems } from '@/features/transactions/items';
+import { activityItems } from '@/features/transactions/items';
 import { financialOverview } from '@/domain/overview';
 import { useSafeToSpend } from '@/app/useSafeToSpend';
 import { SafeToSpendCard } from './SafeToSpendCard';
@@ -95,7 +95,7 @@ function HomeContent({hidden,toggle}:{hidden:boolean;toggle:()=>void}) {
   const others = L.settings.tracking?.mode === 'separate' ? [] : [...L.totals.values()].filter((x) => x.currency !== base);
   const o = useMemo(() => financialOverview(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
   const byDay = useMemo(() => spendingByDay(L.state, base, L.today, L.prefs), [L.state, base, L.today, L.prefs]);
-  const items = useMemo(() => buildItems(L).filter(i => L.settings.tracking?.mode !== 'separate' || i.currency === base), [L, base]);
+  const items = useMemo(() => activityItems(L).filter(i => L.settings.tracking?.mode !== 'separate' || i.currency === base), [L, base]);
   const r = useSafeToSpend();
   const navigate=useNavigate();
   const [lens,setLens] = useSessionState<string>('home.lens','Spending');

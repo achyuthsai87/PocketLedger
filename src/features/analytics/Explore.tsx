@@ -7,7 +7,7 @@ import { PeriodPicker, usePeriod } from '@/components/PeriodPicker';
 import { periodSummary, categoryTotals } from '@/domain/reports';
 import { throughToday } from '@/domain/analytics';
 import { isCounted } from '@/domain/journal';
-import { buildItems, type ActivityItem } from '../transactions/items';
+import { activityItems, type ActivityItem } from '../transactions/items';
 import { TxList } from '../transactions/TxList';
 import { shiftPeriod } from '@/domain/dates';
 import { useTools, updateTools } from '@/app/deviceTools';
@@ -25,7 +25,7 @@ export function Explore({ slot, currency }: { slot: string; currency: string }) 
   const [group, setGroup] = useSessionState<string>('group.' + key, 'Categories');
   const [parents, setParents] = useState(true);
   const money = (n: number) => L.fmt.money(n, currency);
-  const items = useMemo(() => buildItems(L), [L]);
+  const items = useMemo(() => activityItems(L), [L]);
   const scope = new Set(selected.map((a) => a.id));
   // Only the source account carries transfer interest and fees.
   const eligible = items.filter((i) => scope.has(i.accountIds[0]!) && isCounted(i.entry) && i.date <= L.today);

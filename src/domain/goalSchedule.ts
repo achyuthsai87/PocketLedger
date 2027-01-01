@@ -1,5 +1,5 @@
 import { addDays, addMonths, dayOfWeek, diffDays, isISODate, parts } from './dates';
-import { isMinor } from './money';
+import { addMinor, isMinor } from './money';
 import type { Goal, GoalContribution } from './types';
 
 export const frequencies = {
@@ -75,11 +75,11 @@ export function goalSchedule(g: Goal, entries: readonly GoalContribution[], toda
   let opening = 0, paid = 0, baseline = 0;
   for (const c of entries) {
     if (c.goalId !== g.id || c.date > today) continue;
-    if (c.id === plan.openingId || c.date < start) baseline += c.amountMinor;
-    if (c.id === plan.openingId || c.date < start || (elapsed > 0 && c.date <= previous)) opening += c.amountMinor;
-    else paid += c.amountMinor;
+    if (c.id === plan.openingId || c.date < start) baseline = addMinor(baseline, c.amountMinor);
+    if (c.id === plan.openingId || c.date < start || (elapsed > 0 && c.date <= previous)) opening = addMinor(opening, c.amountMinor);
+    else paid = addMinor(paid, c.amountMinor);
   }
-  const remaining = g.targetMinor - opening - paid;
+  const remaining = addMinor(g.targetMinor, -addMinor(opening, paid));
   if (remaining <= 0) return null;
   // Extra savings shorten a fixed plan once this installment is covered.
   const credit = fixedMinor ? Math.min(fixedMinor, Math.max(0, paid)) : Math.max(0, paid);

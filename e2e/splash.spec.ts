@@ -131,6 +131,7 @@ test('opening the app plays the whole animation, then goes straight to Home; mov
 });
 
 test('coming back without closing the app: no splash, the same screen, scrolled to where you were', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await page.addInitScript(watchSplash);
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore with sample data' }).click();

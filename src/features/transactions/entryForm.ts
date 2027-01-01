@@ -7,6 +7,7 @@ import { entryDraftFromEntry, transferDraftFromEntry } from '@/domain/validation
 export type EntryMode = 'expense' | 'income' | 'transfer' | 'refund' | 'adjustment';
 
 export interface EntryFormInit {
+  manual?: boolean;
   items?:SplitRow[];
   receiptPhotos?: File[];
   transactionTime?: string;

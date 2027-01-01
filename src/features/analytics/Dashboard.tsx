@@ -11,7 +11,7 @@ import { balancesByAccount } from '@/domain/ledger';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { cashFlowSeries } from '@/domain/reports';
 import { budgetDays, budgetProgress } from '@/domain/budgets';
-import { buildItems } from '../transactions/items';
+import { activityItems } from '../transactions/items';
 import { TxList } from '../transactions/TxList';
 import { matchReport, type Match } from './reportFilters';
 import { accountIcon } from '../transactions/EntryPickers';
@@ -89,7 +89,7 @@ export function Dashboard({ view, base, period, report, onWorth }: Props) {
   const name = (id: string) => L.categoriesById.get(id)?.name ?? 'Uncategorized';
   const asOf = current.end;
   const all = useMemo(
-    () => matchReport(L.state, buildItems(L), {}, base, L.settings.locale, asOf),
+    () => matchReport(L.state, activityItems(L), {}, base, L.settings.locale, asOf),
     [L, base, asOf],
   );
   const rows = within(all, current),

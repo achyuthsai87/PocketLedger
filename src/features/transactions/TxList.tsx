@@ -27,7 +27,7 @@ export function categoryLook(L: Pick<Ledger, 'categoriesById' | 'toneOf'>, item:
   return cat ? { icon: categoryIcon(cat.iconKey), tone: L.toneOf(cat.id) } : undefined;
 }
 
-function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
+function TxRow({ item, hideTime, accountRow }: { accountRow?: boolean; item: ActivityItem; hideTime?: boolean }) {
   const fmt = useFmt();
   const { openSheet, toast } = useUI();
   const L = useLedger();
@@ -73,7 +73,7 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
       onClick={() => controls?.selected?controls.select(item.key):controls?show(true):openSheet({ kind: 'tx', id })}
       className="select-none [-webkit-touch-callout:none] flex min-h-[74px] w-full items-center gap-2.5 px-[var(--card-pad)] py-2.5 text-left active:bg-chip lg:hover:bg-chip [&+&]:before:absolute [&+&]:before:inset-x-[var(--card-pad)] [&+&]:before:top-0 [&+&]:before:border-t [&+&]:before:border-line relative">
       {controls?.selected&&<i aria-hidden className="activity-tick"/>}
-      {party && !item.pending ? <span aria-hidden className="merchant-stamp" style={{color:'hsl('+[...party.toLowerCase()].reduce((v,c)=>(31*v+c.charCodeAt(0))%360,0)+' 58% '+(document.documentElement.dataset.theme==='dark'?'76%':'34%')+')'}}>
+      {accountRow ? null : party && !item.pending ? <span aria-hidden className="merchant-stamp" style={{color:'hsl('+[...party.toLowerCase()].reduce((v,c)=>(31*v+c.charCodeAt(0))%360,0)+' 58% '+(document.documentElement.dataset.theme==='dark'?'76%':'34%')+')'}}>
         {(typeof badge==="string" && badge) || party.split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase()}
       </span> : <TxIcon kind={item.kind} pending={item.pending} category={categoryLook(L, item)} />}
       <span className="tx-copy flex min-w-0 flex-1 flex-col">
@@ -84,7 +84,7 @@ function TxRow({ item, hideTime }: { item: ActivityItem; hideTime?: boolean }) {
           {!item.pending && item.date > L.today && <span className="mr-1 rounded-md bg-chip px-1.5 py-px text-[13px] font-semibold text-ink2">Upcoming</span>}
           {item.kind === 'refund' && <span className="font-semibold text-good">Refund · </span>}
           {!hideTime && item.entry.transactionTime && <time dateTime={item.date+'T'+item.entry.transactionTime}>{displayClockTime(item.entry.transactionTime,L.settings.locale)} · </time>}
-          {item.subtitle || kindLabel(item.kind)}
+          {accountRow ? fmt.date(item.date, 'short') : item.subtitle || kindLabel(item.kind)}
         </span>
       </span>
       <span className={`tx-value tnum max-w-[62%] text-right [overflow-wrap:anywhere] [font:var(--type-row)] ${amountClass(item)}`}>
@@ -124,15 +124,20 @@ function usePaged(total: number, key: string | undefined) {
     io.observe(el);
     return () => io.disconnect();
   }, [more, count]);
-  return { count, more, end, showAll: () => setCount(total) };
+  return { count, more, end, showMore: () => setCount(c => Math.min(total, c + PAGE)) };
 }
 
 /** Rows grouped under date headings, each day in its own card with the day's net beside the date. */
-export function TxList({ items, limit, dated = true, swipe = false, pageKey, hideDailyNet, hideTime }: { hideTime?: boolean; hideDailyNet?: boolean; swipe?: boolean; items: ActivityItem[]; limit?: number; dated?: boolean; pageKey?: string }) {
+export function TxList({ accountRows, items, limit, dated = true, swipe = false, pageKey, hideDailyNet, hideTime }: { accountRows?: boolean; hideTime?: boolean; hideDailyNet?: boolean; swipe?: boolean; items: ActivityItem[]; limit?: number; dated?: boolean; pageKey?: string }) {
   const fmt = useFmt();
   const { today } = useLedger();
-  const { count, more, end, showAll } = usePaged(items.length, pageKey);
+  const { count, more, end, showMore } = usePaged(items.length, pageKey);
+  const moreLabel = items.length - count <= PAGE ? `Show all ${items.length} entries` : `Show next ${PAGE} entries`;
   const shown = items.slice(0, limit ?? count);
+  if (accountRows) return <>
+    {shown.map(item => <section className="account-row" key={item.key}><TxRow item={item} accountRow hideTime /></section>)}
+    {more && <div ref={end}><button className="btn" onClick={showMore}>{moreLabel}</button></div>}
+  </>;
   if (!dated) return <div className="overflow-hidden rounded-[var(--radius-card)] bg-card">{shown.map((it) => <TxRow key={it.key} item={it} hideTime={hideTime} />)}</div>;
   const groups: [string, ActivityItem[]][] = [];
   for (const it of shown) {
@@ -144,7 +149,7 @@ export function TxList({ items, limit, dated = true, swipe = false, pageKey, hid
   return (
     <div className="flex flex-col gap-1">
       {groups.map(([date, list]) => {
-        const net = hideDailyNet ? null : dayNet(list);
+        const net = hideDailyNet ? null : dayNet(list, today);
         const relative = date === today ? 'Today' : date === yesterday ? 'Yesterday' : null;
         return (
           <section key={date}>
@@ -158,7 +163,7 @@ export function TxList({ items, limit, dated = true, swipe = false, pageKey, hid
       })}
       {!limit && more && (
         <div ref={end} className="flex justify-center py-4">
-          <button type="button" className="btn btn-ghost text-accent" onClick={showAll}>Show all {items.length} entries</button>
+          <button type="button" className="btn btn-ghost text-accent" onClick={showMore}>{moreLabel}</button>
         </div>
       )}
     </div>

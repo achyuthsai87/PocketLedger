@@ -1,3 +1,4 @@
+import { addMinor } from './money';
 import {
   budgetBillsDue, budgetHistory, budgetRows, budgetTotals, dailyBudget, daysLeft, elapsedShare,
   projectBudget, projectionContext, spendingLookup, unbudgetedSpending, type BudgetProgress, type ProjectionContext,
@@ -9,11 +10,11 @@ import type { Budget } from './types';
 export function assessBudget(p: BudgetProgress, today: ISODate, context: ProjectionContext) {
   const phase = today < p.period.start ? 'upcoming' : today > p.period.end ? 'ended' : 'active';
   const unpaid = phase === 'active' ? budgetBillsDue(p, context) : 0;
-  // The projection already counts entries dated later, so only unconfirmed bills are passed to it.
+  // The projection already counts entries dated later, so only unconfirmed bills and linked pending payments are passed to it.
   const projection = phase === 'active' ? projectBudget(p, today, context, unpaid) : null;
-  const bills = unpaid + (phase === 'active' ? Math.max(p.laterMinor, 0) : 0);
+  const bills = addMinor(unpaid, phase === 'active' ? Math.max(p.laterMinor, 0) : 0);
   const left = daysLeft(p.period, today);
-  const shortfall = Math.max(0, bills - p.remainingMinor);
+  const shortfall = Math.max(0, addMinor(bills, -p.remainingMinor));
   const reason = phase !== 'active' ? phase
     : p.status === 'over' ? 'over'
     : shortfall > 0 ? 'bills'

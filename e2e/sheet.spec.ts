@@ -38,6 +38,7 @@ test('the Add sheet keeps the page still, stays inside the visible area, and giv
 });
 
 test('no scroll bar is drawn on the page or in sheets, but they still scroll', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore with sample data' }).click();
   await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: 'Activity' }).click();

@@ -376,6 +376,8 @@ export type RecurringKind = 'expense' | 'income' | 'transfer';
 
 /** What happened to one due date of a rule. */
 export interface HandledOccurrence {
+  /** Superseded payments for this date, retained for conflict checks on restore. */
+  replacedEntryIds?: string[];
   date: ISODate;
   outcome: 'posted' | 'skipped';
   /** The entry created when it was confirmed. */

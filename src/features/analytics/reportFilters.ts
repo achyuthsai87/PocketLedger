@@ -3,7 +3,7 @@ import {parseTags} from '@/domain/tags';
 import type { ActivityItem } from '../transactions/items';
 import type { LedgerState } from '@/domain/types';
 import { linesByEntry } from '@/domain/journal';
-import { parseMoneyInput } from '@/domain/money';
+import { addMinor, parseMoneyInput } from '@/domain/money';
 import type { Period } from '@/domain/dates';
 
 export type Field = 'accounts' | 'types' | 'categories' | 'exclude' | 'merchants' | 'tags' | 'kinds' | 'days';
@@ -70,7 +70,7 @@ export function matchReport(
     const e = item.entry;
     if (e.deletedAt || e.status === 'void' || e.date > today || !accepts('kinds', e.kind)) continue;
     if ((f.status || 'posted') !== 'both' && e.status !== (f.status || 'posted')) continue;
-    if (f.frequency && !!e.recurringOccurrenceId !== (f.frequency === 'recurring')) continue;
+    if (f.frequency && item.recurring !== (f.frequency === 'recurring')) continue;
     if (
       !accepts('merchants', vendor(item)) ||
       !accepts('days', String(new Date(e.date + 'T00:00:00Z').getUTCDay()))
@@ -96,11 +96,11 @@ export function matchReport(
       .filter((p) => (!f.categories?.length || has(f.categories, p.ledgerId)) && !has(f.exclude, p.ledgerId))
       .map((p) => ({ id: p.ledgerId, ...(item.lines?{tags:readItem(p.memo)?.tags}:{}), amount: e.kind === 'income' ? -p.amountMinor : p.amountMinor }));
     if (!parts.length && (categories.length || f.categories?.length)) continue;
-    const value = parts.reduce((n, p) => n + p.amount, 0);
+    const value = parts.reduce((n, p) => addMinor(n, p.amount), 0);
     const moved = f.categories?.length ? 0 : incoming ? amount : item.movedMinor;
     matches.push({
       item: incoming
-        ? { ...item, amountMinor: amount, currency, sign: '+', extrasMinor: 0, movedMinor: amount }
+        ? { ...item, amountMinor: amount, currency, sign: '+', categoryIds: [], extrasMinor: 0, movedMinor: amount }
         : item,
       account,
       merchant: vendor(item),
@@ -118,9 +118,9 @@ export function summarize(rows: Match[], period: Period) {
     expense = 0,
     moved = 0;
   for (const r of list) {
-    income += r.income;
-    expense += r.expense;
-    moved += r.moved;
+    income = addMinor(income, r.income);
+    expense = addMinor(expense, r.expense);
+    moved = addMinor(moved, r.moved);
   }
-  return { list, income, expense, moved, net: income - expense };
+  return { list, income, expense, moved, net: addMinor(income, -expense) };
 }

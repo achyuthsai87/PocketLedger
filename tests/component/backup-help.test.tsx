@@ -1,3 +1,6 @@
+import * as backup from '@/data/backup';
+import * as files from '@/data/files';
+import { downloadEncryptedBackup } from '@/features/backup/actions';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -36,4 +39,16 @@ it('sync history shows the last two, then the rest on request', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Show 3 more' }));
   expect(screen.getAllByText(/^run \d$/)).toHaveLength(5);
   expect(screen.getByRole('button', { name: 'Show less' })).toBeTruthy();
+});
+
+it('does not offer or log an encrypted export that fails to reopen', async () => {
+  const save = vi.spyOn(files, 'saveTextFile').mockResolvedValue('saved');
+  const before = await db.backupLog.count();
+  vi.spyOn(backup, 'readBackup').mockResolvedValueOnce({ ok: false, reason: 'invalid', errors: ['Damaged'] });
+  await expect(downloadEncryptedBackup('2026-12-20', 'test-only-secret')).rejects.toThrow(/verify/);
+  expect(save).not.toHaveBeenCalled();
+  expect(await db.backupLog.count()).toBe(before);
+  await downloadEncryptedBackup('2026-12-20', 'test-only-secret');
+  expect(save).toHaveBeenCalledOnce();
+  expect(await db.backupLog.count()).toBe(before + 1);
 });

@@ -3,7 +3,7 @@ import { isReceiptPage, isReceiptRef } from './receiptRef';
 import { validTags } from './tags';
 import { isClockTime, isISODate, type ISODate } from './dates';
 import { accountLine, assertBalanced, balanceProblem, categoryLines, linesByEntry, transferParts } from './journal';
-import { currencyExponent, isMinor, isSupportedCurrency } from './money';
+import { sumMinor, currencyExponent, isMinor, isSupportedCurrency } from './money';
 import {
   ACCOUNT_TYPES, EQUITY_ACCOUNTS,
   type Account, type AccountType, type CardStatement, type Category, type DebtProfile, type Direction,
@@ -452,6 +452,10 @@ export function validateTransfer(d: TransferDraft, ctx: Ctx, opts: { editingId?:
   for (const [k, v] of [['feeMinor', d.feeMinor], ['interestMinor', d.interestMinor]] as const) {
     if (v != null && (!isMinor(v) || v < 0)) e[k] = 'Enter zero or more.';
   }
+  if (!e.amountMinor && !e.feeMinor && !e.interestMinor &&
+      !isMinor(d.amountMinor + (d.feeMinor ?? 0) + (d.interestMinor ?? 0))) {
+    e.amountMinor = 'The total including fees and interest is too large.';
+  }
   if ((d.interestMinor ?? 0) > 0 && to && !ACCOUNT_TYPES[to.accountType].liability) e.interestMinor = 'Interest can only be part of a card or loan payment.';
   if (d.extraPrincipalMinor != null && d.extraPrincipalMinor !== 0) {
     if (!isMinor(d.extraPrincipalMinor) || d.extraPrincipalMinor < 0) e.extraPrincipalMinor = 'Enter zero or more.';
@@ -494,18 +498,18 @@ export function impliedRate(amountMinor: number, fromCurrency: string, toAmountM
  * currency and gives the arriving amount in the other, so each currency
  * balances on its own and the two are never added together.
  */
-export function buildTransfer(d: TransferDraft, ctx: Ctx, meta: BuildMeta & { existing?: JournalEntry | null }): { entry: JournalEntry; postings: Posting[] } {
+export function buildTransfer(d: TransferDraft, ctx: Ctx, meta: BuildMeta & { id?: string; existing?: JournalEntry | null }): { entry: JournalEntry; postings: Posting[] } {
   const from = ctx.accounts.get(d.fromAccountId);
   const to = ctx.accounts.get(d.toAccountId);
   if (!from || !to) throw new ValidationError({ fromAccountId: 'Choose both accounts.' });
-  const id = meta.existing?.id ?? meta.newId();
+  const id = meta.existing?.id ?? meta.id ?? meta.newId();
   const status = d.status ?? 'posted';
   const sameCurrency = from.currencyCode === to.currencyCode;
   const toAmount = sameCurrency ? d.amountMinor : (d.toAmountMinor as number);
   const fee = d.feeMinor ?? 0;
   const interest = d.interestMinor ?? 0;
   const src = from.currencyCode;
-  const specs: LineSpec[] = [{ ledgerKind: 'account', ledgerId: from.id, amountMinor: -(d.amountMinor + fee + interest), currencyCode: src }];
+  const specs: LineSpec[] = [{ ledgerKind: 'account', ledgerId: from.id, amountMinor: -sumMinor([d.amountMinor, fee, interest]), currencyCode: src }];
   if (fee > 0) {
     const c = systemCategory(ctx, 'fees');
     if (!c) throw new ValidationError({ feeMinor: 'The Fees category is missing.' });

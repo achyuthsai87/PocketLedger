@@ -36,6 +36,7 @@ test('entry keeps the draft through category, account and date selection on a na
   const button = (name: RegExp) => dialog.getByRole('button', { name });
   const merchantTop = () => dialog.getByLabel('Merchant (optional)').evaluate(el =>
     el.getBoundingClientRect().top - el.closest('form')!.getBoundingClientRect().top);
+  await expect(dialog).toHaveCSS('transform', 'none');
   const beforeTyping = await merchantTop();
   await dialog.getByLabel('Amount', { exact: true }).pressSequentially('2480');
   expect(await merchantTop()).toBeCloseTo(beforeTyping, 0);
@@ -85,6 +86,9 @@ test('installed app releases stale keyboard height after leaving tags', async ({
   });
   const bottom = () => panel.evaluate(el => Math.round(el.getBoundingClientRect().bottom));
   await expect.poll(bottom).toBe(480);
+  const fill = page.locator('[data-keyboard-fill]');
+  await expect(fill).toHaveCSS('background-color', await panel.evaluate(el=>getComputedStyle(el).backgroundColor));
+  expect(await page.evaluate(()=>document.elementFromPoint(180,700)?.hasAttribute('data-keyboard-fill'))).toBe(true);
   expect(await panel.evaluate(el => el.querySelector('h2')!.getBoundingClientRect().bottom <=
     el.querySelector('.overflow-y-auto')!.getBoundingClientRect().top)).toBe(true);
   await tags.blur();
@@ -93,7 +97,7 @@ test('installed app releases stale keyboard height after leaving tags', async ({
   await expect.poll(bottom).toBe(874);
 });
 
-test('only Paid from accepts a right swipe and keeps the draft', async ({page}) => {
+test('account and category edge swipes return to the same draft', async ({page}) => {
   await exploreSample(page);
   await openAdd(page);
   const sheet = page.getByRole('dialog');
@@ -115,8 +119,7 @@ test('only Paid from accepts a right swipe and keeps the draft', async ({page}) 
   await expect(amount).toHaveValue('12.50');
   await sheet.getByRole('button',{name:'All categories'}).click();
   await swipe(120,4);
-  await expect(sheet).toHaveAccessibleName('Choose category');
-  await sheet.getByRole('button',{name:'Back'}).click();
+  await expect(amount).toHaveValue('12.50');
   const pending = page.waitForEvent('filechooser');
   await sheet.getByLabel('Add attachment').click();
   await (await pending).setFiles([]);
@@ -267,7 +270,7 @@ test('multiline notes stay inside the halo with More options above Save', async 
 test('keypad expense keeps its amount and details until Save', async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await exploreSample(page);
-  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('button',{name:'Add a transaction'}).click({delay:400});
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
   const dialog=page.getByRole('dialog');
   const pad=dialog.getByRole('group',{name:'Keypad'});
@@ -298,7 +301,7 @@ test('keypad expense keeps its amount and details until Save', async ({page})=>{
 
 test('blank title can advance with Enter without saving', async ({page})=>{
   await exploreSample(page);
-  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('button',{name:'Add a transaction'}).click({delay:400});
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
   await page.getByRole('dialog').getByLabel('Title',{exact:true}).press('Enter');
   await expect(page.getByLabel('Title',{exact:true})).toHaveValue('');
@@ -306,7 +309,7 @@ test('blank title can advance with Enter without saving', async ({page})=>{
 
 test('ledger suggestions fill a draft and leave saving to the user', async ({page}) => {
   await exploreSample(page);
-  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('button',{name:'Add a transaction'}).click({delay:400});
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
   await page.getByLabel('Title',{exact:true}).focus();
   const group = page.getByRole('group',{name:'From your ledger'});
@@ -320,7 +323,7 @@ test('ledger suggestions fill a draft and leave saving to the user', async ({pag
 test('small keypad handles transfers, lending and borrowing without losing the amount',async({page})=>{
   await page.setViewportSize({width:320,height:620});
   await exploreSample(page);
-  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('button',{name:'Add a transaction'}).click({delay:400});
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Transfer'}).click();
   const dialog=page.getByRole('dialog');
   await expect(dialog.getByRole('button',{name:'Save transfer'})).toBeInViewport();
@@ -340,7 +343,7 @@ test('small keypad handles transfers, lending and borrowing without losing the a
 test('keypad retains its mode colors across themes and accent preferences',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await exploreSample(page);
-  await page.getByRole('button',{name:'Add a transaction'}).click();
+  await page.getByRole('button',{name:'Add a transaction'}).click({delay:400});
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
   const pad=page.locator('[data-entry=form]');
   for(const theme of ['light','dark']){

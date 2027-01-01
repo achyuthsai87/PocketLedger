@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 export const ORIGIN = 'http://localhost:4173';
 
 export async function openAdd(page: Page) {
-  await page.getByRole('button', { name: 'Add a transaction' }).click();
+  await page.getByRole('button', { name: 'Add a transaction' }).click({delay:400});
   await page.getByRole('dialog',{name:'Quick actions'}).getByRole('button',{name:'Expense'}).click();
   // These tests exercise the full editor available under Details.
   await page.getByRole('button',{name:'Details',exact:true}).click();

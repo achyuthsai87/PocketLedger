@@ -1,3 +1,4 @@
+import { OfflineScanner } from './OfflineScanner';
 import { ManageTags } from './ManageTags';
 import { setKeypadPreference, useKeypadPreference } from '@/components/AmountInput';
 import { updateTools, useTools, resetTools } from '@/app/deviceTools';
@@ -163,6 +164,7 @@ function SettingsIndex({ appearance = false }: { appearance?: boolean }) {
       </Card>
       {look}
       <SectionTitle title="You and your data" />
+      <OfflineScanner />
       <Card>
         {row('name', <UserRound className="size-5" aria-hidden />, s.ownerName?.trim() || 'Used to greet you')}
         <ListLink to="/backup" icon={<DatabaseBackup className="size-5" aria-hidden />} label="Backup & sync" sub={sync.connection ? `Sheet sync: ${syncText}` : 'Sheet sync and Drive backups are off'} />

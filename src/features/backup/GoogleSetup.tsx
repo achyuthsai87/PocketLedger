@@ -489,8 +489,8 @@ export function ConflictsCard() {
               <div className="rounded-xl bg-chip p-2"><span className="muted block text-[12px]">In the sheet{c.remote.updated ? ` · ${fmt.time(c.remote.updated)}` : ''}</span>{c.remote.damaged ? 'Damaged in the sheet (can’t be used)' : describeRecord(c.tab, c.remote.del ? null : c.remote.json)}{!c.remote.damaged && !c.remote.del && <ReceiptVersion json={c.remote.json} />}</div>
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className="btn" disabled={!!busy} onClick={() => void act(c.key, () => keepLocalVersion(db, c.key), 'Kept this device’s version')}>Keep this device’s</button>
-              {!c.remote.damaged && <button type="button" className="btn" disabled={!!busy} onClick={() => void act(c.key, () => takeRemoteVersion(db, c.key), 'Using the sheet’s version')}>Use the sheet’s</button>}
+              <button type="button" className="btn" disabled={!!busy} onClick={() => void act(c.key, () => keepLocalVersion(db, c.key, { reviewed: c }), 'Kept this device’s version')}>Keep this device’s</button>
+              {!c.remote.damaged && <button type="button" className="btn" disabled={!!busy} onClick={() => void act(c.key, () => takeRemoteVersion(db, c.key, c), 'Using the sheet’s version')}>Use the sheet’s</button>}
             </div>
           </li>
         ))}

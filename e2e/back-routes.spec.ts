@@ -142,43 +142,44 @@ async function watchDockReturn(page: Page) {
   };
 }
 
-test('You follows a pull, cancels short pulls and never takes over a scrolled list', async ({ page }) => {
+test('You scrolls vertically and closes only on a deliberate right edge swipe', async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   const sheet = await openYou(page);
   await expect(sheet).toHaveCSS('transform', 'none');
-  const pull = (scroll: number, delta: number, cancel = false, duration = 200) => sheet.evaluate((panel, args) => {
-    const list = panel.querySelector<HTMLElement>('.overflow-y-auto')!;
-    list.scrollTop = args.scroll;
-    const dispatch = (type: string, y: number) => {
-      const e = new Event(type, { bubbles: true, cancelable: true });
-      Object.defineProperty(e, "timeStamp", { value: type === "touchstart" ? 0 : args.duration });
-      Object.defineProperty(e, 'touches', { value: [{ clientX: 160, clientY: y }] });
-      list.dispatchEvent(e);
-      return e.defaultPrevented;
-    };
-    dispatch('touchstart', 200);
-    const captured = dispatch('touchmove', 200 + args.delta);
-    const offset = panel.getBoundingClientRect().top;
-    dispatch(args.cancel ? 'touchcancel' : 'touchend', 200 + args.delta);
-    return { captured, offset };
-  }, { scroll, delta, cancel, duration });
-  expect(await pull(100, 150)).toEqual({ captured: false, offset: 0 });
-  expect(await pull(0, -70)).toEqual({ captured: false, offset: 0 });
-  for (const delta of [40, 140]) {
-    expect(await pull(0, delta, delta === 140)).toEqual({ captured: true, offset: delta });
-    await expect.poll(async () => (await sheet.boundingBox())?.y).toBe(0);
-  }
-  expect(await pull(0, 60)).toEqual({ captured: true, offset: 60 });
-  await expect.poll(async () => (await sheet.boundingBox())?.y).toBe(0);
-  const returned = await watchDockReturn(page);
-  expect(await pull(0, 150)).toEqual({ captured: true, offset: 150 });
+  const swipe = (x:number, dx:number, dy:number) => sheet.evaluate((el, args) => {
+    const list=el.querySelector('[data-sheet-body]')!;
+    for(const type of ['touchstart','touchmove','touchend']) {
+      const point={identifier:1,clientX:args.x+(type==='touchstart'?0:args.dx),clientY:190+(type==='touchstart'?0:args.dy)};
+      const ev=new Event(type,{bubbles:true,cancelable:true});
+      Object.assign(ev,{touches:type==='touchend'?[]:[point],changedTouches:[point]});
+      list.dispatchEvent(ev);
+      if(type==='touchmove' && args.dy>100 && (ev.defaultPrevented || el.hasAttribute('data-pulling'))) throw Error('Vertical scroll captured');
+    }
+  },{x,dx,dy});
+  await swipe(180,0,160);
+  await swipe(25,20,130);
+  await swipe(160,120,2);
+  await expect(sheet).toBeVisible();
+  const returned=await watchDockReturn(page);
+  await swipe(26,125,5);
   await expect(sheet).toBeHidden();
-  await expect(page.locator('#main')).not.toHaveAttribute('inert', '');
+  await expect(page.locator('#main')).not.toHaveAttribute('inert','');
   await returned();
-  const reopened = await openYou(page);
-  await expect(reopened).toHaveCSS('transform', 'none');
-  expect(await pull(0, 60, false, 50)).toEqual({ captured: true, offset: 60 });
-  await expect(reopened).toBeHidden();
+});
+
+test('Back from You after returning from Settings stays on the launching tab', async ({page})=>{
+  await page.setViewportSize({width:402,height:874});
+  await page.locator('.dock a[href="#/analytics"]').click();
+  await expect(page).toHaveURL(/#\/analytics$/);
+  const you=await openYou(page);
+  await you.getByRole('link',{name:/^Settings/}).click();
+  await expect(you).toBeHidden();
+  await page.goBack();
+  await expect(you).toBeVisible();
+  await page.evaluate(()=>history.back());
+  await expect(you).toBeHidden();
+  await expect(page).toHaveURL(/#\/analytics$/);
+  await expect(page.locator('.dock')).toBeVisible();
 });
 
 test('Activity stays covered while You pushes a screen and returns via browser Back', async ({ page }) => {

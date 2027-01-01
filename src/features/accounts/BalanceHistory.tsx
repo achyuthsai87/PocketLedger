@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLedger } from '@/app/ledger';
-import { addDays, diffDays } from '@/domain/dates';
-import { isCounted } from '@/domain/journal';
+import { diffDays } from '@/domain/dates';
+import { accountHistory } from '@/domain/accountHistory';
 import { ACCOUNT_TYPES } from '@/domain/types';
 import { Card } from '@/components/ui';
 
@@ -13,105 +13,47 @@ export function BalanceHistory({ id, start, end }: { id: string; start: string; 
   const [cursor, setCursor] = useState<number>();
   const days = diffDays(start, end);
   const points = useMemo(() => {
-    if (days < 0) return [];
-    const entries = new Map(state.entries.filter((e) => isCounted(e) && e.date <= end).map((e) => [e.id, e.date]));
-    // Carry the opening balance and every earlier posting into the first closing balance.
-    const steps = Math.min(days, 365);
-    const deltas = Array<number>(steps + 1).fill(0);
-    for (const line of state.postings) {
-      if (line.ledgerKind !== 'account' || line.ledgerId !== id) continue;
-      const date = entries.get(line.entryId);
-      if (!date) continue;
-      const index = date <= start ? 0 : Math.ceil((diffDays(start, date) * steps) / days);
-      deltas[index] = (deltas[index] ?? 0) + line.amountMinor;
+    try {
+      return accountHistory(state, id, start, end, liability);
+    } catch (error) {
+      if (error instanceof Error && error.name === 'MoneyError') return null;
+      throw error;
     }
-    let balance = 0;
-    return deltas.map((v, i) => ({
-      date: addDays(start, Math.floor((i * days) / (steps || 1))),
-      value: (balance += v) * (liability ? -1 : 1),
-    }));
-  }, [state, id, start, end, days, liability]);
+  }, [state, id, start, end, liability]);
+  if (!points) return <Card>Balance history can’t be displayed accurately for this period.</Card>;
   const last = points.length - 1;
   const active = points[cursor ?? last] ?? points[last];
   if (!active) return <Card>No balance history in this period.</Card>;
   const values = points.map((p) => p.value);
-  const low = Math.min(...values);
-  const high = Math.max(...values);
-  const flat = low === high;
-  const span = high - low || 1;
-  const x = (i: number) => 72 + (240 * i) / (last || 1);
-  const y = (v: number) => (flat ? 73 : 129 - (112 * (v - low)) / span);
-  const ticks = flat ? [low] : Array.from(new Set([0, 1, 2, 3, 4].map((i) => Math.round(low + (span * i) / 4))));
-  const labels = ticks.map((v) => fmt.money(v, currency, { compact: true }));
-  const distinct = new Set(labels).size === ticks.length;
-  const title = liability ? (active.value < 0 ? 'In credit' : 'Owed') : 'Balance';
-  const amount = fmt.money(liability ? Math.abs(active.value) : active.value, currency);
-  const label = (i: number) => fmt.date(points[i]!.date, days > 330 ? 'medium' : 'short');
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+  const y = (v: number) => 88 - 84 * (v - low) / (high - low || 1);
+  const x = (i: number) => last ? 320 * i / last : 160;
+  const line = points.map((p,i) => (i ? 'L' : 'M') + x(i) + ' ' + y(p.value)).join(' ');
+  const first = points[0]!.value;
+  const delta = active.change;
+  const money = (v: number) => fmt.money(v, currency);
+  const label = (date: string) => fmt.date(date, days > 330 ? 'medium' : 'short');
   return (
-    <Card className="!py-3">
-      <div className="flex flex-wrap justify-between gap-1 text-sm">
-        <span className="muted">
-          {title} · {fmt.date(active.date, 'short')}
-        </span>
-        <strong className="tnum">{amount}</strong>
+    <section className="account-chart">
+      <div>
+        <b>{delta === 0 ? 'No change' : (delta > 0 ? 'Up ' : 'Down ') + money(Math.abs(delta))}</b>
+        <small>{label(start)} – {label(active.date)}</small>
       </div>
       <div className="relative">
-        <svg
-          className="w-full max-h-60"
-          viewBox="0 0 320 158"
-          role="img"
-          aria-label={
-            (liability ? 'Debt history from ' : 'Balance history from ') + label(0) + ' to ' + label(last)
-          }
-        >
-          {ticks.map((v, i) => (
-            <g key={i}>
-              <line x1="72" x2="312" y1={y(v)} y2={y(v)} stroke="var(--line)" strokeDasharray="2 5" />
-              <text
-                x="65"
-                y={y(v) + 4}
-                textAnchor="end"
-                fontSize="10"
-                textLength={!distinct || (flat && fmt.money(v, currency).length > 10) ? 62 : undefined}
-                lengthAdjust="spacingAndGlyphs"
-                fill="var(--ink2)"
-              >
-                {flat ? fmt.money(v, currency) : distinct ? labels[i] : fmt.money(v, currency)}
-              </text>
-            </g>
-          ))}
-          {last>0 && <polygon fill="var(--focus)" opacity=".09" points={'72,132 '+points.map((p,i)=>x(i)+','+y(p.value)).join(' ')+' 312,132'}/>}
-          {last>0 && <line x1={x(cursor??last)} x2={x(cursor??last)} y1={12} y2={132} stroke="var(--focus)" strokeDasharray="3 3"/>}
-          <polyline
-            points={last ? points.map((p, i) => x(i) + ',' + y(p.value)).join(' ') : '72,73 312,73'}
-            fill="none"
-            stroke="var(--focus)"
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-          />
-          <circle cx={last ? x(cursor ?? last) : 192} cy={y(active.value)} r="4" fill="var(--focus)" />
-          <text x="72" y="150" fontSize="11" fill="var(--ink2)">
-            {label(0)}
-          </text>
-          {last > 0 && (
-            <text x="312" y="150" textAnchor="end" fontSize="11" fill="var(--ink2)">
-              {label(last)}
-            </text>
-          )}
+        <svg viewBox="0 0 320 90" role="img" aria-label={(liability ? 'Debt history' : 'Balance history') + ' from ' + money(first) + ' to ' + money(points[last]!.value)}>
+          {last > 0 && <>
+            <path d={line + 'L320 ' + y(0) + 'H0Z'} fill="#7c5cf022" />
+            <path d={line} stroke="#7c5cf0" strokeWidth="3" fill="none" />
+          </>}
+          <path d={'M0 ' + y(0) + 'H320'} stroke="#8886" />
+          {(cursor !== undefined || !last) && <circle cx={x(cursor ?? last)} cy={y(active.value)} r="4" fill="var(--v)" />}
         </svg>
-        {last > 0 && (
-          <input
-            type="range"
-            className="absolute inset-y-0 left-[22%] h-full w-[76%] cursor-crosshair opacity-0 focus-visible:opacity-40"
-            aria-label="Inspect balance history"
-            aria-valuetext={fmt.date(active.date) + ' ' + title + ' ' + amount}
-            min={0}
-            max={last}
-            value={cursor ?? last}
-            onChange={(e) => setCursor(+e.target.value)}
-          />
-        )}
+        {last > 0 && <input type="range" className="absolute inset-0 h-full w-full cursor-crosshair opacity-0 focus-visible:opacity-40"
+          aria-label="Inspect balance history" aria-valuetext={fmt.date(active.date) + ' ' + money(active.value)}
+          min={0} max={last} value={cursor ?? last} onChange={e=>setCursor(+e.target.value)} />}
       </div>
-    </Card>
+      <div><small>Scale starts at {money(low)}</small><small>{money(first)} → {money(active.value)}</small></div>
+    </section>
   );
 }

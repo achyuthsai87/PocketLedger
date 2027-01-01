@@ -96,6 +96,54 @@ describe('daily Drive backups', () => {
     expect([...script.drive.files.values()].filter((f) => f.trashed && /2026-12-13/.test(f.name)).length).toBeGreaterThanOrEqual(2);
   });
 
+  it('reads back the encrypted file when Drive omits its checksum', async () => {
+    const script = loadAppsScript(SECRET);
+    const d = await device(script);
+    const get = script.drive.Files.get;
+    script.drive.Files.get = id => ({ ...get(id), sha256Checksum: undefined });
+    const result = await driveBackupNow(d.db, d.conn, { ...d.f, today: '2026-12-13' });
+    expect(script.calls.some(call => call.action === 'fetchBackup' && call.id === result.file.id)).toBe(true);
+    expect((await getDriveState(d.db)).lastSuccessAt).not.toBeNull();
+  });
+
+  it('does not log success when the read-back differs despite matching size', async () => {
+    const script = loadAppsScript(SECRET);
+    const d = await device(script);
+    const get = script.drive.Files.get;
+    script.drive.Files.get = id => ({ ...get(id), sha256Checksum: undefined });
+    script.failWhen(call => {
+      if (call.action === 'fetchBackup') {
+        const file = script.drive.files.get(String(call.id))!;
+        delete file.sha256Checksum;
+        file.content = file.content.slice(0, -1) + 'x';
+      }
+      return false;
+    });
+    await expect(driveBackupNow(d.db, d.conn, { ...d.f, today: '2026-12-13' })).rejects.toThrow(/didn’t confirm/);
+    expect((await getDriveState(d.db)).lastSuccessAt).toBeNull();
+    expect(script.calls.some(call => call.action === 'prune')).toBe(false);
+    expect(await d.db.backupLog.toArray()).toEqual([expect.objectContaining({ status: 'failed' })]);
+  });
+
+  it.each([1, 2])('keeps both previous copies after same-size corruption of upload %i without checksums', async index => {
+    const script = loadAppsScript(SECRET);
+    const d = await device(script);
+    const opts = { ...d.f, today: '2026-12-13' };
+    await driveBackupNow(d.db, d.conn, opts);
+    const before = script.drive.live().map(f => f.id).sort();
+    const create = script.drive.Files.create;
+    let count = 0;
+    script.drive.Files.create = (metadata, blob) => {
+      if (++count === index) script.drive.corruptNextUpload = true;
+      const result = create(metadata, blob);
+      delete script.drive.files.get(result.id)!.sha256Checksum;
+      return result;
+    };
+    await expect(driveBackupNow(d.db, d.conn, opts)).rejects.toThrow(/didn’t store/);
+    expect(script.drive.live().map(f => f.id).sort()).toEqual(before);
+    expect((await d.db.backupLog.toArray()).filter(row => row.status === 'success')).toHaveLength(1);
+  });
+
   it('if Drive stores something different, the upload fails and the previous backup stays', async () => {
     const script = loadAppsScript(SECRET);
     const d = await device(script);

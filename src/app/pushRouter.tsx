@@ -81,6 +81,8 @@ export function PushRouter({ children }: { children: ReactNode }) {
       if (action === 'REPLACE' && location.state?.replacesMenu) action = NavigationType.Push;
       captureScrollPosition();
       const returningToYou = action === 'POP' && current.current.state?.youParent === location.key;
+      const returningToSettings = action === 'POP' && current.current.pathname === '/settings' &&
+        location.pathname === '/settings' && current.current.search !== location.search;
       const dir = pushDirection(current.current, location, action);
       // Preserve the route's origin through nested links, replacements and
       // reloads. Only the first child uses fromYou for its Back button label.
@@ -104,7 +106,7 @@ export function PushRouter({ children }: { children: ReactNode }) {
       }
       // Commit the restored panel before WebKit can paint the underlying
       // tab between the native Back snapshot and the React layout effects.
-      if (returningToYou) flushSync(() => setState({ action, location }));
+      if (returningToYou || returningToSettings) flushSync(() => setState({ action, location }));
       else setState({ action, location });
     });
     return () => { unlisten(); cancel.current(); };

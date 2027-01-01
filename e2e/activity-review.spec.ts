@@ -2,6 +2,7 @@ import {test,expect} from '@playwright/test';
 import {exploreSample} from './helpers';
 
 test('Home donut opens matching Activity and saved multi-category filters restore',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await exploreSample(page);
   await page.getByRole('button',{name:'Category pie'}).click();
   await page.locator('.donut-row').filter({hasText:'Groceries'}).getByRole('button').first().click();
@@ -24,6 +25,7 @@ test('Home donut opens matching Activity and saved multi-category filters restor
 });
 
 test('Activity review, touch selection and bulk tags',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
   await exploreSample(page);
   await page.goto('/#/transactions');
   const transfer=page.locator('.editable-row').filter({hasText:'Sample Checking → Sample Savings'}).first();

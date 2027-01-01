@@ -315,6 +315,28 @@ describe('two devices', () => {
     expect(await pendingCount(b.db)).toBe(0);
   });
 
+  it('refreshes a stale conflict before either choice and saves the latest discarded edit', async () => {
+    const { a, b, chk } = await pair();
+    const draft = { type: 'expense' as const, accountId: chk, amountMinor: 1000, date: '2026-12-14', categoryId: 'sys-dining' };
+    const id = await repo.addEntry(a.db, draft);
+    await a.sync();
+    await b.sync();
+    await repo.updateEntry(a.db, id, { ...draft, description: 'Sheet edit' });
+    await repo.updateEntry(b.db, id, { ...draft, description: 'Offline edit' });
+    await a.sync();
+    await b.sync();
+    const original = (await b.db.syncConflicts.toArray())[0]!;
+    await repo.updateEntry(b.db, id, { ...draft, description: 'Latest offline edit' });
+    await expect(takeRemoteVersion(b.db, original.key, original)).rejects.toThrow(/changed/);
+    expect((await b.db.entries.get(id))?.description).toBe('Latest offline edit');
+    await expect(keepLocalVersion(b.db, original.key, { ...b.f, reviewed: original })).rejects.toThrow(/changed/);
+    const refreshed = (await b.db.syncConflicts.get(original.key))!;
+    expect(refreshed.localJson).toContain('Latest offline edit');
+    await takeRemoteVersion(b.db, refreshed.key, refreshed);
+    expect((await b.db.entries.get(id))?.description).toBe('Sheet edit');
+    expect((await b.db.syncHistory.toArray()).some(row => row.recovery?.discardedJson === refreshed.localJson)).toBe(true);
+  });
+
   it('a record changed on both devices becomes a conflict with both versions kept', async () => {
     const { script, a, b, chk } = await pair();
     const id = await repo.addEntry(a.db, { type: 'expense', accountId: chk, amountMinor: 1_000, date: '2026-12-14', categoryId: 'sys-dining', description: 'Lunch' });

@@ -159,7 +159,7 @@ export function YouSheet({ onClose, returning }: { onClose: () => void; returnin
     setPushing(true);
   };
   return (
-    <Sheet open onClose={() => { savePosition(); onClose(); }} title="More" done fullScreen returning={returning} pushing={pushing}>
+    <Sheet open onClose={() => { savePosition(); onClose(); }} title="More" done fullScreen historyStep returning={returning} pushing={pushing}>
       <div ref={list} onClickCapture={follow}><YouContent /></div>
     </Sheet>
   );

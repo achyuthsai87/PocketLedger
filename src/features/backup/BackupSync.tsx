@@ -18,7 +18,7 @@ import { useUI } from '@/app/ui';
 import { Card, Field, ListLink, Page, SectionTitle, StatusBadge } from '@/components/ui';
 import { getDb, requestPersistentStorage } from '@/data/db';
 import { readBackup, type BackupFile } from '@/data/backup';
-import { getSafetySnapshot, undoFromSafetySnapshot } from '@/data/safety';
+import { getSafetySnapshot, rehearseRestore, undoFromSafetySnapshot } from '@/data/safety';
 import { FileBackupCard, useRun } from './FileBackupCard';
 import { ConflictsCard, ConnectionCard, DriveBackupsCard, DriveCard, HoldCard, SecretCard } from './GoogleSetup';
 import { RecoveryCard, ShowMore, SyncHistoryCard } from './SyncLog';
@@ -120,12 +120,13 @@ function BackupIndex() {
         {row('history', <History className="size-5" aria-hidden />, 'Syncs and backups from the last 7 days')}
         {row('help', <CircleHelp className="size-5" aria-hidden />, 'Step-by-step setup, with the script')}
       </Card>
-      <p className="muted flex gap-2 px-1 text-[15px]"><Lock className="mt-0.5 size-4 flex-none" aria-hidden />Every change is saved on this device first. Backups and the Google Sheet are copies you own, so you can always get your records back.</p>
+      <p className="muted flex gap-2 px-1 text-[15px]"><Lock className="mt-0.5 size-4 flex-none" aria-hidden />Every change is saved on this device first. Password-protected backups are encrypted. Synced Google Sheet rows are readable by anyone with access to the sheet.</p>
     </Page>
   );
 }
 
 function FileRestoreCard() {
+  const { toast } = useUI();
   const fmt = useFmt();
   const restore = useRestore();
   const { busy, run } = useRun();
@@ -164,6 +165,11 @@ function FileRestoreCard() {
             <>
               <p className="text-sm"><strong>Valid backup</strong>{pending.encrypted ? ' (password-protected)' : ''} from {fmt.time(pending.backup.exportedAt)}, app version {pending.backup.appVersion}.</p>
               <p className="muted tnum text-sm">{pending.counts?.accounts} accounts · {pending.counts?.transactions} transactions · {pending.counts?.statements} statements · {pending.counts?.categories} categories</p>
+              <button type="button" className="btn" disabled={!!busy} onClick={() => void run('rehearse', async () => {
+                if (!pending.backup) return;
+                await rehearseRestore(pending.backup);
+                toast('Test restore passed. Your records are unchanged.');
+              })}>{busy === 'rehearse' ? 'Testing restore…' : 'Test restore without replacing data'}</button>
               <button type="button" className="btn btn-danger" disabled={!!busy} onClick={() => void run('restore', async () => {
                 if (pending.backup && (await restore(pending.backup, pending.counts ?? {}, 'Before restoring a backup file'))) setPending(null);
               })}>Replace this device’s data with the backup</button>

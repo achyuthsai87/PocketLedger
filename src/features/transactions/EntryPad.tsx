@@ -1,3 +1,4 @@
+import { groupKeys } from '@/components/groupKeys';
 import { useAmountFit } from '@/components/useAmountFit';
 import { useEffect, type ReactNode } from 'react';
 import './keypad.css';
@@ -239,12 +240,12 @@ export function PadSegment<T extends string>({
   label: string;
 }) {
   return (
-    <nav className="seg" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
+    <nav className="seg" role="radiogroup" onKeyDown={groupKeys} aria-label={label}>
+      {options.map((o, index) => (
         <button
           key={o.value}
           type="button"
-          role="radio"
+          role="radio" tabIndex={o.value === value || (index === 0 && !options.some(option => option.value === value)) ? 0 : -1}
           className={value === o.value ? 'on' : ''}
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}

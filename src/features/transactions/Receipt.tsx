@@ -224,7 +224,7 @@ export function Receipt({ photos, saving, change, working }: {
   </>;
 }
 
-export function ReceiptScanner({ initial }: { initial: ReturnType<typeof requestCamera> }) {
+export function ReceiptScanner({ initial, accountId }: { accountId?: string; initial: ReturnType<typeof requestCamera> }) {
   const { closeSheet, openSheet } = useUI();
   const ref = useRef<HTMLDivElement>(null);
   useModalLayer(ref, true, closeSheet);
@@ -484,7 +484,7 @@ export function ReceiptScanner({ initial }: { initial: ReturnType<typeof request
         </div>
       </> : usable ? <ReceiptReview text={review} scores={scores} warning={status}
         crop={cropButton} retake={() => retake()} append={photos.length ? () => retake(true) : undefined}
-        proceed={fields => openSheet({kind:'entry', init:{mode:'expense', receiptPhotos:photos, ...fields}})}>
+        proceed={fields => openSheet({kind:'entry', init:{mode:'expense', receiptPhotos:photos, ...fields, accountId}})}>
         {photos.map((photo, i) => <PhotoPreview key={i} photo={photo}/>)}
       </ReceiptReview> : <div className="scan-failure">
         <button aria-label="Close" onClick={closeSheet}><X/></button>
@@ -493,7 +493,7 @@ export function ReceiptScanner({ initial }: { initial: ReturnType<typeof request
         {cropButton}
         {photos.length > 0 && <button onClick={() => retake(true)}>Add next section</button>}
         <button onClick={() => retake()}>Retake</button>
-        <button onClick={() => openSheet({kind:'entry',init:{mode:'expense',receiptPhotos:photos}})}>Enter manually</button>
+        <button onClick={() => openSheet({kind:'entry',init:{mode:'expense',receiptPhotos:photos,accountId}})}>Enter manually</button>
       </div>}
     </div>
   </div>, document.body);

@@ -1,3 +1,4 @@
+import { addMinor } from './money';
 import { addDays, dayOfWeek, diffDays, inPeriod, lastMonths, type ISODate, type Period, type PeriodPrefs } from './dates';
 import { expenseCharges, type Charge } from './purchases';
 import { cashFlowSeries, periodSummary, wholePeriods, type CategoryAmount, type PeriodSummary, type ReportState } from './reports';
@@ -23,7 +24,7 @@ export function moneyFlow(summary: PeriodSummary, spending: readonly CategoryAmo
   if (spending.some((c) => c.amountMinor < 0)) return null;
   const rows = spending.filter((c) => c.amountMinor > 0);
   const shown = rows.slice(0, rows.length > top + 1 ? top : top + 1);
-  const rest = rows.slice(shown.length).reduce((s, c) => s + c.amountMinor, 0);
+  const rest = rows.slice(shown.length).reduce((s, c) => addMinor(s, c.amountMinor), 0);
   const parts: MoneyFlow['parts'] = shown.map((c) => ({ categoryId: c.categoryId, amountMinor: c.amountMinor }));
   if (rest > 0) parts.push({ categoryId: null, amountMinor: rest });
   const keptMinor = Math.max(0, summary.income - summary.spending);
@@ -56,10 +57,13 @@ export function weekdayPattern(state: Books, currency: string, today: ISODate, w
   const first = charges.reduce<ISODate | null>((min, c) => (min === null || c.date < min ? c.date : min), null);
   if (!first || first > start) return null;
   const inWindow = charges.filter((c) => c.date >= start && c.netMinor > 0);
-  const windowTotal = inWindow.reduce((s, c) => s + c.netMinor, 0);
+  const windowTotal = inWindow.reduce((s, c) => addMinor(s, c.netMinor), 0);
   const habits = inWindow.filter((c) => c.netMinor <= windowTotal * ONE_OFF_WINDOW_SHARE);
   const sums = [0, 0, 0, 0, 0, 0, 0];
-  for (const c of habits) sums[dayOfWeek(c.date)]! += c.netMinor;
+  for (const c of habits) {
+    const index = dayOfWeek(c.date);
+    sums[index] = addMinor(sums[index]!, c.netMinor);
+  }
   if (sums.every((s) => s <= 0)) return null;
   const averages = sums.map((s) => round(s / weeks));
   const top = averages.indexOf(Math.max(...averages));
@@ -77,7 +81,7 @@ export function regulars(state: Books, currency: string, period: Period, limit =
     const key = c.merchant.toLocaleLowerCase();
     const row = by.get(key) ?? { merchant: c.merchant, count: 0, totalMinor: 0 };
     row.count += 1;
-    row.totalMinor += c.netMinor;
+    row.totalMinor = addMinor(row.totalMinor, c.netMinor);
     by.set(key, row);
   }
   return [...by.values()].filter((r) => r.count >= 2)
@@ -109,7 +113,7 @@ export function periodRecords(state: ReportState, currency: string, period: Peri
   let largest: Charge | null = null;
   for (const c of expenseCharges(state, currency, through.end)) {
     if (!inPeriod(c.date, through) || c.netMinor <= 0) continue;
-    daily.set(c.date, (daily.get(c.date) ?? 0) + c.netMinor);
+    daily.set(c.date, addMinor(daily.get(c.date) ?? 0, c.netMinor));
     if (!largest || c.netMinor > largest.netMinor) largest = c;
   }
   let biggestDay: PeriodRecords['biggestDay'] = null;

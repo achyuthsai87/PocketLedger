@@ -470,10 +470,15 @@ function sha256Hex_(text) {
 function createVerified_(folder, name, content, sha, appProperties) {
   const blob = Utilities.newBlob(content, "application/json", name);
   const f = Drive.Files.create({ name: name, parents: [folder], mimeType: "application/json", appProperties: appProperties }, blob, { fields: "id" });
-  const got = Drive.Files.get(f.id, { fields: "id,name,size,createdTime,sha256Checksum,appProperties" });
-  const ok = got.sha256Checksum ? got.sha256Checksum === sha : Number(got.size) === Utilities.newBlob(content).getBytes().length;
-  if (!ok) { trash_(f.id); throw new Error("verify_failed"); }
-  return got;
+  try {
+    const got = Drive.Files.get(f.id, { fields: "id,name,size,createdTime,sha256Checksum,appProperties" });
+    const digest = got.sha256Checksum || sha256Hex_(driveContent_(f.id));
+    if (digest !== sha) throw new Error("verify_failed");
+    return got;
+  } catch (error) {
+    trash_(f.id);
+    throw error;
+  }
 }
 
 function trash_(id) { Drive.Files.update({ trashed: true }, id, null, { fields: "id" }); }
@@ -504,13 +509,13 @@ function saveReceipt_(b) {
   }
   const file = findReceipt_(folder, b.sha256) || createVerified_(folder, "receipt-" + b.sha256 + ".enc.json", content, b.sha256, {receipt:"1"});
   if (file.sha256Checksum !== b.sha256) {
-    const copy = receiptContent_(file.id);
+    const copy = driveContent_(file.id);
     if (sha256Hex_(copy) !== b.sha256) throw new Error("verify_failed");
   }
   return out_({ok:true, id:file.id, sha256:b.sha256});
 }
 
-function receiptContent_(id) {
+function driveContent_(id) {
   const res = UrlFetchApp.fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?alt=media",
     {headers:{Authorization:"Bearer " + ScriptApp.getOAuthToken()}, muteHttpExceptions:true});
   if (res.getResponseCode() !== 200) throw new Error("receipt_unavailable");
@@ -525,7 +530,7 @@ function fetchReceipt_(b) {
   if (!file || Number(file.size) > 5000000) {
     return out_({ok:false, error:"Receipt unavailable in this Drive folder."});
   }
-  const content = receiptContent_(file.id);
+  const content = driveContent_(file.id);
   if (sha256Hex_(content) !== b.sha256) return out_({ok:false,error:"The stored receipt failed verification."});
   return out_({ok:true, content:content});
 }
@@ -542,16 +547,19 @@ function backup_(b) {
   const sameDay = list.filter(function (f) { return f.name === name; });
   let file = sameDay.filter(function (f) { return f.sha256Checksum === sha; })[0] || null;
   const unchanged = !!file;
-  if (!file) {
-    file = createVerified_(folder, name, content, sha, appProps);
-    // Only after the new file is confirmed: retire older copies of the same day.
-    sameDay.forEach(function (f) { trash_(f.id); });
-  }
+  if (!file) file = createVerified_(folder, name, content, sha, appProps);
   const latest = list.filter(function (f) { return f.name === LATEST; });
   if (!latest.some(function (f) { return f.sha256Checksum === sha; })) {
-    createVerified_(folder, LATEST, content, sha, appProps);
+    try {
+      createVerified_(folder, LATEST, content, sha, appProps);
+    } catch (error) {
+      if (!unchanged) trash_(file.id);
+      throw error;
+    }
     latest.forEach(function (f) { trash_(f.id); });
   }
+  // Both replacements are verified before either previous copy is retired.
+  if (!unchanged) sameDay.forEach(function (f) { trash_(f.id); });
   list = files_(folder);
   return out_({ ok: true, unchanged: unchanged, file: describe_(file), files: list.filter(function (f) { return DATED_RE.test(f.name); }).map(describe_) });
 }

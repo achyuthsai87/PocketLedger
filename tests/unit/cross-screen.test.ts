@@ -4,14 +4,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Book, NOW } from '../helpers';
-import { buildItems, listTotals } from '@/features/transactions/items';
+import { buildItems, dayNet, listTotals } from '@/features/transactions/items';
 import { budgetProgress, spendingByCategory } from '@/domain/budgets';
 import { periodInsights, throughToday } from '@/domain/analytics';
 import { budgetOverview } from '@/domain/budgetOverview';
 import { cashForecast, usualMonth } from '@/domain/cashForecast';
 import { addDays, customPeriod, DEFAULT_PERIOD_PREFS, periodContaining } from '@/domain/dates';
-import { cardMinimum, debtAccounts, debtTerms, monthlyMinimums, upcomingPayments } from '@/domain/debt';
-import { allocatedByAccount, goalProgress } from '@/domain/goals';
+import { cardSnapshot, overallUtilization, cardMinimum, debtAccounts, debtTerms, monthlyMinimums, upcomingPayments } from '@/domain/debt';
+import { goalSaved, allocatedByAccount, goalProgress } from '@/domain/goals';
 import { monthlyBudgetSummary } from '@/domain/healthReport';
 import { balancesByAccount } from '@/domain/ledger';
 import { spendingByDay, spendingPace } from '@/domain/monthStory';
@@ -198,4 +198,56 @@ describe('averages use months recorded from their start', () => {
     expect(usualMonth(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS)!.months.map((m) => m.start)).toEqual(['2026-09-01', '2026-10-01', '2026-11-01']);
     expect(usualMonth(b.state, 'INR', TODAY, DEFAULT_PERIOD_PREFS)!.months.map((m) => m.start)).toEqual(['2026-11-01']);
   });
+});
+
+describe('money boundaries across screens', () => {
+  const rows = (b: Book) => buildItems({ state: b.state,
+    accountsById: new Map(b.state.accounts.map(a => [a.id, a])),
+    categoriesById: new Map(b.state.categories.map(c => [c.id, c])) });
+
+  it('does not include tomorrow’s transaction in a posted daily net today', () => {
+    const b = new Book();
+    const accountId = b.account('Checking', 'checking').id;
+    const date = addDays(TODAY, 1);
+    b.entry({ type: 'expense', accountId, date, categoryId: 'sys-dining', amountMinor: 950 });
+    expect(dayNet(rows(b), TODAY)).toBeNull();
+    expect(listTotals(rows(b), TODAY)).toBeNull();
+    expect(dayNet(rows(b), date)?.amountMinor).toBe(-950);
+  });
+
+  it('rejects unrepresentable totals consistently in budgets, reports, Home and Activity', () => {
+    const b = new Book();
+    for (const name of ['Checking', 'Cash']) {
+      const accountId = b.account(name, 'checking').id;
+      b.entry({ type: 'expense', accountId, date: TODAY, categoryId: 'sys-dining', amountMinor: 2 ** 52 });
+    }
+    const period = customPeriod(TODAY, TODAY);
+    for (const compute of [
+      () => periodSummary(b.state, period, 'USD'),
+      () => spendingByCategory(b.state, period, 'USD'),
+      () => financialOverview(b.state, 'USD', TODAY, DEFAULT_PERIOD_PREFS),
+      () => listTotals(rows(b), TODAY),
+      () => dayNet(rows(b), TODAY),
+    ]) expect(compute).toThrow(/too large/);
+  });
+
+  it('rejects an overflowing transfer total before posting any lines', () => {
+    const b = new Book();
+    const from = b.account('Checking', 'checking');
+    const to = b.account('Loan', 'auto_loan');
+    expect(() => b.transfer({ fromAccountId: from.id, toAccountId: to.id, date: TODAY,
+      amountMinor: Number.MAX_SAFE_INTEGER - 1, feeMinor: 1, interestMinor: 1 })).toThrow(/too large/);
+    expect(b.state.postings).toHaveLength(0);
+  });
+});
+
+it('rejects unsafe combined card limits and goal deposits even when individual amounts fit', () => {
+  const b = new Book();
+  const cards = ['Visa', 'Mastercard'].map(name => b.account(name, 'credit_card', 0,
+    { debt: { creditLimits: [{ effectiveDate: TODAY, limitMinor: 2 ** 52 }] } }));
+  expect(() => overallUtilization(cards.map(c => cardSnapshot(c, 0, TODAY)))).toThrow(/too large/);
+  const contributions = ['first', 'second'].map(id => ({
+    id, goalId: 'trip', amountMinor: 2 ** 52, date: TODAY, createdAt: NOW,
+  }));
+  expect(() => goalSaved('trip', contributions, TODAY)).toThrow(/too large/);
 });
