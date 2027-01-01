@@ -18,7 +18,8 @@ export function AccountHeader({ account, amount, label, pay }: {
   const menu = useRef<HTMLDivElement>(null);
   const plus = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
-  const held = useRef(false);
+  const gesture = useRef<{id:number; x:number; y:number; held:boolean} | null>(null);
+  const skipClick = useRef(false);
   const focusMenu = useRef(false);
   useLayoutEffect(() => {
     if (!open || !focusMenu.current) return;
@@ -37,16 +38,25 @@ export function AccountHeader({ account, amount, label, pay }: {
   ];
   function close() {
     window.clearTimeout(timer.current);
+    gesture.current = null;
     if (menu.current?.contains(document.activeElement)) plus.current?.focus({ preventScroll: true });
     setOpen(false);
     select(-1);
   }
   useBackDismiss(open, close);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  function hit(y: number, x: number) {
-    return Array.from(menu.current?.children ?? []).findIndex(button => {
-      const r = button.getBoundingClientRect();
-      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  function hit(x: number, y: number) {
+    const panel = menu.current;
+    if (!panel) return -1;
+    // The spring scales around the top right. Hit-test the final layout
+    // so a quick slide during the animation always selects the same row.
+    const rect = panel.getBoundingClientRect();
+    const left = rect.right - panel.offsetWidth;
+    return Array.from(panel.querySelectorAll('button')).findIndex(button => {
+      const x0 = left + button.offsetLeft;
+      const y0 = rect.top + button.offsetTop - panel.scrollTop;
+      return x >= x0 && x < x0 + button.offsetWidth &&
+        y >= Math.max(rect.top, y0) && y < Math.min(rect.top + panel.clientHeight, y0 + button.offsetHeight);
     });
   }
   function choose(i: number) {
@@ -63,27 +73,47 @@ export function AccountHeader({ account, amount, label, pay }: {
         aria-expanded={open} aria-controls="account-actions"
         onContextMenu={e=>e.preventDefault()}
         onPointerDown={e=>{
-          if (!e.isPrimary || e.button !== 0) return;
+          if (!e.isPrimary || e.button !== 0 || gesture.current) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          held.current = false;
+          skipClick.current = false;
+          const press = {id:e.pointerId,x:e.clientX,y:e.clientY,held:false};
+          gesture.current = press;
           if (!open) timer.current = window.setTimeout(()=>{
-            held.current = true;
+            if (gesture.current !== press) return;
+            press.held = true;
+            skipClick.current = true;
             quickFeedback('open');
             setOpen(true);
           },300);
         }}
         onPointerMove={e=>{
-          if (!open || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-          const index = hit(e.clientY,e.clientX);
+          const press = gesture.current;
+          if (!press || press.id !== e.pointerId) return;
+          if (!open) {
+            if (!press.held && Math.hypot(e.clientX-press.x,e.clientY-press.y)>12) {
+              skipClick.current = true;
+              close();
+            }
+            return;
+          }
+          const index = hit(e.clientX,e.clientY);
           if (index >= 0 && index !== selected) quickFeedback('move');
           select(index);
         }}
         onPointerCancel={close}
+        onLostPointerCapture={e=>{
+          if (gesture.current?.id === e.pointerId) close();
+        }}
         onPointerUp={e=>{
+          const press = gesture.current;
+          if (!press || press.id !== e.pointerId) return;
+          gesture.current = null;
           window.clearTimeout(timer.current);
           if (!open) return;
-          const index = hit(e.clientY,e.clientX);
-          if (index >= 0) { held.current = true; choose(index); }
+          const index = hit(e.clientX,e.clientY);
+          if (index >= 0) { skipClick.current = true; choose(index); }
+          else if (!press.held) { skipClick.current = true; close(); }
+          else select(-1);
         }}
         onKeyDown={e=>{
           if (e.key === 'ArrowDown' || (e.shiftKey && e.key === 'Enter')) {
@@ -96,7 +126,7 @@ export function AccountHeader({ account, amount, label, pay }: {
           }
         }}
         onClick={e=>{
-          if (held.current && e.detail) return;
+          if (skipClick.current && e.detail) return;
           if (open) close();
           else choose(0);
         }}>+</button>}
@@ -104,7 +134,7 @@ export function AccountHeader({ account, amount, label, pay }: {
     <div ref={fit} className="account-big">{amount}</div>
     <small>{label}{account.isArchived && ' · Archived'}</small>
     {liability && !account.isArchived && <div><button className="account-pay" onClick={pay}>Pay off</button></div>}
-    {open && <div className="account-dim" onClick={close}/>}
+    <div className="account-dim" aria-hidden="true" inert={!open} onClick={close}/>
     <div ref={menu} onKeyDown={groupKeys} id="account-actions" role="group" aria-label="Account actions" inert={!open}>
       {actions.map((a,i)=><button key={a.name} className={selected===i?'on':''} onClick={()=>choose(i)}>
         <span aria-hidden>{a.icon}</span>{a.name}

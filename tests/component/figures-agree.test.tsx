@@ -32,8 +32,9 @@ it('Activity totals leave out an upcoming entry and say so', async () => {
   await user.click(screen.getByRole('button', { name: 'Done' }));
   expect(await screen.findByText('Upcoming')).toBeInTheDocument();
   await user.click(screen.getByRole('button',{name:'Select'}));
+  await user.click(await screen.findByRole('button',{name:'More options'}));
   await user.click(await screen.findByRole('button',{name:'Select all 2'}));
-  expect(await screen.findByText(/Posted through today/)).toHaveTextContent('Spent $20.00');
+  expect(await screen.findByText(/Posted through today/)).toHaveTextContent('Spent after refunds $20.00');
 });
 
 it('changing the currency says where the other accounts went', async () => {

@@ -31,7 +31,7 @@ interface Open { rect: { top: number; left: number; width: number; height: numbe
  *
  * Spread `trigger` on the row. `menu` is the overlay; render it anywhere.
  */
-export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=>void; label: string; onPreview?: () => void; /** Rows inside a padded card: lift them with the card's side padding around them. */ inset?: boolean }) {
+export function useContextMenu(build: () => MenuGroups, opts: { activity?:boolean; label: string; onPreview?: () => void; /** Rows inside a padded card: lift them with the card's side padding around them. */ inset?: boolean }) {
   const [open, setOpen] = useState<Open | null>(null);
   const hold = useRef<{ timer: number; x: number; y: number; el: HTMLElement } | null>(null);
   const fired = useRef(false);
@@ -73,13 +73,7 @@ export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=
       window.addEventListener('blur', cancel);
       window.addEventListener('scroll', cancel, true);
       const x = e.clientX;
-      hold.current = { el, x, y: e.clientY, timer: window.setTimeout(() => {
-        if (e.pointerType !== 'touch' || !opts.onTouchHold) return show(el,x);
-        cancel();
-        fired.current=true;
-        feedback();
-        opts.onTouchHold();
-      }, HOLD_MS) };
+      hold.current = { el, x, y: e.clientY, timer: window.setTimeout(() => show(el,x), HOLD_MS) };
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       const h = hold.current;
@@ -91,7 +85,6 @@ export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=
     onPointerLeave: cancel,
     onContextMenu: (e: React.MouseEvent<HTMLElement>) => {
       e.preventDefault();
-      if (opts.onTouchHold && (hold.current || fired.current)) return;
       if (!open) show(e.currentTarget, e.clientX || e.currentTarget.getBoundingClientRect().left);
     },
     // The press that opened the menu must not also count as a tap on the row.
@@ -113,7 +106,7 @@ export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=
   // commit. Ordinary dismissals still animate through AnimatePresence.
   const choose = () => { setMounted(false); close(); };
   const menu = mounted ? createPortal(
-    <AnimatePresence onExitComplete={() => setMounted(false)}>{open && <MenuLayer key="menu" open={open} close={close} choose={choose} onPreview={opts.onPreview} />}</AnimatePresence>,
+    <AnimatePresence onExitComplete={() => setMounted(false)}>{open && <MenuLayer activity={!!opts.activity} key="menu" open={open} close={close} choose={choose} onPreview={opts.onPreview} />}</AnimatePresence>,
     document.body,
   ) : null;
   return { trigger, menu };
@@ -121,7 +114,7 @@ export function useContextMenu(build: () => MenuGroups, opts: { onTouchHold?:()=
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
-function MenuLayer({ open, close, choose, onPreview }: { open: Open; choose: () => void; close: () => void; onPreview?: (() => void) | undefined }) {
+function MenuLayer({ activity, open, close, choose, onPreview }: { activity:boolean; open: Open; choose: () => void; close: () => void; onPreview?: (() => void) | undefined }) {
   const reduce = document.documentElement.dataset.motion === 'reduce' ||
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const panel = useRef<HTMLDivElement>(null);
@@ -147,8 +140,8 @@ function MenuLayer({ open, close, choose, onPreview }: { open: Open; choose: () 
     const bottom = vh - EDGE;
     m.style.maxHeight = Math.max(46, bottom - top - GAP - Math.min(open.rect.height, vh * 0.4)) + 'px';
     const h = m.offsetHeight, r = open.rect;
-    const width = Math.min(260, vw - 2 * EDGE);
-    const left = open.alignRight ? Math.max(EDGE, Math.min(r.right, vw - EDGE) - width) : Math.min(Math.max(r.left, EDGE), vw - EDGE - width);
+    const width = activity ? Math.min(310, vw - 2 * EDGE, Math.max(180,r.width - 48)) : Math.min(260, vw - 2 * EDGE);
+    const left = activity ? Math.max(EDGE,Math.min(vw-width-EDGE,r.left+(r.width-width)/2)) : open.alignRight ? Math.max(EDGE, Math.min(r.right, vw - EDGE) - width) : Math.min(Math.max(r.left, EDGE), vw - EDGE - width);
     const height = Math.min(r.height, vh * 0.4);
     let previewTop = Math.max(top, Math.min(r.top, bottom - height)), below = true;
     if (previewTop + height + GAP + h <= bottom) below = true;
@@ -156,7 +149,7 @@ function MenuLayer({ open, close, choose, onPreview }: { open: Open; choose: () 
     else previewTop = Math.max(top, vh - EDGE - h - GAP - height);
     const menuTop = below ? previewTop + height + GAP : previewTop - GAP - h;
     setPlace({ previewTop, menuTop, left, width, below });
-  }, [open]);
+  }, [open, activity]);
 
   const picked = useRef(false);
   // The menu is hidden until measured, so initial focus may have been ignored.
@@ -175,13 +168,13 @@ function MenuLayer({ open, close, choose, onPreview }: { open: Open; choose: () 
   const height = Math.min(r.height, window.innerHeight * 0.4);
   return (
     // A portal still passes React events up to the row it came from (a swipe row would take the press): stop them here.
-    <div data-overlay ref={panel} tabIndex={-1} className="fixed inset-0 z-[70] outline-none" role="presentation"
+    <div data-overlay data-activity-menu={activity || undefined} ref={panel} tabIndex={-1} className="fixed inset-0 z-[70] outline-none" role="presentation"
       onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onClick={stop} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-      <motion.div className="absolute inset-0 bg-[var(--scrim)] backdrop-blur-[14px]" onClick={close}
+      <motion.div className={activity ? "absolute inset-0" : "absolute inset-0 bg-[var(--scrim)] backdrop-blur-[14px]"} onClick={close}
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.2 }} />
       <motion.div aria-hidden className="context-preview absolute overflow-hidden rounded-[var(--radius-card)] bg-card shadow-[0_18px_50px_rgb(0_0_0/0.28)]"
         style={{ left: r.left, width: r.width, height, top: 0, paddingInline: open.inset }}
-        initial={{ y: r.top, scale: 0.97 }} animate={{ y: place?.previewTop ?? r.top, scale: 1.02 }} exit={{ y: r.top, scale: 1, opacity: 0 }}
+        initial={{ y: r.top, scale: 0.97 }} animate={{ y: place?.previewTop ?? r.top, scale: activity ? 1 : 1.02 }} exit={{ y: r.top, scale: 1, opacity: 0 }}
         transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 30 }}
         onClick={() => { if (onPreview) pick({ label: '', icon: null, onSelect: onPreview }); else close(); }}>
         <div ref={previewHost} className="pointer-events-none" />

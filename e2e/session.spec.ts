@@ -91,7 +91,7 @@ test('Analytics remembers Insights and its report period independently of Home',
   await expect(radio(page, 'Week')).toHaveAttribute('aria-checked', 'true');
 });
 
-test('dock slide previews before release, crosses Add safely and cancels outside', async ({ page }) => {
+test('dock slide previews before release, snaps across Add and follows horizontal position outside the bar', async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await exploreSample(page);
   const dock = page.locator('.dock');
@@ -103,9 +103,9 @@ test('dock slide previews before release, crosses Add safely and cancels outside
   const analytics = await point('a:nth-child(4)');
   const add = await point('button');
   const bounds = (await dock.boundingBox())!;
-  expect(bounds).toMatchObject({ x: 20, width: 362, height: 62 });
+  expect(bounds).toMatchObject({ x: 14, width: 374, height: 64 });
   expect(add.x).toBeCloseTo(201, 0);
-  expect(add.y).toBeCloseTo(bounds.y + 31, 0);
+  expect(add.y).toBeCloseTo(bounds.y + 18, 0);
   expect(await dock.evaluate(el => getComputedStyle(el, "::before").height)).toBe("52px");
   await page.mouse.move(home.x, home.y);
   await page.mouse.down();
@@ -114,21 +114,22 @@ test('dock slide previews before release, crosses Add safely and cancels outside
   await expect(dock.locator('[aria-current]')).toHaveText('Home');
   await page.mouse.up();
   await expect(dock.locator('[aria-current]')).toHaveText('Analytics');
-  for (const end of [add, { x: home.x, y: home.y - 100 }]) {
+  expect(await dock.locator('button').boundingBox()).toMatchObject({width:56,height:56});
+  for (const [end, label] of [[add,'Activity'],[{x:home.x,y:home.y-100},'Home']] as const) {
     await page.mouse.move(analytics.x, analytics.y);
     await page.mouse.down();
     await page.mouse.move(home.x, home.y, { steps: 5 });
     await page.mouse.move(end.x, end.y);
     await page.mouse.up();
     await expect(dock.locator('[data-preview]')).toHaveCount(0);
-    await expect(dock.locator('[aria-current]')).toHaveText('Analytics');
+    await expect(dock.locator('[aria-current]')).toHaveText(label);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   await dock.locator('button').click();
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
-test('dock hold expands and a burst of moves paints only the latest position', async ({ page }) => {
+test('dock holds its size and a burst of moves paints only the latest position', async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await exploreSample(page);
   const dock = page.locator('.dock');
@@ -140,7 +141,7 @@ test('dock hold expands and a burst of moves paints only the latest position', a
   await page.mouse.down();
   await expect.poll(() => dock.evaluate(el =>
     new DOMMatrix(getComputedStyle(el, '::before').transform).a
-  )).toBeGreaterThan(1.05);
+  )).toBe(1);
   const writes = await dock.evaluate(async el => {
     const source = el.querySelector('a')!;
     const pointerId = Number(source.getAttribute('data-test-pointer'));

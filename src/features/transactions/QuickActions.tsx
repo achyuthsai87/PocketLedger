@@ -69,8 +69,6 @@ export function QuickActions({anchor,onClose}:{anchor?:Anchor;onClose:()=>void})
       const distance=Math.hypot(dx,dy);
       if(distance<50 || dy < -25) return '';
       const angle=Math.atan2(dy,dx)*180/Math.PI;
-      const target=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-shortcut]');
-      if(target && panel.current?.contains(target)) return target.dataset.shortcut!;
       return angle>135||angle< -90?'expense':angle>90?'income':angle>45?'transfer':'scan';
     }
     function move(e:PointerEvent){
@@ -124,7 +122,7 @@ export function QuickActions({anchor,onClose}:{anchor?:Anchor;onClose:()=>void})
             setRestart({id:e.pointerId,x:e.clientX,y:e.clientY});
           }}>
           <motion.span initial={reduce?false:{rotate:0}} animate={{rotate:45}} exit={{rotate:reduce?45:0}} transition={spring}>
-            <Plus aria-hidden size={28}/>
+            <Plus aria-hidden size={26}/>
           </motion.span>
         </button>
       </div>

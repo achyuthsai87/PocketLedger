@@ -17,7 +17,6 @@ export function ActivityHeader({
   pickDay,
   change,
   select,
-  selecting,
   filters,
 }: {
   items: ActivityItem[];
@@ -30,7 +29,6 @@ export function ActivityHeader({
   pickDay: (d: string) => void;
   change: (p: Period) => void;
   select: () => void;
-  selecting: boolean;
   filters: () => void;
 }) {
   const { today, fmt, prefs, base } = useLedger();
@@ -95,8 +93,8 @@ export function ActivityHeader({
     <section className="activity-hero">
       <header>
         <TabHeading title="Activity">
-          <button disabled={!items.length && !selecting} onClick={select}>
-            {selecting ? 'Done' : 'Select'}
+          <button disabled={!items.length} onClick={select}>
+            Select
           </button>
         </TabHeading>
       </header>

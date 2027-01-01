@@ -195,16 +195,6 @@
   background: var(--v);
   border-color: var(--v);
 }
-.activity-bulk {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--activity-bg);
-  padding: 10px 0;
-}
-.activity-bulk strong {
-  margin-left: 12px;
-}
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion='reduce']) .activity-page .editable-row {
     animation: act-rise 0.4s ease-out backwards;
@@ -236,11 +226,6 @@
 .activity-bars button:disabled {
   opacity: 0.76;
   cursor: default;
-}
-.activity-page .activity-bulk {
-  top: env(safe-area-inset-top);
-  max-height: 40dvh;
-  overflow: auto;
 }
 .activity-page .activity-tick {
   display: grid;
@@ -294,7 +279,7 @@
         background 0.18s ease;
     }
     .activity-total b,
-    .activity-bulk,
+    .selection-header,
     .activity-tick {
       animation: act-rise 0.22s ease-out backwards;
     }
@@ -315,15 +300,30 @@ html[data-motion='reduce'] .activity-page button {
   background: #ffffff24;
   border: 1px solid #ffffff38;
 }
-.activity-page .activity-bulk {
-  margin: 12px 0;
-  padding: 10px 12px;
-  border-radius: var(--radius-row);
-  border: 1px solid var(--line);
-  background: var(--card);
-  box-shadow: 0 6px 18px #16102e0d;
+
+/* Keep the actual list visible while the contextual menu owns touch input. */
+[data-activity-menu] .context-preview {
+  border-radius:18px;
+  box-shadow:0 0 0 1px #9b86f5;
 }
-.activity-bulk .chip { background: var(--activity-bg); box-shadow: none; font-size: 13px; }
-.activity-bulk .chip[aria-pressed=true] { background: var(--v); color: var(--card); }
-.activity-bulk p { margin: 8px 0; font-size: 12px; color: var(--ink2); line-height: 1.55; }
-.activity-bulk p span { display: inline-block; margin-right: 10px; font-weight: 600; color: var(--ink); }
+[data-activity-menu] .context-menu {border-radius:18px;background:var(--card)}
+[data-activity-menu] .context-menu button {min-height:48px;padding-inline:18px;font-size:16px}
+[data-theme='dark'] [data-activity-menu] .context-menu {background:#27262f;--menu-line:#3a3848}
+body:has(.activity-page .selecting) .dock {display:none}
+.activity-body.selecting {margin:0;padding:0 16px calc(24px + env(safe-area-inset-bottom));border-radius:0}
+.selection-header {
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+  background:var(--activity-bg);position:sticky;top:0;z-index:4;
+  margin:0 -16px;padding:calc(var(--safe-top) + 6px) 12px 10px;
+}
+.selection-header > div {display:flex;justify-self:end}
+.selection-header button {min-height:44px;min-width:44px;color:var(--v);display:grid;place-items:center}
+.selection-header > button {justify-self:start}
+.selection-header button[aria-label='Delete'] {color:var(--bad)}
+.selection-header button:disabled {opacity:.4}
+.selection-header p {grid-column:1/-1;padding:10px 8px 0;font-size:13px;color:var(--ink2);overflow-wrap:anywhere}
+.activity-page .selecting .activity-tick {width:22px;height:22px;border-color:var(--v)}
+.activity-page .selecting [aria-checked] {box-shadow:none;background:var(--card);border:0;border-radius:18px}
+[data-theme='dark'] .activity-page .selecting {--card:#1c1b24;--v:#9b86f5;--bad:#ff7b75;--ink2:#aaa6bc}
+[data-theme='dark'] .selection-header button:not([aria-label='Delete']) {color:#b7a6ff}
+.selecting [role=checkbox] {scroll-margin-top:calc(var(--safe-top) + 96px)}

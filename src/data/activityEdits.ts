@@ -1,3 +1,5 @@
+import { deleteEntry, updateEntry } from './repo';
+import { accountLine, categoryLines } from '@/domain/journal';
 import type { PocketLedgerDB } from './db';
 import { nowISO } from '@/domain/dates';
 import { parseTags, validTags, uniqueTags } from '@/domain/tags';
@@ -35,6 +37,41 @@ export async function editActivity(db: PocketLedgerDB, rows: Pick<JournalEntry,'
         else delete e.tags;
       }
       await db.entries.put({...e,updatedAt:now});
+    }
+  });
+}
+
+/** Refunds must be removed before their purchases. Any conflict rolls back the batch. */
+export async function deleteActivity(db: PocketLedgerDB, rows: JournalEntry[]) {
+  return db.transaction('rw',db.entries,async()=>{
+    const ids:string[]=[];
+    for(const row of [...rows].sort((a,b)=>Number(b.kind==='refund')-Number(a.kind==='refund'))){
+      const entry=await db.entries.get(row.id);
+      if(!entry || entry.deletedAt || entry.updatedAt!==row.updatedAt) throw new Error('Selection changed. Select the transactions again.');
+      ids.push(...await deleteEntry(db,row.id));
+    }
+    return ids;
+  });
+}
+
+export async function moveActivity(db:PocketLedgerDB, rows:JournalEntry[], change:{accountId:string}|{date:string}){
+  await db.transaction('rw',[db.entries,db.postings,db.accounts,db.categories,db.statements],async()=>{
+    for(const e of rows){
+      if((e.kind!=='income' && e.kind!=='expense') || e.statementId || e.recurringOccurrenceId || e.status==='void')
+        throw new Error('Edit linked transactions individually.');
+      const lines=await db.postings.where('entryId').equals(e.id).toArray();
+      const account=accountLine(lines);
+      const categories=categoryLines(lines);
+      if(!account || !categories.length) throw new Error('Reopen this transaction to edit it.');
+      if('accountId' in change){
+        const target=await db.accounts.get(change.accountId);
+        if(!target || target.isArchived || target.currencyCode!==account.currencyCode) throw new Error('Choose an active account in the same currency.');
+      }
+      const parts=categories.map(p=>({categoryId:p.ledgerId,amountMinor:Math.abs(p.amountMinor),note:p.memo??null}));
+      await updateEntry(db,e.id,{
+        ...e,type:e.kind,status:e.status,accountId:account.ledgerId,amountMinor:Math.abs(account.amountMinor),
+        ...(parts.length===1&&!parts[0]!.note?{categoryId:parts[0]!.categoryId}:{splits:parts}),...change,
+      },e.updatedAt);
     }
   });
 }

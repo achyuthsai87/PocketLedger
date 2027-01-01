@@ -71,7 +71,6 @@ test('itemized purchases save once and reopen with editable item details', async
   await click('Test Market · 2 items');
   await expect(page.locator('.tx-lines').getByText('Coffee')).toBeVisible();
   await page.locator('button:has(.tx-copy)').filter({ hasText: 'Test Market' }).click({ timeout: 10000 });
-  await click('View details');
   await expect(page.getByRole('dialog').getByText(/Apples.*Lunch.*Green/)).toBeVisible();
   await click('Edit');
   await page.locator('.item-card').filter({ hasText: 'Coffee' }).click({ timeout: 10000 });

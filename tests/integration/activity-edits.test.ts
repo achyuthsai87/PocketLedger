@@ -1,7 +1,7 @@
 import {afterEach,expect,it} from 'vitest';
 import {PocketLedgerDB} from '@/data/db';
 import {createAccount,addEntry} from '@/data/repo';
-import {editActivity} from '@/data/activityEdits';
+import {deleteActivity,moveActivity,editActivity} from '@/data/activityEdits';
 import {createBackup,readBackup,restoreBackup} from '@/data/backup';
 
 const db=new PocketLedgerDB('edit-'+crypto.randomUUID());
@@ -41,4 +41,25 @@ it('preserves reviews and deduplicated tags in backup and rejects stale changes'
   if(!backup.ok) throw Error(backup.errors.join());
   await restoreBackup(db,backup.backup);
   for(const e of await rows(...ids)) expect(e).toMatchObject({reviewed:true,tags:['travel']});
+});
+
+it('deletes linked entries together and never partially deletes a batch',async()=>{
+  const {buy,refund,split}=await sample();
+  await expect(deleteActivity(db,await rows(split,buy))).rejects.toThrow();
+  expect((await db.entries.get(split))?.deletedAt).toBeFalsy();
+  await deleteActivity(db,await rows(buy,refund));
+  expect((await rows(buy,refund)).every(e=>e.deletedAt)).toBe(true);
+});
+
+it('bulk moves preserve splits and reject incompatible currencies and dates atomically',async()=>{
+  const {buy,split}=await sample();
+  await expect(moveActivity(db,await rows(split,buy),{date:'2026-02-02'})).rejects.toThrow();
+  expect((await db.entries.get(split))?.date).toBe('2026-02-01');
+  const add=(currencyCode:string)=>createAccount(db,{name:currencyCode,accountType:'checking',currencyCode,openingBalanceMinor:0,openingDate:'2026-01-01'});
+  await expect(moveActivity(db,await rows(split),{accountId:await add('EUR')})).rejects.toThrow(/currency/);
+  const accountId=await add('USD');
+  await moveActivity(db,await rows(split),{accountId});
+  const lines=await db.postings.where('entryId').equals(split).toArray();
+  expect(lines.find(l=>l.ledgerKind==='account')?.ledgerId).toBe(accountId);
+  expect(lines.filter(l=>l.ledgerKind==='category').map(l=>l.amountMinor).sort()).toEqual([200,600]);
 });

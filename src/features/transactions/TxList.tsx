@@ -9,7 +9,7 @@ import { useDeleteEntry } from './useDeleteEntry';
 import { useContext, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useFmt, useLedger, type Ledger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Sheet, TxIcon, kindLabel } from '@/components/ui';
+import { TxIcon, kindLabel } from '@/components/ui';
 import { categoryIcon } from './EntryPickers';
 import { addDays, displayClockTime } from '@/domain/dates';
 import { dayNet, type ActivityItem } from './items';
@@ -38,16 +38,19 @@ function TxRow({ item, hideTime, accountRow }: { accountRow?: boolean; item: Act
   const badge=party && tools.merchantBadges?.[party.toLowerCase()];
   const id = item.entry.id;
   const [expanded,toggle]=useState(false);
-  const [options,show]=useState(false);
-  const copy=options?entryActions(item.entry,L.state).copy:null;
   const remove = useDeleteEntry();
   const { trigger, menu } = useContextMenu(() => {
     const entry = L.state.entries.find((e) => e.id === id);
     if (!entry) return [];
     const q = entryActions(entry, L.state);
+    if (controls) return [[
+      {label:'Edit',icon:null,onSelect:()=>openSheet({kind:'entry',editId:id})},
+      q.copy && {label:'Duplicate',icon:null,onSelect:()=>q.copy && openSheet(q.copy)},
+      {label:'Select',icon:null,onSelect:()=>controls.select(item.key)},
+      {label:'Delete',icon:null,destructive:true,onSelect:()=>void remove(entry)},
+    ]];
     return [
       [
-        controls && {label:'Select transactions',icon:<Check/>,onSelect:()=>controls.select(item.key)},
         { label: 'View details', icon: <Info />, onSelect: () => openSheet({ kind: 'tx', id }) },
         { label: 'Edit', icon: <Pencil />, onSelect: () => openSheet({ kind: 'entry', editId: id }) },
         q.copy && { label: 'Copy', icon: <Copy />, onSelect: () => q.copy && openSheet(q.copy) },
@@ -56,21 +59,13 @@ function TxRow({ item, hideTime, accountRow }: { accountRow?: boolean; item: Act
       ],
       [{ label: 'Delete', icon: <Trash2 />, destructive: true, onSelect: () => void remove(entry) }],
     ];
-  }, { onTouchHold:controls?()=>controls.select(item.key):undefined, label: `${item.title} options`, onPreview: () => openSheet({ kind: 'tx', id }) });
+  }, { activity:!!controls, label: `${item.title} options`, onPreview: () => openSheet({ kind: 'tx', id }) });
 
   return (
     <>
     {menu}
-    {options&&<Sheet open title={item.title+' · '+item.sign+fmt.money(item.amountMinor,item.currency)} onClose={()=>show(false)}>
-      <div className="flex flex-col text-left">
-        <button className="p-3 text-left" onClick={()=>{show(false);openSheet({kind:'tx',id})}}>View details</button>
-        <button className="p-3 text-left" onClick={()=>{show(false);openSheet({kind:'entry',editId:id})}}>Edit</button>
-        {copy&&<button className="p-3 text-left" onClick={()=>{show(false);openSheet(copy)}}>Copy</button>}
-        <button className="p-3 text-left text-bad" onClick={()=>{show(false);void remove(item.entry)}}>Delete</button>
-      </div>
-    </Sheet>}
     <button type="button" {...(controls?.selected?{role:'checkbox','aria-checked':controls.selected.has(item.key)}:{'aria-haspopup':'dialog' as const,...trigger})}
-      onClick={() => controls?.selected?controls.select(item.key):controls?show(true):openSheet({ kind: 'tx', id })}
+      onClick={() => controls?.selected?controls.select(item.key):openSheet({ kind: 'tx', id })}
       className="select-none [-webkit-touch-callout:none] flex min-h-[74px] w-full items-center gap-2.5 px-[var(--card-pad)] py-2.5 text-left active:bg-chip lg:hover:bg-chip [&+&]:before:absolute [&+&]:before:inset-x-[var(--card-pad)] [&+&]:before:top-0 [&+&]:before:border-t [&+&]:before:border-line relative">
       {controls?.selected&&<i aria-hidden className="activity-tick"/>}
       {accountRow ? null : party && !item.pending ? <span aria-hidden className="merchant-stamp" style={{color:'hsl('+[...party.toLowerCase()].reduce((v,c)=>(31*v+c.charCodeAt(0))%360,0)+' 58% '+(document.documentElement.dataset.theme==='dark'?'76%':'34%')+')'}}>
@@ -85,6 +80,7 @@ function TxRow({ item, hideTime, accountRow }: { accountRow?: boolean; item: Act
           {item.kind === 'refund' && <span className="font-semibold text-good">Refund · </span>}
           {!hideTime && item.entry.transactionTime && <time dateTime={item.date+'T'+item.entry.transactionTime}>{displayClockTime(item.entry.transactionTime,L.settings.locale)} · </time>}
           {accountRow ? fmt.date(item.date, 'short') : item.subtitle || kindLabel(item.kind)}
+          {item.kind==='expense' && controls?.refunds?.get(id)===item.amountMinor && ' · Fully refunded'}
         </span>
       </span>
       <span className={`tx-value tnum max-w-[62%] text-right [overflow-wrap:anywhere] [font:var(--type-row)] ${amountClass(item)}`}>
