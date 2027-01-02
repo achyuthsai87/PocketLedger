@@ -1,5 +1,5 @@
 import { menuNavigation } from '@/app/backDismiss';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { FileUp, Archive, ArchiveRestore, ArrowLeftRight, ChevronRight, Pencil, Trash2, CreditCard, Landmark, Plus, ShoppingBag } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -13,12 +13,9 @@ import { financialOverview } from '@/domain/overview';
 import { accountTypeLabel, ACCOUNT_TYPES, SPENDABLE_TYPES, type Account, type AccountClass, type AccountType } from '@/domain/types';
 import { diffDays } from '@/domain/dates';
 import { eligible, needsReview } from './statementReview';
-import { useSearchParams } from 'react-router';
 import { utilizationTone } from './AccountDetail';
 import { useAccountActions } from './useAccountActions';
 import { useContextMenu } from '@/components/ContextMenu';
-
-const VerifyStatements = lazy(() => import('./VerifyStatements'));
 
 /** Grouped by what the money is for: what you can spend, what you owe, what you keep. */
 const GROUPS: { title: string; match: (t: AccountType, c: AccountClass) => boolean }[] = [
@@ -116,8 +113,7 @@ export function Accounts() {
   const L = useLedger();
   const fmt = useFmt();
   const { openSheet } = useUI();
-  const [params, setParams] = useSearchParams();
-  const [verify,setVerify] = useState<string | null>(params.has('verify') ? '' : null);
+  const navigate = useNavigate();
   const [filter,setFilter] = useState('All');
   const payments = useMemo(() => upcomingPayments(L.state,L.today,L.settings.reminderLeadDays,60).filter(paymentRequired), [L.state,L.today,L.settings.reminderLeadDays]);
   const [showArchived, setShowArchived] = useState(false);
@@ -140,14 +136,10 @@ export function Accounts() {
   const others = [...L.totals.values()].filter((x) => x.currency !== L.base);
   return (
     <Page title="Accounts" back="/more" action={<div className="flex items-center">
-      {list.some(eligible) && <button className="relative grid size-11 place-items-center text-accent" aria-label="Verify statements" onClick={() => setVerify('')}>
+      {list.some(eligible) && <button className="relative grid size-11 place-items-center text-accent" aria-label="Verify statements" onClick={() => navigate('/accounts/verify')}>
         <FileUp className="size-5" />{list.some(a => needsReview(a,L.today)) && <span className="absolute right-1 top-2 size-2 rounded-full bg-warn" />}
       </button>}
       <HeaderAdd onClick={() => openSheet({ kind: 'account' })} /></div>}>
-      {verify !== null && <Suspense fallback={null}><VerifyStatements initial={verify} close={() => {
-        setVerify(null);
-        if (params.has('verify')) setParams({}, {replace:true});
-      }} /></Suspense>}
       {list.length > 0 && <AccountsHero payments={payments} />}
       {!list.length && <Card><EmptyState icon={<Landmark className="size-6" aria-hidden />} title="No accounts yet">Add checking, savings, cash, credit cards and loans. Balances come from what you record.</EmptyState></Card>}
       {!!list.length && <div className="flex gap-2 overflow-x-auto">
@@ -161,7 +153,7 @@ export function Accounts() {
         return !rows.length && filter === g.title ? <p key={g.title} className="muted">No accounts in this group.</p> : rows.length ? (
           <section key={g.title} className="flex flex-col gap-3">
             <h2 className="flex justify-between px-1 text-[15px] font-semibold text-ink2">{g.title}<span className="tnum">{fmt.money(g.title === 'Owed' ? Math.max(-total, 0) : total, L.base)}</span></h2>
-            <div className="card py-0">{rows.map((a) => <AccountRow key={a.id} a={a} verify={() => setVerify(a.id)} note={accountNote(a, due.get(a.id), lastDate.get(a.id), fmt) + countdown(a,due.get(a.id),L.today)} />)}</div>
+            <div className="card py-0">{rows.map((a) => <AccountRow key={a.id} a={a} verify={() => navigate('/accounts/verify/' + encodeURIComponent(a.id),menuNavigation())} note={accountNote(a, due.get(a.id), lastDate.get(a.id), fmt) + countdown(a,due.get(a.id),L.today)} />)}</div>
           </section>
         ) : null;
       })}

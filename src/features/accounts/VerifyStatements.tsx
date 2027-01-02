@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
+import './statement.css';
 import { ChevronRight, FileUp } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
-import { Sheet } from '@/components/ui';
+import { Page } from '@/components/ui';
 import { accountBalance } from '@/domain/ledger';
 import { toInputString } from '@/domain/money';
 import type { Account } from '@/domain/types';
@@ -13,20 +15,21 @@ import { bookLines, compare, loadStatement, parseLines, type BookLine, type Line
 
 const message = (e: unknown) => e instanceof Error ? e.message : 'Could not read this statement.';
 
-export default function VerifyStatements({ initial, close }: { initial: string; close: () => void }) {
+export default function VerifyStatements() {
   const L = useLedger();
   const fmt = useFmt();
-  const [id, select] = useState(initial);
+  const navigate = useNavigate();
+  const {accountId} = useParams();
   const accounts = L.state.accounts.filter(eligible);
-  const account = accounts.find(a => a.id === id);
-  return <Sheet open title={account?.name ?? 'Verify statements'} onClose={close}>
-    {account ? <Upload key={account.id} account={account} back={() => select('')} /> :
+  const account = accounts.find(a => a.id === accountId);
+  if (account) return <Upload key={account.id} account={account} />;
+  return <Page title="Verify statements" back="/accounts">
       <div className="flex flex-col gap-3">
         <p className="muted">Choose an account to compare its statement with your entries on this device.</p>
         <div className="card">{accounts.map(a => {
           const reviewed = lastReview(a);
           const {end} = period(a,L.today);
-          return <button key={a.id} className="flex min-h-16 w-full items-center gap-3 border-t border-line text-left first:border-t-0" onClick={() => select(a.id)}>
+          return <button key={a.id} className="flex min-h-16 w-full items-center gap-3 border-t border-line text-left first:border-t-0" onClick={() => navigate('/accounts/verify/' + encodeURIComponent(a.id))}>
             <span className="min-w-0 flex-1 break-words font-semibold">{a.name}
               <span className="muted block text-sm font-normal">{reviewed ? 'Reviewed through ' + fmt.date(reviewed,'medium') : a.currencyCode}</span>
             </span>
@@ -35,11 +38,13 @@ export default function VerifyStatements({ initial, close }: { initial: string; 
           </button>;
         })}</div>
         {!accounts.length && <p>Add a checking, savings or credit card account first.</p>}
-      </div>}
-  </Sheet>;
+      </div>
+  </Page>;
 }
 
-function Upload({account,back}: {account: Account; back: () => void}) {
+function Upload({account}: {account: Account}) {
+  const [params,setParams] = useSearchParams();
+  const navigate = useNavigate();
   const L = useLedger();
   const fmt = useFmt();
   const picker = useRef<HTMLInputElement>(null);
@@ -50,7 +55,6 @@ function Upload({account,back}: {account: Account; back: () => void}) {
   const [order,setOrder] = useState<DateOrder>('auto');
   const [reverse,setReverse] = useState(false);
   const [range,setRange] = useState(() => period(account,L.today));
-  const [review,setReview] = useState<Line[]>();
   const currency = account.currencyCode;
   const result = useMemo(() => {
     if (!source) return {};
@@ -70,9 +74,16 @@ function Upload({account,back}: {account: Account; back: () => void}) {
   }
   const lines = result.lines;
   const outside = lines && (lines[0]!.date < range.start || lines.at(-1)!.date > range.end);
-  if (review) return <Review account={account} lines={review} {...range} closing={source?.closing} back={() => setReview(undefined)} finish={back} />;
-  return <div className="flex flex-col gap-4">
-    <button className="self-start text-accent" onClick={back}>‹ All accounts</button>
+  if (params.get('section') === 'review' && lines && !outside && range.start && range.end && range.end <= L.today) {
+    return <Page title="Statement review" back={'/accounts/verify/' + encodeURIComponent(account.id)}>
+      <div className="statement-review">
+        <Review account={account} lines={lines} {...range} closing={source?.closing}
+          back={() => navigate(-1)} finish={() => navigate(-2)} />
+      </div>
+    </Page>;
+  }
+  return <Page title={account.name} back="/accounts/verify">
+    <div className="card flex flex-col gap-4 py-4">
     <p className="muted">Compare dates, merchants and amounts in {currency}. Your file stays on this device.</p>
     <div className="grid grid-cols-2 gap-2">
       {(['start','end'] as const).map(key => <label key={key} className="min-w-0 text-sm">{key === 'start' ? 'From' : 'Through'}
@@ -92,18 +103,18 @@ function Upload({account,back}: {account: Account; back: () => void}) {
       <label>Date format<select className="input" value={order} onChange={e => setOrder(e.target.value as DateOrder)}>
         <option value="auto">Detect automatically</option><option value="dmy">Day first</option><option value="mdy">Month first</option>
       </select></label>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={reverse} onChange={e => setReverse(e.target.checked)} />Positive amounts are purchases (untyped amounts only)</label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={reverse} onChange={e => setReverse(e.target.checked)} />Treat positive amounts as purchases when the file omits the type</label>
     </>}
     {(error || result.error) && <p role="alert" className="text-warn">{error || result.error}</p>}
     {lines && <>
-      <p>{lines.length} entries · {fmt.date(lines[0]!.date,'medium')} – {fmt.date(lines.at(-1)!.date,'medium')}</p>
+      <p>{lines.length} {lines.length === 1 ? 'entry' : 'entries'} · {fmt.date(lines[0]!.date,'medium')} – {fmt.date(lines.at(-1)!.date,'medium')}</p>
       <p className="muted text-sm">Check the account and dates. Purchases should be negative.</p>
       {lines.slice(0,3).map((l,i) => <p key={i} className="break-words text-sm">{l.name} · {fmt.money(l.amount,currency)}</p>)}
       {outside && <button className="btn btn-ghost" onClick={() => setRange({start:lines[0]!.date,end:lines.at(-1)!.date})}>Use file dates</button>}
       {range.end > L.today && <p role="alert">Choose a period ending today or earlier.</p>}
-      <button className="btn btn-primary" disabled={outside || !range.start || !range.end || range.end > L.today} onClick={() => setReview(lines)}>Compare with {account.name}</button>
+      <button className="btn btn-primary" disabled={outside || !range.start || !range.end || range.end > L.today} onClick={() => setParams({section:'review'})}>Compare with {account.name}</button>
     </>}
-  </div>;
+  </div></Page>;
 }
 
 function Review({account,lines,start,end,closing,back,finish}: {
@@ -155,7 +166,7 @@ function Review({account,lines,start,end,closing,back,finish}: {
     } catch { toast('Could not save review status'); }
   }
   return <div className="flex flex-col gap-3">
-    <button className="self-start text-accent" onClick={back}>‹ Statement details</button>
+    <p className="muted text-sm">{account.name} · {fmt.date(start,'short')} – {fmt.date(end,'medium')}</p>
     <p className="font-semibold">{lines.length} checked · {matched.length} matched · {issues.length} to review</p>
     <p className="muted text-sm">Matches use the merchant and signed amount within three days. Nothing is added automatically.</p>
     {closing !== undefined && <p className={mismatch ? 'text-warn' : ''}>Bank closing balance {money(closing)} · Ledger {balance === null ? 'unavailable' : money(balance)}</p>}
