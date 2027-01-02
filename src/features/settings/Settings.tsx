@@ -281,7 +281,7 @@ function UpdatesCard({ titled = true }: { titled?: boolean }) {
     : 'Updating keeps all your data and settings; nothing is re-entered.';
   return (
     <Card title={titled ? 'App updates' : undefined} action={u.ready ? <StatusBadge tone="warn">Update ready</StatusBadge> : undefined}>
-      <p className="text-sm">PocketLedger version {__APP_VERSION__}</p>
+      <p className="text-sm">PocketLedger version {__APP_VERSION__} · build {__BUILD_ID__}</p>
       <p className="muted mt-1 text-[13px]" aria-live="polite">{status}</p>
       <button type="button" className={`btn mt-3 ${u.ready ? 'btn-primary' : ''}`} disabled={u.checking || u.applying} onClick={() => void press()}>
         {u.ready
