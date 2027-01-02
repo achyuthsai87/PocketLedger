@@ -204,7 +204,8 @@ it('keeps the shorter cash flow summary specific to Month', async () => {
   await userEvent.setup().click(await screen.findByText('More reports'));
   expect(hero()).not.toHaveTextContent(/Net cash flow|Savings rate|Income exceeded spending/);
   for (const name of ['Day', 'Week', 'Year', 'Custom']) {
-    await user.click(screen.getByRole('button', { name: /Choose period/ }));
+    await user.click(screen.getByRole('button', { name: 'Filters and reports' }));
+    await user.click(screen.getByRole('button', { name: 'Other date ranges' }));
     await user.click(screen.getByRole('button', { name: /Change period/ }));
     await user.click(screen.getByRole('radio', { name }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
