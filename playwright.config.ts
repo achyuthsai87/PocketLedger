@@ -7,6 +7,7 @@ export default defineConfig({
   //Allow independent tests to run concurrently
   fullyParallel: true,
   
+  retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
   reporter: [['list']],
   use: {

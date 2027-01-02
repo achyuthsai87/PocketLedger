@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 let files = [];
 try {
   files = execSync('git ls-files', { encoding: 'utf8' }).split('\n').filter(Boolean);
-} catch {
+} catch (error) {
+  if (process.env.CI) throw error;
   console.log('Not a git checkout; nothing to check.');
   process.exit(0);
 }
