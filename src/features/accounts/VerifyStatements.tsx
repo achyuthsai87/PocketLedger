@@ -10,7 +10,7 @@ import { toInputString } from '@/domain/money';
 import type { Account } from '@/domain/types';
 import type { DateOrder } from '@/data/import/values';
 import { RuleSheet } from '@/features/recurring/RuleSheet';
-import { eligible, lastReview, period, reviewKey } from './statementReview';
+import { eligible, lastReview, needsReview, period, reviewKey } from './statementReview';
 import { bookLines, compare, loadStatement, parseLines, type BookLine, type Line, type Source } from './statement';
 
 const message = (e: unknown) => e instanceof Error ? e.message : 'Could not read this statement.';
@@ -33,7 +33,7 @@ export default function VerifyStatements() {
             <span className="min-w-0 flex-1 break-words font-semibold">{a.name}
               <span className="muted block text-sm font-normal">{reviewed ? 'Reviewed through ' + fmt.date(reviewed,'medium') : a.currencyCode}</span>
             </span>
-            {reviewed < end && end >= a.openingDate && <span className="text-sm text-warn">Due {fmt.date(end,'short')}</span>}
+            {needsReview(a,L.today,L.settings.timeZone) && <span className="text-sm text-warn">Due {fmt.date(end,'short')}</span>}
             <ChevronRight className="size-4 text-ink2" />
           </button>;
         })}</div>

@@ -137,7 +137,7 @@ export function Accounts() {
   return (
     <Page title="Accounts" back="/more" action={<div className="flex items-center">
       {list.some(eligible) && <button className="relative grid size-11 place-items-center text-accent" aria-label="Verify statements" onClick={() => navigate('/accounts/verify')}>
-        <FileUp className="size-5" />{list.some(a => needsReview(a,L.today)) && <span className="absolute right-1 top-2 size-2 rounded-full bg-warn" />}
+        <FileUp className="size-5" />{list.some(a => needsReview(a,L.today,L.settings.timeZone)) && <span className="absolute right-1 top-2 size-2 rounded-full bg-warn" />}
       </button>}
       <HeaderAdd onClick={() => openSheet({ kind: 'account' })} /></div>}>
       {list.length > 0 && <AccountsHero payments={payments} />}
