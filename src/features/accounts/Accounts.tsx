@@ -1,7 +1,7 @@
 import { menuNavigation } from '@/app/backDismiss';
-import { createElement, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Archive, ArchiveRestore, ArrowLeftRight, ChevronRight, Pencil, Trash2, CreditCard, Landmark, Plus, ShoppingBag } from 'lucide-react';
+import { FileUp, Archive, ArchiveRestore, ArrowLeftRight, ChevronRight, Pencil, Trash2, CreditCard, Landmark, Plus, ShoppingBag } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { HeroAmount } from '@/components/HeroAmount';
@@ -11,16 +11,17 @@ import { cardOverview } from '@/domain/cardOverview';
 import { buildItems } from '@/features/transactions/items';
 import { financialOverview } from '@/domain/overview';
 import { accountTypeLabel, ACCOUNT_TYPES, SPENDABLE_TYPES, type Account, type AccountClass, type AccountType } from '@/domain/types';
-import { accountIcon } from '@/features/transactions/EntryPickers';
+import { diffDays } from '@/domain/dates';
+import { eligible, needsReview } from './statementReview';
 import { utilizationTone } from './AccountDetail';
 import { useAccountActions } from './useAccountActions';
 import { useContextMenu } from '@/components/ContextMenu';
 
 /** Grouped by what the money is for: what you can spend, what you owe, what you keep. */
-const GROUPS: { title: string; tile: string; match: (t: AccountType, c: AccountClass) => boolean }[] = [
-  { title: 'Spendable', tile: 'bg-accent-t text-ink2', match: (t) => SPENDABLE_TYPES.includes(t) },
-  { title: 'Owed', tile: 'bg-chip text-ink2', match: (_t, c) => c === 'credit_card' || c === 'loan' || c === 'other_debt' },
-  { title: 'Saved', tile: 'bg-chip text-ink2', match: (t, c) => t === 'savings' || c === 'investment' || c === 'other_asset' },
+const GROUPS: { title: string; match: (t: AccountType, c: AccountClass) => boolean }[] = [
+  { title: 'Owed', match: (_t, c) => c === 'credit_card' || c === 'loan' || c === 'other_debt' },
+  { title: 'Spendable', match: (t) => SPENDABLE_TYPES.includes(t) },
+  { title: 'Saved', match: (t, c) => t === 'savings' || c === 'investment' || c === 'other_asset' },
 ];
 
 
@@ -28,11 +29,19 @@ const GROUPS: { title: string; tile: string; match: (t: AccountType, c: AccountC
 function accountNote(a: Account, due: UpcomingPayment | undefined, lastDate: string | undefined, fmt: ReturnType<typeof useFmt>) {
   if (a.isArchived) return 'Archived';
   if (due?.amountMinor) return `${fmt.money(due.amountMinor, due.currency)} due ${fmt.date(due.dueDate, 'short')}`;
+  if (due) return 'Due ' + fmt.date(due.dueDate,'short') + ' · amount unknown';
+  if (ACCOUNT_TYPES[a.accountType].liability) return 'No upcoming payment';
   if (lastDate) return `Last entry ${fmt.date(lastDate, 'short')}`;
   return accountTypeLabel(a);
 }
 
-function AccountRow({ a, tile, note }: { a: Account; tile: string; note: string }) {
+function countdown(a: Account, due: UpcomingPayment | undefined, today: string) {
+  if (a.isArchived || !due?.amountMinor) return '';
+  const days = diffDays(today,due.dueDate);
+  return days === 0 ? ' · today' : days < 0 ? ' · overdue' : days === 1 ? ' · tomorrow' : ` · in ${days} days`;
+}
+
+function AccountRow({ a, note }: { a: Account; note: string }) {
   const L = useLedger();
   const fmt = useFmt();
   const bal = L.balances.get(a.id) ?? 0;
@@ -54,8 +63,7 @@ function AccountRow({ a, tile, note }: { a: Account; tile: string; note: string 
   return (
     <>
     {menu}
-    <Link {...trigger} to={`/accounts/${a.id}`} className="flex min-h-[78px] items-center gap-3.5 border-t border-line py-2 first:border-t-0 active:opacity-70">
-      <span className={`grid size-12 flex-none place-items-center rounded-[16px] ${a.isArchived ? 'bg-chip text-ink2' : tile}`}>{createElement(accountIcon(a), { className: 'size-[22px]', 'aria-hidden': true })}</span>
+    <Link {...trigger} to={`/accounts/${a.id}`} className="flex min-h-[68px] items-center gap-2 py-2 active:opacity-70">
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-[17px] font-semibold">{a.name}</span>
         <span className="muted mt-0.5 block text-[15px] leading-snug">{a.isSample ? <span className="mr-1.5 rounded-md bg-warn-t px-1.5 py-0.5 text-[11px] font-semibold text-warn">Sample</span> : null}{note}</span>
@@ -64,46 +72,57 @@ function AccountRow({ a, tile, note }: { a: Account; tile: string; note: string 
         <span className="tnum block whitespace-nowrap text-[17px] font-semibold">{fmt.money(liability ? Math.abs(bal) : bal, a.currencyCode)}</span>
         {liability && bal > 0 && <span className="muted block text-[12px]">in credit</span>}
       </span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-ink2" />
     </Link>
     </>
   );
 }
 
-/** Available cash first, with what is owed on cards and what is saved beside it, never added in. */
-function AccountsHero() {
+function AccountsHero({ payments }: { payments: UpcomingPayment[] }) {
   const L = useLedger();
   const fmt = useFmt();
   const o = useMemo(() => financialOverview(L.state, L.base, L.today, L.prefs), [L.state, L.base, L.today, L.prefs]);
   const t = L.totals.get(L.base);
   if (!t) return null;
   const m = (n: number) => fmt.money(n, L.base);
-  return (
-    <section className="hero" aria-labelledby="accounts-hero">
-      <div className="relative z-[1] flex flex-col gap-3">
-        <p id="accounts-hero" className="text-[17px] font-semibold text-hero-muted">Available cash</p>
-        <HeroAmount text={m(o.checkingMinor + o.cashOnHandMinor)} currency={L.base} />
-        <p className="text-[17px] leading-snug text-hero-muted">Checking and cash. Savings and what you owe on cards are kept apart.</p>
-        <div className="tnum mt-1.5 grid grid-cols-2 gap-2.5">
-          <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">Owed on cards</p><p className="mt-0.5 text-[20px] font-bold">{m(t.creditCardDebt)}</p></div>
-          <div className="rounded-[16px] bg-chip px-3.5 py-3"><p className="text-[13px] text-hero-muted">In savings</p><p className="mt-0.5 text-[20px] font-bold">{m(o.savingsMinor)}</p></div>
-        </div>
+  const cash = o.checkingMinor + o.cashOnHandMinor;
+  const month = payments.filter(p => p.currency === L.base && p.dueDate.slice(0,7) <= L.today.slice(0,7));
+  const due = month.reduce((sum,p) => sum + (p.amountMinor ?? 0),0);
+  return <section className="card flex flex-col gap-2 py-5">
+    <h2 className="text-[15px] font-semibold text-ink2">Cash after {fmt.date(L.today,'monthName')} minimums</h2>
+    <HeroAmount text={m(cash - due)} currency={L.base} />
+    <p className="tnum text-[14px] text-ink2">{m(cash)} spendable − {m(due)} due</p>
+    <div aria-hidden className="my-1 h-2 overflow-hidden rounded-full bg-accent">
+      <div className="h-full bg-warn" style={{width: (due ? Math.min(100,100 * due / Math.max(1,cash)) : 0) + '%'}} />
+    </div>
+    {month.some(p => p.amountMinor === null) && <p className="text-sm text-warn">Unknown minimums excluded</p>}
+    <details className="group">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2">Net worth <strong data-stat="worth" className="tnum ml-auto">{m(t.netWorth)}</strong><ChevronRight aria-hidden className="size-4 group-open:rotate-90" /></summary>
+      <div className="tnum text-sm leading-6 text-ink2">
+        <p>Cash and bank <strong data-stat="cash">{m(t.cash)}</strong></p>
+        <div className="flex justify-between"><p>In savings</p><p>{m(o.savingsMinor)}</p></div>
+        <div className="flex justify-between"><p>Owed on cards</p><p>{m(t.creditCardDebt)}</p></div>
+        <p>All debts {m(t.liabilities)} · Card payments are transfers.</p>
       </div>
-    </section>
-  );
+    </details>
+  </section>;
 }
 
 export function Accounts() {
   const L = useLedger();
   const fmt = useFmt();
   const { openSheet } = useUI();
+  const navigate = useNavigate();
+  const [filter,setFilter] = useState('All');
+  const payments = useMemo(() => upcomingPayments(L.state,L.today,L.settings.reminderLeadDays,60).filter(paymentRequired), [L.state,L.today,L.settings.reminderLeadDays]);
   const [showArchived, setShowArchived] = useState(false);
   const list = L.state.accounts.filter((a) => showArchived || !a.isArchived).sort((a, b) => a.sortOrder - b.sortOrder);
   const archivedCount = L.state.accounts.filter((a) => a.isArchived).length;
   const due = useMemo(() => {
     const m = new Map<string, UpcomingPayment>();
-    for (const p of upcomingPayments(L.state, L.today, L.settings.reminderLeadDays, 60).filter(paymentRequired)) if (!m.has(p.accountId)) m.set(p.accountId, p);
+    for (const p of payments) if (!m.has(p.accountId)) m.set(p.accountId, p);
     return m;
-  }, [L.state, L.today, L.settings.reminderLeadDays]);
+  }, [payments]);
   const lastDate = useMemo(() => {
     const live = new Map(L.state.entries.filter((e) => !e.deletedAt && e.kind !== 'opening').map((e) => [e.id, e.date]));
     const m = new Map<string, string>();
@@ -113,27 +132,33 @@ export function Accounts() {
     }
     return m;
   }, [L.state.entries, L.state.postings, L.today]);
-  const t = L.totals.get(L.base);
   const others = [...L.totals.values()].filter((x) => x.currency !== L.base);
   return (
-    <Page title="Accounts" back="/more" action={<HeaderAdd onClick={() => openSheet({ kind: 'account' })} />}>
-      {list.length > 0 && <AccountsHero />}
+    <Page title="Accounts" back="/more" action={<div className="flex items-center">
+      {list.some(eligible) && <button className="relative grid size-11 place-items-center text-accent" aria-label="Verify statements" onClick={() => navigate('/accounts/verify')}>
+        <FileUp className="size-5" />{list.some(a => needsReview(a,L.today,L.settings.timeZone)) && <span className="absolute right-1 top-2 size-2 rounded-full bg-warn" />}
+      </button>}
+      <HeaderAdd onClick={() => openSheet({ kind: 'account' })} /></div>}>
+      {list.length > 0 && <AccountsHero payments={payments} />}
       {!list.length && <Card><EmptyState icon={<Landmark className="size-6" aria-hidden />} title="No accounts yet">Add checking, savings, cash, credit cards and loans. Balances come from what you record.</EmptyState></Card>}
+      {!!list.length && <div className="flex gap-2 overflow-x-auto">
+        {['All',...GROUPS.map(g=>g.title)].map(name => <button key={name} aria-pressed={filter === name} onClick={() => setFilter(name)}
+          className={`min-h-10 rounded-full px-3 text-sm font-semibold ${filter === name ? 'bg-accent-t text-accent' : 'bg-chip text-ink2'}`}>{name}</button>)}
+      </div>}
       {GROUPS.map((g) => {
+        if (filter !== 'All' && filter !== g.title) return null;
         const rows = list.filter((a) => g.match(a.accountType, ACCOUNT_TYPES[a.accountType].cls));
         const total = rows.filter((a) => !a.isArchived && a.currencyCode === L.base).reduce((n, a) => n + (L.balances.get(a.id) ?? 0), 0);
-        return rows.length ? (
+        return !rows.length && filter === g.title ? <p key={g.title} className="muted">No accounts in this group.</p> : rows.length ? (
           <section key={g.title} className="flex flex-col gap-3">
-            <SectionTitle title={g.title} aside={<span className="tnum">{fmt.money(g.title === 'Owed' ? Math.max(-total, 0) : total, L.base)}</span>} />
-            <div className="card py-0">{rows.map((a) => <AccountRow key={a.id} a={a} tile={g.tile} note={accountNote(a, due.get(a.id), lastDate.get(a.id), fmt)} />)}</div>
+            <h2 className="flex justify-between px-1 text-[15px] font-semibold text-ink2">{g.title}<span className="tnum">{fmt.money(g.title === 'Owed' ? Math.max(-total, 0) : total, L.base)}</span></h2>
+            <div className="card py-0">{rows.map((a) => <AccountRow key={a.id} a={a} note={accountNote(a, due.get(a.id), lastDate.get(a.id), fmt) + countdown(a,due.get(a.id),L.today)} />)}</div>
           </section>
         ) : null;
       })}
       {archivedCount > 0 && <button type="button" className="btn btn-ghost self-start" onClick={() => setShowArchived((v) => !v)}>{showArchived ? 'Hide' : 'Show'} archived ({archivedCount})</button>}
-      {list.length > 0 && (
+      {others.length > 0 && (
         <div className="muted flex flex-col gap-2 px-1.5 text-[15px] leading-normal">
-          <p>Card balances are what you owe, not money you spent twice. Paying a card is a transfer, so it never shows up as spending.</p>
-          {t && <p>Cash and bank <strong data-stat="cash" className="tnum font-semibold text-ink">{fmt.money(t.cash, L.base)}</strong> adds checking, savings and cash. Net worth <strong data-stat="worth" className="tnum font-semibold text-ink">{fmt.money(t.netWorth, L.base)}</strong> is everything you own minus everything you owe{t.liabilities !== t.creditCardDebt ? <>, including <span className="tnum">{fmt.money(t.liabilities, L.base)}</span> in all debts</> : null}.</p>}
           {others.map((x) => <p key={x.currency}>Also in {x.currency}: cash {fmt.money(x.cash, x.currency)} · net worth {fmt.money(x.netWorth, x.currency)} (not converted).</p>)}
         </div>
       )}

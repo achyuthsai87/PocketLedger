@@ -77,6 +77,7 @@ const About = screen(() => settings().then((m) => m.About));
 const Books = screen(() => import('@/features/books/Books').then((m) => m.Books));
 const Planner = screen(() => import('@/features/debt/Planner').then((m) => m.Planner));
 const Recurring = screen(() => import('@/features/recurring/Recurring').then((m) => m.Recurring));
+const VerifyStatements = screen(() => import('@/features/accounts/VerifyStatements').then(m => m.default));
 const DebtOverview = screen(() => import('@/features/debt/DebtOverview').then((m) => m.DebtOverview));
 const Loading = () => <p className="muted p-4" role="status">Loading…</p>;
 
@@ -255,7 +256,7 @@ function Shell() {
   const { openSheet, closeSheet, sheet } = useUI();
   const youOpen = sheet?.kind === 'you';
   const detailAccount = L.state.accounts.find(a => loc.pathname === '/accounts/' + a.id);
-  const hideDock = youOpen || inYou(loc) || !!detailAccount;
+  const hideDock = youOpen || inYou(loc) || !!detailAccount || loc.pathname.startsWith('/accounts/verify');
   const dock = useRef<HTMLElement>(null);
   const wasHidden = useRef(false);
   useLayoutEffect(() => {
@@ -439,6 +440,7 @@ function Shell() {
               <Route path="/budget" element={<Budget />} />
               <Route path="/more" element={<More />} />
               <Route path="/accounts" element={<Accounts />} />
+              <Route path="/accounts/verify/:accountId?" element={<VerifyStatements />} />
               <Route path="/accounts/:id" element={<AccountDetail />} />
               <Route path="/investments" element={<Investments />} />
               <Route path="/cards" element={<CreditCards />} />

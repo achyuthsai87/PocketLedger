@@ -55,7 +55,8 @@ export function EntrySheet({ init, editId, restored, onClose }: EntrySource & { 
   const tags = parseTags(f.tags);
   const displayDate = entryDate(f, today, editing || dateTouched);
   const calculator = useContext(KeypadPreference);
-  const [keypad,setKeypad] = useState(calculator && !editing && !restored && !init?.amount && !init?.receipt &&
+  const [keypad,setKeypad] = useState(calculator && !editing && !restored &&
+    (!init?.amount || !!init.fromStatement) && !init?.receipt &&
     !init?.receiptPhotos && !init?.sharedPhoto && !init?.statementId && !init?.toAccountId &&
     ['expense','income','transfer'].includes(f.mode));
   const [suggesting,setSuggesting]=useState(false);
@@ -198,6 +199,20 @@ export function EntrySheet({ init, editId, restored, onClose }: EntrySource & { 
             if (m === f.mode) return;
             if ((f.itemized || itemized) && f.splits.length && !window.confirm('Switch transaction type and discard these items?')) return;
             setRepeat(null);
+            if (init?.fromStatement) {
+              const incoming = m === 'transfer' && init.mode === 'income';
+              const accountId = incoming ? '' : init.accountId ?? '';
+              const resetAmount = currencyChanged(accountId);
+              setErrors({});
+              setF(p => ({ ...p, mode:m, iou:undefined, categoryId:'',
+                accountId, amount:resetAmount ? '' : p.amount,
+                toAccountId:incoming ? init.accountId ?? '' : '',
+                merchant:m === 'expense' ? p.merchant || p.payer || init.merchant || '' : '',
+                payer:m === 'income' ? p.payer || p.merchant || init.payer || '' : '',
+                statementId:'', toAmount:'', interest:'', extraPrincipal:'', fee:'',
+                itemized:undefined, splitOn:false, splits:[] }));
+              return;
+            }
             const last = readLastUsed()[m];
             const accountId = (m==='expense' ? active.find(a=>a.id===tools.primary)?.id : undefined) ?? active.find(a => a.id === last?.accountId)?.id ?? (active.length === 1 ? active[0]?.id : '') ?? '';
             const resetAmount = currencyChanged(accountId);

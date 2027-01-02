@@ -2,7 +2,8 @@ import { useAction } from '@/app/useAction';
 import { AccountHeader } from './AccountHeader';
 import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { Archive, ArchiveRestore, LineChart, Pencil, Plus, Receipt, Scale, Trash2, Wallet } from 'lucide-react';
+import { eligible } from './statementReview';
+import { FileUp, Archive, ArchiveRestore, LineChart, Pencil, Plus, Receipt, Scale, Trash2, Wallet } from 'lucide-react';
 import { useFmt, useLedger } from '@/app/ledger';
 import { useUI } from '@/app/ui';
 import { Card, EmptyState, Page, Stat, StatusBadge } from '@/components/ui';
@@ -121,6 +122,7 @@ export function AccountDetail() {
       <div className="flex flex-wrap gap-2">
         {meta.liability && <button type="button" className="btn btn-primary" onClick={pay} disabled={acc.isArchived}><Wallet className="size-4" aria-hidden />Record payment</button>}
         {isCard && <button type="button" className="btn" onClick={() => openSheet({ kind: 'statement', accountId: acc.id })}><Receipt className="size-4" aria-hidden />Add statement</button>}
+        {eligible(acc) && <button type="button" className="btn" onClick={() => nav('/accounts/verify/' + encodeURIComponent(acc.id))}><FileUp className="size-4" aria-hidden />Verify statement</button>}
         <button type="button" className="btn" onClick={() => openSheet({ kind: 'adjust', accountId: acc.id })}><Scale className="size-4" aria-hidden />Reconcile</button>
       </div>
 
@@ -146,7 +148,7 @@ export function AccountDetail() {
         </Card>
       )}
 
-      {meta.liability && <InterestCard key={acc.id} account={acc} />}
+      {meta.liability && <InterestCard key={'interest-' + acc.id} account={acc} />}
 
       {isCard && (
         <Card title="Statements">

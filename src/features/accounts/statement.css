@@ -1,0 +1,16 @@
+/* Keep the existing editors' keyboard-aware viewport when opened from review. */
+body:has(.statement-review) [data-sheet-viewport]:not([data-full-screen]) > [role=dialog] {
+  inset: 0;
+  height: 100%;
+  max-height: none;
+  max-width: none;
+  padding-top: var(--sheet-inset);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-radius: 0;
+  box-shadow: none;
+}
+body:has(.statement-review) [data-sheet-viewport]:not([data-full-screen]) > [role=dialog] > div {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+}

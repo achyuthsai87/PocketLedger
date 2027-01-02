@@ -1,3 +1,4 @@
+import { needsReview } from '@/features/accounts/statementReview';
 import { minuteOf } from '@/domain/alertProtocol';
 import { PushControls, useDailyPreferences } from "@/app/PushControls";
 import { useEffect, useMemo, useState } from 'react';
@@ -42,8 +43,10 @@ function useDailyChecks() {
     if (nightly && slot) {
       checks.push({ id: 'daily-entry-' + slot, title: 'Review today’s transactions and add anything you missed.', to: '/transactions' });
     }
+    const due = L.state.accounts.filter(a => needsReview(a,L.today,zone));
+    if (due.length) checks.push({id: 'statement-' + L.today.slice(0,7), title: 'Review statements for ' + due.map(a => a.name).join(', '), to: '/accounts/verify'});
     return checks;
-  }, [morning, nightly, safe, L.plans, L.today, L.settings.locale, L.settings.timeZone, now]);
+  }, [L.state.accounts, morning, nightly, safe, L.plans, L.today, L.settings.locale, L.settings.timeZone, now]);
 }
 
 function ReminderIcon({ r }: { r: OpeningReminder }) {
