@@ -52,3 +52,9 @@ describe('analytics aligned reporting periods', () => {
     expect(comparisonWindow(periodContaining('month', '2026-03-30'), '2026-03-30', prefs).comparable).toBe(false);
   });
 });
+
+it('compares full calendar quarters across leap years and unequal month lengths',()=>{
+  const q={kind:'custom' as const,start:'2024-01-01',end:'2024-03-31'};
+  expect(comparisonWindow(q,'2024-04-01',prefs).previous).toEqual({kind:'custom',start:'2023-10-01',end:'2023-12-31'});
+  expect(comparisonWindow(q,'2024-01-15',prefs).previous.end).toBe('2023-10-15');
+});

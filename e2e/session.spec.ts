@@ -73,7 +73,8 @@ test('search and filters survive a tab switch and reload, but stay out of URLs a
 test('Analytics remembers Insights and its report period independently of Home', async ({ page }) => {
   await exploreSample(page);
   await tab(page, 'Analytics').click();
-  await page.getByRole('button',{name:/Choose period/}).click();
+  await page.getByRole('button',{name:'Filters and reports'}).click();
+  await page.getByRole('button',{name:'Other date ranges'}).click();
   const picker = page.getByRole('button', { name: /^Change period/ });
   await expect(picker).toHaveAttribute('aria-expanded', 'false');
   await picker.click();
@@ -86,7 +87,8 @@ test('Analytics remembers Insights and its report period independently of Home',
   await tab(page, 'Analytics').click();
   await expect(radio(page, 'Insights')).toHaveAttribute('aria-checked', 'true');
   await radio(page, 'Overview').click();
-  await page.getByRole('button',{name:/Choose period/}).click();
+  await page.getByRole('button',{name:'Filters and reports'}).click();
+  await page.getByRole('button',{name:'Other date ranges'}).click();
   await picker.click();
   await expect(radio(page, 'Week')).toHaveAttribute('aria-checked', 'true');
 });
@@ -167,4 +169,31 @@ test('dock holds its size and a burst of moves paints only the latest position',
   await page.mouse.up();
   await expect(dock).not.toHaveAttribute('data-sliding');
   await expect(dock.locator('[aria-current]')).toHaveText('Home');
+});
+
+test('Analytics period grid defers changes and restores the chosen quarter',async({page})=>{
+  await page.clock.setFixedTime(new Date('2027-02-10T12:00:00'));
+  await page.setViewportSize({width:320,height:660});
+  await exploreSample(page);
+  await tab(page,'Analytics').click();
+  const period=page.getByRole('button',{name:/Choose period/});
+  const sheet=page.getByRole('dialog',{name:'Choose period'});
+  const button=(name:string)=>sheet.getByRole('button',{name,exact:true});
+  await period.click();
+  await expect(button('Mar')).toBeDisabled();
+  await button('Quarter').click();
+  await expect(button('Q2')).toBeDisabled();
+  await button('Previous year').click();
+  await button('Q3').click();
+  await page.keyboard.press('Escape');
+  await expect(period).toContainText('Feb 2027');
+  await period.click();
+  await button('Year').click();
+  await button('2026').click();
+  await button('Quarter').click();
+  await button('Q3').click();
+  await button('Show Q3 2026').click();
+  await expect(period).toContainText('Q3 2026');
+  await period.click();
+  await expect(button('Q3')).toHaveAttribute('aria-pressed','true');
 });

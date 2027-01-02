@@ -3,8 +3,8 @@ import { useBackDismiss } from '@/app/backDismiss';
 import { AppliedFilters } from '@/components/AppliedFilters';
 import { getDb } from '@/data/db';
 import { updateSettings } from '@/data/repo';
-import { addMonths } from '@/domain/dates';
-import { comparisonWindow } from '@/domain/analytics';
+import { AnalyticsPeriod } from './AnalyticsPeriod';
+import { comparisonWindow, isCalendarQuarter } from '@/domain/analytics';
 import { useMemo, useState, useRef, type ReactNode } from 'react';
 import { useLedger } from '@/app/ledger';
 import { useSessionState } from '@/app/sessionState';
@@ -222,14 +222,15 @@ export function ReportPanel({
       </div>
     </details>
   );
-  const [menu, show] = useState<'tools' | 'period'>();
-  const quarter = addMonths(
-    current.start.slice(0, 7) + '-01',
-    -((Number(current.start.slice(5, 7)) - 1) % 3),
-  );
+  const [menu, show] = useState<'tools' | 'period' | 'ranges'>();
+  function applyPeriod(p:Period) {
+    if (filtered) store(JSON.stringify({ ...f, range: undefined }));
+    setPeriod(p);
+  }
   const label =
     filtered && f.range === 'all'
       ? 'All time'
+      : isCalendarQuarter(current) ? 'Q'+Math.ceil(Number(current.start.slice(5,7))/3)+' '+current.start.slice(0,4)
       : current.kind === 'month' && L.prefs.monthStartDay === 1
         ? L.fmt.date(current.start, 'monthShort') + ' ' + current.start.slice(0, 4)
         : current.kind === 'year'
@@ -263,37 +264,22 @@ export function ReportPanel({
           </button>
         )}
       </header>
-      {menu === 'period' && (
-        <Sheet open title="Choose period" done onClose={() => show(undefined)}>
-          <PeriodPicker
-            period={current}
-            lifetime={filtered && f.range === 'all'}
-            onLifetime={() => {
+      {menu === 'period' && <AnalyticsPeriod current={current} apply={applyPeriod} close={()=>show(undefined)}/>}
+      {menu === 'ranges' && (
+        <Sheet open title="Other date ranges" done onClose={() => show(undefined)}>
+          <PeriodPicker period={current} lifetime={filtered && f.range==='all'}
+            onLifetime={()=>{
               switchReport(true);
-              store(JSON.stringify({ ...f, range: 'all' }));
+              store(JSON.stringify({...f,range:'all'}));
             }}
-            onChange={(p) => {
-              if (filtered) store(JSON.stringify({ ...f, range: undefined }));
-              setPeriod(p);
-            }}
-          />
-
-          <button
-            className="btn w-full"
-            onClick={() => {
-              if (filtered) store(JSON.stringify({ ...f, range: undefined }));
-              setPeriod(customPeriod(quarter, addDays(addMonths(quarter, 3), -1)));
-              show(undefined);
-            }}
-          >
-            Quarter · Q{Math.ceil(Number(quarter.slice(5, 7)) / 3)}
-          </button>
+            onChange={applyPeriod}/>
         </Sheet>
       )}
       {menu === 'tools' && (
         <Sheet open title="Filters and reports" onClose={() => show(undefined)}>
           <div className="flex flex-col gap-3">
             {controls}
+            <button className="btn w-full" onClick={()=>show('ranges')}>Other date ranges</button>
             <div className="flex gap-2">
               <button
                 className="btn flex-1"
