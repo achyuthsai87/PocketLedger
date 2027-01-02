@@ -41,7 +41,7 @@ function countdown(a: Account, due: UpcomingPayment | undefined, today: string) 
   return days === 0 ? ' · today' : days < 0 ? ' · overdue' : days === 1 ? ' · tomorrow' : ` · in ${days} days`;
 }
 
-function AccountRow({ a, verify, note }: { a: Account; verify: () => void; note: string }) {
+function AccountRow({ a, note }: { a: Account; note: string }) {
   const L = useLedger();
   const fmt = useFmt();
   const bal = L.balances.get(a.id) ?? 0;
@@ -52,7 +52,6 @@ function AccountRow({ a, verify, note }: { a: Account; verify: () => void; note:
   const { trigger, menu } = useContextMenu(() => [
     [
       { label: 'Open', icon: <ChevronRight />, onSelect: () => nav(`/accounts/${a.id}`, menuNavigation()) },
-      eligible(a) && { label: 'Verify statement', icon: <FileUp />, onSelect: verify },
       { label: 'Edit', icon: <Pencil />, onSelect: () => openSheet({ kind: 'account', id: a.id }) },
       !a.isArchived && (liability
         ? { label: 'Record payment', icon: <ArrowLeftRight />, onSelect: () => openSheet({ kind: 'entry', init: { mode: 'transfer', toAccountId: a.id } }) }
@@ -153,7 +152,7 @@ export function Accounts() {
         return !rows.length && filter === g.title ? <p key={g.title} className="muted">No accounts in this group.</p> : rows.length ? (
           <section key={g.title} className="flex flex-col gap-3">
             <h2 className="flex justify-between px-1 text-[15px] font-semibold text-ink2">{g.title}<span className="tnum">{fmt.money(g.title === 'Owed' ? Math.max(-total, 0) : total, L.base)}</span></h2>
-            <div className="card py-0">{rows.map((a) => <AccountRow key={a.id} a={a} verify={() => navigate('/accounts/verify/' + encodeURIComponent(a.id),menuNavigation())} note={accountNote(a, due.get(a.id), lastDate.get(a.id), fmt) + countdown(a,due.get(a.id),L.today)} />)}</div>
+            <div className="card py-0">{rows.map((a) => <AccountRow key={a.id} a={a} note={accountNote(a, due.get(a.id), lastDate.get(a.id), fmt) + countdown(a,due.get(a.id),L.today)} />)}</div>
           </section>
         ) : null;
       })}

@@ -32,7 +32,12 @@ export function pushDirection(from: Location, to: Location, action: `${Navigatio
 function outgoingLayer() {
   const panel = document.querySelector<HTMLElement>('[data-full-screen] > [role=dialog]');
   const source = panel ?? document.getElementById('main');
-  if (!source || source.querySelector('input[type=password], input[autocomplete=off]')) return;
+  if (!source || source.querySelector('input[type=password]')) return;
+  // A card's empty interest calculator has no input to expose in the outgoing frame.
+  // Keep skipping snapshots for filled fields and all other private controls.
+  for (const input of source.querySelectorAll<HTMLInputElement>('input[autocomplete=off]')) {
+    if (!input.matches('.account-screen input[data-money-input=true]') || input.value || input.defaultValue) return;
+  }
   const walker = document.createTreeWalker(source, NodeFilter.SHOW_ELEMENT);
   for (let count = 0; walker.nextNode(); count++) if (count >= 1200) return;
   const layer = document.createElement('div');
