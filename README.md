@@ -39,7 +39,7 @@ npm run test:e2e     # Playwright end-to-end tests against the production build 
 1. Create a repository (for example `pocketledger`) and push this project to its `main` branch.
    GitHub Pages from a **private** repository needs a paid plan (GitHub Pro); on GitHub Free the repository must be public. The published site is reachable by anyone with its URL either way, which is fine because the app holds no data.
 2. In the repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. Every push to `main` runs `.github/workflows/deploy.yml`: data guard, type-check, lint, tests, build, deploy.
+3. Pages promotes the successful same-repository PR build when its source tree matches the merge exactly. The build ID identifies the tested build. Direct pushes, manual deployments and missing or stale artifacts run full verification before deployment.
 4. The app will be at `https://<your-username>.github.io/<repository>/`. Asset paths are relative and routing uses the URL hash, so any repository name works.
 
 ## Install on iPhone
@@ -125,3 +125,7 @@ Compare dates, counts and each balance to the original app. Check what was left 
 - **Analytics** offers Overview, Spending, Net worth, Trends and Insights.
 - **More** opens accounts, cards, investments, bills, debt tools, data recovery, categories and settings. Personalization lets you reorder Activity, Analytics and Planning after Home.
 - Tap **+** to record a transaction. Hold it for half a second, press Shift+Enter while it has focus, or choose **More → Quick actions** for shortcuts to receipts, transfers, recurring payments, card payments, goal contributions and templates.
+
+### Release checks
+
+Every PR runs the data guard, TypeScript build, lint and complete unit suite. WebKit and Chromium share the production build. Only documentation and the stylesheets listed in .github/scripts/plan.mjs qualify for focused browser coverage. Other changes run all browser tests across eight jobs. CI retries a failing browser test once. Scheduled checks run the full suite nightly at 04:27 UTC. Require the browser-tests check on main to enforce all jobs before merging.

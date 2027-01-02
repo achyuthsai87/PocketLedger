@@ -13,13 +13,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  reuse:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      ready: ${{ steps.pages.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: lookup
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/promote.mjs
+      - id: download
+        if: steps.lookup.outputs.artifact != ''
+        continue-on-error: true
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          artifact-ids: ${{ steps.lookup.outputs.artifact }}
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.lookup.outputs.run }}
+          path: dist
+      - id: pages
+        if: steps.download.outcome == 'success' && hashFiles('dist/index.html') != ''
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        with:
+          path: dist
+
   verify:
+    needs: reuse
+    if: needs.reuse.outputs.ready != 'true'
     uses: ./.github/workflows/ci.yml
     with:
       upload_pages: true
 
   deploy:
-    needs: verify
+    needs: [reuse, verify]
+    if: >-
+      !cancelled() && needs.reuse.result == 'success' &&
+      (needs.reuse.outputs.ready == 'true' || needs.verify.result == 'success')
     permissions:
       contents: read
       pages: write
