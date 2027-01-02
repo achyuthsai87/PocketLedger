@@ -43,7 +43,7 @@ function useDailyChecks() {
     if (nightly && slot) {
       checks.push({ id: 'daily-entry-' + slot, title: 'Review today’s transactions and add anything you missed.', to: '/transactions' });
     }
-    const due = L.state.accounts.filter(a => needsReview(a,L.today,L.settings.timeZone));
+    const due = L.state.accounts.filter(a => needsReview(a,L.today,zone));
     if (due.length) checks.push({id: 'statement-' + L.today.slice(0,7), title: 'Review statements for ' + due.map(a => a.name).join(', '), to: '/accounts/verify'});
     return checks;
   }, [L.state.accounts, morning, nightly, safe, L.plans, L.today, L.settings.locale, L.settings.timeZone, now]);
