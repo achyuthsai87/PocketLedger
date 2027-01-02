@@ -180,8 +180,8 @@ function Review({account,lines,start,end,closing,back,finish}: {
       </div>)}
       {choices.length > 10 && <p>Showing 10 of {choices.length} possible entries.</p>}
       {!choices.length && <button className="btn btn-ghost" onClick={() => openSheet({kind:'entry',init:{
-        manual:true, date:line.date, amount:toInputString(Math.abs(line.amount),account.currencyCode), accountId:account.id,
-        ...(line.amount < 0 ? {mode:'expense',merchant:line.name} : {mode:'income',payer:line.name})
+        manual:true, fromStatement:true, transactionTitle:line.name.slice(0,120), date:line.date, amount:toInputString(Math.abs(line.amount),account.currencyCode), accountId:account.id,
+        ...(line.amount < 0 ? {mode:'expense',merchant:line.name.slice(0,80)} : {mode:'income',payer:line.name.slice(0,80)})
       }})}>Review new entry</button>}
     </div>)}
     <details><summary className="min-h-11 cursor-pointer">Unpaired ledger entries · {remaining.length}</summary>
