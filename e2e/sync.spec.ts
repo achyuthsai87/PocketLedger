@@ -45,9 +45,9 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   await google(page, script);
   await setUpLedger(page);
 
-  await page.goto('/#/settings');
-  await expect(page.getByText(/sync and Drive backups are off/)).toBeVisible();
-  await page.getByRole('link', { name: /^Your name/ }).click();
+  await page.goto('/#/more');
+  await expect(page.getByRole('link',{name:/Backup & sync.*Never backed up/})).toBeVisible();
+  await page.getByRole('link', { name: /Edit profile/ }).click();
   await page.getByLabel('Your name').fill('Sai');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved. Hi, Sai!')).toBeVisible();

@@ -21,8 +21,8 @@ import type { Tone } from './categoryTone';
 /* ---------- layout ---------- */
 
 const BACK_LABEL: Record<string, string> = {
-  '/': 'Home', '/transactions': 'Activity', '/analytics': 'Analytics', '/budget': 'Planning', '/more': 'More',
-  '/accounts': 'Accounts', '/cards': 'Credit cards', '/debt': 'Debt', '/settings': 'Settings', '/recurring': 'Bills',
+  '/': 'Home', '/transactions': 'Activity', '/analytics': 'Analytics', '/budget': 'Planning', '/more': 'You',
+  '/accounts': 'Accounts', '/cards': 'Credit cards', '/debt': 'Debt', '/settings': 'Money settings', '/recurring': 'Bills',
   '/investments': 'Investments', '/planner': 'Planner', '/backup': 'Backup', '/books': 'Books check', '/deleted': 'Deleted', '/categories': 'Categories',
   '/about': 'About', '/notifications': 'Alerts',
 };
@@ -46,7 +46,7 @@ export function BackButton({ back, compact }: { back: string; compact?: boolean 
       void navigate(-1);
     } else void navigate(back, { replace: true, state: BACK_STATE });
   };
-  const label = previous ? (fromYou ? 'More' : labelFor(previous)) : labelFor(back);
+  const label = previous ? (fromYou ? 'You' : labelFor(previous)) : labelFor(back);
   return (
     <button type="button" onClick={goBack} className={compact ? 'detail-control' : '-ml-2 flex min-h-11 items-center gap-1 px-2 text-[17px] text-accent'} aria-label={label === 'Back' ? 'Back' : `Back to ${label}`}>
       <ChevronLeft className={compact ? 'size-6' : 'size-5'} aria-hidden />{!compact && label}

@@ -139,7 +139,7 @@ const slides = (spendTitle: string): (Slide | null)[] => [
     </>, 'Optional'),
     title: 'Sync and protect your records',
     body: 'PocketLedger saves changes on this device first. Connect Google Sheets to keep a readable copy of transactions and balances in your Google account. Anyone with access to the sheet can read it.',
-    more: 'For recovery, set up encrypted daily backups in Google Drive or export a backup file from Settings → Backup & sync. Store your backup password safely.',
+    more: 'For recovery, set up encrypted daily backups in Google Drive or export a backup file from You → Backup & sync. Store your backup password safely.',
   },
 ];
 
@@ -226,7 +226,7 @@ export function Tour({ initialName, onDone }: { initialName: string; onDone: (na
               <div className="name">
                 <div className="avatar" aria-hidden>{trimmed ? Array.from(trimmed)[0]!.toUpperCase() : <UserRound size={46} />}</div>
                 <label htmlFor="tour-name"><h1>What should<br />we call you?</h1></label>
-                <p>Use a first name or nickname for your Home greeting. You can change it in Settings or leave it blank.</p>
+                <p>Use a first name or nickname for your Home greeting. You can change it in You → Edit profile or leave it blank.</p>
                 <input id="tour-name" value={name} onChange={e => setName(e.target.value)} placeholder="Name (optional)" maxLength={26} autoComplete="off" enterKeyHint="next"
                   onKeyDown={e => { if (e.key === 'Enter') go(NAME_SCREEN + 1); }} />
                 <p>Saved on this device.</p>

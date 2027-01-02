@@ -9,7 +9,7 @@ import { useAction } from '@/app/useAction';
 import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearTrace, onTrace, setTracing, traceLines, traceText, tracing } from '@/app/trace';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Tags, Archive, ArchiveRestore, Bell, CalendarDays, ChevronRight, Coins, DatabaseBackup, Globe, Lock, PlayCircle, UserRound, Download, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, CalendarDays, ChevronRight, Coins, Globe, Lock, PlayCircle, Download, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { Tour } from '@/features/onboarding/Tour';
 import { useFmt, useLedger } from '@/app/ledger';
@@ -17,8 +17,6 @@ import { useUI } from '@/app/ui';
 import { useUpdates } from '@/app/updates';
 import { Card, EmptyState, Field, HeaderAdd, ListLink, Page, SectionTitle, Segmented, StatusBadge, Switch } from '@/components/ui';
 import { CushionCard, PaydayCard } from './PaydayCard';
-import { SYNC_LABEL } from '@/features/backup/status';
-import { useSync } from '@/app/sync';
 import { describePaySchedule, readCushions, readPaySchedule } from '@/domain/payday';
 import { getDb } from '@/data/db';
 import * as repo from '@/data/repo';
@@ -44,11 +42,10 @@ function zones(): string[] {
 
 type SectionId = 'name' | 'currency' | 'region' | 'payday' | 'cushion' | 'reminders' | 'updates';
 const SECTION_TITLE: Record<SectionId, string> = {
-  name: 'Your name', currency: 'Currency', region: 'Dates and numbers', payday: 'Payday', cushion: 'Cushion',
+  name: 'Edit profile', currency: 'Currency', region: 'Dates and numbers', payday: 'Payday', cushion: 'Cushion',
   reminders: 'Due soon warning', updates: 'App updates',
 };
 
-/** Settings is a list of rows, as in the mockup; each row opens its own page (`?section=`). */
 export function Settings() {
   const [search] = useSearchParams();
   const section = search.get('section') as SectionId | null;
@@ -60,7 +57,7 @@ export function Settings() {
 function DeviceAppearance() {
   const order = useTabOrder();
   const {tabs}=useTools();
-  const keypad = useKeypadPreference();
+
   const label: Record<string,string> = { '/transactions':'Activity', '/budget':'Planning', '/analytics':'Analytics','/accounts':'Accounts','/people':'People & IOUs','/recurring':'Bills' };
   const [accent,setAccent] = useState(document.documentElement.dataset.accent || 'violet');
   const [start,setStart] = useState(() => {
@@ -71,10 +68,6 @@ function DeviceAppearance() {
     try { localStorage.setItem(key,value); } catch { toast('This browser could not save your preference.'); }
   }
   return <div className="mt-4 space-y-3">
-    <Switch label="Calculator keypad" hint="Tap an amount to calculate it. Turn off to use your device keyboard." checked={keypad}
-      onChange={enabled => {
-        try { setKeypadPreference(enabled); } catch { toast('Could not save your keypad preference.'); }
-      }} />
     <label className="block">Accent color
       <select className="input" value={accent} onChange={e => {
         setAccent(e.target.value);
@@ -120,7 +113,6 @@ function SettingsIndex({ appearance = false }: { appearance?: boolean }) {
   const fmt = useFmt();
   const { toast } = useUI();
   const s = L.settings;
-  const sync = useSync();
   const save = async (patch: Partial<S>) => {
     try {
       await repo.updateSettings(getDb(), patch);
@@ -135,43 +127,57 @@ function SettingsIndex({ appearance = false }: { appearance?: boolean }) {
   })();
   const sample = fmt.money(123456, L.base).replace(/^[^\d]*/, '');
   const mode = s.tracking?.mode === 'separate' ? 'Separate currencies' : s.tracking?.mode === 'together' ? 'Currencies together' : currencyName;
-  const syncText = sync.connection ? SYNC_LABEL[sync.syncStatus].text : 'Off';
   const row = (id: SectionId, icon: ReactNode, sub: ReactNode, detail?: ReactNode) =>
     <ListLink to={`/settings?section=${id}`} icon={icon} label={SECTION_TITLE[id]} sub={sub} detail={detail} />;
+  const keypad = useKeypadPreference();
   const look = <>
-      <SectionTitle title="Look" />
+      <SectionTitle title="Appearance" />
       <Card>
-        <p className="muted mb-2 text-[15px]">Appearance</p>
         <Segmented label="Theme" value={s.theme} onChange={(v) => void save({ theme: v })} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
-        <DeviceAppearance />
         <div className="mt-2"><Switch label="Reduce motion" hint="Fewer animations, whatever the device says" checked={s.reducedMotion === 'reduce'} onChange={(v) => void save({ reducedMotion: v ? 'reduce' : 'system' })} /></div>
       </Card>
+      <SectionTitle title="Transaction entry" />
+      <Card>
+        <Switch label="Calculator keypad" hint="Tap an amount to calculate it. Turn off to use your device keyboard." checked={keypad}
+          onChange={enabled => {
+            try { setKeypadPreference(enabled); } catch { toast('Could not save your keypad preference.'); }
+          }} />
+      </Card>
+      <details className="card">
+        <summary className="cursor-pointer font-semibold">Device preferences</summary>
+        <DeviceAppearance />
+        <OfflineScanner />
+      </details>
   </>;
   if (appearance) return <Page title="Personalization" back="/more">{look}</Page>;
   return (
-    <Page title="Settings" back="/more">
-      <SectionTitle title="Money" />
+    <Page title="Money settings" back="/more">
+      <SectionTitle title="Currency & region" />
       <Card>
         {row('currency', <Coins className="size-5" aria-hidden />, `${mode} · ${sample}`, <span className="font-semibold text-ink">{L.base}</span>)}
-        {row('payday', <CalendarDays className="size-5" aria-hidden />, pay ? describePaySchedule(pay, (d) => fmt.date(d, 'weekdayName')) : 'Not set: Safe to spend runs to month end')}
-        {row('cushion', <Lock className="size-5" aria-hidden />, 'Kept out of Safe to spend', <span className="font-semibold text-ink tnum">{cushion ? fmt.money(cushion, L.base, { whole: cushion % 100 === 0 }) : 'None'}</span>)}
-        <ListLink to="/settings?section=tags" icon={<Tags className="size-5" aria-hidden />} label="Manage Tags" sub="Rename, merge or delete tags" />
         {row('region', <Globe className="size-5" aria-hidden />, `${s.locale} · ${s.timeZone.replace(/_/g, ' ')}`)}
       </Card>
-      <SectionTitle title="Reminders" />
+      <SectionTitle title="Safe to spend" />
       <Card>
-        {row('reminders', <Bell className="size-5" aria-hidden />, `${s.reminderLeadDays} day${s.reminderLeadDays === 1 ? '' : 's'} before · shown in the app`)}
-      </Card>
-      {look}
-      <SectionTitle title="You and your data" />
-      <OfflineScanner />
-      <Card>
-        {row('name', <UserRound className="size-5" aria-hidden />, s.ownerName?.trim() || 'Used to greet you')}
-        <ListLink to="/backup" icon={<DatabaseBackup className="size-5" aria-hidden />} label="Backup & sync" sub={sync.connection ? `Sheet sync: ${syncText}` : 'Sheet sync and Drive backups are off'} />
-        {row('updates', <RefreshCw className="size-5" aria-hidden />, `Version ${__APP_VERSION__}`)}
+        {row('payday', <CalendarDays className="size-5" aria-hidden />, pay ? describePaySchedule(pay, (d) => fmt.date(d, 'weekdayName')) : 'Not set: Safe to spend runs to month end')}
+        {row('cushion', <Lock className="size-5" aria-hidden />, 'Kept out of Safe to spend', <span className="font-semibold text-ink tnum">{cushion ? fmt.money(cushion, L.base, { whole: cushion % 100 === 0 }) : 'None'}</span>)}
       </Card>
       <p className="muted flex gap-2 px-1 text-[15px]"><Lock className="mt-0.5 size-4 flex-none" aria-hidden />The cushion is money Safe to spend never offers you. Leave it empty to turn it off.</p>
+      <SectionTitle title="Reminders" />
+      <ReminderSetting days={s.reminderLeadDays} save={save} />
     </Page>
+  );
+}
+
+function ReminderSetting({ days, save }: { days: number; save: (patch: Partial<S>) => Promise<void> }) {
+  return (
+    <Card>
+      <Field label="Due soon warning" htmlFor="lead" hint="Reminders appear in the app when you open it.">
+        <select id="lead" className="input" value={days} onChange={e => void save({ reminderLeadDays: Number(e.target.value) })}>
+          {[1, 2, 3, 5, 7, 10, 14].map(d => <option key={d} value={d}>{d} {d === 1 ? 'day' : 'days'} before</option>)}
+        </select>
+      </Field>
+    </Card>
   );
 }
 
@@ -195,7 +201,7 @@ function SettingsSection({ id }: { id: SectionId }) {
     </Field>
   );
   return (
-    <Page title={SECTION_TITLE[id]} back="/settings">
+    <Page title={SECTION_TITLE[id]} back={id === 'name' || id === 'updates' ? '/more' : '/settings'}>
       {id === 'name' && <NameCard titled={false} />}
       {id === 'currency' && <><Card><CurrencySetup key={JSON.stringify(s.tracking)} initial={s.tracking} /></Card><CurrencySwitch /></>}
       {id === 'region' && (
@@ -212,12 +218,12 @@ function SettingsSection({ id }: { id: SectionId }) {
       )}
       {id === 'payday' && <><CurrencySwitch /><PaydayCard key={L.base} titled={false} /></>}
       {id === 'cushion' && <><CurrencySwitch /><CushionCard key={L.base} titled={false} /></>}
-      {id === 'reminders' && (
-        <Card>
-          {sel('lead', 'Payment “due soon” warning', s.reminderLeadDays, [1, 2, 3, 5, 7, 10, 14].map((d) => [d, `${d} day${d > 1 ? 's' : ''} before`]), (v) => void save({ reminderLeadDays: Number(v) }), 'Reminders appear in the app when you open it.')}
-        </Card>
-      )}
-      {id === 'updates' && <><UpdatesCard titled={false} /><TraceCard /></>}
+      {id === 'reminders' && <ReminderSetting days={s.reminderLeadDays} save={save} />}
+      {id === 'updates' && <><UpdatesCard titled={false} /><SectionTitle title="Advanced" />
+        <details className="card">
+          <summary className="cursor-pointer font-semibold">Diagnostic log</summary>
+          <TraceCard />
+        </details></>}
     </Page>
   );
 }
@@ -316,7 +322,7 @@ function TraceCard() {
     }
   };
   return (
-    <Card title="Diagnostic log">
+    <Card>
       <Switch label="Record a diagnostic log" hint="Logs taps, screen changes, sheets, slow frames and the pull-down gesture on this device. No amounts, names or notes." checked={on} onChange={setTracing} />
       <p className="muted mt-2 text-[13px]" aria-live="polite">{on ? `Recording · ${count} lines. Do what goes wrong, then come back here.` : count ? `${count} lines kept.` : 'Turn it on, do what goes wrong, then share the log.'}</p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -492,7 +498,7 @@ export function About() {
     <Page title="Privacy & about" back="/more">
       {touring && createPortal(<Tour initialName={owner} onDone={name => {
         setTouring(false);
-        if (name !== owner) void repo.updateSettings(getDb(), { ownerName: name }).catch(() => toast('Couldn’t save your name. Change it in Settings.', { tone: 'error' }));
+        if (name !== owner) void repo.updateSettings(getDb(), { ownerName: name }).catch(() => toast('Couldn’t save your name. Change it in You → Edit profile.', { tone: 'error' }));
       }} />, document.body)}
       <Card title="Privacy">
         <ul className="muted flex list-disc flex-col gap-1.5 pl-5 text-sm">
@@ -510,6 +516,7 @@ export function About() {
         </dl>
         <button type="button" className="btn btn-ghost -ml-2 mt-2 min-h-11 justify-start text-accent" onClick={() => setTouring(true)}><PlayCircle className="size-4" aria-hidden />Take the tour</button>
       </Card>
+      <SectionTitle title="Danger zone" />
       <Card title="Erase all data">
         <p className="muted text-sm">Permanently deletes every account, entry, statement, category change and setting on this device, disconnects Google here and turns off phone reminders. Your Google Sheet, Drive backups and any backup files you saved are not affected.</p>
         <button type="button" className="btn btn-danger mt-3" disabled={action.busy} onClick={() => void action.run(async () => {

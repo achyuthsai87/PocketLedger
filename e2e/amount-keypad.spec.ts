@@ -93,3 +93,31 @@ test('paperclip renders PDF pages and notes grow in Details', async ({page})=>{
   expect(await notes.evaluate(el=>el.scrollHeight <= el.clientHeight+1)).toBe(true);
   await expect(page.getByLabel('Receipt photos',{exact:false}).first()).toBeVisible();
 });
+
+test('transaction keypad rises only on first open', async ({page}) => {
+  await page.setViewportSize({width:375,height:812});
+  await exploreSample(page);
+  await page.evaluate(() => {
+    const offsets: number[] = [];
+    Object.assign(window, { offsets });
+    let last: HTMLElement | null = null;
+    new MutationObserver(() => {
+      const sheet = document.querySelector<HTMLElement>('[data-entry="form"]:has(.ledger-pad)');
+      if (sheet && sheet !== last) {
+        offsets.push(new DOMMatrix(getComputedStyle(sheet).transform).m42);
+      }
+      last = sheet;
+    }).observe(document.body, {childList:true, subtree:true});
+  });
+  await page.getByRole('button',{name:'Add a transaction'}).click();
+  const pad = page.locator('.ledger-pad');
+  await pad.getByRole('button',{name:'7',exact:true}).click();
+  for (const [field, choice] of [[/^Category/, /Groceries/], [/^Paid from/, /Sample Checking/], [/^Date /, /^Back$/]]) {
+    await pad.getByRole('button',{name:field}).click();
+    await page.locator('[data-entry="picker"]').getByRole('button',{name:choice}).first().click();
+    await expect(pad.getByLabel('Amount',{exact:true})).toHaveText('$7');
+  }
+  const [first, ...returns] = await page.evaluate(() => (window as Window & {offsets?:number[]}).offsets ?? []);
+  expect(first).toBeGreaterThan(0);
+  expect(returns).toEqual([0,0,0]);
+});

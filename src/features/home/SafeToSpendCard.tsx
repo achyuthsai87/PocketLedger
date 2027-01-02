@@ -155,7 +155,7 @@ function Working({ r, m, short }: { r: SafeToSpend; m: (n: number) => string; sh
         <p className="mt-3 text-[13px]">After payday, not held back now: {later.slice(0, 4).map((c) => `${c.label} ${c.amountMinor === null ? '' : m(c.amountMinor) + ' '}on ${fmt.date(c.date, 'short')}`).join(', ')}{later.length > 4 ? ` and ${later.length - 4} more` : ''}.</p>
       )}
       <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-ink2">
-        {r.payday ? <li>Runs to your next payday. Payments due on payday itself are held back, because the pay may come later that day. Your pay is never counted before you record it.</li> : <li>Runs to the end of the month, and always at least two weeks ahead. Set your payday in Settings to run it to payday instead.</li>}
+        {r.payday ? <li>Runs to your next payday. Payments due on payday itself are held back, because the pay may come later that day. Your pay is never counted before you record it.</li> : <li>Runs to the end of the month, and always at least two weeks ahead. Set your payday in You → Money settings to run it to payday instead.</li>}
         <li>Each obligation is subtracted once. Transfers between your own accounts are not spending, and paying a card isn’t either: its recent purchases are held back when you make them.</li>
         {r.limitations.map((t) => <li key={t}>{fmt.text(t)}</li>)}
       </ul>

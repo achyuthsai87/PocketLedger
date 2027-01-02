@@ -42,7 +42,7 @@ export function ManageTags() {
     } finally { setBusy(false); }
   }
 
-  return <Page title="Manage Tags" back="/settings" subtitle="All currencies · All time">
+  return <Page title="Manage Tags" back="/more" subtitle="All currencies · All time">
     {!tags.length ? <EmptyState icon={<Tags aria-hidden />} title="No tags yet">
       Open More options on a transaction to create a tag or choose a suggestion.
     </EmptyState> : <>

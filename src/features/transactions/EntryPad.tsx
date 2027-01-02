@@ -8,6 +8,7 @@ import { currencyExponent } from '@/domain/money';
 import { Sheet } from '@/components/ui';
 
 type Props = {
+  returning?: boolean;
   list?: ReactNode;
   line?: { done: () => void; fields: ReactNode; blank: boolean };
   first?: boolean;
@@ -93,7 +94,7 @@ export function EntryPad(p: Props) {
     return () => document.removeEventListener('keydown', type);
   });
   return (
-    <Sheet open title={p.title} entry="form" dirty={p.dirty || math} busy={p.busy} onClose={p.cancel}>
+    <Sheet open returning={p.returning} title={p.title} entry="form" dirty={p.dirty || math} busy={p.busy} onClose={p.cancel}>
       {(close) => (
         <main
           className="ledger-pad"
