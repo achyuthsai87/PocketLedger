@@ -90,7 +90,7 @@ test('screens draw quickly and Activity scrolls smoothly with five years of tran
     }));
   };
   const p95 = (frames: number[]) => { const sorted = [...frames].sort((x, y) => x - y); return Math.round(sorted[Math.floor(sorted.length * 0.95)] ?? 0); };
-  const baseline = await scroll('settings', 'Settings');
+  const baseline = await scroll('settings', 'Money settings');
   const activity = await scroll('transactions', 'Activity');
   const report = { ...times, 'baseline scroll p95 ms': p95(baseline), 'Activity scroll p95 ms': p95(activity), 'Activity frames': activity.length, 'baseline frames': baseline.length };
   await info.attach('render timings', { body: JSON.stringify(report, null, 2), contentType: 'application/json' });

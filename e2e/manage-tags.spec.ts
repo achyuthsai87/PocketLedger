@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { closed, exploreSample, openAdd } from './helpers';
 
-test('suggest tags and manage them globally from Settings', async ({page})=>{
+test('suggest tags and manage them globally from You', async ({page})=>{
   await page.setViewportSize({width:375,height:790});
   await exploreSample(page);
   await openAdd(page);
@@ -20,8 +20,8 @@ test('suggest tags and manage them globally from Settings', async ({page})=>{
   await button(/^Travel$/).click();
   await button(/^Save expense/).click();
   await closed(page);
-  await page.goto('/#/settings');
-  await page.getByRole('link',{name:/Manage Tags/}).click();
+  await page.goto('/#/more');
+  await page.getByRole('link',{name:/^Tags/}).click();
   await button(/^Work.*1 transaction/).click();
   await button(/^Rename$/).click();
   await page.getByLabel('New tag name').fill('Business');

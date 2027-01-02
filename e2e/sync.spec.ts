@@ -45,9 +45,9 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   await google(page, script);
   await setUpLedger(page);
 
-  await page.goto('/#/settings');
-  await expect(page.getByText(/sync and Drive backups are off/)).toBeVisible();
-  await page.getByRole('link', { name: /^Your name/ }).click();
+  await page.goto('/#/more');
+  await expect(page.getByRole('link',{name:/Backup & sync.*Never backed up/})).toBeVisible();
+  await page.getByRole('link', { name: /Edit profile/ }).click();
   await page.getByLabel('Your name').fill('Sai');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved. Hi, Sai!')).toBeVisible();
@@ -123,8 +123,13 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   await page.getByLabel('Backup password (at least 10 characters)').fill('a long backup password');
   await page.getByLabel('Repeat backup password').fill('a long backup password');
   await page.getByLabel(/I’ve saved this password/).check();
-  // The three animated sync notices can cross the button between pointer down and up.
-  await expect(page.getByRole('button', { name: /^Dismiss: (The sheet matches|Sync paused|Sync resumed)/ })).toHaveCount(0, { timeout: 10_000 });
+  // Dismiss only expected status notices before tapping beneath the animated stack.
+  async function clearNotices(name: RegExp) {
+    const notices = page.getByRole('button', { name });
+    await notices.evaluateAll(buttons => buttons.forEach(button => (button as HTMLButtonElement).click()));
+    await expect(notices).toHaveCount(0);
+  }
+  await clearNotices(/^Dismiss: (The sheet matches|Sync paused|Sync resumed)/);
   const turnOn = page.getByRole('button', { name: 'Turn on daily backups' });
   await turnOn.evaluate(el => el.scrollIntoView({ block: 'center' }));
   await turnOn.click();
@@ -133,6 +138,7 @@ test('connects a Google Sheet, syncs changes on its own, and backs up to Drive',
   expect(files.filter((n) => /^PocketLedger_\d{4}-\d{2}-\d{2}\.json$/.test(n))).toHaveLength(1);
   expect(files).toContain('PocketLedger_latest.json');
   expect(script.drive.live(/^PocketLedger_latest/)[0]!.content).not.toContain('Checking');
+  await clearNotices(/^Dismiss: (Daily backups are on|Backup saved to Google Drive)/);
   await page.getByRole('button', { name: 'Show backups' }).click();
   await expect(page.getByRole('button', { name: 'Restore' })).toHaveCount(1);
 });

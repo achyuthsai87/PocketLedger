@@ -124,7 +124,7 @@ test('opening the app plays the whole animation, then goes straight to Home; mov
   for (const tab of ['Activity', 'Analytics', 'Planning', 'Home']) {
     await page.getByRole('navigation', { name: 'Main' }).last().getByRole('link', { name: tab }).click();
   }
-  await (await openYou(page)).getByRole('link', { name: /Settings/ }).click();
+  await (await openYou(page)).getByRole('link', { name: /Personalization/ }).click();
   await expect(page.getByLabel('Theme')).toBeVisible();
   expect((await splashLog(page)).events).toEqual([]);
   await expect(page.locator('#splash')).toHaveCount(0);
@@ -304,7 +304,7 @@ test('opens in your theme from the first frame; the logo itself never changes co
   const page = await ctx.newPage();
   await page.addInitScript(watchSplash);
   await setUpLedger(page);
-  await page.goto('/#/settings');
+  await page.goto('/#/settings?section=appearance');
   await page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: 'Dark' }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('pl-theme'))).toBe('dark');
   const next = await ctx.newPage(); // opening the app again

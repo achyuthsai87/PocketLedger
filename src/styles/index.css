@@ -234,6 +234,7 @@
   .tap-44 { position: relative; }
   .tap-44::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
   .h2 { font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: 0; overflow-wrap: anywhere; }
+  .you-content .h2 { font-size: 13px; font-weight: 600; color: var(--ink2); }
   .muted { color: var(--ink2); }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 }
@@ -370,7 +371,7 @@
 
 /* Keep one moving surface behind the four links and the independent add button. */
 .dock {
-  --surface:#fff; --tab-muted:#77738c;
+  --surface:#fff; --tab-muted:#69657e; --tab-selected:#6a4be0;
   bottom:var(--dock-inset);
   height:var(--dock-height);
   isolation:isolate;
@@ -378,7 +379,7 @@
   background:var(--surface);
   box-shadow:inset 0 0 0 1px #8884,0 10px 30px #0003;
 }
-[data-theme=dark] .dock {--surface:#1b182a;--tab-muted:#9d99b4}
+[data-theme=dark] .dock {--surface:#1b182a;--tab-muted:#9d99b4;--tab-selected:var(--focus)}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   @media not (prefers-reduced-transparency:reduce) {
     .dock {
@@ -402,8 +403,8 @@
   color:var(--tab-muted);
 }
 .dock-tab svg,.dock [data-add] svg {width:26px;height:26px;stroke-width:2}
-.dock:not([data-sliding]) [aria-current],.dock [data-preview] {color:#6a4be0}
-.dock:not([data-sliding]) [aria-current] svg,.dock [data-preview] svg {fill:#6a4be033}
+.dock:not([data-sliding]) [aria-current],.dock [data-preview] {color:var(--tab-selected)}
+.dock:not([data-sliding]) [aria-current] svg,.dock [data-preview] svg {fill:color-mix(in srgb,currentColor 20%,transparent)}
 .dock:has([aria-current])::before,.dock[data-sliding]::before {
   content:'';
   position:absolute;
@@ -412,7 +413,7 @@
   border-radius:26px;
   background:#6a4be022;
   transform:translateX(var(--offset,0%));
-  transition:transform .35s cubic-bezier(.3,1.3,.5,1);
+  transition:transform .35s cubic-bezier(.3,1,.5,1);
   pointer-events:none;
 }
 .dock[data-sliding]::before {transform:translateX(var(--slide));transition:none}
@@ -677,7 +678,9 @@
 }
 body:has(> .quick-layer) #main {filter:blur(6px)}
 @media(prefers-reduced-motion:no-preference){
-  :root:not([data-motion=reduce]) body:has(> .quick-layer) #main {scale:.965;transition:scale .35s,filter .35s}
+  /* Keep the transition when the quick-actions portal unmounts. */
+  :root:not([data-motion=reduce]) #main {transition:scale .35s,filter .35s}
+  :root:not([data-motion=reduce]) body:has(> .quick-layer) #main {scale:.965}
 }
 .quick-popup [data-shortcut] span {position:relative;text-shadow:0 1px 4px #120d2a}
 

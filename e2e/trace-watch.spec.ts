@@ -59,20 +59,20 @@ test('the diagnostic log flags what a person would see go wrong, and nothing els
   await page.waitForTimeout(500);
   // Tap the avatar where it is: a click that first scrolls it into view would move the page itself.
   await page.locator('#main [data-avatar]').first().dispatchEvent('click');
-  const you = page.getByRole('dialog', { name: 'More' });
+  const you = page.getByRole('dialog', { name: 'You' });
   await expect(you).toBeVisible();
   await page.waitForTimeout(600);
-  await you.getByRole('link', { name: /^Settings/ }).dispatchEvent('click');
+  await you.getByRole('link', { name: /^Money settings/ }).dispatchEvent('click');
   await page.waitForTimeout(700);
   await scrollTo(page, '#main', 'end');
   await page.waitForTimeout(300);
-  await page.getByRole('link', { name: /^App updates/ }).dispatchEvent('click');
+  await page.getByRole('link', { name: /^Cushion/ }).dispatchEvent('click');
   await page.waitForTimeout(700);
   await page.goBack();
   await page.waitForTimeout(800);
   await page.goBack();
   await page.waitForTimeout(800);
-  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Done' }).tap();
+  await page.getByRole('dialog', { name: 'You' }).getByRole('button', { name: 'Done' }).tap();
   await page.waitForTimeout(600);
   await page.locator('.dock [data-add]').tap();
   await page.waitForTimeout(600);
@@ -147,11 +147,13 @@ test('the diagnostic log flags what a person would see go wrong, and nothing els
   }, { once: true }));
   await page.goBack();
   await flagged(page, /JUMP\s+.*after route POP/);
+  // Keep enough scroll range on the shorter Money settings page for the injected jump.
+  await page.setViewportSize({ width: 375, height: 320 });
   await page.evaluate(() => { location.hash = '#/settings'; });
   await page.waitForTimeout(700);
   await scrollTo(page, '#main', 400);
   await page.waitForTimeout(300);
-  await page.getByRole('link', { name: /^App updates/ }).dispatchEvent('click');
+  await page.getByRole('link', { name: /^Cushion/ }).dispatchEvent('click');
   await page.waitForTimeout(700);
   await page.evaluate(() => addEventListener('popstate', () => {
     setTimeout(() => { document.getElementById('main')!.scrollTop = 0; }, 200);
@@ -164,6 +166,7 @@ test('the diagnostic log flags what a person would see go wrong, and nothing els
 test('the diagnostic log turns off with its own switch, and on again', async ({ page }) => {
   await exploreSample(page);
   await page.goto('/#/settings?section=updates');
+  await page.getByText('Diagnostic log',{exact:true}).click();
   const sw = page.getByRole('switch', { name: 'Record a diagnostic log' });
   // Tap the visible row, as a person does: the tap is itself logged while recording.
   const row = page.locator('label').filter({ has: sw });

@@ -9,15 +9,15 @@ test.beforeEach(async ({ page }) => { await exploreSample(page); });
 
 test('screens opened from the You sheet go back to it, both with the arrow and the browser', async ({ page }) => {
   await page.goto('/#/analytics');
-  for (const link of ['Backup & sync', 'Credit cards', 'Settings', 'Payoff planner']) {
+  for (const link of ['Backup & sync', 'Credit cards', 'Money settings', 'Payoff planner']) {
     const sheet = await openYou(page);
     await sheet.getByRole('link', { name: new RegExp(`^${link}`) }).click();
-    await expect(page.getByRole('dialog', { name: 'More' })).toBeHidden();
-    await back(page, 'More');
+    await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden();
+    await back(page, 'You');
     await expect.poll(() => path(page)).toBe('/analytics');
-    await expect(page.getByRole('dialog', { name: 'More' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
     await dismissPopup(page);
-    await expect(page.getByRole('dialog', { name: 'More' })).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden();
     await expect.poll(() => path(page)).toBe('/analytics');
   }
 });
@@ -45,7 +45,7 @@ test('the planner opened from Debt goes back to Debt, then Debt to the screen be
 test('a direct link with no earlier screen falls back to the parent', async ({ page }) => {
   await page.goto('/#/backup');
   await page.reload();
-  await back(page, 'More');
+  await back(page, 'You');
   await expect.poll(() => path(page)).toBe('/more');
 });
 
@@ -86,9 +86,9 @@ test('You and its destinations keep the status area clear until a page scrolls u
   // Pages run to the very top of the screen; their content starts below the status bar.
   await expect.poll(() => main.evaluate(el => el.getBoundingClientRect().top)).toBe(0);
   await expect(main).toHaveCSS('padding-top', '59px');
-  await sheet.getByRole('link', { name: /^Settings/ }).click();
+  await sheet.getByRole('link', { name: /^Money settings/ }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Back to More' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
   await slid(page);
   await main.evaluate(el => { el.scrollTop = 120; });
   await expect.poll(() => main.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
@@ -96,7 +96,7 @@ test('You and its destinations keep the status area clear until a page scrolls u
   // The pinned controls stay below the inset without covering scrolling content above them.
   await expect(page.locator('.detail-bar')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(page.locator('.nav-bar')).toHaveCSS('backdrop-filter', 'none');
-  expect((await page.getByRole('button', { name: 'Back to More' }).boundingBox())!.y).toBeGreaterThanOrEqual(59);
+  expect((await page.getByRole('button', { name: 'Back to You' }).boundingBox())!.y).toBeGreaterThanOrEqual(59);
   expect((await page.locator('#main h1').boundingBox())!.y).toBeGreaterThanOrEqual(59);
   await main.evaluate(el => { el.scrollTop = 0; });
   await expect(page.locator('.detail-bar')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -172,7 +172,7 @@ test('Back from You after returning from Settings stays on the launching tab', a
   await page.locator('.dock a[href="#/analytics"]').click();
   await expect(page).toHaveURL(/#\/analytics$/);
   const you=await openYou(page);
-  await you.getByRole('link',{name:/^Settings/}).click();
+  await you.getByRole('link',{name:/^Money settings/}).click();
   await expect(you).toBeHidden();
   await page.goBack();
   await expect(you).toBeVisible();
@@ -321,17 +321,17 @@ test('You keeps the dock hidden through nested screens and restores it on dismis
   await expect(dock).toBeVisible();
   const you = await openYou(page);
   await expect(dock).toHaveCount(0);
-  await you.getByRole('link', { name: /^Settings/ }).click();
+  await you.getByRole('link', { name: /^Money settings/ }).click();
   await expect(you).toBeHidden();
   await expect(dock).toHaveCount(0);
-  await page.getByRole('link', { name: /^App updates/ }).click();
-  await expect(page).toHaveURL(/section=updates/);
+  await page.getByRole('link', { name: /^Cushion/ }).click();
+  await expect(page).toHaveURL(/section=cushion/);
   await slid(page);
   await expect(dock).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByRole('link', { name: /^App updates/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Cushion/ })).toBeVisible();
   await expect(dock).toHaveCount(0);
-  await back(page, 'More');
+  await back(page, 'You');
   await expect(you).toBeVisible();
   await expect(dock).toHaveCount(0);
   const returned = await watchDockReturn(page);

@@ -16,7 +16,7 @@ export function Onboarding() {
   const [touring, setTouring] = useState(() => !tourSeen());
   if (touring) return <Tour initialName={L.settings.ownerName ?? ''} onDone={name => {
     setTouring(false);
-    if (name !== (L.settings.ownerName ?? '').trim()) void repo.updateSettings(getDb(), { ownerName: name }).catch(() => toast('Couldn’t save your name. Add it in Settings.', { tone: 'error' }));
+    if (name !== (L.settings.ownerName ?? '').trim()) void repo.updateSettings(getDb(), { ownerName: name }).catch(() => toast('Couldn’t save your name. Add it in You → Edit profile.', { tone: 'error' }));
   }} />;
   return (
     <main className="mx-auto flex min-h-full max-w-md flex-col justify-center gap-[var(--section-gap)] px-5 py-10">

@@ -119,7 +119,7 @@ test('Back and reopening Accounts through You both restore the list', async ({ p
   await page.goBack();
   await expect(page).toHaveURL(/\/(#\/)?$/);
   // Back restores You over the original tab. Re-enter from that panel.
-  const restored = page.getByRole('dialog', { name: 'More' });
+  const restored = page.getByRole('dialog', { name: 'You' });
   await expect(restored).toBeVisible();
   await expect(page.locator('#main')).toHaveAttribute('inert', '');
   await restored.locator('a[href="#/accounts"]').click();
@@ -227,9 +227,9 @@ test('You and Settings remember independent positions through Done, reopen and r
   await expect(you).toBeHidden();
   await openYou(page);
   await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(y);
-  const settings = you.getByRole('link', { name: /^Settings/ });
+  const settings = you.getByRole('link', { name: /^Money settings/ });
   await settings.dispatchEvent('click');
-  await expect(page.getByRole('button', { name: 'Back to More' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
   await slid(page);
   const main = page.locator('#main');
   const before = await main.evaluate(el => {
@@ -247,7 +247,7 @@ test('You and Settings remember independent positions through Done, reopen and r
   await openYou(page);
   await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(y);
   await settings.dispatchEvent('click');
-  await expect(page.getByRole('button', { name: 'Back to More' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
   await expect.poll(() => main.evaluate(el => el.scrollTop)).toBe(before);
 });
 

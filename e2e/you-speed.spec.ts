@@ -8,7 +8,7 @@ test('screens open from the You sheet without waiting', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await exploreSample(page);
   const times: number[] = [];
-  for (const link of ['Settings', 'Backup & sync', 'Categories']) {
+  for (const link of ['Money settings', 'Backup & sync', 'Categories']) {
     const sheet = await openYou(page);
     await page.waitForTimeout(400);
     // Timed inside the page, from the click to the new screen's title, so the test runner's own
@@ -30,11 +30,11 @@ test('screens open from the You sheet without waiting', async ({ page }) => {
     await sheet.getByRole('link', { name: new RegExp(`^${link}`) }).click();
     // The screen is on the page now; the slide that carries it over You is not part of the wait.
     times.push(Math.round(await page.evaluate(() => (window as unknown as { youSpeed: Promise<number> }).youSpeed)));
-    await expect(page.getByRole('dialog', { name: 'More' })).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden({ timeout: 10_000 });
     await page.goBack();
-    await expect(page.getByRole('dialog', { name: 'More' })).toBeVisible();
-    await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Done' }).click();
-    await expect(page.getByRole('dialog', { name: 'More' })).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
+    await page.getByRole('dialog', { name: 'You' }).getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('dialog', { name: 'You' })).toBeHidden();
   }
   console.log(`[you-speed] ${test.info().project.name}: ${times.join(', ')} ms`);
   for (const t of times) expect(t).toBeLessThan(1500);
@@ -53,12 +53,12 @@ test('a tapped link opens once and Back returns to You', async ({ browser }) => 
   const sheet = await openYou(touch);
   expect(await touch.evaluate(() => history.length)).toBe(initial + 1);
   const before = await touch.evaluate(() => history.length);
-  await sheet.getByRole('link', { name: /^Settings/ }).tap();
-  await expect(touch.getByRole('button', { name: 'Back to More' })).toBeVisible();
+  await sheet.getByRole('link', { name: /^Money settings/ }).tap();
+  await expect(touch.getByRole('button', { name: 'Back to You' })).toBeVisible();
   expect(await touch.evaluate(() => history.length)).toBe(before + 1);
   await touch.goBack();
-  await expect(touch.getByRole('dialog', { name: 'More' })).toBeVisible();
-  await expect(touch.getByRole('dialog', { name: 'More' })).toHaveCSS('transform', 'none');
+  await expect(touch.getByRole('dialog', { name: 'You' })).toBeVisible();
+  await expect(touch.getByRole('dialog', { name: 'You' })).toHaveCSS('transform', 'none');
   const parent = touch.url();
   await touch.evaluate(() => history.forward());
   await expect.poll(() => touch.evaluate(() => performance.getEntriesByName('forward-attempt').length)).toBe(1);
@@ -82,16 +82,16 @@ test('Back keeps the scroll position of You and of Settings', async ({ browser }
   await page.waitForTimeout(300);
   const youTop = await body.evaluate((el) => el.scrollTop);
   expect(youTop).toBeGreaterThan(50);
-  await sheet.getByRole('link', { name: /^Settings/ }).dispatchEvent('click'); // a click that doesn't scroll the list first
-  await expect(page.getByRole('button', { name: 'Back to More' })).toBeVisible();
+  await sheet.getByRole('link', { name: /^Money settings/ }).dispatchEvent('click'); // a click that doesn't scroll the list first
+  await expect(page.getByRole('button', { name: 'Back to You' })).toBeVisible();
   await page.waitForTimeout(800);
   const main = page.locator('#main');
   await main.evaluate((el) => { el.scrollTop = el.scrollHeight; });
   await page.waitForTimeout(300);
   const settingsTop = await main.evaluate((el) => el.scrollTop);
   expect(settingsTop).toBeGreaterThan(50);
-  await page.getByRole('link', { name: /^App updates/ }).click();
-  await expect(page).toHaveURL(/section=updates/);
+  await page.getByRole('link', { name: /^Cushion/ }).click();
+  await expect(page).toHaveURL(/section=cushion/);
   await page.waitForTimeout(300);
   // Every frame after Back already shows the list where it was, with the pinned bar's small title
   // (it is scrolled past the large one): no frame at the top first, no frame without the small title.
@@ -113,8 +113,8 @@ test('Back keeps the scroll position of You and of Settings', async ({ browser }
   expect(Math.min(...frames.map((f) => f.top))).toBeGreaterThan(settingsTop - 5);
   expect(frames.map((f) => f.small)).not.toContain(false);
   await page.goBack();
-  await expect(page.getByRole('dialog', { name: 'More' })).toBeVisible();
-  await expect.poll(() => page.getByRole('dialog', { name: 'More' }).locator('.overflow-y-auto').first().evaluate((el) => el.scrollTop)).toBe(youTop);
+  await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
+  await expect.poll(() => page.getByRole('dialog', { name: 'You' }).locator('.overflow-y-auto').first().evaluate((el) => el.scrollTop)).toBe(youTop);
   await ctx.close();
 });
 
@@ -129,7 +129,7 @@ test('only the You root reserves the left edge, including after Back', async ({ 
   }, x);
   expect(await guarded(8)).toBe(true);
   expect(await guarded(100)).toBe(false);
-  await sheet.getByRole('link', { name: /^Settings/ }).click();
+  await sheet.getByRole('link', { name: /^Money settings/ }).click();
   await expect(sheet).toBeHidden();
   expect(await guarded(8)).toBe(false);
   await page.goBack();
@@ -141,14 +141,14 @@ test('native Back restores You at full height on the first frame without replayi
   await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
   await exploreSample(page);
   const you = await openYou(page);
-  await you.getByRole('link', { name: /^Settings/ }).click();
+  await you.getByRole('link', { name: /^Money settings/ }).click();
   await expect(you).toBeHidden();
   await expect(page.locator('[data-outgoing]')).toHaveCount(0);
   const frames = await page.evaluate(() => new Promise<boolean[]>(resolve => {
     window.addEventListener('popstate', () => {
       const seen: boolean[] = [];
       const sample = () => {
-        const panel = document.querySelector('[data-full-screen]:not([data-outgoing]) > [aria-label="More"]');
+        const panel = document.querySelector('[data-full-screen]:not([data-outgoing]) > [aria-label="You"]');
         const box = panel?.getBoundingClientRect();
         seen.push(!!box && Math.abs(box.top) < 1 && box.bottom >= innerHeight - 1);
         if (seen.length === 30) resolve(seen);

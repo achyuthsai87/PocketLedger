@@ -87,6 +87,7 @@ test('share target hands a notification to a reviewable draft', async ({ page })
 
 test('configure tabs and review a merchant suggestion', async ({ page }) => {
   await page.goto('/#/settings?section=appearance');
+  await page.getByText('Device preferences', { exact: true }).click();
   await page.getByText('Customize individual tabs').click();
   await page.getByLabel('Tab 2').selectOption('/people');
   await expect(

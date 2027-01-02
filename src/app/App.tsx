@@ -421,7 +421,7 @@ function Shell() {
               </NavLink>
             ))}
             <NavLink replace to="/more" className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-accent-t text-accent' : 'text-ink2 hover:bg-chip'}`}>
-              <span className="grid size-5 place-items-center rounded-full bg-btn text-[11px] font-semibold text-btn-ink" aria-hidden>{(L.settings.ownerName?.trim().charAt(0) || '·').toUpperCase()}</span>More
+              <span className="grid size-5 place-items-center rounded-full bg-btn text-[11px] font-semibold text-btn-ink" aria-hidden>{(L.settings.ownerName?.trim().charAt(0) || '·').toUpperCase()}</span>You
             </NavLink>
           </nav>
         )}

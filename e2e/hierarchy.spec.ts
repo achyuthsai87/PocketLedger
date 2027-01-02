@@ -6,10 +6,10 @@ test.beforeEach(async ({page}) => {
   await exploreSample(page);
 });
 
-test('More, Planning and Activity expose finance tools on a phone', async ({page}) => {
+test('You, Planning and Activity expose finance tools on a phone', async ({page}) => {
   const nav = page.getByRole('navigation',{name:'Main'}).last();
   await page.getByRole('button',{name:'Profile and settings',exact:true}).click();
-  const more = page.getByRole('dialog',{name:'More'});
+  const more = page.getByRole('dialog',{name:'You'});
   await expect(more.getByRole('link',{name:'Investments'})).toBeVisible();
   await more.getByRole('button',{name:'Done'}).click();
   await nav.getByRole('link',{name:'Planning'}).click();
@@ -78,4 +78,55 @@ test('Quick actions requests the rear camera on tap and releases it on close and
     }
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
+});
+
+test('You groups destinations and opens profile, tags, updates and preferences directly', async ({page}) => {
+  await page.locator('#main [data-avatar]').first().click();
+  const you = page.getByRole('dialog', {name:'You'});
+  await expect(you.locator('h2.h2')).toHaveText(['Money','Planning','Organization','Preferences','Data & safety','About']);
+  for (const heading of await you.locator('h2.h2').all()) {
+    await expect(heading).toHaveCSS('font-size', '13px');
+    await expect(heading).toHaveCSS('font-weight', '600');
+  }
+  await expect(you.getByRole('link', {name:/Review/})).toHaveCount(0);
+  await expect(you.getByRole('button',{name:'Quick actions'})).toHaveCount(0);
+  const groups = [
+    ['Accounts','Investments','Credit cards','Bills & recurring','People & IOUs'],
+    ['Debt overview','Payoff planner'],
+    ['Categories','Tags','Shortcuts, rules & rates'],
+    ['Personalization','Money settings'],
+    ['Backup & sync','Books check','Recently deleted'],
+    ['Privacy & about','App updates'],
+  ];
+  for (const [i, labels] of groups.entries()) {
+    await expect(you.locator('.card.py-1').nth(i).locator('a > span:nth-child(2)')).toHaveText(labels);
+  }
+  await expect(you.getByRole('link')).toHaveCount(18);
+  for (const label of ['Accounts','Credit cards','Bills & recurring','Categories','Tags','Recently deleted']) {
+    await expect(you.getByRole('link',{name:new RegExp('^'+label)}).locator('.muted')).toHaveText(/^\d+$/);
+  }
+  const back = async () => {
+    await page.getByRole('button',{name:'Back to You', exact:true}).click();
+    await expect(you).toBeVisible();
+  };
+  await you.getByRole('link',{name:/Edit profile/}).click();
+  await expect(page.getByLabel('Your name')).toBeVisible();
+  await back();
+  await you.getByRole('link',{name:/^Tags/}).click();
+  await expect(page.locator('#main h1')).toHaveText('Manage Tags');
+  await back();
+  await you.getByRole('link',{name:/^App updates/}).click();
+  await expect(page.getByRole('button',{name:'Check for updates'})).toBeVisible();
+  await back();
+  await you.getByRole('link',{name:/^Personalization/}).click();
+  await expect(page.getByRole('radiogroup',{name:'Theme'})).toBeVisible();
+  await page.getByText('Device preferences',{exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Offline receipt scanner'})).toBeVisible();
+  await back();
+  await you.getByRole('link',{name:/^Money settings/}).click();
+  await expect(page.getByRole('radiogroup',{name:'Theme'})).toHaveCount(0);
+  await page.locator('#lead').selectOption('7');
+  await back();
+  await you.getByRole('link',{name:/^Money settings/}).click();
+  await expect(page.locator('#lead')).toHaveValue('7');
 });

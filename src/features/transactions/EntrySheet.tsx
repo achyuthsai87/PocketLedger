@@ -68,7 +68,14 @@ export function EntrySheet({ init, editId, restored, onClose }: EntrySource & { 
   const recovery = useEntryDraft(f, dirty, dateTouched, editId, baseUpdatedAt, restored);
   const close = () => { recovery.clear(); onClose(); };
   const singleAmount=useRef('');
-  const [itemIndex,openItem]=useState<number|null>(null);
+  const [itemIndex, setItemIndex] = useState<number | null>(null);
+  // Pickers and the item editor replace the sheet. Only a fresh entry should rise.
+  const [returnedFromItem, setReturnedFromItem] = useState(false);
+  function openItem(index: number | null) {
+    if (index === null) setReturnedFromItem(true);
+    setItemIndex(index);
+  }
+  const returning = trigger !== null || returnedFromItem;
   const itemized=f.mode==='expense' && f.splitOn && (keypad || !!f.itemized || f.splits.some(r=>readItem(r.memo)));
   const keySeq = useRef(f.splits.reduce((max, row) => Math.max(max, row.key), 100));
   const set = <K extends keyof EntryForm>(k: K, v: EntryForm[K]) => {
@@ -435,7 +442,7 @@ export function EntrySheet({ init, editId, restored, onClose }: EntrySource & { 
     const time=f.transactionTime && displayClockTime(f.transactionTime,settings.locale);
     const summary=[extra,repeat,photos.length>0 && (storage==='none'?'Attachment will be discarded':storage==='local'&&photos.length>1?'Only first page attached':'Attachment'),cross && 'Exchange'].filter(Boolean).join(' · ');
     return <>
-      <EntryPad title={title} mode={f.mode} currency={cur} locale={settings.locale}
+      <EntryPad returning={returning} title={title} mode={f.mode} currency={cur} locale={settings.locale}
         amount={f.amount} expression={expression} setAmount={(v,x)=>{set('amount',v);setExpression(x)}} types={types}
         busy={busy||checkingPhoto} dirty={dirty} cancel={close} details={showDetails}
         summary={summary} error={Object.values(errors)[0]} list={itemized?list:undefined} first={first}
@@ -489,7 +496,7 @@ export function EntrySheet({ init, editId, restored, onClose }: EntrySource & { 
     </>;
   }
   return (<>
-    <Sheet open dirty={dirty} busy={busy || checkingPhoto} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
+    <Sheet open returning={!picker && returning} dirty={dirty} busy={busy || checkingPhoto} entry={picker ? 'picker' : 'form'} onClose={picker ? back : close} title={picker ? pickerTitle : cardHelp && !editing ? 'Pay ' + toAcc?.name : title}
       footer={!picker && <button type="button" className="btn btn-primary w-full" disabled={busy || checkingPhoto} onClick={() => void submit()}>{busy ? 'Saving…' : <>{action}{price && ' · ' + price}{f.pending && ' · Pending'}</>}</button>}>
       {picker && <div tabIndex={-1} ref={panel} className="sheet-push outline-none">
         {picker === 'date' ? <>

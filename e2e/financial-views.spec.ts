@@ -90,7 +90,7 @@ test('Main tabs share a right-aligned profile opening the same settings sheet', 
       expect(await main.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     }
     await profile.click();
-    const sheet = page.getByRole('dialog', {name:'More'});
+    const sheet = page.getByRole('dialog', {name:'You'});
     await expect(sheet).toBeVisible();
     await sheet.getByRole('button',{name:'Done',exact:true}).click();
     await expect(sheet).toBeHidden();
