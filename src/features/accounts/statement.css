@@ -14,3 +14,19 @@ body:has(.statement-review) [data-sheet-viewport]:not([data-full-screen]) > [rol
   max-width: 48rem;
   margin-inline: auto;
 }
+
+/* Allow room for the native date control and its localized value on iOS. */
+.statement-dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 12px;
+}
+.statement-dates input[type="date"] {
+  display: block;
+  box-sizing: border-box;
+  margin-top: 4px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+}

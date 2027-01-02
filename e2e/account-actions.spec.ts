@@ -66,3 +66,25 @@ test('account plus cancels early drags and targets the final row during the open
   await page.mouse.up();
   await expect(page.getByRole('button',{name:/Refunded to.*Sample Visa/})).toBeVisible();
 });
+
+test('statement dates stay inside the card and separate at phone widths', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await exploreSample(page);
+  await page.goto('/#/accounts');
+  await page.getByRole('button', { name: 'Verify statements' }).click();
+  await page.locator('#main .card button').first().click();
+  const dates = page.locator('#main input[type=date]');
+  await expect(dates).toHaveCount(2);
+  await expect(page.locator('html')).not.toHaveAttribute('data-vt', /.+/);
+  for (const width of [320, 375, 390, 430, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [from, through] = await dates.evaluateAll(inputs => inputs.map(input => {
+      const field = input.getBoundingClientRect();
+      const card = input.closest('.card')!.getBoundingClientRect();
+      return { left: field.left, right: field.right, top: field.top, bottom: field.bottom,
+        inside: field.left > card.left && field.right < card.right && card.right <= innerWidth };
+    }));
+    expect(from!.inside && through!.inside).toBe(true);
+    expect(from!.bottom < through!.top || from!.right < through!.left).toBe(true);
+  }
+});

@@ -85,7 +85,7 @@ function Upload({account}: {account: Account}) {
   return <Page title={account.name} back="/accounts/verify">
     <div className="card flex flex-col gap-4 py-4">
     <p className="muted">Compare dates, merchants and amounts in {currency}. Your file stays on this device.</p>
-    <div className="grid grid-cols-2 gap-2">
+    <div className="statement-dates">
       {(['start','end'] as const).map(key => <label key={key} className="min-w-0 text-sm">{key === 'start' ? 'From' : 'Through'}
         <input type="date" className="input min-w-0" value={range[key]} max={L.today} onChange={e => setRange({...range,[key]:e.target.value})} />
       </label>)}
